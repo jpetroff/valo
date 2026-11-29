@@ -87,8 +87,8 @@
 //! Syntax error codes: E0101 unexpected token, E0102 `if` without `else`,
 //! E0103 unclosed `(`, E0104 block ends with a `let`/`fn`, E0105 nesting too
 //! deep, E0410 missing parameter or return annotation (S13), E0423 required
-//! parameter after a defaulted one (S19), E0803 decorators (S31), E0009
-//! construct not supported yet.
+//! parameter after a defaulted one (S19), E0803 and E0804 decorators
+//! (S31), E0009 construct not supported yet.
 //!
 //! ## Rust features used here (see `docs/01-rust-primer.md`)
 //!
@@ -241,10 +241,12 @@ struct Decorators {
     first: Option<(String, Span)>,
     /// `@tail`.
     tail: Option<Span>,
+    /// `@acc` and its accumulators.
+    acc: Option<(Span, Vec<Param>)>,
 }
 
 /// Help of E0803.
-const DECORATORS: &str = "the decorators are `@tail`";
+const DECORATORS: &str = "the decorators are `@acc(name = start)` and `@tail`";
 
 /// What every arm of a `match`, or every clause of a fn, must look like.
 struct ArmShape<'n> {
@@ -664,11 +666,12 @@ impl Parser<'_> {
             out.first.get_or_insert((name.clone(), span));
             match name.as_str() {
                 "tail" => self.tail_decorator(&mut out, span),
+                "acc" => self.acc_decorator(&mut out, span)?,
                 _ => {
                     let d =
                         Diagnostic::new("E0803", format!("there is no decorator `@{name}`"), span)
                             .label("unknown");
-                    self.diags.push(match suggest(&name, &["tail"]) {
+                    self.diags.push(match suggest(&name, &["acc", "tail"]) {
                         Some(s) => d.help(format!("did you mean `@{s}`?")),
                         None => d.help(DECORATORS),
                     });
@@ -744,6 +747,91 @@ impl Parser<'_> {
         }
     }
 
+    /// `@acc`, after its name: `'(' acc (',' acc)* ','? ')'`,
+    /// `acc := NAME (':' type)? '=' expr`. Not `params`: the type may be
+    /// missing, the start value may not (E0804).
+    fn acc_decorator(&mut self, out: &mut Decorators, span: Span) -> PResult<()> {
+        let mut accs = Vec::new();
+        let mut close = span;
+        let mut empty = true;
+        if self.peek().kind == TokenKind::LParen {
+            self.bump();
+            while self.peek().kind != TokenKind::RParen {
+                empty = false;
+                self.acc(&mut accs)?;
+                if self.peek().kind != TokenKind::RParen {
+                    self.expect(&TokenKind::Comma, "`,` or `)`")?;
+                }
+            }
+            close = self.bump().span;
+        }
+        if empty {
+            self.diags.push(
+                Diagnostic::new("E0804", "`@acc` without accumulators", span.to(close))
+                    .label("nothing is declared here")
+                    .help("write `@acc(name = start)`"),
+            );
+        }
+        match &out.acc {
+            Some((first, _)) => self.repeated("acc", span, *first),
+            None => out.acc = Some((span, accs)),
+        }
+        Ok(())
+    }
+
+    /// One accumulator of `@acc`; not added if it is malformed.
+    fn acc(&mut self, accs: &mut Vec<Param>) -> PResult<()> {
+        let t = self.peek().clone();
+        let TokenKind::Ident(name) = t.kind else {
+            return Err(self.error(
+                Diagnostic::new(
+                    "E0804",
+                    format!("expected an accumulator, found {}", t.kind.describe()),
+                    t.span,
+                )
+                .label("expected `name = start` here"),
+            ));
+        };
+        self.bump();
+        let ann = if self.peek().kind == TokenKind::Colon {
+            self.bump();
+            Some(self.type_expr()?)
+        } else {
+            None
+        };
+        if self.peek().kind != TokenKind::Eq {
+            self.diags.push(
+                Diagnostic::new(
+                    "E0804",
+                    format!("accumulator `{name}` has no start value"),
+                    t.span,
+                )
+                .label("no `= …` after it")
+                .help(format!(
+                    "the start value is what `{name}` is on every call from outside: `{name} = …`"
+                )),
+            );
+            return Ok(());
+        }
+        self.bump();
+        let start = self.expr(0)?;
+        if name == "_" {
+            self.diags.push(
+                Diagnostic::new("E0804", "an accumulator needs a name", t.span)
+                    .label("`_` cannot be read or set"),
+            );
+            return Ok(());
+        }
+        accs.push(Param {
+            id: self.id(),
+            name,
+            span: t.span,
+            ann,
+            default: Some(start),
+        });
+        Ok(())
+    }
+
     /// E0803: a decorator that the fn already has.
     fn repeated(&mut self, name: &str, span: Span, first: Span) {
         self.diags.push(
@@ -791,6 +879,10 @@ impl Parser<'_> {
             return self.misplaced(&decorators, d.name_span, "this fn is written in Rust");
         }
         d.tail = decorators.tail;
+        if let Some((span, accs)) = decorators.acc {
+            d.acc_span = Some(span);
+            d.accs = accs;
+        }
     }
 
     /// E0803: decorators above something else than a fn.
@@ -1374,6 +1466,8 @@ impl Parser<'_> {
             public: false,
             overload: None,
             tail: None,
+            accs: Vec::new(),
+            acc_span: None,
             native,
         })
     }
@@ -3512,6 +3606,10 @@ mod tests {
             ),
             "(pub (@tail (fn f () -> int 1)))\n(def a (class int) (@tail (fn m ((self : a)) -> int 1)))\n\
              (fn g () -> int (block (@tail (fn h () -> int 1)) (expr (call h))))\n"
+        );
+        assert_eq!(
+            parse_ok("@tail\n@acc(a = 0,\n     b: list[int] = [a],)\nfn f() -> int = a"),
+            "(@acc ((a = 0) (b : (list int) = (list a))) (@tail (fn f () -> int a)))\n"
         );
         for (src, codes) in [
             ("@tail", &["E0803"][..]),

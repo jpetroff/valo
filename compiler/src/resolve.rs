@@ -293,9 +293,17 @@ pub struct Resolved {
     /// their method when they run.
     pub methods: HashMap<NodeId, GlobalId>,
     /// The **own calls** (S31): calls of a fn inside itself, also from a
-    /// lambda or local fn there. `true`: a tail call, whose frame is that of
-    /// the running fn.
-    pub own_calls: HashMap<NodeId, bool>,
+    /// lambda or local fn there.
+    pub own_calls: HashMap<NodeId, OwnCall>,
+}
+
+/// An own call (S31).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwnCall {
+    /// A tail call of the fn: the running frame is the fn's and ends here.
+    pub tail: bool,
+    /// Inside a lambda or local fn within the fn.
+    pub nested: bool,
 }
 
 /// A type made by `def`, for diagnostics and editors.
@@ -340,6 +348,9 @@ pub struct CallPlan {
     /// For a constructor call with a spread `**d` (C1): which argument it is,
     /// and the type that `d` must have.
     pub spread: Option<(usize, TypeId)>,
+    /// For an own call of a fn with accumulators (S31): how many of the slots,
+    /// at the end, are for these. All parameters have a slot then.
+    pub accs: usize,
 }
 
 /// What fills one parameter slot of a call.
@@ -351,6 +362,8 @@ pub enum Slot {
     Missing,
     /// This field of the spread argument.
     Spread,
+    /// The value that the accumulator in this slot has now (S31).
+    Keep,
 }
 
 /// Scalar type names (S4, S9, S10, S13).
@@ -466,6 +479,8 @@ pub struct Sig {
     pub makes: Option<TypeId>,
     /// The type of the result (`ret` without a type).
     pub ret_ann: Option<TypeExpr>,
+    /// The accumulators of the fn (S31), which only its own calls may name.
+    pub accs: Vec<SigParam>,
 }
 
 /// A parameter of a [`Sig`].
@@ -481,20 +496,23 @@ pub struct SigParam {
     pub ann: Option<TypeExpr>,
 }
 
+impl SigParam {
+    fn new(p: &Param) -> SigParam {
+        SigParam {
+            name: p.name.clone(),
+            has_default: p.default.is_some(),
+            span: param_span(p),
+            ann: p.ann.clone(),
+        }
+    }
+}
+
 impl Sig {
     fn new(name: &str, params: &[Param]) -> Sig {
         Sig {
             name: name.to_string(),
             type_params: Vec::new(),
-            params: params
-                .iter()
-                .map(|p| SigParam {
-                    name: p.name.clone(),
-                    has_default: p.default.is_some(),
-                    span: param_span(p),
-                    ann: p.ann.clone(),
-                })
-                .collect(),
+            params: params.iter().map(SigParam::new).collect(),
             ret: None,
             positional: params.iter().filter(|p| p.default.is_none()).count(),
             def: None,
@@ -503,6 +521,7 @@ impl Sig {
             record: None,
             makes: None,
             ret_ann: None,
+            accs: Vec::new(),
         }
     }
 
@@ -536,6 +555,7 @@ impl Sig {
             ret: d.ret.as_ref().map(|t| t.span),
             ret_ann: d.ret.clone(),
             def: Some(d.name_span),
+            accs: d.accs.iter().map(SigParam::new).collect(),
             ..Sig::new(&d.name, &d.params)
         }
     }
@@ -693,6 +713,16 @@ struct OwnFn {
     tail: bool,
 }
 
+/// An own call being resolved.
+#[derive(Debug, Clone, Copy)]
+struct Own {
+    call: OwnCall,
+    /// The lambda or local fn it is in.
+    inner: Option<&'static str>,
+    /// E0801 was reported.
+    reported: bool,
+}
+
 /// Where an expression stands in its function (S31). The tail positions are
 /// those of `FuncState::expr_at`, which checks that both agree.
 #[derive(Debug, Clone, Copy)]
@@ -720,6 +750,8 @@ enum How {
     Operand(BinOp),
     /// `?`.
     Try,
+    /// A default or start value: the accumulators may not exist yet.
+    BeforeBody,
     Other,
 }
 
@@ -1221,11 +1253,15 @@ impl Resolver {
     /// dispatch and its signature.
     fn family(&mut self, g: GlobalId, members: &[&FnDef]) {
         let first = members[0];
-        for (d, span) in members.iter().filter_map(|d| Some((d, d.tail?))) {
+        let decorated = members.iter().flat_map(|d| {
+            [("tail", d.tail), ("acc", d.acc_span)].map(|(name, span)| (d, name, span))
+        });
+        for (d, name, span) in decorated {
+            let Some(span) = span else { continue };
             self.diags.push(
                 Diagnostic::new(
                     "E0803",
-                    format!("`@tail` on a member of the overload family `{}`", d.name),
+                    format!("`@{name}` on a member of the overload family `{}`", d.name),
                     span,
                 )
                 .label("not allowed here")
@@ -1831,6 +1867,10 @@ impl Resolver {
         // parameters before it (S19).
         self.func().scopes.push(Scope::default());
         self.params(&d.params, "parameter", &d.name);
+        // Start values see the parameters and the accumulators before (S31).
+        // The type of one without an annotation stays unknown: the start value
+        // says nothing about the later ones.
+        self.params(&d.accs, "accumulator", &d.name);
         if let Some(t) = &d.ret {
             self.check_type(t);
         }
@@ -1883,7 +1923,11 @@ impl Resolver {
                 self.check_type(t);
             }
             if let Some(default) = &p.default {
-                self.used(default, Used::new("it runs before the body"));
+                let used = Used {
+                    how: How::BeforeBody,
+                    ..Used::new("it runs before the body")
+                };
+                self.used(default, used);
             }
             if p.name == "_" {
                 self.out.lets.insert(p.id, None);
@@ -2139,14 +2183,15 @@ impl Resolver {
                 if let Some(t) = self.result_type(&sig).filter(|t| !t.accepts_all()) {
                     self.expr_types.insert(e.id, t);
                 }
-                if let Some(plan) = self.plan_call(e, sig, args) {
-                    self.out.calls.insert(e.id, plan);
-                }
                 // A method of a wrapped value needs that value as `self`:
                 // found when the call runs.
+                let mut own = None;
                 if depth == 0 {
                     self.out.methods.insert(e.id, g);
-                    self.own_call(e, SigKey::Global(g), args);
+                    own = self.own_call(e, SigKey::Global(g), args);
+                }
+                if let Some(plan) = self.plan_call(e, sig, args, own) {
+                    self.out.calls.insert(e.id, plan);
                 }
             }
             Member::Missing => {
@@ -2518,9 +2563,10 @@ impl Resolver {
                 .copied(),
             _ => None,
         };
-        if let Some(&res) = self.out.names.get(&callee.id) {
-            self.own_call(e, sig_key(res), args);
-        }
+        let own = match self.out.names.get(&callee.id) {
+            Some(&res) => self.own_call(e, sig_key(res), args),
+            None => None,
+        };
         match sig {
             Some(i) => {
                 // Name the callee as this file does: `json::new`, or an
@@ -2533,7 +2579,7 @@ impl Resolver {
                 }
                 let plan = match sig.record {
                     Some(id) => self.plan_record(e, &sig, id, args),
-                    None => self.plan_call(e, sig, args),
+                    None => self.plan_call(e, sig, args, own),
                 };
                 if let Some(plan) = plan {
                     self.out.calls.insert(e.id, plan);
@@ -2571,56 +2617,97 @@ impl Resolver {
 
     /// Record call `e` of `key` if it is an own call (S31): the callee is a fn
     /// around it. E0801 if it must be a tail call and is none.
-    fn own_call(&mut self, e: &Expr, key: SigKey, args: &[Arg]) {
+    fn own_call(&mut self, e: &Expr, key: SigKey, args: &[Arg]) -> Option<Own> {
         let is_own = |f: &FnScope| f.own.as_ref().is_some_and(|o| o.key == key);
-        let Some(level) = self.funcs.iter().rposition(is_own) else {
-            return;
-        };
+        let level = self.funcs.iter().rposition(is_own)?;
         let inner = self.funcs.get(level + 1).map(|f| f.what);
-        let tail = inner.is_none() && matches!(self.pos, Pos::Tail);
-        self.out.own_calls.insert(e.id, tail);
-        if tail || !self.funcs[level].own.as_ref().is_some_and(|o| o.tail) {
-            return;
-        }
-        let name = match self.out.known.get(&key) {
-            Some(&i) => self.out.sigs[i].name.clone(),
-            None => return,
+        let own = Own {
+            call: OwnCall {
+                tail: inner.is_none() && matches!(self.pos, Pos::Tail),
+                nested: inner.is_some(),
+            },
+            inner,
+            reported: false,
         };
+        self.out.own_calls.insert(e.id, own.call);
+        if own.call.tail || !self.funcs[level].own.as_ref().is_some_and(|o| o.tail) {
+            return Some(own);
+        }
+        let name = self.out.sigs[*self.out.known.get(&key)?].name.clone();
         let d = Diagnostic::new(
             "E0801",
             format!("`{name}` is `@tail`, but this call is not the last thing it does"),
             e.span,
         );
-        let general = "make the call the last thing the fn does, or remove `@tail`";
-        self.diags.push(match (inner, self.pos) {
-            (Some(what), _) => d
-                .label(format!(
-                    "a call inside a {what} is no tail call of `{name}`"
+        let d = self.not_tail(d, inner, &name);
+        let how = match self.pos {
+            Pos::Used(used) if inner.is_none() => used.how,
+            _ => How::Other,
+        };
+        self.diags.push(match how {
+            How::Operand(op) => {
+                // The new value is the author's: moving `n * …` into the call
+                // is right only for associative operations.
+                let start = if op == BinOp::Mul { "1" } else { "…" };
+                let call = short_call(&name, e, args, "r=…");
+                d.help(format!(
+                    "carry the rest in an accumulator: `@acc(r = {start})`, then `{call}`"
                 ))
-                .help(general),
+            }
+            How::Try => d.help(format!(
+                "drop the `?`: the result of `{name}` can be returned as it is"
+            )),
+            How::BeforeBody | How::Other => {
+                d.help("make the call the last thing the fn does, or remove `@tail`")
+            }
+        });
+        Some(Own {
+            reported: true,
+            ..own
+        })
+    }
+
+    /// Say in `d` why the own call being resolved is no tail call.
+    fn not_tail(&self, d: Diagnostic, inner: Option<&str>, name: &str) -> Diagnostic {
+        match (inner, self.pos) {
+            (Some(what), _) => d.label(format!(
+                "a call inside a {what} is no tail call of `{name}`"
+            )),
             (None, Pos::Used(used)) => {
                 let d = d.label(used.why);
-                let d = match used.by {
+                match used.by {
                     Some((span, text)) => d.with(span, text),
                     None => d,
-                };
-                match used.how {
-                    How::Operand(op) => {
-                        // The new value is the author's: moving `n * …` into the
-                        // call is right only for associative operations.
-                        let start = if op == BinOp::Mul { "1" } else { "…" };
-                        let call = short_call(&name, e, args, "r=…");
-                        d.help(format!(
-                            "carry the rest in an accumulator: `@acc(r = {start})`, then `{call}`"
-                        ))
-                    }
-                    How::Try => d.help(format!(
-                        "drop the `?`: the result of `{name}` can be returned as it is"
-                    )),
-                    How::Other => d.help(general),
                 }
             }
-            (None, Pos::Tail) => unreachable!("returned above"),
+            (None, Pos::Tail) => d,
+        }
+    }
+
+    /// E0802: an own call that is no tail call, and leaves out accumulators
+    /// (S31): to carry on and to start over would both make sense.
+    fn not_all_named(&mut self, e: &Expr, sig: &Sig, missing: &[&str], inner: Option<&str>) {
+        let quoted: Vec<String> = missing.iter().map(|n| format!("`{n}`")).collect();
+        let (last, rest) = quoted.split_last().expect("one is missing");
+        let list = match rest {
+            [] => format!("the accumulator {last}"),
+            _ => format!("the accumulators {} and {last}", rest.join(", ")),
+        };
+        let carry: Vec<String> = missing.iter().map(|n| format!("{n}={n}")).collect();
+        let d = Diagnostic::new(
+            "E0802",
+            format!("this call of `{}` must name {list}", sig.name),
+            e.span,
+        );
+        let d = self.not_tail(d, inner, &sig.name);
+        self.diags.push(match self.pos {
+            Pos::Used(u) if u.how == How::BeforeBody && inner.is_none() => {
+                d.help("pass start values")
+            }
+            _ => d.help(format!(
+                "only a tail call keeps what it does not name: write `{}` to carry on, or start values to start over",
+                carry.join(", ")
+            )),
         });
     }
 
@@ -2737,7 +2824,7 @@ impl Resolver {
         if self.diags.len() > errors {
             return None;
         }
-        self.check_args(sig, &slots, args);
+        self.check_args(sig, &[], &slots, args);
         let slot = |s: Option<usize>| match (s, spread) {
             (Some(i), _) => Slot::Arg(i),
             (None, Some(_)) => Slot::Spread,
@@ -2746,6 +2833,7 @@ impl Resolver {
         Some(CallPlan {
             slots: slots.into_iter().map(slot).collect(),
             spread,
+            accs: 0,
         })
     }
 
@@ -2824,12 +2912,26 @@ impl Resolver {
     /// Match `args` against a signature (S19): positional arguments
     /// fill the required parameters in order, keyword arguments name the
     /// defaulted ones. Reports E0205, E0421, E0424, E0425; `None` on error.
-    fn plan_call(&mut self, e: &Expr, sig: Sig, args: &[Arg]) -> Option<CallPlan> {
+    /// An own call (`own`) may also name the accumulators; E0802 if it is no
+    /// tail call and does not name them all.
+    fn plan_call(
+        &mut self,
+        e: &Expr,
+        sig: Sig,
+        args: &[Arg],
+        own: Option<Own>,
+    ) -> Option<CallPlan> {
         if !self.no_spread(args) {
             return None;
         }
         let required = sig.params.iter().filter(|p| !p.has_default).count();
-        let mut slots: Vec<Option<usize>> = vec![None; sig.params.len()];
+        let accs = match own {
+            Some(_) => &sig.accs[..],
+            None => &[],
+        };
+        // The accumulators follow the parameters.
+        let all = || sig.params.iter().chain(accs);
+        let mut slots: Vec<Option<usize>> = vec![None; all().count()];
         let mut positional = 0;
         // Required parameters wrongly passed by name (E0424) still count as
         // supplied, so the same mistake is not also reported as E0205.
@@ -2860,11 +2962,9 @@ impl Resolver {
                 }
                 Arg::Keyword {
                     name, name_span, ..
-                } => match sig.params.iter().position(|p| p.name == *name) {
+                } => match all().position(|p| p.name == *name) {
                     None => {
-                        let names: Vec<&str> = sig
-                            .params
-                            .iter()
+                        let names: Vec<&str> = all()
                             .filter(|p| p.has_default)
                             .map(|p| p.name.as_str())
                             .collect();
@@ -2878,6 +2978,10 @@ impl Resolver {
                             d = d.with(def, "defined here");
                         }
                         d = match suggest(name, &names) {
+                            _ if sig.accs.iter().any(|a| a.name == *name) => d.help(format!(
+                                "`{name}` is an accumulator of `{0}`; only `{0}` sets it",
+                                sig.name
+                            )),
                             Some(s) => d.help(format!("did you mean `{s}`?")),
                             None if names.is_empty() => {
                                 d.help(format!("`{}` takes no keyword arguments", sig.name))
@@ -2925,30 +3029,54 @@ impl Resolver {
         }
         let supplied = positional + named_required;
         if supplied < required || positional > sig.params.len() {
-            self.wrong_count(e, &sig, required, positional);
+            self.wrong_count(e, &sig, required, positional, accs);
             return None;
         }
         if !ok {
             return None;
         }
-        self.check_args(&sig, &slots, args);
+        let arity = sig.params.len();
+        if let Some(own) = own.filter(|own| !own.call.tail && !own.reported) {
+            let missing: Vec<&str> = all()
+                .zip(&slots)
+                .skip(arity)
+                .filter(|(_, s)| s.is_none())
+                .map(|(a, _)| a.name.as_str())
+                .collect();
+            if !missing.is_empty() {
+                self.not_all_named(e, &sig, &missing, own.inner);
+                return None;
+            }
+        }
+        self.check_args(&sig, accs, &slots, args);
         // Trailing omitted parameters are padded by the VM.
-        while slots.last() == Some(&None) {
+        while accs.is_empty() && slots.last() == Some(&None) {
             slots.pop();
         }
+        let omitted = |k: usize| match k < arity {
+            true => Slot::Missing,
+            false => Slot::Keep,
+        };
         Some(CallPlan {
             slots: slots
                 .into_iter()
-                .map(|s| s.map_or(Slot::Missing, Slot::Arg))
+                .enumerate()
+                .map(|(k, s)| s.map_or(omitted(k), Slot::Arg))
                 .collect(),
             spread: None,
+            accs: accs.len(),
         })
     }
 
     /// E0401: literal arguments that do not match their parameter's type.
     /// The run-time check stays, for all other values.
-    fn check_args(&mut self, sig: &Sig, slots: &[Option<usize>], args: &[Arg]) {
-        for (p, slot) in sig.params.iter().zip(slots) {
+    fn check_args(&mut self, sig: &Sig, accs: &[SigParam], slots: &[Option<usize>], args: &[Arg]) {
+        for (k, (p, slot)) in sig.params.iter().chain(accs).zip(slots).enumerate() {
+            let noun = match sig.record {
+                _ if k >= sig.params.len() => "accumulator",
+                Some(_) => "field",
+                None => "parameter",
+            };
             let (Some(ann), Some(i)) = (&p.ann, slot) else {
                 continue;
             };
@@ -2961,13 +3089,8 @@ impl Resolver {
                 .map(|v| (v, x.span))
                 .or_else(|| self.literals.get(&bound?).cloned())
             else {
-                self.never_fits(sig, p, ann, x);
+                self.never_fits(sig, noun, p, ann, x);
                 continue;
-            };
-            let noun = if sig.record.is_some() {
-                "field"
-            } else {
-                "parameter"
             };
             let what = format!("{noun} {} of {}", p.name, sig.name);
             let types = match sig.native {
@@ -2986,7 +3109,7 @@ impl Resolver {
 
     /// E0404: an argument whose type is known, and has no value in common with
     /// the type of the parameter.
-    fn never_fits(&mut self, sig: &Sig, p: &SigParam, ann: &TypeExpr, x: &Expr) {
+    fn never_fits(&mut self, sig: &Sig, noun: &str, p: &SigParam, ann: &TypeExpr, x: &Expr) {
         let Some(t) = self.type_of(x) else { return };
         // `len(x)` calls a method `len` (C3).
         if sig
@@ -3005,11 +3128,6 @@ impl Resolver {
         if !Kinds::of(&want, table).disjoint(&Kinds::of(&got, table)) {
             return;
         }
-        let noun = if sig.record.is_some() {
-            "field"
-        } else {
-            "parameter"
-        };
         let mut d = Diagnostic::new(
             "E0404",
             format!(
@@ -3030,7 +3148,8 @@ impl Resolver {
     }
 
     /// E0205: wrong number of positional arguments to a known callee.
-    fn wrong_count(&mut self, e: &Expr, sig: &Sig, want: usize, given: usize) {
+    /// `accs`: the accumulators that the call may name.
+    fn wrong_count(&mut self, e: &Expr, sig: &Sig, want: usize, given: usize, accs: &[SigParam]) {
         let plural = |n: usize| if n == 1 { "" } else { "s" };
         let what = if want == sig.params.len() || sig.positional == sig.params.len() {
             "argument"
@@ -3066,6 +3185,12 @@ impl Resolver {
                 "to fix only some arguments, use a partial: `{}({})`",
                 sig.name,
                 shown.join(", ")
+            ));
+        } else if !accs.is_empty() {
+            let names: Vec<String> = accs.iter().map(|a| format!("`{}=…`", a.name)).collect();
+            d = d.help(format!(
+                "accumulators are passed by name: {}",
+                names.join(", ")
             ));
         }
         self.diags.push(d);

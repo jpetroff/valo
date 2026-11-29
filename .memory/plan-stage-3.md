@@ -1,6 +1,6 @@
 # valo plan: accumulators (`@acc`) and checked tail recursion (`@tail`)
 
-For implementing agents. Status: APPROVED by the user 2026-11-29 (revision 2, all §10 defaults accepted). A0–A1 done.
+For implementing agents. Status: APPROVED by the user 2026-11-29 (revision 2, all §10 defaults accepted). A0–A2 done.
 
 - Assumes `plan-stage-2.md` (I0–C4) is done. Checked on branch `i0-c4` (content of 329d7cc), debug build.
 - First step (A0): copy §3 to `decisions-syntax.md` as "Round 8, S31". That file then owns the syntax and this one the milestones.
@@ -229,7 +229,15 @@ Write S31 in `decisions-syntax.md` (Round 8). No code.
 - `resolve.rs`: own calls (5.1), tail context (5.4), E0801. No codegen or VM change.
 - Exit: no existing golden or snapshot changes.
 
-### A2 `@acc`
+### A2 `@acc` — DONE 2026-11-29
+- Notes: `FnDef.acc_span` beside `accs`; `Resolved.own_calls` holds `OwnCall { tail, nested }`, `CallPlan.accs` the number of accumulator slots (0 = a plain
+  call, so fns without `@acc` keep `CALL`/`TAILCALL`). `FuncState::call` asserts that the resolver's tail positions are its own.
+- Accumulators get their types and E0207 from `Resolver::params`. `OpCode::CALLOWN`/`TAILOWN` check the number of slots (R0901), since only codegen emits them.
+- A `TAILOWN` in a lambda's tail position replaces the lambda's frame; `Slot::Keep` occurs only in tail own calls of the fn itself.
+- E0802 is not reported where E0801 already is. In a parameter default or start value its help is "pass start values" (the accumulators are not visible in a default).
+- A positional argument too many in an own call: E0205 with the help "accumulators are passed by name"; with a defaulted parameter in between it is E0421, as before.
+- R0204 says "accumulator out of digits" (no backticks, like the other R0204 texts). E0404 also covers annotated accumulators.
+- `?` in a start value leaves the fn, as in a default.
 - `ast.rs`: `FnDef.accs: Vec<Param>` (start value in `default`); parsed separately from `params()`, which demands types (E0410).
 - `resolve.rs`: accumulators are locals declared after the parameters, not in `Sig` (`Sig::new(&d.params)` stays; give `Sig` a name list for the help of E0424).
   `plan_call` with the accumulators for own calls, `Slot::Keep`, E0802. Methods: `Resolved.methods` slot equals the own slot.

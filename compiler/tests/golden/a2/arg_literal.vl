@@ -1,0 +1,4 @@
+@acc(x: int = 0)
+fn g(n: int) -> int = if n == 0 then x else g(n - 1, x=1.5)
+@acc(x: int = 0)
+fn h(n: int) -> int = if n == 0 then x else h(n - 1, x='{n}')

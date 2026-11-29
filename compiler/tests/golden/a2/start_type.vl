@@ -1,0 +1,5 @@
+# A start value that is not a literal is checked when it runs.
+@acc(x: int = y)
+fn f(y: any) -> int = x
+print(f(1))
+print(f('a'))

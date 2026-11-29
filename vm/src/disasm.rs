@@ -85,6 +85,12 @@ fn proto(out: &mut String, program: &Program, p: &Proto, depth: usize) {
     } else {
         format!(" required={}", p.required)
     };
+    // `accs=` only for a fn with accumulators (A2).
+    let accs = if p.accs == 0 {
+        String::new()
+    } else {
+        format!(" accs={}", p.accs)
+    };
     // `upvals=` only for closures that capture something (M6).
     let upvals = if p.upvals.is_empty() {
         String::new()
@@ -104,7 +110,7 @@ fn proto(out: &mut String, program: &Program, p: &Proto, depth: usize) {
     };
     let _ = writeln!(
         out,
-        "{pad}function {} arity={}{required} regs={} consts={}{upvals}{overloads} protos={}{ret}   ; {}:{dl}:{dc}",
+        "{pad}function {} arity={}{required}{accs} regs={} consts={}{upvals}{overloads} protos={}{ret}   ; {}:{dl}:{dc}",
         p.name,
         p.arity,
         p.num_regs,

@@ -90,6 +90,10 @@ pub struct Proto {
     /// A call may pass `required..=arity` arguments; the VM fills the rest
     /// with `Value::Missing`, and the prologue computes their defaults.
     pub required: u8,
+    /// Number of accumulators (A2, S31). They come after the parameters, and
+    /// only own calls (`CALLOWN`, `TAILOWN`) pass them; for every other call
+    /// the prologue computes their start values.
+    pub accs: u8,
     /// Number of registers the frame needs.
     pub num_regs: u8,
     /// Instructions.
@@ -575,6 +579,7 @@ impl ProtoBuilder {
                 name: name.into(),
                 arity: 0,
                 required: 0,
+                accs: 0,
                 num_regs,
                 code: Vec::new(),
                 consts: Vec::new(),
@@ -611,6 +616,12 @@ impl ProtoBuilder {
     pub fn arity(mut self, n: u8) -> ProtoBuilder {
         self.proto.arity = n;
         self.proto.required = n;
+        self
+    }
+
+    /// Set the number of accumulators.
+    pub fn accs(mut self, n: u8) -> ProtoBuilder {
+        self.proto.accs = n;
         self
     }
 

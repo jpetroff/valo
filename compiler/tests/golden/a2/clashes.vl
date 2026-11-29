@@ -1,0 +1,17 @@
+@acc(n = 1, a = 2, a = 3)
+fn f(n: int) -> int = n + a
+
+@acc(x: itn = 1, y: int = 'a', z: str = '')
+fn g(n: int) -> int = if n == 0 then x else g(n - 1, z=3)
+
+@acc(a = b, b = 1, c = own)
+fn h(n: int) -> int
+    let own = 1
+    own
+
+@acc(n = 1)
+fn k(x: int) -> int = x
+@acc(n = 1)
+overload fn k(x: str) -> int = len(x)
+
+fn after(n: int) -> int = a

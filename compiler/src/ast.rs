@@ -23,7 +23,8 @@
 //! TypeDef { id, name, body: DefBody::{Alias(TypeExpr), Record(Vec<Param>), Class(Param)},
 //!           methods: Vec<FnDef>, span, public }
 //! FnDef { id, name, type_params, params: Vec<Param>, ret, body: Expr, span, public,
-//!         tail: Option<Span> }           `@tail` above it (S31)
+//!         tail: Option<Span>,            `@tail` above it (S31)
+//!         accs: Vec<Param> }             `@acc(a = 0)` above it (S31)
 //! Param { id, name, span, ann: Option<TypeExpr>, default: Option<Expr> }
 //! Expr { id: NodeId, span: Span, kind: ExprKind }
 //! ExprKind::Int(i64) | Float(f64) | Bool(bool) | Unit
@@ -271,6 +272,11 @@ pub struct FnDef {
     pub overload: Option<Span>,
     /// Span of the decorator `@tail` (S31): every own call must be a tail call.
     pub tail: Option<Span>,
+    /// The accumulators (S31): private values that only the fn reads and sets.
+    /// The start value is in `default`.
+    pub accs: Vec<Param>,
+    /// Span of the decorator `@acc`.
+    pub acc_span: Option<Span>,
     /// Without a body (only in the files of `std/`): declares a function
     /// written in Rust. `body` is a placeholder.
     pub native: bool,
@@ -1062,8 +1068,16 @@ impl fmt::Display for Param {
 }
 
 impl fmt::Display for FnDef {
-    /// `(fn name [T] ((x : int)) -> int body)`; `(@tail (fn …))`.
+    /// `(fn name [T] ((x : int)) -> int body)`; `(@tail (fn …))`,
+    /// `(@acc ((a = 0)) (fn …))`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if !self.accs.is_empty() {
+            f.write_str("(@acc (")?;
+            for (i, p) in self.accs.iter().enumerate() {
+                write!(f, "{}{p}", if i > 0 { " " } else { "" })?;
+            }
+            f.write_str(") ")?;
+        }
         if self.tail.is_some() {
             f.write_str("(@tail ")?;
         }
@@ -1087,7 +1101,10 @@ impl fmt::Display for FnDef {
             write!(f, " -> {r}")?;
         }
         write!(f, " {})", self.body)?;
-        for _ in [self.overload, self.tail].into_iter().flatten() {
+        for _ in [self.overload, self.tail, self.acc_span]
+            .into_iter()
+            .flatten()
+        {
             f.write_str(")")?;
         }
         Ok(())

@@ -512,8 +512,9 @@ impl<'h> Vm<'h> {
                         self.frame_mut().pc += 1;
                     }
                 }
-                OpCode::TAILCALL => {
-                    if let Some(result) = self.tail_call(ra, instr.b() as usize)? {
+                OpCode::TAILCALL | OpCode::TAILOWN => {
+                    let own = op == OpCode::TAILOWN;
+                    if let Some(result) = self.tail_call(ra, instr.b() as usize, own)? {
                         return Ok(result);
                     }
                     // Not traced: the frame now runs another function.
@@ -586,7 +587,8 @@ impl<'h> Vm<'h> {
                     let current = &self.frames.last().expect("running").closure;
                     self.stack[ra] = Value::Closure(Rc::clone(current));
                 }
-                OpCode::CALL => self.call(ra, instr.b() as usize)?,
+                OpCode::CALL => self.call(ra, instr.b() as usize, false)?,
+                OpCode::CALLOWN => self.call(ra, instr.b() as usize, true)?,
                 OpCode::LOADMISSING => self.stack[ra] = Value::Missing,
                 // Callee prologue of a defaulted parameter: skip its default
                 // expression when the caller passed a value (M4b).
@@ -934,7 +936,7 @@ impl<'h> Vm<'h> {
         Ok(None)
     }
 
-    /// `TAILCALL A B` (M5): call `R[A]` and return its result, reusing the
+    /// `TAILCALL A B` (M5), `TAILOWN A B` (`own`, A2): call `R[A]` and return its result, reusing the
     /// running frame instead of pushing one, so a loop written as tail
     /// recursion runs in constant stack space.
     ///
@@ -945,18 +947,22 @@ impl<'h> Vm<'h> {
     ///
     /// A built-in callee is simply called, then the frame returns its result.
     /// Returns `Some(result)` when `<main>` finished (only via a native).
-    fn tail_call(&mut self, ra: usize, nargs: usize) -> Result<Option<Value>, RuntimeError> {
+    fn tail_call(
+        &mut self,
+        ra: usize,
+        nargs: usize,
+        own: bool,
+    ) -> Result<Option<Value>, RuntimeError> {
         let c = match &self.stack[ra] {
             Value::Closure(c) => Rc::clone(c),
             Value::Native(_) => {
-                self.call(ra, nargs)?;
+                self.call(ra, nargs, false)?;
                 let v = std::mem::replace(&mut self.stack[ra], Value::Unit);
                 return self.do_return(v);
             }
             other => return Err(RuntimeError::not_callable(other)),
         };
-        let arity = c.proto.arity as usize;
-        check_args(&c.proto, nargs)?;
+        check_args(&c.proto, nargs, own)?;
         let base = self.frame_mut().base;
         let top = base + c.proto.num_regs as usize;
         if top > MAX_STACK {
@@ -971,7 +977,7 @@ impl<'h> Vm<'h> {
         // Drop the old function's other registers, then size the window.
         self.stack.truncate(base + nargs);
         self.stack.resize(top, Value::Unit);
-        for slot in &mut self.stack[base + nargs..base + arity] {
+        for slot in &mut self.stack[base + nargs..base + call_slots(&c.proto)] {
             *slot = Value::Missing;
         }
         let frame = self.frame_mut();
@@ -995,18 +1001,17 @@ impl<'h> Vm<'h> {
         Ok(None)
     }
 
-    /// `CALL A B`: call `R[A]` with the `nargs` arguments `R[A+1..=A+nargs]`.
+    /// `CALL A B`, `CALLOWN A B` (`own`): call `R[A]` with the `nargs` arguments `R[A+1..=A+nargs]`.
     ///
     /// - valo function: push a frame whose window starts at `A+1`; the loop
     ///   continues in the callee and `RETURN` comes back here.
     /// - built-in: move the arguments off the stack, run it, store the result
     ///   in `R[A]`.
-    fn call(&mut self, ra: usize, nargs: usize) -> Result<(), RuntimeError> {
+    fn call(&mut self, ra: usize, nargs: usize, own: bool) -> Result<(), RuntimeError> {
         match &self.stack[ra] {
             Value::Closure(c) => {
                 let c = Rc::clone(c);
-                let arity = c.proto.arity as usize;
-                check_args(&c.proto, nargs)?;
+                check_args(&c.proto, nargs, own)?;
                 if self.frames.len() >= MAX_FRAMES {
                     return Err(stack_overflow());
                 }
@@ -1018,9 +1023,9 @@ impl<'h> Vm<'h> {
                 if self.stack.len() < top {
                     self.stack.resize(top, Value::Unit);
                 }
-                // Omitted trailing (defaulted) parameters: the prologue
-                // computes their defaults (M4b).
-                for slot in &mut self.stack[base + nargs..base + arity] {
+                // Omitted trailing (defaulted) parameters, and accumulators:
+                // the prologue computes their values (M4b, A2).
+                for slot in &mut self.stack[base + nargs..base + call_slots(&c.proto)] {
                     *slot = Value::Missing;
                 }
                 self.frames.push(Frame {
@@ -1077,7 +1082,7 @@ impl<'h> Vm<'h> {
         self.stack.extend(args);
         if !is_closure {
             // A built-in runs right away; anything else is R0202.
-            self.call(ra, nargs)?;
+            self.call(ra, nargs, false)?;
             let v = std::mem::replace(&mut self.stack[ra], Value::Unit);
             self.stack.truncate(ra);
             return Ok(v);
@@ -1085,7 +1090,7 @@ impl<'h> Vm<'h> {
         if self.reentry_depth >= MAX_REENTRY {
             return Err(RuntimeError::reentry_overflow(MAX_REENTRY));
         }
-        self.call(ra, nargs)?;
+        self.call(ra, nargs, false)?;
         self.frame_mut().reentry = true;
         self.reentry_depth += 1;
         let result = self.execute();
@@ -1217,8 +1222,20 @@ fn stack_overflow() -> RuntimeError {
     RuntimeError::stack_overflow(MAX_FRAMES)
 }
 
+/// Registers that a call fills: the parameters and the accumulators.
+fn call_slots(proto: &Proto) -> usize {
+    proto.arity as usize + proto.accs as usize
+}
+
 /// `check_arg_count` for a closure. The `self` of a method is not counted.
-fn check_args(proto: &Proto, nargs: usize) -> Result<(), RuntimeError> {
+/// An own call passes every parameter and accumulator: the compiler counted.
+fn check_args(proto: &Proto, nargs: usize, own: bool) -> Result<(), RuntimeError> {
+    if own {
+        return match nargs == call_slots(proto) {
+            true => Ok(()),
+            false => Err(internal("own call with a wrong number of arguments")),
+        };
+    }
     let hidden = usize::from(proto.is_method);
     check_arg_count(
         &proto.name,
@@ -1979,6 +1996,54 @@ mod tests {
             .op(Instr::abc(OpCode::RETURN, 0, 0, 0))
             .program();
         assert_eq!(run(&p).0, Ok(Value::Int(15)));
+    }
+
+    #[test]
+    fn accumulators_start_on_outside_calls_only() {
+        // fn f(n), accumulator a = 5:
+        //   if n == 0 then a else f(n - 1, a + n)   (own call)
+        let f = |own: OpCode| {
+            ProtoBuilder::new("f", 5)
+                .arity(1)
+                .accs(1)
+                .op(Instr::asbx(OpCode::JMPIFSET, 1, 1))
+                .op(Instr::asbx(OpCode::LOADI, 1, 5))
+                .op(Instr::asbx(OpCode::LOADI, 2, 0))
+                .op(Instr::abc(OpCode::EQ, 2, 0, 2))
+                // Not equal: to the call.
+                .op(Instr::abc(OpCode::TEST, 2, 0, 0))
+                .op(Instr::sj(OpCode::JMP, 1))
+                .op(Instr::abc(OpCode::RETURN, 1, 0, 0))
+                .op(Instr::abc(OpCode::GETSELF, 2, 0, 0))
+                .op(Instr::asbx(OpCode::LOADI, 3, 1))
+                .op(Instr::abc(OpCode::SUB, 3, 0, 3))
+                .op(Instr::abc(OpCode::ADD, 4, 1, 0))
+                .op(Instr::abc(own, 2, 2, 0))
+                .op(Instr::abc(OpCode::RETURN, 2, 0, 0))
+                .build()
+        };
+        let main = |f: Proto, call: OpCode, nargs: u8| {
+            ProtoBuilder::new("<main>", 3)
+                .proto(f)
+                .op(Instr::abx(OpCode::CLOSURE, 0, 0))
+                .op(Instr::asbx(OpCode::LOADI, 1, 4))
+                .op(Instr::asbx(OpCode::LOADI, 2, 100))
+                .op(Instr::abc(call, 0, nargs, 0))
+                .op(Instr::abc(OpCode::RETURN, 0, 0, 0))
+                .program()
+        };
+        for own in [OpCode::TAILOWN, OpCode::CALLOWN] {
+            // 5 + 4 + 3 + 2 + 1
+            let r = run(&main(f(own), OpCode::CALL, 1)).0;
+            assert_eq!(r, Ok(Value::Int(15)));
+            let r = run(&main(f(own), OpCode::CALLOWN, 2)).0;
+            assert_eq!(r, Ok(Value::Int(110)));
+        }
+        // From outside, an accumulator is one argument too many (R0207).
+        let e = run(&main(f(OpCode::TAILOWN), OpCode::CALL, 2))
+            .0
+            .unwrap_err();
+        assert_eq!(e.kind.code(), "R0207");
     }
 
     #[test]

@@ -121,7 +121,12 @@ pub const E_CODES: &[(&str, &str)] = &[
     ("E0704", "wrong arguments of a constructor"),
     // recursion
     ("E0801", "own call in a `@tail` fn that is not a tail call"),
+    (
+        "E0802",
+        "own call that is no tail call and does not name every accumulator",
+    ),
     ("E0803", "unknown, repeated or misplaced decorator"),
+    ("E0804", "malformed `@acc`"),
 ];
 
 /// Codes in `E_CODES` that are no longer produced.

@@ -221,6 +221,11 @@ opcodes! {
     /// `R[A]` = method `K[Bx]` of the type of `R[A+1]`. If a wrapped value has
     /// the method, `R[A+1]` becomes that value (C2).
     METHOD = 45, ABx;
+    /// `CALL` of a fn by itself with all `B` parameters and accumulators
+    /// (A2, S31). Their number is not checked.
+    CALLOWN = 46, AB;
+    /// `TAILCALL`, likewise (A2).
+    TAILOWN = 47, AB;
 }
 
 // RUST: implementing `fmt::Display` makes `OpCode` usable in `format!("{op}")`.

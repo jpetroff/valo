@@ -1,0 +1,9 @@
+error[E0401]: accumulator x of f: expected int, got str ('a')
+   ╭─[ start_literal.vl:1:15 ]
+   │
+ 1 │ @acc(x: int = 'a', y: list[str] = [])
+   │         ─┬─   ─┬─  
+   │          ╰───────── annotation
+   │                │   
+   │                ╰─── this is str
+───╯

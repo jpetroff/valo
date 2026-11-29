@@ -1,0 +1,10 @@
+error[R0207]: `fib` takes 1 argument but 2 were given
+   ╭─[ positional.vl:5:26 ]
+   │
+ 5 │ fn call(f: any) -> any = f(10, 1)
+   │                          ────┬───  
+   │                              ╰───── wrong number of arguments
+───╯
+stack trace (most recent call first):
+  0: call   at positional.vl:5:26
+  1: <main> at positional.vl:6:7

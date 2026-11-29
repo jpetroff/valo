@@ -1,0 +1,26 @@
+error[E0401]: accumulator x of g: expected int, got float (1.5)
+   ╭─[ arg_literal.vl:2:56 ]
+   │
+ 2 │ fn g(n: int) -> int = if n == 0 then x else g(n - 1, x=1.5)
+   │                                                        ─┬─  
+   │                                                         ╰─── this is float
+   │
+   ├─[ arg_literal.vl:2:56 ]
+   │
+ 1 │ @acc(x: int = 0)
+   │         ─┬─  
+   │          ╰─── annotation
+───╯
+error[E0404]: accumulator x of h: expected int, got str
+   ╭─[ arg_literal.vl:4:56 ]
+   │
+ 4 │ fn h(n: int) -> int = if n == 0 then x else h(n - 1, x='{n}')
+   │                                                        ──┬──  
+   │                                                          ╰──── this is str
+   │
+   ├─[ arg_literal.vl:4:56 ]
+   │
+ 3 │ @acc(x: int = 0)
+   │         ─┬─  
+   │          ╰─── annotation
+───╯

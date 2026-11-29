@@ -1,0 +1,93 @@
+error[E0802]: this call of `naive` must name the accumulators `a` and `b`
+   ╭─[ not_named.vl:2:48 ]
+   │
+ 2 │ fn naive(n: int) -> int = if n < 2 then n else naive(n - 1) + naive(n - 2, b=1)
+   │                                                ──────┬───── ─────────┬─────────  
+   │                                                      ╰─────────────────────────── its result is still needed
+   │                                                                      │           
+   │                                                                      ╰─────────── by this operation
+   │ 
+   │ Help: only a tail call keeps what it does not name: write `a=a, b=b` to carry on, or start values to start over
+───╯
+error[E0802]: this call of `naive` must name the accumulator `a`
+   ╭─[ not_named.vl:2:63 ]
+   │
+ 2 │ fn naive(n: int) -> int = if n < 2 then n else naive(n - 1) + naive(n - 2, b=1)
+   │                                                ───────┬────── ────────┬────────  
+   │                                                       ╰────────────────────────── by this operation
+   │                                                                       │          
+   │                                                                       ╰────────── its result is still needed
+   │ 
+   │ Help: only a tail call keeps what it does not name: write `a=a` to carry on, or start values to start over
+───╯
+error[E0802]: this call of `in_lambda` must name the accumulator `depth`
+   ╭─[ not_named.vl:5:56 ]
+   │
+ 5 │ fn in_lambda(n: int) -> list[any] = map(range(n), k => in_lambda(k))
+   │                                                        ──────┬─────  
+   │                                                              ╰─────── a call inside a lambda is no tail call of `in_lambda`
+   │ 
+   │ Help: only a tail call keeps what it does not name: write `depth=depth` to carry on, or start values to start over
+───╯
+error[E0802]: this call of `partial` must name the accumulator `depth`
+   ╭─[ not_named.vl:8:38 ]
+   │
+ 8 │ fn partial(n: int) -> (int -> any) = partial(_)
+   │                                      ─────┬────  
+   │                                           ╰────── a call inside a partial is no tail call of `partial`
+   │ 
+   │ Help: only a tail call keeps what it does not name: write `depth=depth` to carry on, or start values to start over
+───╯
+error[E0802]: this call of `start` must name the accumulator `a`
+    ╭─[ not_named.vl:11:27 ]
+    │
+ 11 │ fn start(n: int, k: int = start(0)) -> int = k
+    │                           ────┬───  
+    │                               ╰───── it runs before the body
+    │ 
+    │ Help: pass start values
+────╯
+error[E0802]: this call of `arg` must name the accumulators `b` and `c`
+    ╭─[ not_named.vl:14:51 ]
+    │
+ 14 │ fn arg(n: int) -> int = if n == 0 then a else arg(arg(n - 1, a=1))
+    │                                               ─┬─ ───────┬───────  
+    │                                                ╰─────────────────── as an argument of this call
+    │                                                          │         
+    │                                                          ╰───────── its result is still needed
+    │ 
+    │ Help: only a tail call keeps what it does not name: write `b=b, c=c` to carry on, or start values to start over
+────╯
+error[E0802]: this call of `tried` must name the accumulator `r`
+    ╭─[ not_named.vl:17:59 ]
+    │
+ 17 │ fn tried(n: int) -> int ! err = if n == 0 then ok(r) else tried(n - 1)?
+    │                                                           ──────┬─────┬  
+    │                                                                 ╰──────── its result is still needed
+    │                                                                       │  
+    │                                                                       ╰── by this `?`
+    │ 
+    │ Help: only a tail call keeps what it does not name: write `r=r` to carry on, or start values to start over
+────╯
+error[E0802]: this call of `t->m` must name the accumulator `sum`
+    ╭─[ not_named.vl:22:29 ]
+    │
+ 22 │     fn m(o: t) -> int = 1 + o->m(self)
+    │                         ─┬─ ─────┬────  
+    │                          ╰────────────── by this operation
+    │                                  │      
+    │                                  ╰────── its result is still needed
+    │ 
+    │ Help: only a tail call keeps what it does not name: write `sum=sum` to carry on, or start values to start over
+────╯
+error[E0801]: `fact` is `@tail`, but this call is not the last thing it does
+    ╭─[ not_named.vl:27:52 ]
+    │
+ 27 │ fn fact(n: int) -> int = if n == 0 then r else n * fact(n - 1)
+    │                                                ─┬─ ─────┬─────  
+    │                                                 ╰─────────────── by this operation
+    │                                                         │       
+    │                                                         ╰─────── its result is still needed
+    │ 
+    │ Help: carry the rest in an accumulator: `@acc(r = 1)`, then `fact(n - 1, r=…)`
+────╯

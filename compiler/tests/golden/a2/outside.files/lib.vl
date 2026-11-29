@@ -1,0 +1,11 @@
+@acc(r = 0)
+pub fn triangle(n: int) -> int
+    if n == 0: r
+    else: triangle(n - 1, r=r + n)
+
+pub def counter as
+    step: int
+    @acc(at = self.step)
+    fn run(n: int) -> int
+        if n == 0: at
+        else: self->run(n - 1, at=at + self.step)

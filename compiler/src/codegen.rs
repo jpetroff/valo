@@ -301,15 +301,7 @@ fn compile_family(
     let mut diags = Vec::new();
     let mut regs = Vec::new();
     for d in &defs {
-        match compile_function(
-            &name,
-            d.name_span,
-            &d.params,
-            d.ret.as_ref(),
-            &d.body,
-            resolved,
-            sm,
-        ) {
+        match compile_function(&name, d.name_span, Source::of(d), resolved, sm) {
             Ok(p) => {
                 let k = fs.child(p, d.name_span);
                 let r = fs.alloc(d.name_span);
@@ -391,21 +383,46 @@ fn compile_family(
     Ok(())
 }
 
+/// What a function consists of.
+#[derive(Clone, Copy)]
+struct Source<'e> {
+    params: &'e [Param],
+    /// The accumulators (S31).
+    accs: &'e [Param],
+    ret: Option<&'e TypeExpr>,
+    body: &'e Expr,
+}
+
+impl<'e> Source<'e> {
+    fn of(d: &'e FnDef) -> Source<'e> {
+        Source {
+            params: &d.params,
+            accs: &d.accs,
+            ret: d.ret.as_ref(),
+            body: &d.body,
+        }
+    }
+}
+
 /// Compile one function (a `fn`, a local `fn` or a lambda) into its own
-/// prototype: parameters in `R0..`, the body into the next register, then
+/// prototype: parameters, then accumulators (S31) in `R0..`, the body into the next register, then
 /// `RETURN`. Its captures (`Proto::upvals`) are filled in by the enclosing
 /// function (`FuncState::closure`), which knows their registers.
 fn compile_function(
     name: &str,
     def_span: Span,
-    params: &[Param],
-    ret: Option<&TypeExpr>,
-    body: &Expr,
+    source: Source<'_>,
     resolved: &Resolved,
     sm: &SourceMap,
 ) -> Result<Proto, Vec<Diagnostic>> {
+    let Source {
+        params,
+        accs,
+        ret,
+        body,
+    } = source;
     let mut fs = FuncState::new(name, def_span, resolved, sm);
-    for p in params {
+    for p in params.iter().chain(accs) {
         let r = fs.alloc(p.span);
         if let Some(Some(Res::Local(b))) = resolved.lets.get(&p.id).copied() {
             fs.declare_local(b, r);
@@ -417,7 +434,10 @@ fn compile_function(
         .filter(|p| p.default.is_none())
         .count()
         .min(255) as u8;
-    fs.prologue(params, "parameter", name);
+    fs.proto.accs = accs.len().min(255) as u8;
+    fs.prologue(params, 0, "parameter", name);
+    // After the checks of the parameters: a start value may use them.
+    fs.prologue(accs, params.len(), "accumulator", name);
     fs.proto.ret_type = ret
         .map(|t| resolved.types().lower(t))
         .filter(|t| !t.accepts_all());
@@ -453,7 +473,7 @@ fn compile_constructor(
         DefBody::Record(_) => "field",
         _ => "parameter",
     };
-    fs.prologue(fields, what, name);
+    fs.prologue(fields, 0, what, name);
     let Ok(bx) = u16::try_from(id.0) else {
         return Err(vec![Diagnostic::new(
             "E0301",
@@ -526,15 +546,18 @@ impl<'r> FuncState<'r> {
     ///
     /// Then the annotation checks (M10), so that defaults are checked too. In
     /// the callee, so calls through a value are covered as well.
-    fn prologue(&mut self, params: &[Param], what: &str, name: &str) {
-        for (i, p) in params.iter().enumerate() {
+    ///
+    /// The start values of accumulators (A2) are computed and checked likewise.
+    /// `first`: the register of `params[0]`.
+    fn prologue(&mut self, params: &[Param], first: usize, what: &str, name: &str) {
+        for (i, p) in (first..).zip(params) {
             let Some(default) = &p.default else { continue };
             let at = self.proto.code.len();
             self.emit(Instr::asbx(OpCode::JMPIFSET, i as u8, 0), p.span);
             self.expr(default, i as u8);
             self.patch_sbx(at);
         }
-        for (i, p) in params.iter().enumerate() {
+        for (i, p) in (first..).zip(params) {
             // (`self` is of the right type: that is how the method was found.)
             if let Some(ann) = p.ann.as_ref().filter(|_| p.name != SELF) {
                 let what = format!("{what} {} of {name}", p.name);
@@ -556,6 +579,7 @@ impl<'r> FuncState<'r> {
                 name: name.into(),
                 arity: 0,
                 required: 0,
+                accs: 0,
                 num_regs: 0,
                 code: Vec::new(),
                 consts: Vec::new(),
@@ -1109,15 +1133,13 @@ impl<'r> FuncState<'r> {
             (LambdaOrigin::Source, Some(b)) => b.to_string(),
             (LambdaOrigin::Source, None) => format!("<lambda@{line}:{col}>"),
         };
-        match compile_function(
-            &name,
-            e.span,
-            &l.params,
-            None,
-            &l.body,
-            self.resolved,
-            self.sm,
-        ) {
+        let source = Source {
+            params: &l.params,
+            accs: &[],
+            ret: None,
+            body: &l.body,
+        };
+        match compile_function(&name, e.span, source, self.resolved, self.sm) {
             Ok(p) => self.closure(e.id, p, e.span, dst),
             Err(ds) => self.diags.extend(ds),
         }
@@ -1183,13 +1205,26 @@ impl<'r> FuncState<'r> {
         let mut from_spread = Vec::new();
         let mut from_spread_field = 0;
         let mut spread = None;
+        // Accumulators that keep their value: their register, and where to.
+        let mut keep = Vec::new();
+        let mut accs = 0;
+        let own = self.resolved.own_calls.get(&e.id).copied();
+        if let Some(own) = own.filter(|own| !own.nested) {
+            assert_eq!(own.tail, tail, "the resolver knows the tail positions");
+        }
         let nslots = match self.resolved.calls.get(&e.id) {
             Some(plan) => {
-                for slot in &plan.slots {
+                accs = plan.accs;
+                for (k, slot) in plan.slots.iter().enumerate() {
                     let r = self.alloc(e.span);
                     match *slot {
                         Slot::Arg(i) => reg_of[i] = Some(r),
                         Slot::Missing => missing.push(r),
+                        // Only in a tail own call: the frame is the fn's.
+                        Slot::Keep => {
+                            let hidden = usize::from(receiver.is_some());
+                            keep.push(((k + hidden) as u8, r));
+                        }
                         Slot::Spread => from_spread.push((from_spread_field, r)),
                     }
                     from_spread_field += 1;
@@ -1258,9 +1293,17 @@ impl<'r> FuncState<'r> {
         for r in missing {
             self.emit(Instr::abc(OpCode::LOADMISSING, r, 0, 0), e.span);
         }
+        for (from, r) in keep {
+            self.emit(Instr::abc(OpCode::MOVE, r, from, 0), e.span);
+        }
         // In tail position the callee replaces this frame and returns to our
         // caller itself (M5); nothing after the TAILCALL runs.
-        let op = if tail { OpCode::TAILCALL } else { OpCode::CALL };
+        let op = match (tail, accs > 0) {
+            (true, false) => OpCode::TAILCALL,
+            (false, false) => OpCode::CALL,
+            (true, true) => OpCode::TAILOWN,
+            (false, true) => OpCode::CALLOWN,
+        };
         self.emit(Instr::abc(op, base, nslots.min(255) as u8, 0), e.span);
         if base != dst {
             // After a TAILCALL nothing runs: no copy to dst.
@@ -1290,9 +1333,7 @@ impl<'r> FuncState<'r> {
         let mut proto = compile_function(
             &resolved.globals[g.0 as usize].name,
             d.name_span,
-            &d.params,
-            d.ret.as_ref(),
-            &d.body,
+            Source::of(d),
             resolved,
             self.sm,
         )?;
@@ -1352,9 +1393,7 @@ impl<'r> FuncState<'r> {
                     match compile_function(
                         &d.name,
                         d.name_span,
-                        &d.params,
-                        d.ret.as_ref(),
-                        &d.body,
+                        Source::of(d),
                         self.resolved,
                         self.sm,
                     ) {
@@ -1913,6 +1952,19 @@ mod tests {
     }
 
     // Snapshot: src/snapshots/valo_compiler__codegen__tests__tail_calls.snap
+    #[test]
+    fn accumulators() {
+        // Start values after the checks of the parameters; own calls pass
+        // everything, a kept one by MOVE; a call from a lambda is no tail call
+        // of the fn.
+        insta::assert_snapshot!(disasm(
+            "@acc(a = n, b: int = a)\nfn f(n: int, k: int = 1) -> int\n    if n == 0: a\n    \
+             elif n < 0: f(n, a=0, b=b) + k\n    elif n > 9: map([n], m => f(m, b=1, a=a))[0]\n    \
+             else: f(n - 1, b=a)\n\
+             def d as\n    x: int\n    @acc(s = self.x)\n    fn m(n: int) -> int = self->m(n)\nf(3)"
+        ));
+    }
+
     #[test]
     fn tail_calls() {
         // Tail calls in both branches and at the end of a block; the call in
