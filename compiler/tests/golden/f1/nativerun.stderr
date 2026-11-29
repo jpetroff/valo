@@ -1,0 +1,11 @@
+error[R0204]: parameter f of app: expected int -> int, got function (<native str/1>)
+   ╭─[ nativerun.vl:1:8 ]
+   │
+ 1 │ fn app(f: int -> int, n: int) -> int = f(n)
+   │        ──────┬──────  
+   │              ╰──────── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: app    at nativerun.vl:1:8
+     (... 1 tail call elided ...)
+  1: <main> at nativerun.vl:4:7

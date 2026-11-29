@@ -1,0 +1,13 @@
+error[E0205]: `f` takes 1 argument but 2 were given
+   ╭─[ nestedcount.vl:3:19 ]
+   │
+ 3 │     let g = () => f(1, 2)
+   │                   ───┬───  
+   │                      ╰───── called with 2 arguments
+   │
+   ├─[ nestedcount.vl:3:19 ]
+   │
+ 2 │ fn m(f: int -> int) -> int
+   │      ┬  
+   │      ╰── its type is declared here
+───╯

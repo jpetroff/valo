@@ -1,0 +1,12 @@
+# The body of a generic fn may not keep its promise (S20), so a method of the
+# result is looked up when the program runs.
+def disk as
+    host: str
+    fn name() -> str = self.host
+def other as
+    size: int
+    fn name() -> str = 'size {self.size}'
+fn lie[T](x: any) -> T = x
+fn use(f: any -> disk, x: any) -> str = f(x)->name()
+print(use(lie, disk(host='a')))
+print(use(lie, other(size=3)))

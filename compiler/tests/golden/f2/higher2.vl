@@ -1,0 +1,3 @@
+fn app(f: int -> int, n: int) -> int = f(n)
+fn h(g: (int -> int) -> int) -> int = g(x => 'no')
+print(h(f => f(1)))

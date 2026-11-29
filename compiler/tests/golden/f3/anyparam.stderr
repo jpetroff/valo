@@ -1,0 +1,13 @@
+error[E0404]: parameter f of a: expected any -> int, got int -> int
+   ╭─[ anyparam.vl:4:9 ]
+   │
+ 4 │ print(a(sq))
+   │         ─┬  
+   │          ╰── this is int -> int
+   │
+   ├─[ anyparam.vl:4:9 ]
+   │
+ 3 │ fn a(f: any -> int) -> int = f('a')
+   │         ─────┬────  
+   │              ╰────── annotation
+───╯

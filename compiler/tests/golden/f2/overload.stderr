@@ -1,0 +1,12 @@
+error[R0204]: parameter f of use: expected int -> int, got function (<fn <lambda@8:11>/1>)
+   ╭─[ overload.vl:2:8 ]
+   │
+ 2 │ fn use(f: int -> int, x: int) -> int = f(x)
+   │        ──────┬──────  
+   │              ╰──────── does not match the annotation
+───╯
+  its signature is any -> any
+  help: its result is not declared; give it a type: `let f: int -> int = …`
+stack trace (most recent call first):
+  0: use    at overload.vl:2:8
+  1: <main> at overload.vl:8:7

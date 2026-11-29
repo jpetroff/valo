@@ -1,0 +1,13 @@
+error[E0404]: parameter f of app: expected int -> int, got any -> str
+   ╭─[ native.vl:2:11 ]
+   │
+ 2 │ print(app(str, 3))
+   │           ─┬─  
+   │            ╰─── this is any -> str
+   │
+   ├─[ native.vl:2:11 ]
+   │
+ 1 │ fn app(f: int -> int, n: int) -> int = f(n)
+   │           ─────┬────  
+   │                ╰────── annotation
+───╯

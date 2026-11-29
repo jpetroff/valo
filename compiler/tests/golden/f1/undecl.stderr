@@ -1,0 +1,12 @@
+error[R0204]: parameter f of app: expected int -> int, got function (<fn g/1>)
+   ╭─[ undecl.vl:1:8 ]
+   │
+ 1 │ fn app(f: int -> int, n: int) -> int = f(n)
+   │        ──────┬──────  
+   │              ╰──────── does not match the annotation
+───╯
+  its signature is any -> any
+  help: its result is not declared; give it a type: `let g: int -> int = …`
+stack trace (most recent call first):
+  0: app    at undecl.vl:1:8
+  1: <main> at undecl.vl:4:7

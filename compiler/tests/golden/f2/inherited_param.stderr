@@ -1,0 +1,11 @@
+error[R0204]: parameter n of <lambda@6:11>: expected int, got str ('a')
+   ╭─[ inherited_param.vl:6:11 ]
+   │
+ 6 │ print(app(n => 1, 'a'))
+   │           ┬  
+   │           ╰── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: <lambda@6:11> at inherited_param.vl:6:11
+     (... 2 tail calls elided ...)
+  1: <main>        at inherited_param.vl:6:7

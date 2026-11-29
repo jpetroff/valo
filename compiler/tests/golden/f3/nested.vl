@@ -1,0 +1,7 @@
+fn app(f: int -> int, n: int) -> int = f(n)
+fn m(f: int -> int) -> int
+    fn inner() -> int
+        fn deep() -> int = f('a')
+        deep()
+    inner()
+print(m(x => x))

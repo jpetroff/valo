@@ -1,0 +1,7 @@
+error[E0401]: argument 1 of this function: expected int, got str ('a')
+   ╭─[ fieldcall.vl:5:13 ]
+   │
+ 5 │ print(o.inc('a'))
+   │             ─┬─  
+   │              ╰─── this is str
+───╯

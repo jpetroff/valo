@@ -92,9 +92,10 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use valo_vm::builtins::NATIVES;
 use valo_vm::chunk::{
-    Const, FileDesc, GlobalDesc, GlobalKind, LocalInfo, NativeId, Program, Proto, SrcSpan, Type,
-    TypeCheck, TypeId, UpvalDesc, UpvalSrc,
+    Const, FileDesc, FnSig, GlobalDesc, GlobalKind, LocalInfo, NativeId, Program, Proto, SrcSpan,
+    Type, TypeCheck, TypeId, UpvalDesc, UpvalSrc,
 };
 use valo_vm::opcode::{Instr, MAX_SJ, MIN_SJ, OpCode};
 use valo_vm::value::Value;
@@ -105,11 +106,14 @@ use crate::ast::{
     TypeExpr, UnaryOp,
 };
 use crate::diagnostic::Diagnostic;
+use crate::headers;
 use crate::modules::Module;
 use crate::pattern::{always_taken, is_irrefutable};
-use crate::resolve::{BindingId, CaptureFrom, Family, GlobalId, GlobalSlot, Res, Resolved, Slot};
+use crate::resolve::{
+    BindingId, CaptureFrom, Family, GlobalId, GlobalSlot, LambdaTypes, Res, Resolved, Slot,
+};
 use crate::span::{SourceMap, Span};
-use crate::types::{literal_mismatch, literal_value};
+use crate::types::{Types, literal_mismatch, literal_value};
 
 /// Code generation options.
 #[derive(Debug, Clone, Copy, Default)]
@@ -154,6 +158,7 @@ pub fn compile(
             })
             .collect(),
         types: resolved.types.clone(),
+        natives: (0..NATIVES.len()).map(native_sig).collect(),
         files: sm
             .files()
             .iter()
@@ -301,9 +306,11 @@ fn compile_family(
     };
     let mut diags = Vec::new();
     let mut regs = Vec::new();
+    let mut sigs = Vec::new();
     for d in &defs {
         match compile_function(&name, d.name_span, Source::of(d), resolved, sm) {
             Ok(p) => {
+                sigs.extend(p.sigs.iter().cloned());
                 let k = fs.child(p, d.name_span);
                 let r = fs.alloc(d.name_span);
                 fs.emit(Instr::abx(OpCode::CLOSURE, r, k), d.name_span);
@@ -325,6 +332,7 @@ fn compile_family(
         .collect();
     ds.proto.arity = arity;
     ds.proto.required = required.len().min(255) as u8;
+    ds.proto.sigs = sigs;
     ds.proto.overloads = resolved
         .sig(Res::Global(g))
         .map(|s| &s.overloads[..])
@@ -384,6 +392,69 @@ fn compile_family(
     Ok(())
 }
 
+/// The declared types of parameters (S32).
+fn declared_params(params: &[Param], types: Types<'_>) -> Vec<Type> {
+    let lower = |p: &Param| p.ann.as_ref().map_or(Type::Any, |t| types.lower(t));
+    params.iter().map(lower).collect()
+}
+
+/// The signature of a function (S32).
+fn signature(
+    params: &[Param],
+    ret: Option<&TypeExpr>,
+    types: Option<&LambdaTypes>,
+    all: Types<'_>,
+) -> FnSig {
+    let mut sig = FnSig {
+        params: declared_params(params, all),
+        ret: ret.map_or(Type::Any, |t| all.lower(t)),
+        declared: ret.is_some(),
+    };
+    let Some(t) = types else { return sig };
+    // What a lambda inherits from a type variable is not "any type you
+    // like", as in a generic fn: it is not known.
+    let known = |u: &Type| if t.checked { erased(u) } else { u.clone() };
+    for ((p, own), u) in params.iter().zip(&mut sig.params).zip(&t.params) {
+        if p.ann.is_none() {
+            *own = known(u);
+        }
+    }
+    FnSig {
+        ret: known(&t.ret),
+        declared: true,
+        ..sig
+    }
+}
+
+/// `t` with `any` for its type variables, but not for those that say what a
+/// function in it takes.
+fn erased(t: &Type) -> Type {
+    let all = |ts: &[Type]| ts.iter().map(erased).collect();
+    let one = |t: &Type| Box::new(erased(t));
+    match t {
+        Type::Var(_) => Type::Any,
+        Type::List(t) => Type::List(one(t)),
+        Type::Tuple(ts) => Type::Tuple(all(ts)),
+        Type::Dict(k, v) => Type::Dict(one(k), one(v)),
+        Type::Union(_) if t.accepts_all() => Type::Any,
+        Type::Union(ts) => Type::Union(all(ts)),
+        Type::Result(t, e) => Type::Result(one(t), e.clone()),
+        Type::Fn(params, ret) => Type::Fn(params.clone(), one(ret)),
+        other => other.clone(),
+    }
+}
+
+/// The declared types of a built-in, from its header. (`self` of a method is
+/// not counted: `NativeDef::required`.)
+pub(crate) fn native_sig(i: usize) -> FnSig {
+    let (native, def) = (&NATIVES[i], &headers::header(i).def);
+    FnSig {
+        params: declared_params(&def.params[native.hidden()..], Types::BUILTIN),
+        ret: (def.ret.as_ref()).map_or(Type::Any, |t| Types::BUILTIN.lower(t)),
+        declared: true,
+    }
+}
+
 /// What a function consists of.
 #[derive(Clone, Copy)]
 struct Source<'e> {
@@ -392,6 +463,8 @@ struct Source<'e> {
     accs: &'e [Param],
     ret: Option<&'e TypeExpr>,
     body: &'e Expr,
+    /// Of a lambda: the types it has besides its annotations (S32).
+    types: Option<&'e LambdaTypes>,
 }
 
 impl<'e> Source<'e> {
@@ -401,6 +474,7 @@ impl<'e> Source<'e> {
             accs: &d.accs,
             ret: d.ret.as_ref(),
             body: &d.body,
+            types: None,
         }
     }
 }
@@ -421,6 +495,7 @@ fn compile_function(
         accs,
         ret,
         body,
+        types,
     } = source;
     let mut fs = FuncState::new(name, def_span, resolved, sm);
     for p in params.iter().chain(accs) {
@@ -436,13 +511,17 @@ fn compile_function(
         .count()
         .min(255) as u8;
     fs.proto.accs = accs.len().min(255) as u8;
-    fs.prologue(params, 0, "parameter", name);
+    let checked = types.filter(|t| t.checked);
+    let inherited = checked.map_or(&[][..], |t| &t.params[..]);
+    fs.prologue(params, 0, "parameter", name, inherited);
     // After the checks of the parameters: a start value may use them.
-    fs.prologue(accs, params.len(), "accumulator", name);
+    fs.prologue(accs, params.len(), "accumulator", name, &[]);
     fs.body_start = fs.proto.code.len();
     fs.proto.ret_type = ret
         .map(|t| resolved.types().lower(t))
+        .or_else(|| checked.map(|t| t.ret.clone()))
         .filter(|t| !t.accepts_all());
+    fs.proto.sigs = vec![signature(params, ret, types, resolved.types())];
     let dst = fs.alloc(body.span);
     // The body is in tail position: a call there becomes TAILCALL (M5).
     fs.expr_at(body, dst, true);
@@ -475,7 +554,12 @@ fn compile_constructor(
         DefBody::Record(_) => "field",
         _ => "parameter",
     };
-    fs.prologue(fields, 0, what, name);
+    fs.prologue(fields, 0, what, name, &[]);
+    fs.proto.sigs = vec![FnSig {
+        params: declared_params(fields, resolved.types()),
+        ret: resolved.types().named(id),
+        declared: true,
+    }];
     let Ok(bx) = u16::try_from(id.0) else {
         return Err(vec![Diagnostic::new(
             "E0301",
@@ -567,7 +651,16 @@ impl<'r> FuncState<'r> {
     ///
     /// The start values of accumulators (A2) are computed and checked likewise.
     /// `first`: the register of `params[0]`.
-    fn prologue(&mut self, params: &[Param], first: usize, what: &str, name: &str) {
+    ///
+    /// `inherited`: the types of a lambda's parameters (S32), or empty.
+    fn prologue(
+        &mut self,
+        params: &[Param],
+        first: usize,
+        what: &str,
+        name: &str,
+        inherited: &[Type],
+    ) {
         for (i, p) in (first..).zip(params) {
             let Some(default) = &p.default else { continue };
             let at = self.proto.code.len();
@@ -585,6 +678,11 @@ impl<'r> FuncState<'r> {
                 self.check_literal(ann, &what, p.default.as_ref());
                 let k = self.check_annotation(ann, &what, i as u8, span);
                 self.slot_checks.push(k);
+            } else if let Some(t) = inherited.get(i - first).filter(|t| !t.accepts_all()) {
+                let what = format!("{what} {} of {name}", p.name);
+                let k = self.check(t.clone(), &what, p.span);
+                self.emit(Instr::abx(OpCode::CHECKTYPE, i as u8, k), p.span);
+                self.slot_checks.push(Some(k));
             } else {
                 self.slot_checks.push(None);
             }
@@ -614,6 +712,7 @@ impl<'r> FuncState<'r> {
                 ret_type: None,
                 overloads: Vec::new(),
                 is_method: false,
+                sigs: Vec::new(),
             },
             free_reg: 0,
             max_reg: 0,
@@ -1171,6 +1270,7 @@ impl<'r> FuncState<'r> {
             accs: &[],
             ret: None,
             body: &l.body,
+            types: self.resolved.lambda_types.get(&e.id),
         };
         match compile_function(&name, e.span, source, self.resolved, self.sm) {
             Ok(p) => self.closure(e.id, p, e.span, dst),

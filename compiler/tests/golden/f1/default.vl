@@ -1,0 +1,5 @@
+fn app(f: int -> int, n: int) -> int = f(n)
+fn df(a: int, b: int = 2) -> int = a + b
+print(app(df, 1))
+fn w(f: (int, int) -> int) -> int = f(1, 2)
+print(w(df))

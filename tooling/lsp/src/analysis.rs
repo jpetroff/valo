@@ -338,7 +338,11 @@ impl Analysis {
                 let kind = if param { "" } else { "let " };
                 match ann {
                     Some(t) => format!("{kind}{name}: {}", self.sm.slice(t)),
-                    None => format!("{kind}{name}"),
+                    // A lambda's parameter may have a type all the same (S32).
+                    None => match res.binding().and_then(|b| self.resolved.inherited.get(&b)) {
+                        Some(t) => format!("{kind}{name}: {t}"),
+                        None => format!("{kind}{name}"),
+                    },
                 }
             }
         }

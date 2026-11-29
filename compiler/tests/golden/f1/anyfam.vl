@@ -1,0 +1,4 @@
+fn app(f: int -> int, n: int) -> int = f(n)
+fn zz(a: str) -> str = a
+overload fn zz(a: bool) -> bool = a
+print(app(zz, 1))

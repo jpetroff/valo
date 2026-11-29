@@ -1,0 +1,4 @@
+fn app(f: int -> int, n: int) -> int = f(n)
+fn hh(x: int) -> int = x
+let g = x => hh(x)
+print(app(g, 3))

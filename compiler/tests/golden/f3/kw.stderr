@@ -1,0 +1,9 @@
+error[E0422]: keyword arguments need a function known at compile time
+   ╭─[ kw.vl:2:32 ]
+   │
+ 2 │ fn m(f: int -> int) -> int = f(x=1)
+   │                                ┬  
+   │                                ╰── the callee here is a computed value
+   │ 
+   │ Help: call a top-level fn or a built-in by its name, or pass the arguments by position
+───╯

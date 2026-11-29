@@ -14,6 +14,7 @@
 //! | [`disasm`]      | bytecode → readable text (`--dump bytecode`)                     | 05-bytecode-format |
 //! | [`value`]       | runtime values (`Value`)                                         | 07-virtual-machine |
 //! | [`vm`]          | the interpreter loop (`Vm`), arithmetic semantics                | 07-virtual-machine |
+//! | [`signature`]   | whether a function fits a function type (S32)                    | 07-virtual-machine |
 //! | [`host`]        | the door to the outside world (`Host`, `StdHost`, `TestHost`)    | 07-virtual-machine |
 //! | [`error`]       | runtime errors (`RuntimeError`, `ErrorKind`, `R####` codes)      | 08-errors-and-diagnostics |
 //! | [`builtins`]    | native functions (`print`, `int`, `float`)                       | 07-virtual-machine |
@@ -41,6 +42,7 @@ pub mod error;
 pub mod host;
 pub mod json;
 pub mod opcode;
+pub mod signature;
 pub mod suggest;
 pub mod value;
 pub mod vm;

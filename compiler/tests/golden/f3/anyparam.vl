@@ -1,0 +1,4 @@
+fn app(f: int -> int, n: int) -> int = f(n)
+fn sq(x: int) -> int = x
+fn a(f: any -> int) -> int = f('a')
+print(a(sq))

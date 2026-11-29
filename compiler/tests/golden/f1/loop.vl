@@ -1,0 +1,10 @@
+# Tail calls with function parameters run in constant stack space.
+fn down(n: int, k: int -> int) -> int = if n == 0 then k(0) else step(n, k)
+fn step(n: int, k: int -> int) -> int = down(n - 1, k)
+print(down(200000, x => x + 1))
+fn own(n: int, k: int -> int) -> int = if n == 0 then k(7) else own(n - 1, k)
+print(own(200000, x => x))
+fn bounce(n: int, f: int -> int) -> int
+    let next = (m: int) => bounce(m, f)
+    if n == 0 then f(n) else next(n - 1)
+print(bounce(100000, x => x + 3))

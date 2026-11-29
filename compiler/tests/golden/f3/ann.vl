@@ -1,0 +1,2 @@
+fn app(f: int -> int, n: int) -> int = f(n)
+print(app((x: str) => 1, 3))

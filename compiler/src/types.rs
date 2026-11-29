@@ -29,6 +29,7 @@
 use std::collections::HashMap;
 
 use valo_vm::chunk::{Type, TypeBody, TypeDesc, TypeId};
+use valo_vm::signature::TypeEnv;
 use valo_vm::value::Value;
 use valo_vm::vm::find_mismatch;
 
@@ -117,7 +118,9 @@ impl<'r> Types<'r> {
                         }
                     }
                 }
-                if members.iter().any(Type::accepts_all) {
+                // (`T | none` stays: as a parameter of a function type it is
+                // not `any`, S32.)
+                if members.contains(&Type::Any) {
                     Type::Any
                 } else {
                     Type::Union(members)
@@ -310,16 +313,26 @@ pub fn literal_mismatch(
     what: &str,
     types: Types<'_>,
 ) -> Option<Diagnostic> {
-    let ty = types.lower(ann);
+    type_mismatch(v, span, &types.lower(ann), what, types.table)
+}
+
+/// The same for a type.
+pub fn type_mismatch(
+    v: &Value,
+    span: Span,
+    ty: &Type,
+    what: &str,
+    table: &[TypeDesc],
+) -> Option<Diagnostic> {
     let mut path = Vec::new();
-    let bad = find_mismatch(v, &ty, types.table, &mut path)?;
+    let bad = find_mismatch(v, ty, TypeEnv::of(table), &mut path)?;
     let d = Diagnostic::new(
         "E0401",
         format!("{what}: expected {ty}, got {}", bad.describe()),
         span,
     )
     .label(format!("this is {}", bad.type_name()));
-    Some(match (&ty, v) {
+    Some(match (ty, v) {
         (Type::Float, Value::Int(n)) => d.help(format!("write it as a float: {n}.0")),
         _ => d,
     })

@@ -133,13 +133,36 @@ pub struct Proto {
     /// A method (C2): the first parameter is `self`, which messages about the
     /// number of arguments do not count.
     pub is_method: bool,
+    /// The declared types (F1), which a function type is compared with: one
+    /// signature, for a dispatcher one per member. Empty in hand-built
+    /// prototypes, of which only the number of arguments is checked.
+    pub sigs: Vec<FnSig>,
+}
+
+/// The declared types of a function (S32). What is not declared is `any`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FnSig {
+    /// Of the parameters, without accumulators.
+    pub params: Vec<Type>,
+    /// Of the result.
+    pub ret: Type,
+    /// Whether `ret` is declared: a lambda's may not be.
+    pub declared: bool,
+}
+
+impl FnSig {
+    /// As a function type of the first `n` parameters, for messages.
+    pub fn as_type(&self, n: usize) -> Type {
+        let n = n.min(self.params.len());
+        Type::Fn(self.params[..n].to_vec(), Box::new(self.ret.clone()))
+    }
 }
 
 /// A type annotation as the VM checks it (M10, plan D13).
 ///
 /// Strict, like Pydantic's strict mode: no coercion (an `int` is not a
 /// `float`). Type variables and `any` accept everything; a function type
-/// checks only that the value can be called with that many arguments.
+/// checks the declared signature of the function (S32, `signature.rs`).
 /// Deviation from plan §2.3 (`Program.types` + `TypeId`): each check carries
 /// its own small tree, because the VM keeps no `Program` while running.
 #[derive(Debug, Clone, PartialEq)]
@@ -175,7 +198,8 @@ pub enum Type {
     Named(TypeId, Rc<str>),
     /// `T ! E`: an `err` is accepted as it is, `ok(v)` needs `v: T`.
     Result(Box<Type>, Box<Type>),
-    /// `(A, B) -> C`: a function that accepts that many arguments.
+    /// `(A, B) -> C`: a function that can be called with such arguments and
+    /// whose result is a `C` (S32).
     Fn(Vec<Type>, Box<Type>),
 }
 
@@ -193,7 +217,12 @@ impl Type {
             Type::Tuple(ts) => Type::Tuple(vec![Type::Any; ts.len()]),
             Type::Dict(..) => Type::Dict(Box::new(Type::Any), Box::new(Type::Any)),
             Type::Result(..) => Type::Result(Box::new(Type::Any), Box::new(Type::Any)),
-            Type::Fn(params, _) => Type::Fn(vec![Type::Any; params.len()], Box::new(Type::Any)),
+            // Type variables: a parameter `any` would ask for a function that
+            // takes every value (S32). Only the number of parameters counts.
+            Type::Fn(params, _) => {
+                let some = Type::Var("any".into());
+                Type::Fn(vec![some; params.len()], Box::new(Type::Any))
+            }
             Type::Union(ts) => {
                 let mut out: Vec<Type> = Vec::new();
                 for t in ts.iter().map(|t| t.outer(types)) {
@@ -230,7 +259,12 @@ impl Type {
     /// Whether the check accepts every value (so `list[T]` need not visit
     /// its elements).
     pub fn accepts_all(&self) -> bool {
-        matches!(self, Type::Any | Type::Var(_))
+        match self {
+            Type::Any | Type::Var(_) => true,
+            // `T | none`
+            Type::Union(ts) => ts.iter().any(Type::accepts_all),
+            _ => false,
+        }
     }
 
     /// Binding strength for printing: `->` < `!` < `|` < everything else.
@@ -497,6 +531,9 @@ pub struct Program {
     pub globals: Vec<GlobalDesc>,
     /// The types made by `def`, indexed by `TypeId` (C1).
     pub types: Vec<TypeDesc>,
+    /// The types of the built-ins, indexed by `NativeId` (S32): their headers
+    /// are known only to the compiler. May be empty (see `Proto::sigs`).
+    pub natives: Vec<FnSig>,
     /// The source files, in order of `base`; never empty, main file first.
     pub files: Vec<FileDesc>,
 }
@@ -595,6 +632,7 @@ impl ProtoBuilder {
                 ret_type: None,
                 overloads: Vec::new(),
                 is_method: false,
+                sigs: Vec::new(),
             },
             globals: Vec::new(),
         }
@@ -670,6 +708,16 @@ impl ProtoBuilder {
         self
     }
 
+    /// Declare the types of the parameters and the result (S32).
+    pub fn sig(mut self, params: Vec<Type>, ret: Type) -> ProtoBuilder {
+        self.proto.sigs.push(FnSig {
+            params,
+            ret,
+            declared: true,
+        });
+        self
+    }
+
     /// Add a nested prototype (the next `CLOSURE` index).
     pub fn proto(mut self, child: Proto) -> ProtoBuilder {
         self.proto.protos.push(Rc::new(child));
@@ -709,6 +757,7 @@ impl ProtoBuilder {
             main: Rc::new(self.proto),
             globals: self.globals,
             types: Vec::new(),
+            natives: Vec::new(),
             files: vec![FileDesc {
                 name: "<test>".into(),
                 base: 0,
@@ -732,6 +781,7 @@ mod tests {
             main: Rc::new(ProtoBuilder::new("<main>", 1).build()),
             globals: Vec::new(),
             types: Vec::new(),
+            natives: Vec::new(),
             files: vec![
                 FileDesc {
                     name: "t".into(),

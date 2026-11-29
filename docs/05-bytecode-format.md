@@ -103,6 +103,9 @@ Declared for later: `CALL`,
 `GETFIELD` (C0); `NEWOBJ` (C1); `METHOD` (C2); `CALLOWN`, `TAILOWN` (A2); `TAKE`, `LOOP` (A3); `LOADMISSING`, `JMPIFSET` (M4b); `CHECKTYPE` (M10). The
 full table with semantics is in `.memory/plan-mvp.md` §2.2.
 
+`Proto::sigs` (S32) holds the declared types of the parameters and the result, for
+checks against function types; `Program::natives` those of the built-ins.
+
 `CHECKTYPE A Bx` (M10) checks `R[A]` against `proto.checks[Bx]`, a
 `TypeCheck { ty: Type, what }` (`what` names the subject in the error:
 `parameter n of fact`, `binding x`). A declared return type is

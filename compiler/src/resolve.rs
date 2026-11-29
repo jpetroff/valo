@@ -120,7 +120,8 @@ use std::rc::Rc;
 
 use valo_vm::builtins::{NATIVES, native_method, native_methods};
 pub use valo_vm::chunk::TypeId;
-use valo_vm::chunk::{RecordType, Type, TypeBody, TypeDesc};
+use valo_vm::chunk::{FnSig, RecordType, Type, TypeBody, TypeDesc};
+use valo_vm::signature::fn_fits;
 use valo_vm::suggest::suggest;
 use valo_vm::value::Value;
 
@@ -137,7 +138,7 @@ use crate::pattern::covered_by;
 use crate::span::{SourceMap, Span};
 use crate::types::{
     Member, Types, binary_type, builtin_name, head, index_type, literal_mismatch, literal_value,
-    member, unguarded_cycle, unwrapped,
+    member, type_mismatch, unguarded_cycle, unwrapped,
 };
 
 /// Index of a local binding (unique per program; codegen maps it to a register).
@@ -300,6 +301,23 @@ pub struct Resolved {
     /// The **own calls** (S31): calls of a fn inside itself, also from a
     /// lambda or local fn there.
     pub own_calls: HashMap<NodeId, OwnCall>,
+    /// Lambdas that have types from where they are written (S32).
+    pub lambda_types: HashMap<NodeId, LambdaTypes>,
+    /// The parameters among them without an annotation, for the language
+    /// server.
+    pub inherited: HashMap<BindingId, Type>,
+}
+
+/// The types of a lambda (S32), besides its own annotations.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LambdaTypes {
+    /// Of every parameter.
+    pub params: Vec<Type>,
+    /// Of the result.
+    pub ret: Type,
+    /// Whether they must be checked when it runs. Not for a `_` partial of a
+    /// known callee, which checks them itself.
+    pub checked: bool,
 }
 
 /// An own call (S31).
@@ -671,6 +689,7 @@ pub fn resolve_all(modules: &[Module]) -> (Resolved, Vec<Diagnostic>) {
         fields: HashMap::new(),
         expr_types: HashMap::new(),
         local_types: HashMap::new(),
+        expected: HashMap::new(),
         global_types: HashMap::new(),
         out: Resolved::default(),
         diags: Vec::new(),
@@ -844,6 +863,9 @@ struct Resolver {
     expr_types: HashMap<NodeId, Type>,
     local_types: HashMap<BindingId, Type>,
     global_types: HashMap<GlobalId, Type>,
+    /// The types that lambdas and calls should have, where they are written
+    /// (S32); set before the expression is resolved.
+    expected: HashMap<NodeId, Type>,
     out: Resolved,
     diags: Vec<Diagnostic>,
 }
@@ -1769,6 +1791,7 @@ impl Resolver {
     fn binding(&mut self, b: &Binding, top_level: bool) {
         if let Some(t) = &b.ann {
             self.check_type(t);
+            self.expect_ann(&b.init, t);
         }
         let used = if b.name.starts_with('$') {
             Used::new("its result is an argument")
@@ -1878,6 +1901,7 @@ impl Resolver {
         self.params(&d.accs, "accumulator", &d.name);
         if let Some(t) = &d.ret {
             self.check_type(t);
+            self.expect_ann(&d.body, t);
         }
         self.expr_at(&d.body, Pos::Tail);
         let f = self.funcs.pop().expect("pushed above");
@@ -1928,6 +1952,9 @@ impl Resolver {
                 self.check_type(t);
             }
             if let Some(default) = &p.default {
+                if let Some(t) = &p.ann {
+                    self.expect_ann(default, t);
+                }
                 let used = Used {
                     how: How::BeforeBody,
                     ..Used::new("it runs before the body")
@@ -2058,11 +2085,25 @@ impl Resolver {
                 _ => return None,
             },
             ExprKind::Call { callee, .. } => {
-                let res = match callee.kind {
-                    ExprKind::Builtin(i) => Res::Global(GlobalId(u32::from(i))),
-                    _ => *self.out.names.get(&callee.id)?,
+                let sig = match callee.kind {
+                    ExprKind::Builtin(i) => self.out.sig(Res::Global(GlobalId(u32::from(i)))),
+                    _ => self.known_sig(callee).map(|i| &self.out.sigs[i]),
                 };
-                self.result_type(self.out.sig(res)?)?
+                let known = sig.and_then(|s| self.result_type(s));
+                if let Some(t) = known {
+                    return Some(t);
+                }
+                // Through a function type (S32).
+                let t = match self.type_of(callee) {
+                    Some(t) => t.clone(),
+                    None => self.name_type(callee)?,
+                };
+                match head(&t, table) {
+                    // A generic function may have promised more than its body
+                    // keeps (S20): not enough to choose a method.
+                    Type::Fn(_, ret) if !has_own_type(ret, table, 4) => (**ret).clone(),
+                    _ => return None,
+                }
             }
             ExprKind::Try(x) => match of(x)? {
                 Type::Result(t, _) => (**t).clone(),
@@ -2170,11 +2211,16 @@ impl Resolver {
     /// is found when the call runs, and takes no keyword arguments.
     fn method_call(&mut self, e: &Expr, recv: &Expr, name: &str, name_span: Span, args: &[Arg]) {
         self.used(recv, Used::by(name_span, "by this method call"));
-        self.args(args, name_span);
         let found = match self.type_of(recv) {
             Some(t) => self.method_of(t, name),
             None => Member::Unknown,
         };
+        if let Member::Found(g, _) = found {
+            if let Some(sig) = self.out.sig(Res::Global(g)).cloned() {
+                self.expect_args(&sig, args);
+            }
+        }
+        self.args(args, name_span);
         match found {
             Member::Found(g, depth) => {
                 self.out.uses.push(Use {
@@ -2263,8 +2309,40 @@ impl Resolver {
         });
         self.func().scopes.push(Scope::default());
         self.params(&l.params, "parameter", "lambda");
+        // Types from where the lambda is written (S32).
+        let n = l.params.len();
+        let expected = self
+            .expected
+            .remove(&e.id)
+            .and_then(|t| only_member(&t, &self.out.types, |t| matches!(t, Type::Fn(..))));
+        let inherited = match expected {
+            Some(Type::Fn(params, ret)) if params.len() == n => Some((params, *ret)),
+            _ => None,
+        };
+        if let Some((params, ret)) = &inherited {
+            for (p, t) in l.params.iter().zip(params) {
+                if let (None, Some(Some(Res::Local(id)))) = (&p.ann, self.out.lets.get(&p.id)) {
+                    let id = *id;
+                    self.out.inherited.insert(id, t.clone());
+                    self.local_is(id, Some(t.clone()));
+                }
+            }
+            self.expect(&l.body, ret);
+        }
         self.expr_at(&l.body, Pos::Tail);
         let f = self.funcs.pop().expect("pushed above");
+        let of_callee = match l.origin {
+            LambdaOrigin::Partial(_) => self.partial_types(l),
+            _ => None,
+        };
+        let types = of_callee.or(inherited.map(|(params, ret)| LambdaTypes {
+            params,
+            ret,
+            checked: true,
+        }));
+        if let Some(t) = types {
+            self.out.lambda_types.insert(e.id, t);
+        }
         self.out.captures.insert(
             e.id,
             FnCaptures {
@@ -2558,16 +2636,41 @@ impl Resolver {
             ExprKind::Path(p) => self.path(callee, p),
             _ => self.expr(callee),
         }
-        self.args(args, callee.span);
-        let sig = match callee.kind {
-            ExprKind::Name(_) | ExprKind::Path(_) => self
-                .out
-                .names
-                .get(&callee.id)
-                .and_then(|r| self.out.known.get(&sig_key(*r)))
-                .copied(),
-            _ => None,
+        let sig = self.known_sig(callee);
+        // What a value must be called with (S32); also that of a lambda
+        // bound with a type.
+        let declared = match self.type_of(callee).map(|t| head(t, &self.out.types)) {
+            Some(Type::Fn(params, _)) => Some(params.clone()),
+            _ => self
+                .name_type(callee)
+                .and_then(|t| match head(&t, &self.out.types) {
+                    Type::Fn(params, _) => Some(params.clone()),
+                    _ => None,
+                }),
         };
+        let lambda = |i: &usize| {
+            let s = &self.out.sigs[*i];
+            s.ret_ann.is_none() && s.makes.is_none() && s.overloads.is_empty()
+        };
+        let declared = declared.filter(|_| sig.as_ref().is_none_or(lambda));
+        match (sig, &declared) {
+            (_, Some(params)) => {
+                let positional = args.iter().filter_map(|a| match a {
+                    Arg::Positional(x) => Some(x),
+                    _ => None,
+                });
+                for (x, t) in positional.zip(params) {
+                    self.expect(x, t);
+                }
+            }
+            (Some(i), None) => {
+                let sig = self.out.sigs[i].clone();
+                self.expect_args(&sig, args);
+                self.expect_ok(e, &sig, args);
+            }
+            (None, None) => {}
+        }
+        self.args(args, callee.span);
         let own = match self.out.names.get(&callee.id) {
             Some(&res) => self.own_call(e, sig_key(res), args),
             None => None,
@@ -2591,7 +2694,9 @@ impl Resolver {
                 }
             }
             None => {
-                self.no_spread(args);
+                if let (true, Some(params)) = (self.no_spread(args), &declared) {
+                    self.check_count(e, callee, params.len(), args);
+                }
                 for a in args {
                     if let Arg::Keyword { name_span, .. } = a {
                         self.diags.push(
@@ -2607,6 +2712,312 @@ impl Resolver {
                 }
             }
         }
+        if let Some(params) = declared {
+            self.check_declared(callee, &params, args);
+        }
+    }
+
+    /// The signature of a callee that is known by name.
+    fn known_sig(&self, callee: &Expr) -> Option<usize> {
+        match callee.kind {
+            ExprKind::Name(_) | ExprKind::Path(_) => {
+                let res = self.out.names.get(&callee.id)?;
+                self.out.known.get(&sig_key(*res)).copied()
+            }
+            _ => None,
+        }
+    }
+
+    /// The type of the binding that a name refers to. (The callee of a call is
+    /// resolved without `expr_at`, so `type_of` does not have it.)
+    fn name_type(&self, e: &Expr) -> Option<Type> {
+        match self.out.names.get(&e.id)? {
+            Res::Global(g) => self.global_types.get(g).cloned(),
+            other => self.local_types.get(&other.binding()?).cloned(),
+        }
+    }
+
+    /// E0205: a call through a function type with the wrong number of
+    /// arguments (S32). The value may take more, but only those are declared.
+    fn check_count(&mut self, e: &Expr, callee: &Expr, want: usize, args: &[Arg]) {
+        let given = args.len();
+        if given == want || args.iter().any(|a| !matches!(a, Arg::Positional(_))) {
+            return;
+        }
+        let plural = |n: usize| if n == 1 { "" } else { "s" };
+        let d = Diagnostic::new(
+            "E0205",
+            format!(
+                "{} takes {want} argument{} but {given} {} given",
+                callee_text(callee),
+                plural(want),
+                if given == 1 { "was" } else { "were" }
+            ),
+            e.span,
+        )
+        .label(format!("called with {given} argument{}", plural(given)));
+        let d = self.with_declaration(d, callee);
+        self.diags.push(d);
+    }
+
+    /// Point at the annotation of the binding that `callee` names.
+    fn with_declaration(&self, d: Diagnostic, callee: &Expr) -> Diagnostic {
+        let binding = self.out.names.get(&callee.id).and_then(|r| r.binding());
+        match binding.map(|b| self.out.locals[b.0 as usize].span) {
+            Some(span) => d.with(span, "its type is declared here"),
+            None => d,
+        }
+    }
+
+    /// E0401, E0404: the arguments of a call through a function type (S32).
+    fn check_declared(&mut self, callee: &Expr, params: &[Type], args: &[Arg]) {
+        for (i, (a, want)) in args.iter().zip(params).enumerate() {
+            let Arg::Positional(x) = a else { return };
+            let what = format!("argument {} of {}", i + 1, callee_text(callee));
+            let bound = self.out.names.get(&x.id).and_then(|r| r.binding());
+            let literal = literal_value(x)
+                .map(|v| (v, x.span))
+                .or_else(|| self.literals.get(&bound?).cloned());
+            let d = match literal {
+                Some((v, span)) => type_mismatch(&v, span, want, &what, &self.out.types),
+                None => self.disjoint(&what, want, x, false),
+            };
+            if let Some(d) = d {
+                let d = self.with_declaration(d, callee);
+                self.diags.push(d);
+            }
+        }
+    }
+
+    /// `expect`, with the type of an annotation.
+    fn expect_ann(&mut self, e: &Expr, ann: &TypeExpr) {
+        let t = self.out.types().lower(ann);
+        self.expect(e, &t);
+    }
+
+    /// The value of `e` should be a `t`: lambdas in it take their types from
+    /// there (S32). Called before `e` is resolved.
+    fn expect(&mut self, e: &Expr, t: &Type) {
+        let inner = |fits: fn(&Type) -> bool| only_member(t, &self.out.types, fits);
+        match &e.kind {
+            ExprKind::Lambda(_) | ExprKind::Call { .. } => {
+                self.expected.insert(e.id, t.clone());
+            }
+            ExprKind::Block(items) => {
+                if let Some(Item::Expr(x)) = items.last() {
+                    self.expect(x, t);
+                }
+            }
+            ExprKind::If {
+                then_br, else_br, ..
+            } => {
+                self.expect(then_br, t);
+                self.expect(else_br, t);
+            }
+            ExprKind::Match(m) => {
+                for arm in &m.arms {
+                    self.expect(&arm.body, t);
+                }
+            }
+            ExprKind::List(items) => {
+                if let Some(Type::List(t)) = inner(|t| matches!(t, Type::List(_))) {
+                    items.iter().for_each(|x| self.expect(x, &t));
+                }
+            }
+            ExprKind::Tuple(items) => {
+                if let Some(Type::Tuple(ts)) = inner(|t| matches!(t, Type::Tuple(_))) {
+                    for (x, t) in items.iter().zip(&ts) {
+                        self.expect(x, t);
+                    }
+                }
+            }
+            ExprKind::Dict(entries) => {
+                if let Some(Type::Dict(_, t)) = inner(|t| matches!(t, Type::Dict(..))) {
+                    entries.iter().for_each(|(_, x)| self.expect(x, &t));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// `expect` for the arguments of a call. Built-ins check what their
+    /// callbacks return themselves; which member of a family is called is
+    /// decided when the call runs.
+    fn expect_args(&mut self, sig: &Sig, args: &[Arg]) {
+        if sig.native.is_some() || !sig.overloads.is_empty() {
+            return;
+        }
+        let mut positional = sig.params.iter().take(sig.positional);
+        for a in args {
+            let (p, x) = match a {
+                Arg::Positional(x) => (positional.next(), x),
+                Arg::Keyword { name, value, .. } => {
+                    let mut all = sig.params.iter().chain(&sig.accs);
+                    (all.find(|p| p.name == *name), value)
+                }
+                _ => continue,
+            };
+            if let Some(ann) = p.and_then(|p| p.ann.as_ref()) {
+                self.expect_ann(x, ann);
+            }
+        }
+    }
+
+    /// `ok(x)` where a `T ! E` is expected: `x` should be a `T`.
+    fn expect_ok(&mut self, e: &Expr, sig: &Sig, args: &[Arg]) {
+        let is_ok = |i: u16| NATIVES[i as usize].name == "ok";
+        if !sig.native.is_some_and(is_ok) {
+            return;
+        }
+        let (Some(t), [Arg::Positional(x)]) = (self.expected.remove(&e.id), args) else {
+            return;
+        };
+        let result = only_member(&t, &self.out.types, |t| matches!(t, Type::Result(..)));
+        if let Some(Type::Result(t, _)) = result {
+            self.expect(x, &t);
+        }
+    }
+
+    /// The types of a `_` partial: those of its callee, if that is known.
+    fn partial_types(&self, l: &Lambda) -> Option<LambdaTypes> {
+        let (callee, args) = match &l.body.kind {
+            ExprKind::Call { callee, args, .. } => (Some(callee), args),
+            ExprKind::MethodCall { args, .. } => (None, args),
+            _ => return None,
+        };
+        // What the call passes as argument `i`.
+        let place = |i: usize| match &args[i] {
+            Arg::Positional(x) => match &x.kind {
+                ExprKind::Name(n) => l.params.iter().position(|p| p.name == *n),
+                _ => None,
+            },
+            _ => None,
+        };
+        let sig = match callee {
+            Some(c) => self.known_sig(c).map(|i| &self.out.sigs[i]),
+            None => self
+                .out
+                .methods
+                .get(&l.body.id)
+                .and_then(|g| self.out.sig(Res::Global(*g))),
+        };
+        let mut params = vec![Type::Any; l.params.len()];
+        if let Some(sig) = sig {
+            let plan = self.out.calls.get(&l.body.id)?;
+            let ret = match sig.overloads.is_empty() {
+                true => self.result_type(sig)?,
+                false => return None,
+            };
+            let types = match sig.native {
+                Some(_) => Types::BUILTIN,
+                None => self.out.types(),
+            };
+            for (k, slot) in plan.slots.iter().enumerate() {
+                let Slot::Arg(i) = slot else { continue };
+                let ann = sig.params.get(k).and_then(|p| p.ann.as_ref());
+                if let (Some(j), Some(ann)) = (place(*i), ann) {
+                    params[j] = types.lower(ann);
+                }
+            }
+            return Some(LambdaTypes {
+                params,
+                ret,
+                checked: false,
+            });
+        }
+        let t = self.name_type(callee?)?;
+        let Type::Fn(want, ret) = head(&t, &self.out.types) else {
+            return None;
+        };
+        for (i, t) in want.iter().enumerate().take(args.len()) {
+            if let Some(j) = place(i) {
+                params[j] = t.clone();
+            }
+        }
+        Some(LambdaTypes {
+            params,
+            ret: (**ret).clone(),
+            checked: false,
+        })
+    }
+
+    /// The signature of the function that `x` is, if `x` names a definition
+    /// or is a lambda with declared types (S32).
+    fn definition(&self, x: &Expr) -> Option<(FnSig, usize)> {
+        let sig = match &x.kind {
+            ExprKind::Lambda(l) => {
+                let t = self.out.lambda_types.get(&x.id)?;
+                let params = l.params.iter().zip(&t.params);
+                let sig = FnSig {
+                    params: params
+                        .map(|(p, t)| {
+                            (p.ann.as_ref()).map_or(t.clone(), |a| self.out.types().lower(a))
+                        })
+                        .collect(),
+                    ret: t.ret.clone(),
+                    declared: true,
+                };
+                return Some((sig, l.params.len()));
+            }
+            ExprKind::Name(_) | ExprKind::Path(_) => &self.out.sigs[self.known_sig(x)?],
+            _ => return None,
+        };
+        // The result of a lambda has no annotation of its own.
+        if !sig.overloads.is_empty() || sig.record.is_some() {
+            return None;
+        }
+        let types = match sig.native {
+            Some(_) => Types::BUILTIN,
+            None => self.out.types(),
+        };
+        let param = |p: &SigParam| p.ann.as_ref().map_or(Type::Any, |t| types.lower(t));
+        let fn_sig = FnSig {
+            params: sig.params.iter().map(param).collect(),
+            ret: self.result_type(sig)?,
+            declared: true,
+        };
+        let required = sig.params.iter().filter(|p| !p.has_default).count();
+        Some((fn_sig, required))
+    }
+
+    /// Whether `x` is a function that does not fit a function type; its
+    /// signature as a type.
+    fn wrong_function(&self, want: &Type, x: &Expr) -> Option<Type> {
+        let want = only_member(want, &self.out.types, |t| matches!(t, Type::Fn(..)))?;
+        let Type::Fn(params, ret) = &want else {
+            return None;
+        };
+        let (sig, required) = self.definition(x)?;
+        let count = (required..=sig.params.len()).contains(&params.len());
+        if count && fn_fits(params, ret, &sig, &self.out.types) {
+            return None;
+        }
+        Some(sig.as_type(if count { params.len() } else { required }))
+    }
+
+    /// E0404, if `x` has no value in common with `want`.
+    fn disjoint(&self, what: &str, want: &Type, x: &Expr, native: bool) -> Option<Diagnostic> {
+        let table = &self.out.types[..];
+        let wrong = self.wrong_function(want, x);
+        let t = match &wrong {
+            Some(t) => t,
+            None => self.type_of(x)?,
+        };
+        // A built-in takes a class for what it wraps.
+        let got = match native {
+            true => unwrapped(t, table),
+            false => t.clone(),
+        };
+        if wrong.is_none() && !Kinds::of(want, table).disjoint(&Kinds::of(&got, table)) {
+            return None;
+        }
+        let d = Diagnostic::new("E0404", format!("{what}: expected {want}, got {t}"), x.span)
+            .label(format!("this is {t}"));
+        Some(match (want, head(&got, table)) {
+            (Type::Float, Type::Int) => d.help("annotations never convert; use float(x)"),
+            (_, Type::Result(..)) => d.help("this is a result; handle it with `?`"),
+            _ => d,
+        })
     }
 
     /// What its own calls need to know about fn `d` (S31). The members of an
@@ -3115,41 +3526,26 @@ impl Resolver {
     /// E0404: an argument whose type is known, and has no value in common with
     /// the type of the parameter.
     fn never_fits(&mut self, sig: &Sig, noun: &str, p: &SigParam, ann: &TypeExpr, x: &Expr) {
-        let Some(t) = self.type_of(x) else { return };
         // `len(x)` calls a method `len` (C3).
         if sig
             .native
             .is_some_and(|i| NATIVES[i as usize].name == "len")
-            && self.has_own_method(t, "len")
+            && (self.type_of(x)).is_some_and(|t| self.has_own_method(t, "len"))
         {
             return;
         }
-        let table = &self.out.types[..];
-        let (want, got) = match sig.native {
-            // A built-in takes a class for what it wraps.
-            Some(_) => (Types::BUILTIN.lower(ann), unwrapped(t, table)),
-            None => (self.out.types().lower(ann), t.clone()),
+        let what = format!("{noun} {} of {}", p.name, sig.name);
+        let native = sig.native.is_some();
+        let want = match native {
+            true => Types::BUILTIN.lower(ann),
+            false => self.out.types().lower(ann),
         };
-        if !Kinds::of(&want, table).disjoint(&Kinds::of(&got, table)) {
-            return;
+        if let Some(d) = self.disjoint(&what, &want, x, native) {
+            self.diags.push(match native {
+                true => d,
+                false => d.with(ann.span, "annotation"),
+            });
         }
-        let mut d = Diagnostic::new(
-            "E0404",
-            format!(
-                "{noun} {} of {}: expected {want}, got {t}",
-                p.name, sig.name
-            ),
-            x.span,
-        )
-        .label(format!("this is {t}"));
-        if sig.native.is_none() {
-            d = d.with(ann.span, "annotation");
-        }
-        self.diags.push(match (&want, head(&got, &self.out.types)) {
-            (Type::Float, Type::Int) => d.help("annotations never convert; use float(x)"),
-            (_, Type::Result(..)) => d.help("this is a result; handle it with `?`"),
-            _ => d,
-        });
     }
 
     /// E0205: wrong number of positional arguments to a known callee.
@@ -3770,6 +4166,42 @@ fn short_call(name: &str, e: &Expr, args: &[Arg], more: &str) -> String {
         .collect();
     list.push(more.to_string());
     format!("{callee}({})", list.join(", "))
+}
+
+/// The only member of `t` (an alias, a union, or a single type) that `fits`.
+fn only_member(t: &Type, table: &[TypeDesc], fits: fn(&Type) -> bool) -> Option<Type> {
+    match head(t, table) {
+        Type::Union(ts) => {
+            let mut all = ts.iter().map(|t| head(t, table)).filter(|t| fits(t));
+            let first = all.next()?;
+            all.next().is_none().then(|| first.clone())
+        }
+        t => fits(t).then(|| t.clone()),
+    }
+}
+
+/// Whether a value of type `t` may be or hold a record or class (true if
+/// unsure). A function in it does not count: it is called first.
+fn has_own_type(t: &Type, table: &[TypeDesc], depth: u32) -> bool {
+    let any = |ts: &[Type]| ts.iter().any(|t| has_own_type(t, table, depth));
+    match t {
+        Type::List(t) | Type::Result(t, _) => has_own_type(t, table, depth),
+        Type::Dict(_, t) => has_own_type(t, table, depth),
+        Type::Tuple(ts) | Type::Union(ts) => any(ts),
+        Type::Named(..) => match t.alias(table) {
+            Some(t) if depth > 0 => has_own_type(t, table, depth - 1),
+            _ => true,
+        },
+        _ => false,
+    }
+}
+
+/// How messages name the callee of a call through a value.
+fn callee_text(callee: &Expr) -> String {
+    match &callee.kind {
+        ExprKind::Name(n) => format!("`{n}`"),
+        _ => "this function".to_string(),
+    }
 }
 
 fn arg_span(a: &Arg) -> Span {

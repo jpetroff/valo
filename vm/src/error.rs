@@ -32,7 +32,8 @@ use std::rc::Rc;
 use thiserror::Error;
 
 use crate::builtins::{native_id, native_method, native_methods};
-use crate::chunk::{SrcSpan, Type};
+use crate::chunk::{SrcSpan, Type, TypeDesc};
+use crate::signature::mentions_function;
 use crate::suggest::suggest;
 use crate::value::{Dict, ErrVal, Obj, Value, preview, quote};
 use crate::vm::Step;
@@ -467,12 +468,14 @@ impl RuntimeError {
 
     /// R0204 `what` (`binding x`, `parameter n of f`, `return value of f`)
     /// should be `ty` but is `got`; `path` = steps from the checked
-    /// value down to `got` (empty when the whole value is wrong).
+    /// value down to `got` (empty when the whole value is wrong). `types`: the
+    /// program's types.
     pub fn annotation_mismatch(
         what: &str,
         ty: &Type,
         got: &Value,
         path: &[Step<'_>],
+        types: &[TypeDesc],
     ) -> RuntimeError {
         let at = path_text(path);
         let got_text = got.describe();
@@ -507,6 +510,37 @@ impl RuntimeError {
             }
             Value::Int(_) if path.is_empty() && *ty == Type::Float => {
                 err.help("annotations never convert; use float(x)")
+            }
+            // S32: say what the function is declared as.
+            Value::Closure(c) => {
+                let p = &c.proto;
+                let Some(sig) = p.sigs.first().filter(|_| mentions_function(ty, types, 4)) else {
+                    return err;
+                };
+                let hidden = usize::from(p.is_method);
+                let own = sig.as_type(p.required as usize - hidden);
+                let err = match p.sigs.len() {
+                    1 => err.note(format!("its signature is {own}")),
+                    _ => p
+                        .overloads
+                        .iter()
+                        .fold(err.note("no member of the family fits:"), |err, member| {
+                            err.note(format!("  {member}"))
+                        }),
+                };
+                if sig.declared {
+                    return err;
+                }
+                let name = match p.name.starts_with('<') {
+                    true => "f",
+                    false => &p.name,
+                };
+                match path.is_empty() {
+                    true => err.help(&format!(
+                        "its result is not declared; give it a type: `let {name}: {ty} = …`"
+                    )),
+                    false => err.help("its result is not declared; give it a type"),
+                }
             }
             _ => err,
         }

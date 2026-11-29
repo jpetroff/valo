@@ -39,6 +39,7 @@ now read. The authoritative plan is `.memory/plan-mvp.md`; syntax is in
 | ~~A1~~ (done) | `@tail` | `@` | `FnDef::tail`, `Parser::decorators` | own calls, tail positions (`Pos`), E0801, E0803 | — | — |
 | ~~A2~~ (done) | accumulators `@acc` | — | `FnDef::accs` | `Slot::Keep`, E0802, E0804 | `Proto::accs`, `Source` | `CALLOWN`, `TAILOWN` |
 | ~~A3~~ (done) | — | — | `Expr::children` | — | `own_tail_call`, `own_loop` | `TAKE`, `LOOP`, `Proto::loop_start` |
+| ~~F1–F3~~ (done) | strict function types (S32) | — | — | `expect`, `lambda_types`, calls through function types | `Proto::sigs`, `Program::natives` | `signature.rs` (`fn_fits`) |
 
 After the MVP: bytecode files (`valo build`, `valo-vm`, M11), the rest of `match` (M12),
 tagged unions and `validate` (M13), commands and the OS layer (M14), regex (M15), test

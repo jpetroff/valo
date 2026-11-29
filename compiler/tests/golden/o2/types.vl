@@ -12,7 +12,9 @@ fn kind(x: any) -> str
         _: str | () ~> 'str or unit'
         other ~> 'other'
 
-each([-1, 2, 2.5, true, [1, 2], [1, 'a'], [], none, ok(1), err('e'), ok('x'), n => n + 1, 's', ()], x => print(kind(x)))
+# (The result of a lambda is not declared: it is no `int -> int`, S32.)
+fn inc(n: int) -> int = n + 1
+each([-1, 2, 2.5, true, [1, 2], [1, 'a'], [], none, ok(1), err('e'), ok('x'), inc, n => n + 1, 's', ()], x => print(kind(x)))
 
 fn first[T](xs: list[T], default: T) -> T
     match get(xs, 0):

@@ -1,0 +1,6 @@
+# A function type still checks the number of arguments when the program runs.
+fn twice(f: int -> int, x: int) -> int = f(f(x))
+fn add(a: int, b: int) -> int = a + b
+fn pass(f: any) -> int = twice(f, 1)
+print(pass(add(1, _)))
+print(pass(add))

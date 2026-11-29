@@ -1,0 +1,13 @@
+error[E0404]: parameter n of app: expected int, got str
+   ╭─[ nestedres.vl:3:37 ]
+   │
+ 3 │     fn inner() -> int = app(y => y, f(1))
+   │                                     ──┬─  
+   │                                       ╰─── this is str
+   │
+   ├─[ nestedres.vl:3:37 ]
+   │
+ 1 │ fn app(f: int -> int, n: int) -> int = f(n)
+   │                          ─┬─  
+   │                           ╰─── annotation
+───╯

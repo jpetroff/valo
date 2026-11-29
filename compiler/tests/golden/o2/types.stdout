@@ -10,6 +10,7 @@ result ok(1)
 result err('e')
 other
 fn 2
+other
 str or unit
 str or unit
 7

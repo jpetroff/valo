@@ -5,6 +5,7 @@ error[R0204]: parameter h of call2: expected (int, int) -> int, got function (<f
    │          ──────────┬─────────  
    │                    ╰─────────── does not match the annotation
 ───╯
+  its signature is int -> int
 stack trace (most recent call first):
   0: call2  at partial_arity_dynamic.vl:2:10
   1: <main> at partial_arity_dynamic.vl:3:7

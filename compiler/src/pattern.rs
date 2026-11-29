@@ -10,6 +10,7 @@
 //! **Textbook chapter:** `docs/06-code-generation.md` (*Match*).
 
 use valo_vm::chunk::{Type, TypeDesc};
+use valo_vm::signature::TypeEnv;
 use valo_vm::value::Value;
 use valo_vm::vm::{find_mismatch, values_equal};
 
@@ -77,8 +78,9 @@ fn pattern_fits(t: &Type, q: &Pattern, types: Types<'_>) -> bool {
     }
     match &q.kind {
         PatternKind::Wild | PatternKind::Bind(_) => false,
-        PatternKind::Literal(e) => literal_value(e)
-            .is_some_and(|v| find_mismatch(&v, t, types.table, &mut Vec::new()).is_none()),
+        PatternKind::Literal(e) => literal_value(e).is_some_and(|v| {
+            find_mismatch(&v, t, TypeEnv::of(types.table), &mut Vec::new()).is_none()
+        }),
         PatternKind::Type { ty, .. } => type_fits(t, &types.lower(ty), types.table, MAX_STEPS),
         PatternKind::Ok(inner) => members(t).any(|m| match m {
             Type::Result(ok, _) => pattern_fits(ok, inner, types),
@@ -129,8 +131,13 @@ fn type_fits(t: &Type, u: &Type, table: &[TypeDesc], steps: u32) -> bool {
         (Type::Tuple(a), Type::Tuple(b)) => {
             a.len() == b.len() && a.iter().zip(b).all(|(t, u)| fits(t, u))
         }
-        // Only the number of parameters is checked.
-        (Type::Fn(a, _), Type::Fn(b, _)) => a.len() == b.len(),
+        // Every function that `u` accepts (S32): one that takes any value, or
+        // the same values. (A type variable in a pattern accepts every one.)
+        (Type::Fn(a, ra), Type::Fn(b, rb)) => {
+            let param =
+                |(a, b): (&Type, &Type)| matches!(a, Type::Var(_)) || *b == Type::Any || a == b;
+            a.len() == b.len() && a.iter().zip(b).all(param) && fits(ra, rb)
+        }
         _ => false,
     }
 }
@@ -180,7 +187,8 @@ mod tests {
             ("r: int ! err", "err('x')"),
             ("r: any ! err", "ok(n)"),
             ("r: any ! err", "q: int ! err"),
-            ("f: int -> int", "g: str -> str"),
+            ("f: int -> any", "g: int -> str"),
+            ("f: int -> int", "g: any -> int"),
             ("d: dict[any, any]", "e: dict[str, int]"),
             ("p: (int | str, any)", "q: tuple[str, int]"),
             ("_", "1 if x"),
@@ -200,6 +208,9 @@ mod tests {
             ("r: int ! err", "ok(n)"),
             ("r: int ! err", "q: str ! err"),
             ("f: int -> int", "g: () -> int"),
+            ("f: int -> int", "g: str -> str"),
+            ("f: any -> int", "g: int -> int"),
+            ("f: int -> int", "g: int -> any"),
             ("true", "_: bool"),
             ("d: dict[str, any]", "e: dict[any, any]"),
             ("p: (any, any)", "q: (any,)"),

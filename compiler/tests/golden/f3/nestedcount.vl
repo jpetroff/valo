@@ -1,0 +1,5 @@
+fn app(f: int -> int, n: int) -> int = f(n)
+fn m(f: int -> int) -> int
+    let g = () => f(1, 2)
+    g()
+print(m(x => x))

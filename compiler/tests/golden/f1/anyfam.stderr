@@ -1,0 +1,13 @@
+error[R0204]: parameter f of app: expected int -> int, got function (<fn zz/1>)
+   ╭─[ anyfam.vl:1:8 ]
+   │
+ 1 │ fn app(f: int -> int, n: int) -> int = f(n)
+   │        ──────┬──────  
+   │              ╰──────── does not match the annotation
+───╯
+  no member of the family fits:
+    zz(a: str) -> str
+    zz(a: bool) -> bool
+stack trace (most recent call first):
+  0: app    at anyfam.vl:1:8
+  1: <main> at anyfam.vl:4:7

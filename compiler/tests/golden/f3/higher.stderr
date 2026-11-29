@@ -1,0 +1,13 @@
+error[E0404]: parameter g of h: expected (int -> int) -> int, got (str -> str) -> int
+   ╭─[ higher.vl:4:9 ]
+   │
+ 4 │ print(h(k))
+   │         ┬  
+   │         ╰── this is (str -> str) -> int
+   │
+   ├─[ higher.vl:4:9 ]
+   │
+ 2 │ fn h(g: (int -> int) -> int) -> int = g(x => x + 1)
+   │         ─────────┬─────────  
+   │                  ╰─────────── annotation
+───╯

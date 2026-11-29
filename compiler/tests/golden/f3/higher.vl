@@ -1,0 +1,4 @@
+fn app(f: int -> int, n: int) -> int = f(n)
+fn h(g: (int -> int) -> int) -> int = g(x => x + 1)
+fn k(f: str -> str) -> int = len(f('a'))
+print(h(k))

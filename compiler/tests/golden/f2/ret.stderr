@@ -1,0 +1,11 @@
+error[R0204]: return value of <lambda@2:11>: expected int, got str ('a')
+   ╭─[ ret.vl:2:16 ]
+   │
+ 2 │ print(app(x => 'a', 3))
+   │                ─┬─  
+   │                 ╰─── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: <lambda@2:11> at ret.vl:2:16
+     (... 1 tail call elided ...)
+  1: <main>        at ret.vl:2:7

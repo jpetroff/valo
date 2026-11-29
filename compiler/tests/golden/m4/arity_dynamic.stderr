@@ -1,10 +1,9 @@
-error[R0207]: `add` takes 2 arguments but 1 was given
+error[E0205]: `f` takes 2 arguments but 1 was given
    ╭─[ arity_dynamic.vl:2:49 ]
    │
  2 │ fn apply(f: (int, int) -> int, x: int) -> int = f(x)
-   │                                                 ──┬─  
-   │                                                   ╰─── wrong number of arguments
+   │          ┬                                      ──┬─  
+   │          ╰──────────────────────────────────────────── its type is declared here
+   │                                                   │   
+   │                                                   ╰─── called with 1 argument
 ───╯
-stack trace (most recent call first):
-  0: apply  at arity_dynamic.vl:2:49
-  1: <main> at arity_dynamic.vl:3:7

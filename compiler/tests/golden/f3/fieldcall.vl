@@ -1,0 +1,5 @@
+fn app(f: int -> int, n: int) -> int = f(n)
+def ops as
+    inc: int -> int
+let o = ops(inc=x => x)
+print(o.inc('a'))

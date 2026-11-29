@@ -1114,8 +1114,8 @@ Nothing is converted — an `int` is not a `float`.
 - `T | none` accepts `none` or a `T`. `T ! err` accepts any `err` and an
   `ok(v)` whose `v` is a `T` — a plain `T` is *not* wrapped in `ok` for you
   (the message says `wrap the value in ok(...)`).
-- A function type checks only that the function accepts that many
-  arguments. Type variables (`T`) and `any` accept everything.
+- A function type checks the *declared* types of the function (below). Type
+  variables (`T`) and `any` accept everything.
 - A literal that cannot match is found at compile time (E0401), as the value
   of a `let`, as a default, and as an argument of a call to a known function
   (`s->split(5)`, `area('1', _)`):
@@ -1126,6 +1126,50 @@ fn mean(xs: list[float]) -> float = reduce(xs, 0.0, (a, x) => a + x) / float(len
 print(mean([1.0, 2.0]))       # → 1.5
 print(mean([1, 2]))           # error[R0204]: parameter xs of mean: expected list[float], but element [0] is int (1)
 ```
+
+### Function types
+
+`(A, B) -> R` accepts a function that takes an `A` and a `B` and returns an `R`.
+It is compared with the function's own signature once, when the value is
+checked. After that the function can be called, captured by nested functions
+at any depth, or passed on.
+
+```valo
+fn app(f: int -> int, n: int) -> int
+    fn inner(k: int) -> int = f(k)             # f is captured
+    inner(n)
+fn bad(n: int) -> str = str(n)
+print(app(x => x + 1, 3))                      # → 4
+print(app(bad, 3))                             # error[E0404]: parameter f of app: expected int -> int, got int -> str
+```
+
+- The function may take more than it must, and return less than it may:
+  `int | none -> int` fits `int -> int | none`, not the other way round.
+  Function types inside are compared in the same way.
+- A parameter `any` means *any value*: `fn sq(x: int) -> int` does not fit
+  `any -> int`. For "some type" use a type variable: `fn app[T](f: T -> int, x: T)`.
+- A generic function takes the types that are wanted: `fn id[T](x: T) -> T`
+  fits `int -> int`.
+- A **lambda** takes its types from where it is written: the parameter it is
+  passed to, a `let x: int -> int = …`, a default, a field, a result type, also
+  inside `if`, `match`, a list, tuple or dict, or `ok(…)`. They are checked when it runs.
+  In any other place its result is not declared, and it fits only a function
+  type with the result `any` (or a type variable):
+
+```valo
+let g = x => x + 1
+print(app(g, 3))                               # error[R0204]: … help: give it a type: `let g: int -> int = …`
+let h: int -> int = x => x + 1
+print(app(h, 3))                               # → 4
+```
+
+- `add(1, _)` has the types of `add`. A built-in (`map(xs, x => …)`) checks
+  what its function returns itself. An overloaded `fn` fits if one member does;
+  which member a call reaches depends only on the number of parameters of a
+  function argument, so a lambda passed to an overloaded `fn` must be declared first.
+- Calls through a function type are checked while compiling, also in nested
+  functions: `f(1, 2)` is E0205, `f('a')` E0401.
+- The pattern `f: int -> int` matches by the same rules.
 
 ---
 

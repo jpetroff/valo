@@ -1,0 +1,10 @@
+# A wrong function is rejected where it is passed, not where a nested fn uses it.
+fn bad(n: int) -> str = str(n)
+fn good(n: int) -> int = n * 2
+fn app(f: int -> int, n: int) -> int
+    fn inner(k: int) -> any = f(k)
+    print(inner(n) + 1)
+    1
+fn pass(f: any) -> int = app(f, 3)
+print(pass(good))
+print(pass(bad))

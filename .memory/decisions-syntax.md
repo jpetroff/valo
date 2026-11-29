@@ -358,6 +358,28 @@ def tree as
             _ ~> l
 ```
 
+## Round 9 — 2026-11-29 (milestones in `plan-stage-4.md`)
+
+### S32 Strict function signatures — DECIDED; IMPLEMENTED (F0–F4)
+Marks: **U** = chosen by the user, **D** = agent default, approved with the plan (2026-11-29) but not chosen one by one.
+Supersedes "function types by arity only" (D13/M10). No new syntax.
+
+1. **D** `(P1, …, Pn) -> R` accepts a function that takes `n` arguments, if each `Pi` fits its parameter `i` (contravariant) and its result fits `R`
+   (covariant). Function types inside are compared the same way. Checked when the value is checked (parameter, `let`, field, result), not per call.
+2. **U** A function whose types are not fully declared is rejected (R0204), with a help to annotate it. An unannotated lambda parameter counts as
+   `any`, an unknown result too.
+3. **U** `any` is the top type: `f: any -> R` may be called with any value, so `fn sq(x: int) -> …` does not fit. "Some type" is a type variable.
+   **D** A type variable of the *expected* type accepts anything (S20 MVP); those of the *passed* function are instantiated (first use binds).
+4. **D** The error type of `T ! E` stays unchecked. Records and classes compare by identity, aliases are followed.
+5. **D** A lambda takes its types from where it is written: argument of a known callee (not a built-in, not a family), record field, `let` annotation,
+   default, `fn` result, function type around it. Through blocks, `if`, `match`, list, tuple, dict and `ok(…)`. Its own annotations win.
+   In a union: only if exactly one member is a function type of that arity. Inherited types are checked when the lambda runs.
+6. **D** A `_` partial of a known callee has the callee's types.
+7. **D** Overload dispatch stays by arity; then the member's own check is strict. A family passed as a value fits if one member fits.
+8. **D** Calls through a value with a declared function type are checked at compile time, also in nested fns that capture it (E0205, E0401, E0404),
+   and their result type is known, unless it may hold a record or class (a generic body may not keep its promise, S20). Keywords stay E0422.
+9. **D** The pattern `f: int -> int` matches by the same rules, so an undeclared lambda does not match it.
+
 ## Implementation notes from M1 (PROVISIONAL, chosen while building the lexer; not yet confirmed by the user)
 - Indentation: spaces only; a tab inside indentation = E0006. Any consistent width; dedent must return to an earlier level (E0003).
 - Integer literals: decimal, `0x`/`0o`/`0b` (Python); `_` separators only between digits (`1_000`, not `1__0`/`_1`/`1_`); decimal leading zeros rejected (`007` = E0010, hint `0o`), `0`/`00` allowed (Python).

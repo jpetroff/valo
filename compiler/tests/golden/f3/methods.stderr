@@ -1,0 +1,9 @@
+error[E0703]: str has no method `trimm`
+   ╭─[ methods.vl:3:17 ]
+   │
+ 3 │ print(m(s => s->trimm()))
+   │                 ──┬──  
+   │                   ╰──── unknown method
+   │ 
+   │ Help: did you mean `trim`?
+───╯

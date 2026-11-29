@@ -82,6 +82,16 @@ struct Desugar {
     next_id: u32,
 }
 
+/// Whether an argument is a lambda.
+fn is_lambda(a: &Arg) -> bool {
+    match a {
+        Arg::Positional(x) | Arg::Keyword { value: x, .. } => {
+            matches!(x.kind, ExprKind::Lambda(_))
+        }
+        _ => false,
+    }
+}
+
 /// Whether a call's arguments contain a `_` placeholder.
 fn has_placeholder(args: &[Arg]) -> bool {
     args.iter().any(|a| matches!(a, Arg::Placeholder(_)))
@@ -412,6 +422,9 @@ impl Desugar {
                     });
                     new_args.push(Arg::Positional(self.node(span, ExprKind::Name(name))));
                 }
+                // Making a lambda has no effect, so it can stay where it is:
+                // there it takes its types from the parameter (S32).
+                a @ (Arg::Positional(_) | Arg::Keyword { .. }) if is_lambda(&a) => new_args.push(a),
                 Arg::Positional(v) => {
                     let name = format!("$a{}", fixed.len());
                     fixed.push((i, name.clone(), v));

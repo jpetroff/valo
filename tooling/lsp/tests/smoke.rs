@@ -513,7 +513,8 @@ fn hover_on_pattern_names() {
     let ed = Editor::start();
     ed.open(
         "let x = ok(1)\nmatch x:\n    ok(n: int) ~> print(n)\n    other ~> print(other)\n\
-         fn f(a: int) -> int\n    | 0 ~> a\n    | k ~> k + a\n",
+         fn f(a: int) -> int\n    | 0 ~> a\n    | k ~> k + a\n\
+         fn app(g: int -> str) -> str = g(1)\nprint(app(v => str(v)))\nlet w = v => v\n",
     );
     assert_eq!(ed.diagnostics().diagnostics, Vec::new());
     for (line, character, want) in [
@@ -525,6 +526,10 @@ fn hover_on_pattern_names() {
         (4, 5, "a: int"),
         (5, 11, "a: int"),
         (6, 11, "let k"),
+        // A lambda's parameter, with and without an inherited type (S32).
+        (8, 10, "v: int"),
+        (8, 19, "v: int"),
+        (9, 8, "v"),
     ] {
         ed.request(
             5,

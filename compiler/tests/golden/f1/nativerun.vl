@@ -1,0 +1,4 @@
+fn app(f: int -> int, n: int) -> int = f(n)
+fn p(x: any) -> int = app(x, 3)
+print(p(int))
+print(p(str))

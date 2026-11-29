@@ -1,0 +1,3 @@
+fn app(f: int -> int, n: int) -> int = f(n)
+let f: int -> int = x => x + 1
+print(f('a'))

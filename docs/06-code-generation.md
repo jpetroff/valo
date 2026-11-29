@@ -390,7 +390,7 @@ any other lambda is `<lambda@line:col>`; a `_` partial is
 
 **`_` partials are lambdas made by `desugar.rs`.** `add(1, _)` becomes a
 block that evaluates the fixed argument once and ends with a lambda that
-captures it; `x |> f(a, _)` puts `x` into the `_` slot and makes no lambda:
+captures it (a lambda argument stays in the call, where it finds its types); `x |> f(a, _)` puts `x` into the `_` slot and makes no lambda:
 
 ```text
 let inc = add(1, _)                         print(5 |> add(2, _))
@@ -520,7 +520,17 @@ types (C3) have the global slots of their natives: `s->trim()` on a known str is
 `infer` takes for the type of `a + b` is the declared result of the method.
 
 The same types give E0703 (no such member) and E0404 (an argument whose kinds of
-values, `overload::Kinds`, are disjoint from the parameter's).
+values, `overload::Kinds`, are disjoint from the parameter's, or a known function
+that does not fit a function type, S32). The result of a call through a function
+type is known unless it may hold a record or class: a generic function can
+promise more than its body keeps (`f3/generic_result`), and a method must not be
+chosen by that.
+
+**Types of lambdas** (S32). One thing does flow inwards: before an expression is
+resolved, `Resolver::expect` notes the type that its place asks for, and a lambda
+takes its parameters and result from there (`Resolved::lambda_types`). They become
+`CHECKTYPE`s and `Proto::ret_type`, like annotations, and `Proto::sigs`. A `_`
+partial has the types of its callee (`partial_types`), which checks them itself.
 
 ## 6.12 Type annotations (M10)
 

@@ -1,0 +1,6 @@
+# Inherited parameter types are checked, too: here the caller breaks them.
+fn app(f: int -> int, x: any) -> int
+    fn inner() -> int = f(x)
+    inner()
+print(app(n => 1, 2))
+print(app(n => 1, 'a'))

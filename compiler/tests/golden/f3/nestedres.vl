@@ -1,0 +1,5 @@
+fn app(f: int -> int, n: int) -> int = f(n)
+fn m(f: int -> str) -> int
+    fn inner() -> int = app(y => y, f(1))
+    inner()
+print(m(x => 'a'))

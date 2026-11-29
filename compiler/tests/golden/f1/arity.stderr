@@ -1,0 +1,12 @@
+error[R0204]: parameter f of twice: expected int -> int, got function (<fn add/2>)
+   ╭─[ arity.vl:2:10 ]
+   │
+ 2 │ fn twice(f: int -> int, x: int) -> int = f(f(x))
+   │          ──────┬──────  
+   │                ╰──────── does not match the annotation
+───╯
+  its signature is (int, int) -> int
+stack trace (most recent call first):
+  0: twice  at arity.vl:2:10
+     (... 1 tail call elided ...)
+  1: <main> at arity.vl:6:7

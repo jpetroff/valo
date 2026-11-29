@@ -1,0 +1,8 @@
+# Which member is called depends on the arguments, so a lambda must be declared.
+fn use(f: int -> int, x: int) -> int = f(x)
+overload fn use(f: str -> str, x: str) -> str = f(x)
+let g: int -> int = x => x + 1
+let h: str -> str = s => s + '!'
+print(use(g, 1))
+print(use(h, 'a'))
+print(use(x => x, 1))

@@ -67,12 +67,13 @@ use std::rc::Rc;
 
 use crate::builtins::{NATIVES, native_method};
 use crate::chunk::{
-    Const, GlobalKind, NativeId, Program, Proto, SrcSpan, Type, TypeBody, TypeDesc, UpvalSrc,
+    Const, FnSig, GlobalKind, NativeId, Program, Proto, SrcSpan, Type, TypeBody, TypeDesc, UpvalSrc,
 };
 use crate::debug::{DebugHook, LineTable, Resume, VmView};
 use crate::error::{ErrorKind, RuntimeError, Site, TraceEntry};
 use crate::host::Host;
 use crate::opcode::{Format, Instr, OpCode};
+use crate::signature::{TypeEnv, fn_fits};
 use crate::value::{Closure, Dict, Key, Obj, Value};
 
 /// Most frames that may be active at once (R0301 beyond).
@@ -133,14 +134,14 @@ pub enum Step<'v> {
 
 /// Whether `v` matches `ty`. On a mismatch, returns the offending value
 /// (the whole `v`, or a part of it) and fills `path` with the steps that
-/// lead to it. `types`: the program's types, for `Type::Named`.
+/// lead to it. `env`: the program's types, for `Type::Named` and built-ins.
 pub fn find_mismatch<'v>(
     v: &'v Value,
     ty: &Type,
-    types: &[TypeDesc],
+    env: TypeEnv<'_>,
     path: &mut Vec<Step<'v>>,
 ) -> Option<&'v Value> {
-    let fits = |v: &'v Value, t: &Type| find_mismatch(v, t, types, &mut Vec::new()).is_none();
+    let fits = |v: &'v Value, t: &Type| find_mismatch(v, t, env, &mut Vec::new()).is_none();
     let ok = match (ty, v) {
         (Type::Any | Type::Var(_), _) => true,
         (Type::Unit, Value::Unit)
@@ -150,8 +151,8 @@ pub fn find_mismatch<'v>(
         | (Type::Str, Value::Str(_))
         | (Type::None, Value::None) => true,
         // A record was checked when it was made: comparing types is enough.
-        (Type::Named(id, _), _) => match types.get(id.0 as usize).map(|d| &d.body) {
-            Some(TypeBody::Alias(t)) => return find_mismatch(v, t, types, path),
+        (Type::Named(id, _), _) => match env.types.get(id.0 as usize).map(|d| &d.body) {
+            Some(TypeBody::Alias(t)) => return find_mismatch(v, t, env, path),
             Some(TypeBody::Record(_) | TypeBody::Class { .. }) => {
                 matches!(v, Value::Obj(o) if o.ty.id == *id)
             }
@@ -163,7 +164,7 @@ pub fn find_mismatch<'v>(
             }
             for (i, x) in xs.iter().enumerate() {
                 path.push(Step::Index(i));
-                if let Some(bad) = find_mismatch(x, t, types, path) {
+                if let Some(bad) = find_mismatch(x, t, env, path) {
                     return Some(bad);
                 }
                 path.pop();
@@ -174,7 +175,7 @@ pub fn find_mismatch<'v>(
         (Type::Tuple(ts), Value::Tuple(xs)) if ts.len() == xs.len() => {
             for (i, (t, x)) in ts.iter().zip(xs.iter()).enumerate() {
                 path.push(Step::Index(i));
-                if let Some(bad) = find_mismatch(x, t, types, path) {
+                if let Some(bad) = find_mismatch(x, t, env, path) {
                     return Some(bad);
                 }
                 path.pop();
@@ -191,7 +192,7 @@ pub fn find_mismatch<'v>(
                     return Some(k.value());
                 }
                 path.push(Step::Entry(k));
-                if let Some(bad) = find_mismatch(x, vt, types, path) {
+                if let Some(bad) = find_mismatch(x, vt, env, path) {
                     return Some(bad);
                 }
                 path.pop();
@@ -204,7 +205,7 @@ pub fn find_mismatch<'v>(
             let mut inside: Vec<(&'v Value, Vec<Step<'v>>)> = Vec::new();
             for t in ts {
                 let mut steps = Vec::new();
-                match find_mismatch(v, t, types, &mut steps) {
+                match find_mismatch(v, t, env, &mut steps) {
                     None => return None,
                     Some(bad) if !steps.is_empty() => inside.push((bad, steps)),
                     Some(_) => {}
@@ -219,12 +220,19 @@ pub fn find_mismatch<'v>(
         }
         (Type::Result(_, _), Value::Err(_)) => true,
         (Type::Result(t, _), Value::Ok(inner)) => fits(inner, t),
-        (Type::Fn(params, _), Value::Closure(c)) => {
-            (c.proto.required as usize..=c.proto.arity as usize).contains(&params.len())
+        (Type::Fn(params, ret), Value::Closure(c)) => {
+            let p = &c.proto;
+            let sigs = &p.sigs;
+            (p.required as usize..=p.arity as usize).contains(&params.len())
+                && (sigs.is_empty() || sigs.iter().any(|s| fn_fits(params, ret, s, env.types)))
         }
-        (Type::Fn(params, _), Value::Native(id)) => NATIVES
-            .get(id.0 as usize)
-            .is_some_and(|d| (d.required()..=d.arity()).contains(&params.len())),
+        (Type::Fn(params, ret), Value::Native(id)) => {
+            let i = id.0 as usize;
+            NATIVES
+                .get(i)
+                .is_some_and(|d| (d.required()..=d.arity()).contains(&params.len()))
+                && (env.natives.get(i)).is_none_or(|s| fn_fits(params, ret, s, env.types))
+        }
         _ => false,
     };
     if ok { None } else { Some(v) }
@@ -255,6 +263,8 @@ pub struct Vm<'h> {
     hook: Option<&'h mut dyn DebugHook>,
     /// The program's types (`Program::types`, C1).
     types: Vec<TypeDesc>,
+    /// The types of the built-ins (`Program::natives`, S32).
+    natives: Vec<FnSig>,
     /// Which instructions start a line; built by `run` when a hook is set.
     lines: Option<LineTable>,
     /// Built-ins running right now: `(id, frames.len() when called)`, for
@@ -276,6 +286,7 @@ impl<'h> Vm<'h> {
             host,
             options,
             types: Vec::new(),
+            natives: Vec::new(),
             hook: None,
             lines: None,
             native_marks: Vec::new(),
@@ -309,6 +320,7 @@ impl<'h> Vm<'h> {
             .map(|g| matches!(g.kind, GlobalKind::Native(_)))
             .collect();
         self.types = program.types.clone();
+        self.natives = program.natives.clone();
         if self.hook.is_some() {
             self.lines = Some(LineTable::new(program));
         }
@@ -316,6 +328,14 @@ impl<'h> Vm<'h> {
             self.run_top_level(init)?;
         }
         self.run_top_level(&program.main)
+    }
+
+    /// What type checks look up.
+    fn env(&self) -> TypeEnv<'_> {
+        TypeEnv {
+            types: &self.types,
+            natives: &self.natives,
+        }
     }
 
     /// Run the top-level code of one file as the only frame.
@@ -468,12 +488,13 @@ impl<'h> Vm<'h> {
                         .ok_or_else(|| internal("type check index out of range"))?;
                     let mut path = Vec::new();
                     let v = &self.stack[ra];
-                    if let Some(bad) = find_mismatch(v, &check.ty, &self.types, &mut path) {
+                    if let Some(bad) = find_mismatch(v, &check.ty, self.env(), &mut path) {
                         return Err(RuntimeError::annotation_mismatch(
                             &check.what,
                             &check.ty,
                             bad,
                             &path,
+                            &self.types,
                         ));
                     }
                 }
@@ -485,7 +506,7 @@ impl<'h> Vm<'h> {
                         .get(instr.bx() as usize)
                         .ok_or_else(|| internal("type check index out of range"))?;
                     let v = &self.stack[ra];
-                    if find_mismatch(v, &check.ty, &self.types, &mut Vec::new()).is_none() {
+                    if find_mismatch(v, &check.ty, self.env(), &mut Vec::new()).is_none() {
                         self.frame_mut().pc += 1;
                     }
                 }
@@ -935,9 +956,15 @@ impl<'h> Vm<'h> {
         for p in std::iter::once(&frame.closure.proto).chain(&frame.ret_checks) {
             let Some(ty) = &p.ret_type else { continue };
             let mut path = Vec::new();
-            if let Some(bad) = find_mismatch(&v, ty, &self.types, &mut path) {
+            if let Some(bad) = find_mismatch(&v, ty, self.env(), &mut path) {
                 let what = format!("return value of {}", p.name);
-                return Err(RuntimeError::annotation_mismatch(&what, ty, bad, &path));
+                return Err(RuntimeError::annotation_mismatch(
+                    &what,
+                    ty,
+                    bad,
+                    &path,
+                    &self.types,
+                ));
             }
         }
         let done = self.frames.pop().expect("RETURN without a frame");
@@ -2684,7 +2711,7 @@ mod tests {
 
     fn mismatch<'v>(v: &'v Value, t: &Type) -> Option<(Value, Vec<Step<'v>>)> {
         let mut path = Vec::new();
-        find_mismatch(v, t, &[], &mut path).map(|bad| (bad.clone(), path))
+        find_mismatch(v, t, TypeEnv::EMPTY, &mut path).map(|bad| (bad.clone(), path))
     }
 
     #[test]

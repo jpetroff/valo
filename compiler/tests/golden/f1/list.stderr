@@ -1,0 +1,12 @@
+error[R0204]: parameter fs of all: expected list[op], but element [1] is function (<fn g/1>)
+   ╭─[ list.vl:3:8 ]
+   │
+ 3 │ fn all(fs: list[op]) -> int = len(fs)
+   │        ──────┬─────  
+   │              ╰─────── does not match the annotation
+───╯
+  its signature is any -> any
+  help: its result is not declared; give it a type
+stack trace (most recent call first):
+  0: all    at list.vl:3:8
+  1: <main> at list.vl:6:7

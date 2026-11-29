@@ -162,6 +162,7 @@ valo/
 │       ├── disasm.rs       disassemble()                          (ch. 5)
 │       ├── value.rs        Value                                  (ch. 7)
 │       ├── vm.rs           Vm, int_arith                          (ch. 7)
+│       ├── signature.rs    fn_fits, TypeEnv                       (ch. 7)
 │       ├── host.rs         Host, StdHost, TestHost                (ch. 7)
 │       ├── error.rs        RuntimeError, ErrorKind                (ch. 8)
 │       ├── builtins.rs     native functions (`print`, `int`, `float`)

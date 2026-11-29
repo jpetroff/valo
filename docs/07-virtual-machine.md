@@ -299,7 +299,7 @@ RETURN X (in g):  stack[base'-1] = R'[X]   → the caller finds the result in R[
 `proto.checks[Bx]` with `find_mismatch`: scalars by tag (strictly: an
 `int` is not a `float`), `list[T]` element by element (the error names the
 path, `element [2][2]`), `T | none`, `T ! E` (any `err`; `ok(v)` needs
-`v: T`), function types by arity; type variables and `any` accept
+`v: T`), function types by signature (below); type variables and `any` accept
 everything. Return types work differently, because of tail calls: a frame
 keeps `ret_checks`, the annotated functions it replaced by `TAILCALL`
 with a *different* function — the frame now returns on behalf of them too.
@@ -308,6 +308,19 @@ before it pops the frame, so an R0204 trace still shows the function that
 returned. A plain call leaves the list empty (no allocation), and entries
 are deduplicated by prototype, so self- and mutual recursion stay flat
 (`m10/ret_tail`: 100 000 tail calls).
+
+**Function types** (S32, `signature.rs`). A prototype carries its declared
+types (`Proto::sigs`), a built-in has an entry in `Program::natives`.
+`find_mismatch` compares the function type with them (`fn_fits`): parameters
+contravariantly, the result covariantly. Types are compared, not values, and
+only when the function is checked: `CALL` and `GETUPVAL` know nothing of it. A
+captured parameter needs no second check, since closures copy immutable values.
+(Lua keeps only `numparams` in its `Proto`: a call fills missing arguments with
+`nil`, and a wrong function fails wherever it is used. Haskell checks an
+argument's type once, too, but when compiling.) The variables of a generic
+function are found by matching (`Fit::vars`), as Haskell instantiates them.
+A dispatcher has one signature per member. Overload dispatch itself (`ISTYPE`)
+compares only the number of parameters (`Type::outer`).
 
 **Closures** (M6). `CLOSURE A Bx` builds `Closure { proto, captures }` for
 child prototype `Bx`, copying one value per entry of the child's

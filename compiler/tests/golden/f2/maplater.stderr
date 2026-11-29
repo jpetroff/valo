@@ -1,0 +1,12 @@
+error[R0204]: return value of <lambda@3:11>: expected int, got str ('q')
+   ╭─[ maplater.vl:3:16 ]
+   │
+ 3 │ print(all(x => 'q'))
+   │                ─┬─  
+   │                 ╰─── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: <lambda@3:11> at maplater.vl:3:16
+  1: <native map>
+  2: all           at maplater.vl:2:38
+  3: <main>        at maplater.vl:3:7
