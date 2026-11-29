@@ -1,0 +1,6 @@
+def frac as
+    n: int
+    fn /(k: int) -> float = self.n / k
+fn half(f: frac, k: int) -> float = f / k
+print(half(frac(n=1), 2))
+print(half(frac(n=1), 0))

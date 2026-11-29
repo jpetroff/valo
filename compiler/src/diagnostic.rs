@@ -34,11 +34,12 @@
 
 use std::fmt::Write as _;
 
-use ariadne::{Config, IndexType, Label, Report, ReportKind, Source};
+use ariadne::{Config, IndexType, Label, Report, ReportKind, sources};
 use valo_vm::chunk::SrcSpan;
 use valo_vm::error::{ErrorKind, RuntimeError};
 
 use crate::span::{SourceMap, Span};
+use crate::token::TokenKind;
 
 /// Catalogue of compile-time error codes (plan §5): code and meaning.
 /// Codes are stable once a golden test uses them; `compiler/tests/codes.rs`
@@ -79,6 +80,7 @@ pub const E_CODES: &[(&str, &str)] = &[
     ("E0401", "literal does not match its annotation"),
     ("E0402", "unknown type name"),
     ("E0403", "malformed type"),
+    ("E0404", "argument of a type that can never match"),
     ("E0410", "missing parameter or return annotation"),
     // arguments
     ("E0421", "defaulted parameter passed by position"),
@@ -89,6 +91,34 @@ pub const E_CODES: &[(&str, &str)] = &[
     ("E0423", "required parameter after a defaulted one"),
     ("E0424", "unknown keyword argument"),
     ("E0425", "duplicate keyword argument"),
+    // modules
+    ("E0501", "module not found"),
+    ("E0502", "import cycle"),
+    ("E0503", "name not found in a module or type, or private"),
+    ("E0504", "import collision"),
+    ("E0505", "module used as a value"),
+    ("E0506", "statement not allowed in an imported file"),
+    ("E0507", "unknown module or type before `::`"),
+    // overloads
+    (
+        "E0601",
+        "members of an overload family differ in their parameters",
+    ),
+    (
+        "E0602",
+        "ambiguous or duplicate members of an overload family",
+    ),
+    (
+        "E0603",
+        "`overload` without a first member, or not at the top level",
+    ),
+    // match
+    ("E0604", "arm that can never be reached"),
+    ("E0605", "wrong number of patterns"),
+    ("E0701", "type that contains itself without end"),
+    ("E0702", "`self` declared, or used outside of a method"),
+    ("E0703", "unknown method or field of a known type"),
+    ("E0704", "wrong arguments of a constructor"),
 ];
 
 /// Codes in `E_CODES` that are no longer produced.
@@ -192,8 +222,8 @@ fn header(out: &mut String, code: &str, message: &str, color: bool) {
     }
 }
 
-/// An ariadne source box for `primary` (+ `secondary` labels and `help:`
-/// lines), without ariadne's own header line.
+/// An ariadne source box for `primary` (+ `secondary` labels, which may be in
+/// other files, and `help:` lines), without ariadne's own header line.
 fn snippet(
     sm: &SourceMap,
     primary: Span,
@@ -206,24 +236,31 @@ fn snippet(
     let config = Config::default()
         .with_color(color)
         .with_index_type(IndexType::Byte);
-    let name = sm.name.as_str();
-    let primary = clamp(sm, primary);
+    // ariadne wants ranges within a file and the file's id (here its name).
+    let place = |span: Span| {
+        let file = sm.file_at(span.start);
+        (file.name.clone(), file.range(span))
+    };
+    let mut files = vec![sm.file_at(primary.start)];
     // ariadne draws no marker for a label without text, so always add one.
     let text = if label.is_empty() { "here" } else { label };
     // An empty message keeps ariadne's header to exactly one line.
-    let mut report = Report::build(ReportKind::Error, (name, primary.range()))
+    let mut report = Report::build(ReportKind::Error, place(primary))
         .with_config(config)
-        .with_label(Label::new((name, primary.range())).with_message(text));
+        .with_label(Label::new(place(primary)).with_message(text));
     for (span, text) in secondary {
-        report = report.with_label(Label::new((name, clamp(sm, *span).range())).with_message(text));
+        report = report.with_label(Label::new(place(*span)).with_message(text));
+        let file = sm.file_at(span.start);
+        if files.iter().all(|f| f.base != file.base) {
+            files.push(file);
+        }
     }
     for h in help {
         report = report.with_help(h);
     }
     let mut out = Vec::new();
-    let _ = report
-        .finish()
-        .write((name, Source::from(sm.text.as_str())), &mut out);
+    let cache = sources(files.iter().map(|f| (f.name.clone(), f.text.as_str())));
+    let _ = report.finish().write(cache, &mut out);
     let text = String::from_utf8_lossy(&out);
     match text.split_once('\n') {
         Some((_, rest)) => rest.to_string(),
@@ -271,48 +308,43 @@ pub fn render(sm: &SourceMap, diags: &[Diagnostic], color: bool) -> String {
 /// Most compile errors `render` draws (plan M9).
 pub const MAX_SHOWN: usize = 20;
 
-/// Keep spans inside the text so ariadne never panics on EOF positions.
-fn clamp(sm: &SourceMap, s: Span) -> Span {
-    let len = sm.text.len() as u32;
-    Span {
-        start: s.start.min(len),
-        end: s.end.min(len).max(s.start.min(len)),
-    }
+/// The source of the value that an index expression reads from: `rows[1]` for
+/// `rows[1][i + 1]`. Lexed rather than scanned, so that a bracket inside a
+/// string key does not count. `None` if the text does not have that shape.
+fn access_base(sm: &SourceMap, span: SrcSpan) -> Option<String> {
+    let text = sm.slice(Span::new(span.start as usize, span.end as usize));
+    let mut depth = 0usize;
+    let tokens = crate::lexer::lex(text).tokens;
+    let mut code = tokens.iter().rev().skip_while(|t| {
+        matches!(
+            t.kind,
+            TokenKind::Eof | TokenKind::Newline | TokenKind::Dedent
+        )
+    });
+    let open = code.find_map(|t| match t.kind {
+        TokenKind::RBracket => {
+            depth += 1;
+            None
+        }
+        TokenKind::LBracket => {
+            depth = depth.saturating_sub(1);
+            (depth == 0).then_some(Some(t.span.start as usize))
+        }
+        // The text does not end with a `]`.
+        _ => (depth == 0).then_some(None),
+    })??;
+    let base = one_line(&text[..open]);
+    (!base.is_empty()).then_some(base)
 }
 
-/// The source text of the indexed value of the index expression at `span`
-/// (`rows[1]` for `rows[1][i + 1]`): the text without its final `[…]`,
-/// found by scanning back to the matching `[`. A base written over several
-/// lines is joined with single spaces. `None` if the text does not have that shape.
-fn access_base(sm: &SourceMap, span: SrcSpan) -> Option<String> {
-    let text = sm.text.get(span.start as usize..span.end as usize)?;
-    let bytes = text.as_bytes();
-    if bytes.last() != Some(&b']') {
-        return None;
+/// Code as one line: text written over several lines is joined with single
+/// spaces.
+fn one_line(text: &str) -> String {
+    let text = text.trim();
+    if text.contains('\n') {
+        return text.split_whitespace().collect::<Vec<_>>().join(" ");
     }
-    let mut depth = 0usize;
-    let mut open = None;
-    for (i, &b) in bytes.iter().enumerate().rev() {
-        match b {
-            b']' => depth += 1,
-            b'[' => {
-                depth -= 1;
-                if depth == 0 {
-                    open = Some(i);
-                    break;
-                }
-            }
-            _ => {}
-        }
-    }
-    let base = text[..open?].trim_end();
-    if base.is_empty() {
-        return None;
-    }
-    if base.contains('\n') {
-        return Some(base.split_whitespace().collect::<Vec<_>>().join(" "));
-    }
-    Some(base.to_string())
+    text.to_string()
 }
 
 /// Innermost stack-trace entries shown for a long trace.
@@ -343,17 +375,25 @@ const TRACE_TAIL: usize = 5;
 /// span of the `ASSERT` instruction is the asserted expression.
 pub fn render_runtime(sm: &SourceMap, err: &RuntimeError, color: bool) -> String {
     let message = match (&err.access, err.primary_span()) {
-        // R0401 (M8): name the access path, `rows[1][3]: …`.
-        (Some(a), Some(span)) => match access_base(sm, span) {
-            Some(base) => format!("{base}[{}]: index out of range (len {})", a.index, a.len),
-            None => err.message.clone(),
-        },
+        // R0401 (M8): name the access path, `rows[1][3]: …`, `cfg.port: …`.
+        (Some(a), Some(span)) => {
+            let path = match &a.index {
+                Some(i) => access_base(sm, span).map(|base| format!("{base}[{i}]")),
+                None => Some(one_line(
+                    sm.slice(Span::new(span.start as usize, span.end as usize)),
+                )),
+            };
+            match path {
+                Some(path) => format!("{path}: {}", a.problem),
+                None => err.message.clone(),
+            }
+        }
         _ => err.message.clone(),
     };
     let message = match (err.kind, err.primary_span()) {
         (ErrorKind::AssertionFailed, Some(span)) => {
-            let s = clamp(sm, Span::new(span.start as usize, span.end as usize));
-            format!("{message}: {}", &sm.text[s.range()])
+            let s = Span::new(span.start as usize, span.end as usize);
+            format!("{message}: {}", sm.slice(s))
         }
         _ => message,
     };
@@ -361,13 +401,14 @@ pub fn render_runtime(sm: &SourceMap, err: &RuntimeError, color: bool) -> String
     header(&mut out, err.kind.code(), &message, color);
     if let Some(span) = err.primary_span() {
         let span = Span::new(span.start as usize, span.end as usize);
-        out.push_str(&snippet(sm, span, err.kind.label(), &[], &[], color));
+        out.push_str(&snippet(sm, span, err.label(), &[], &[], color));
     }
-    // R0601: where the Err came from and how it got here (D26, Q21).
+    // R0601: where the err came from and how it got here (D26, Q21).
     if let Some(trail) = &err.trail {
         let at = |site: &valo_vm::error::Site| {
-            let (l, c) = sm.line_col(site.span.start);
-            format!("{} at {}:{l}:{c}", site.fn_name, sm.name)
+            let file = sm.file_at(site.span.start);
+            let (l, c) = file.line_col(site.span.start);
+            format!("{} at {}:{l}:{c}", site.fn_name, file.name)
         };
         if !trail.context.is_empty() {
             out.push_str("  context (outermost first):\n");
@@ -416,11 +457,12 @@ pub fn render_runtime(sm: &SourceMap, err: &RuntimeError, color: bool) -> String
                 let _ = writeln!(out, "  {i:>iw$}: {}", t.fn_name);
                 continue;
             }
-            let (l, c) = sm.line_col(t.span.start);
+            let file = sm.file_at(t.span.start);
+            let (l, c) = file.line_col(t.span.start);
             let _ = writeln!(
                 out,
                 "  {i:>iw$}: {:<width$} at {}:{l}:{c}",
-                t.fn_name, sm.name
+                t.fn_name, file.name
             );
             if t.tail_calls > 0 {
                 let s = if t.tail_calls == 1 { "" } else { "s" };
@@ -450,6 +492,108 @@ mod tests {
         assert_eq!(lines.next(), Some("error[E0001]: unexpected character `$`"));
         assert_eq!(lines.next(), Some("   ╭─[ t.vl:1:3 ]"));
         assert!(!out.contains("Error:"), "{out}");
+    }
+
+    /// What `src` prints to stderr when it is compiled and run as the last
+    /// of the files in `sm`; its imports are read from next to `path`.
+    fn run_last(sm: &mut SourceMap, path: &std::path::Path) -> String {
+        use crate::modules::{DiskLoader, load_from};
+        let main = sm.files().len() - 1;
+        let key = path.display().to_string();
+        // 1000: as if earlier files had used up some node ids.
+        let compiled = load_from(sm, main, &key, 1000, &DiskLoader)
+            .and_then(|m| crate::compile_modules(&m, sm, crate::CompileOptions::default()));
+        match compiled {
+            Err(diags) => render(sm, &diags, false),
+            Ok(program) => {
+                let mut host = valo_vm::host::TestHost::default();
+                let options = valo_vm::vm::Options::default();
+                match valo_vm::vm::Vm::new(&mut host, options).run(&program) {
+                    Ok(_) => String::new(),
+                    Err(e) => render_runtime(sm, &e, false),
+                }
+            }
+        }
+    }
+
+    /// A file reports its errors the same way whether it is the first file
+    /// of the program or comes after others (I1): every golden with an
+    /// expected stderr, alone and after another file, gives one output.
+    #[test]
+    fn positions_do_not_depend_on_the_other_files() {
+        // Some goldens recurse deeply; a test thread's stack is too small.
+        std::thread::Builder::new()
+            .stack_size(valo_vm::vm::VM_STACK_BYTES)
+            .spawn(compare_goldens)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    fn compare_goldens() {
+        fn programs(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = entry.path();
+                if p.is_dir() {
+                    programs(&p, out);
+                } else if p.extension().is_some_and(|e| e == "vl") {
+                    out.push(p);
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
+        let mut paths = Vec::new();
+        programs(&root, &mut paths);
+        let mut compared = 0;
+        for path in paths.iter().filter(|p| p.with_extension("stderr").exists()) {
+            let src = std::fs::read_to_string(path).unwrap();
+            // The fixtures are next to the program when it runs.
+            let at = path.with_extension("files").join("t.vl");
+            let alone = run_last(&mut SourceMap::new("t.vl", src.as_str()), &at);
+            let mut sm = SourceMap::new("other.vl", "# ä\nlet other = 1\n");
+            sm.add("t.vl", src.as_str());
+            assert_eq!(run_last(&mut sm, &at), alone, "{}", path.display());
+            compared += usize::from(!alone.is_empty());
+        }
+        assert!(compared > 40, "only {compared} programs with errors");
+    }
+
+    /// Labels may be in another file than the error itself.
+    #[test]
+    fn labels_in_two_files() {
+        let mut sm = SourceMap::new("a.vl", "let len = 1\n");
+        sm.add("b.vl", "\nfn len() -> int = 2\n");
+        let b = sm.files()[1].base as usize;
+        let d = Diagnostic::new(
+            "E0207",
+            "fn `len` is defined twice",
+            Span::new(b + 4, b + 7),
+        )
+        .label("second definition")
+        .with(Span::new(4, 7), "first defined here");
+        insta::assert_snapshot!(render(&sm, &[d], false));
+    }
+
+    /// A stack trace names each frame's file.
+    #[test]
+    fn traces_name_each_file() {
+        use valo_vm::error::TraceEntry;
+        let mut sm = SourceMap::new("main.vl", "import lib\nlib::f()\n");
+        sm.add("lib.vl", "fn f() -> int = 1 // 0\n");
+        let b = sm.files()[1].base;
+        let entry = |fn_name: &str, start, end| TraceEntry {
+            fn_name: fn_name.into(),
+            span: SrcSpan::new(start, end),
+            tail_calls: 0,
+            native: false,
+        };
+        let mut e = RuntimeError::division_by_zero(
+            "//",
+            &valo_vm::value::Value::Int(1),
+            &valo_vm::value::Value::Int(0),
+        );
+        e.trace = vec![entry("f", b + 16, b + 22), entry("<main>", 11, 19)];
+        insta::assert_snapshot!(render_runtime(&sm, &e, false));
     }
 
     /// Compile `src` and render every diagnostic (plain, no colour).
@@ -484,7 +628,7 @@ mod tests {
     #[test]
     fn errors_inside_a_block_recover_per_line() {
         insta::assert_snapshot!(errors_of(
-            "fn f(x: int) -> int:\n  let a = x +\n  let b = )\n  a\nprint(f(1) +)\n"
+            "fn f(x: int) -> int\n  let a = x +\n  let b = )\n  a\nprint(f(1) +)\n"
         ));
     }
 

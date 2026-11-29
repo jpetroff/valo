@@ -1,0 +1,9 @@
+error[R0206]: a dict key must be a str, int, bool or tuple of these, not tuple ((1, [2]))
+   ╭─[ unhashable_index.vl:3:7 ]
+   │
+ 3 │ print(d[(1, [2])])
+   │       ─────┬─────  
+   │            ╰─────── cannot be a key
+───╯
+stack trace (most recent call first):
+  0: <main> at unhashable_index.vl:3:7

@@ -1,0 +1,9 @@
+fn f(x: any) -> int
+    let r = match x:
+        1 ~> 10
+        ok(n: int) ~> n
+        n: float if n > 0.0 ~> 20
+    r
+print(f(1))
+print(f(ok(5)))
+print(f(ok("long text in an ok")))

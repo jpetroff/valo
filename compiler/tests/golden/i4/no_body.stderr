@@ -1,0 +1,9 @@
+error[E0101]: expected `=` or an indented body
+   ╭─[ no_body.vl:1:28 ]
+   │
+ 1 │ pub fn later(x: int) -> int
+   │                            ┬  
+   │                            ╰── the fn header ends here without a body
+   │ 
+   │ Help: indent the body on the lines below the header, or write `= expr`
+───╯

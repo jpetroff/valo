@@ -1,0 +1,10 @@
+error[R0205]: values of type vec cannot be ordered
+   ╭─[ op_order.vl:4:1 ]
+   │
+ 4 │ vec(x=1) < vec(x=2)
+   │ ─────────┬─────────  
+   │          ╰─────────── cannot be compared
+───╯
+  help: define the methods `<` and `<=` in `def vec`, e.g. `fn <(other: vec) -> bool`
+stack trace (most recent call first):
+  0: <main> at op_order.vl:4:1

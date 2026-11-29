@@ -1,0 +1,38 @@
+error[E0201]: undefined name `zz`
+   ╭─[ b.vl:1:9 ]
+   │
+ 1 │ let z = zz
+   │         ─┬  
+   │          ╰── not found in this scope
+───╯
+error[E0201]: undefined name `y`
+   ╭─[ a.vl:2:27 ]
+   │
+ 2 │ pub fn f(x: int) -> int = y + b::z
+   │                           ┬  
+   │                           ╰── not found in this scope
+   │ 
+   │ Help: did you mean `x`?
+───╯
+error[E0503]: `z` is private in `b`
+   ╭─[ a.vl:2:34 ]
+   │
+ 2 │ pub fn f(x: int) -> int = y + b::z
+   │                                  ┬  
+   │                                  ╰── not exported
+   │
+   ├─[ b.vl:1:5 ]
+   │
+ 1 │ let z = zz
+   │     ┬  
+   │     ╰── defined here without `pub`
+   │ 
+   │ Help: write `pub` before the definition to export `z`
+───╯
+error[E0201]: undefined name `nope`
+   ╭─[ errors_in_names.vl:4:7 ]
+   │
+ 4 │ print(nope)
+   │       ──┬─  
+   │         ╰─── not found in this scope
+───╯

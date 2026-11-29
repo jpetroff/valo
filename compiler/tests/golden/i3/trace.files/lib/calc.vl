@@ -1,0 +1,5 @@
+import ./core
+
+pub fn div(a: int, b: int) -> int
+    let r = core::quot(a, b)
+    r

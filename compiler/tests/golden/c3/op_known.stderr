@@ -1,0 +1,33 @@
+error[E0703]: vec has no method `norm`
+   ╭─[ op_known.vl:8:10 ]
+   │
+ 8 │ (v + v)->norm()
+   │          ──┬─  
+   │            ╰─── unknown method
+───╯
+error[E0404]: parameter s of f: expected str, got vec
+   ╭─[ op_known.vl:9:3 ]
+   │
+ 9 │ f(v + v)
+   │   ──┬──  
+   │     ╰──── this is vec
+   │
+   ├─[ op_known.vl:9:3 ]
+   │
+ 6 │ fn f(s: str) -> str = s
+   │         ─┬─  
+   │          ╰─── annotation
+───╯
+error[E0404]: parameter s of f: expected str, got int
+    ╭─[ op_known.vl:10:3 ]
+    │
+ 10 │ f(v ** 2)
+    │   ───┬──  
+    │      ╰──── this is int
+    │
+    ├─[ op_known.vl:10:3 ]
+    │
+  6 │ fn f(s: str) -> str = s
+    │         ─┬─  
+    │          ╰─── annotation
+────╯

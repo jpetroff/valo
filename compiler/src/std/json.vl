@@ -1,0 +1,49 @@
+# JSON: `import json`.
+
+## Any JSON value.
+pub def value as none | bool | int | float | str | list[value] | dict[str, value]
+
+## The value of a JSON text, or an err that says what is wrong and where. An int
+## that is too large becomes a float; a later equal key wins.
+pub fn parse(text: str) -> any ! err
+
+## `x` as JSON text: on one line, or with `indent` spaces per level.
+pub fn encode(x: any, indent: int = 0) -> str
+
+## A JSON object. `json(d)` wraps a dict; nested objects stay dicts.
+pub def json as dict[str, value]
+    ## The object as JSON text; also what `print` shows.
+    fn str(indent: int = 0) -> str = encode(self, indent=indent)
+
+    ## The number of entries.
+    fn len() -> int = self->keys()->len()
+
+    ## The value of a key, or `none` when the key is not there.
+    fn get(key: str) -> any = if key in self then self[key] else none
+
+    ## The object without the entries for which `drop(key, value)` is `true`,
+    ## also in nested objects.
+    fn prune(drop: (str, any) -> bool) -> json = json(pruned(self, self->keys(), drop))
+
+## The JSON object written in `input`; an err if it is another JSON value.
+pub fn new(input: str) -> json ! err
+    match parse(input)?:
+        d: dict[str, any] ~> ok(json(d))
+        other ~> err("expected a JSON object, got {kind(other)}")
+
+fn kind(v: any) -> str
+    match v:
+        none ~> "null"
+        _: bool ~> "a bool"
+        _: str ~> "a string"
+        _: list[any] ~> "an array"
+        _ ~> "a number"
+
+fn pruned(d: any, keys: list[str], drop: (str, any) -> bool) -> dict[str, any] =
+    {k: inside(d[k], drop) for k in keys if not drop(k, d[k])}
+
+fn inside(v: any, drop: (str, any) -> bool) -> any
+    match v:
+        d: dict[str, any] ~> pruned(d, d->keys(), drop)
+        xs: list[any] ~> [inside(x, drop) for x in xs]
+        _ ~> v

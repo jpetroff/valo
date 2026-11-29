@@ -1,0 +1,7 @@
+def a as
+    x: int
+def b as
+    x: int
+print(a(**a(x=1)))
+fn any_of(x: any) -> any = x
+print(a(**any_of(b(x=1))))

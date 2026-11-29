@@ -25,13 +25,17 @@ it. Codes never change once a golden test uses them.
 | E01xx | parser | E0101 unexpected token · E0102 `if` without `else` · E0103 unclosed `(` · E0104 block ends with a `let`/`fn` · E0105 nested too deeply |
 | E02xx | resolve | E0201 undefined name (+ did-you-mean) · E0203 top-level name used before its definition · E0204 a local fn uses a later local fn (local mutual recursion) · E0205 wrong number of arguments to a known fn · E0206 `_` used as a value · E0207 defined twice (fn, parameter, type variable) · E0208 `?` inside a comprehension |
 | E03xx | codegen | E0301 too many registers / constants / captured variables |
-| E04xx | types | E0401 literal does not match its annotation · E0402 unknown type name · E0403 wrong number of type arguments · E0410 missing parameter or return annotation |
+| E04xx | types | E0401 literal (value, default or argument) does not match its annotation · E0404 argument of a type that can never match · E0402 unknown type name · E0403 wrong number of type arguments · E0410 missing parameter or return annotation |
 | E042x | arguments | E0421 defaulted parameter passed by position · E0422 keyword arguments to a callee unknown at compile time · E0423 required parameter after a defaulted one · E0424 unknown keyword (+ did-you-mean), or a required parameter passed by name · E0425 keyword given twice |
+| E05xx | modules | E0501 module not found · E0502 import cycle · E0503 name not found in a module or type (+ did-you-mean), or private · E0504 import collision · E0505 module used as a value · E0506 statement in an imported file · E0507 unknown module or type before `::` |
+| E06xx | overloads | E0601 members differ in their parameters · E0602 ambiguous or duplicate members · E0603 `overload` without a first member, or not at the top level |
+| E06xx | match | E0604 arm that can never be reached · E0605 wrong number of patterns |
+| E07xx | types | E0701 type that contains itself without end · E0702 `self` declared, or outside of a method · E0703 unknown method or field of a known type · E0704 wrong arguments of a constructor, or a constructor used as a value |
 | R01xx | arithmetic | R0101 integer overflow · R0102 division/modulo by zero · R0103 float → int out of range · R0104 negative exponent |
-| R02xx | types | R0201 operand type mismatch (incl. int/float mixing, str + int) · R0202 not callable · R0203 condition not a bool · R0204 value does not match its annotation (M10) · R0205 values cannot be ordered / functions compared · R0206 wrong argument type to a built-in · R0207 wrong number of arguments (callee unknown at compile time) · R0208 `?` on a value that is not a result (incl. `none`) |
+| R02xx | types | R0201 operand type mismatch (incl. int/float mixing, str + int) · R0202 not callable · R0203 condition not a bool · R0204 value does not match its annotation (M10) · R0205 values cannot be ordered / functions compared · R0206 wrong argument type to a built-in, or a value that cannot be a dict key · R0207 wrong number of arguments (callee unknown at compile time) · R0208 `?` on a value that is not a result (incl. `none`) · R0209 no overload accepts the arguments (lists the candidates) · R0210 no arm of a `match`, or clause of a fn, fits · R0211 no such method |
 | R03xx | resources | R0301 stack overflow (more than 200 000 nested calls, or 200 built-ins such as `map` calling back into each other) · R0302 global read before it was set (a fn body may refer to a later top-level `let`) |
-| R04xx | data | R0401 list index out of range · R0402 `unwrap` of `none` · R0403 `unwrap` of an `Err` |
-| R06xx | results | R0601 unhandled `Err` at the top level (context chain, origin, `?` sites) |
+| R04xx | data | R0401 index out of range, missing dict key or record field (+ did-you-mean) · R0402 `unwrap` of `none` · R0403 `unwrap` of an `err` |
+| R06xx | results | R0601 unhandled `err` at the top level (context chain, origin, `?` sites) |
 | R07xx | assertions | R0701 assertion failed |
 | R08xx | interruption | R0801 run stopped from outside (the debugger's Stop; see chapter 13) |
 | R05xx | host | R0501 output write failed |
@@ -68,9 +72,10 @@ Diagnostic::new("E0101", format!("expected `)`, found {}", ...), close.span)
 
 No stage stops at its first error. The lexer and code generator push to a
 `Vec<Diagnostic>` and continue; the parser recovers at the next line
-(chapter 4). The pipeline (`compile_source` in `lib.rs`) runs stage by stage
+(chapter 4). The pipeline (`compile_program` in `lib.rs`) runs stage by stage
 and stops after the first stage that produced errors — later stages would
-only report consequences of the earlier ones.
+only report consequences of the earlier ones. A stage goes through every file
+of the program before it stops.
 
 ### Rendering
 
@@ -203,15 +208,15 @@ stack trace (most recent call first):
 ```
 
 **Errors as values** (M7). Most failures in valo are not runtime errors at
-all: `read_file` returns `Err("cannot read …")`, and `?` passes it to the
-caller. Each `Err` value remembers where it was made (`Err(…)` or the
+all: `fs::read` returns `err("cannot read …")`, and `?` passes it to the
+caller. Each `err` value remembers where it was made (`err(…)` or the
 failing built-in) and every `?` that passed it on; `context(r, msg)` adds
-a message to its chain. Only an `Err` that reaches the top level — through
+a message to its chain. Only an `err` that reaches the top level — through
 `?` in `<main>`, or as the value of a top-level line (Q23) — stops the
 program, with R0601 and that history:
 
 ```text
-error[R0601]: unhandled Err: "bad port"
+error[R0601]: unhandled err: "bad port"
    ╭─[ context_chain.vl:9:1 ] …
   context (outermost first):
     loading config
@@ -227,8 +232,8 @@ stack trace (most recent call first):
 
 This is Zig's *error return trace* idea (plan Q21): the stack trace shows
 only `<main>`, because the frames that produced the error have returned,
-but the `Err` carries its own path. `?` on something that is not a result
-(including `none`) is R0208; `unwrap` of `none` / of an `Err` is R0402 /
+but the `err` carries its own path. `?` on something that is not a result
+(including `none`) is R0208; `unwrap` of `none` / of an `err` is R0402 /
 R0403.
 
 **Callbacks and indices** (M8). When a built-in such as `map` runs your

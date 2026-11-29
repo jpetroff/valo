@@ -1,14 +1,14 @@
-error[R0601]: unhandled Err: "bad port"
+error[R0601]: unhandled err: "bad port"
    ╭─[ context_chain.vl:9:1 ]
    │
  9 │ outer()?
    │ ────┬───  
-   │     ╰───── Err not handled
+   │     ╰───── err not handled
 ───╯
   context (outermost first):
     loading config
     parsing port
-  origin: inner at context_chain.vl:1:29
+  origin: inner at context_chain.vl:1:27
   propagated by `?` in:
     middle at context_chain.vl:3:13
     outer at context_chain.vl:6:13

@@ -1,0 +1,41 @@
+# Names bound by an arm live in that arm; closures capture them.
+let x = 1
+let f = match ok(5):
+    ok(x) ~> y => x + y
+    _ ~> y => y
+print(f(10))
+print(x)
+fn adders(r: any) -> list[any]
+    match r:
+        ok(n) ~>
+            let k = n * 2
+            [m => m + n, m => m + k]
+        n ~> [m => m, () => n]
+let fs = adders(ok(3))
+print(fs[0](1))
+print(fs[1](1))
+print(adders("q")[1]())
+# A bare name always binds, even if it exists already.
+let limit = 10
+print(match_limit(3))
+fn match_limit(n: int) -> str
+    match n:
+        limit if limit < 5 ~> "small {limit}"
+        other if other == limit ~> "limit"
+        _ ~> "large"
+print(match_limit(10))
+print(match_limit(11))
+# Nested matches.
+fn both(a: any, b: any) -> str
+    match a:
+        ok(x) ~>
+            match b:
+                ok(y) ~> "{x} {y}"
+                _ ~> "{x} only"
+        _ ~> match b:
+            ok(y) ~> "only {y}"
+            _ ~> "neither"
+print(both(ok(1), ok(2)))
+print(both(ok(1), 0))
+print(both(0, ok(2)))
+print(both(0, 0))

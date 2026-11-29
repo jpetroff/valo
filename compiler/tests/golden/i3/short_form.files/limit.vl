@@ -1,0 +1,2 @@
+pub let limit = 10
+pub fn twice() -> int = limit * 2

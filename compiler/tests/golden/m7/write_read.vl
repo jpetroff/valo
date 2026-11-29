@@ -1,4 +1,6 @@
-fn roundtrip(path: str) -> str ! error:
-    write_file(path, "line 1\nline 2\n")?
-    read_file(path)
+import fs
+
+fn roundtrip(path: str) -> str ! err
+    fs::write(path, "line 1\nline 2\n")?
+    fs::read(path)
 print(unwrap(roundtrip("out.txt")), end="")

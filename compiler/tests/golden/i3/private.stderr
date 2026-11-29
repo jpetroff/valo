@@ -1,0 +1,79 @@
+error[E0503]: `helper` is private in `./lib/m`
+   ╭─[ private.vl:2:21 ]
+   │
+ 2 │ from ./lib/m import helper, visble
+   │                     ───┬──  
+   │                        ╰──── not exported
+   │
+   ├─[ lib/m.vl:1:4 ]
+   │
+ 1 │ fn helper(n: int) -> int = n
+   │    ───┬──  
+   │       ╰──── defined here without `pub`
+   │ 
+   │ Help: write `pub` before the definition to export `helper`
+───╯
+error[E0503]: `./lib/m` has no `visble`
+   ╭─[ private.vl:2:29 ]
+   │
+ 2 │ from ./lib/m import helper, visble
+   │                             ───┬──  
+   │                                ╰──── not found
+   │ 
+   │ Help: did you mean `visible`?
+───╯
+error[E0503]: `helper` is private in `m`
+   ╭─[ private.vl:4:10 ]
+   │
+ 4 │ print(m::helper(1))
+   │          ───┬──  
+   │             ╰──── not exported
+   │
+   ├─[ lib/m.vl:1:4 ]
+   │
+ 1 │ fn helper(n: int) -> int = n
+   │    ───┬──  
+   │       ╰──── defined here without `pub`
+   │ 
+   │ Help: write `pub` before the definition to export `helper`
+───╯
+error[E0503]: `secret` is private in `m`
+   ╭─[ private.vl:5:10 ]
+   │
+ 5 │ print(m::secret)
+   │          ───┬──  
+   │             ╰──── not exported
+   │
+   ├─[ lib/m.vl:2:5 ]
+   │
+ 2 │ let secret = 1
+   │     ───┬──  
+   │        ╰──── defined here without `pub`
+   │ 
+   │ Help: write `pub` before the definition to export `secret`
+───╯
+error[E0503]: `m` has no `visble`
+   ╭─[ private.vl:6:10 ]
+   │
+ 6 │ print(m::visble)
+   │          ───┬──  
+   │             ╰──── not found
+   │ 
+   │ Help: did you mean `m::visible`?
+───╯
+error[E0503]: `m` has no `nothing_like_it`
+   ╭─[ private.vl:7:10 ]
+   │
+ 7 │ print(m::nothing_like_it)
+   │          ───────┬───────  
+   │                 ╰───────── not found
+   │ 
+   │ Help: `m` has: visible
+───╯
+error[E0503]: `m` has no type `value`
+   ╭─[ private.vl:8:11 ]
+   │
+ 8 │ let x: m::value = 1
+   │           ──┬──  
+   │             ╰──── not a type
+───╯

@@ -1,0 +1,11 @@
+error[R0102]: division by zero: 4 // 0
+   ╭─[ error_in_arm.vl:3:18 ]
+   │
+ 3 │         ok(n) ~> n // 0
+   │                  ───┬──  
+   │                     ╰──── divisor is zero
+───╯
+stack trace (most recent call first):
+  0: f      at error_in_arm.vl:3:18
+  1: g      at error_in_arm.vl:6:13
+  2: <main> at error_in_arm.vl:9:7

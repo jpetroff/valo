@@ -1,0 +1,10 @@
+error[R0207]: `str->split` takes 1 argument but 2 were given
+   ╭─[ method_count.vl:1:23 ]
+   │
+ 1 │ fn f(x: any) -> any = x->split("a", "b")
+   │                       ─────────┬────────  
+   │                                ╰────────── wrong number of arguments
+───╯
+stack trace (most recent call first):
+  0: f      at method_count.vl:1:23
+  1: <main> at method_count.vl:2:1

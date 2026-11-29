@@ -1,0 +1,10 @@
+error[E0401]: parameter x of f: expected deep, got float (1.5)
+   ╭─[ alias_arg.vl:4:3 ]
+   │
+ 4 │ f(1.5)
+   │   ─┬─  
+   │    ╰─── this is float
+ 5 │ fn f(x: deep) -> int = 1
+   │         ──┬─  
+   │           ╰─── annotation
+───╯

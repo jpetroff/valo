@@ -1,0 +1,17 @@
+# A def is visible in the whole file; defaults see earlier fields and globals.
+fn make() -> span = span(lo=2)
+let width = 10
+def span as
+    lo: int
+    hi: int = lo + width
+    tag: str | none = none
+print(make())
+fn show(s: span) -> str
+    | span ~> "{span.lo}"
+print(show(make()))
+print(span(lo=1, hi=2, tag="x").tag)
+# The fields are evaluated as written, after the spread.
+fn say(x: any) -> any
+    print("eval {x}")
+    x
+print(span(**say(span(lo=0)), tag=say("t"), lo=say(5)))

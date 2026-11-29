@@ -1,0 +1,14 @@
+import ./m
+from ./m import pick
+
+overload fn alone(x: int) -> int = x
+overload fn print(x: int) -> int = x
+overload fn pick(x: int) -> int = x
+overload fn early(x: int) -> int = x
+fn early(x: str) -> int = 1
+let value = 1
+overload fn value(x: int) -> int = x
+fn outer() -> int
+    fn inner(x: int) -> int = x
+    1
+overload fn inner(x: int) -> int = x

@@ -1,0 +1,15 @@
+# Members of a family may use clauses.
+fn size(x: int) -> str
+    | 0 ~> "no"
+    | 1 ~> "one"
+    | n if n < 0 ~> size(-n)
+    | _ ~> "many"
+overload fn size(x: list[any]) -> str = size(len(x))
+overload fn size(x: any ! err) -> str
+    | ok(v: int) ~> size(v)
+    | ok(_) ~> "ok"
+    | err(_) ~> "failed"
+overload fn size(x: any) -> str
+    | none ~> "none"
+    | _ ~> "?"
+each([0, 1, -1, 5, [], [1], ok(0), ok("a"), err("e"), none, "s"], x => print(size(x)))

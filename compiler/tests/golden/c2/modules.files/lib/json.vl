@@ -1,0 +1,9 @@
+pub def json as dict[str, any]
+    ## How many keys.
+    fn size() -> int = helper(self)
+    fn sub(key: str) -> json = json(self[key])
+pub def pair as
+    a: int
+    fn sum(b: int = 1) -> int = self.a + b
+fn helper(j: json) -> int = len(j)
+pub fn new(n: int) -> json = json({"n": n})

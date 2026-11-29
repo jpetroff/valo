@@ -1,0 +1,10 @@
+def disk as
+    host: str
+    fn a(self, n: int) -> int = n
+    fn b() -> int
+        let self = 1
+        2
+let x = self
+fn f() -> str = self.host
+def other as
+    n: int = self.n

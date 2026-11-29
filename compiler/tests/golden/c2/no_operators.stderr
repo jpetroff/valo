@@ -1,0 +1,9 @@
+error[R0201]: unsupported operand types for `+`: meters(1) and meters(2)
+   ╭─[ no_operators.vl:5:7 ]
+   │
+ 5 │ print(any_of(meters(1)) + any_of(meters(2)))
+   │       ──────────────────┬──────────────────  
+   │                         ╰──────────────────── wrong operand type
+───╯
+stack trace (most recent call first):
+  0: <main> at no_operators.vl:5:7

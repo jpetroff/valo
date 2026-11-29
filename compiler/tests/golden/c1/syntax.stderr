@@ -1,0 +1,69 @@
+error[E0101]: expected `as`, found end of line
+   ╭─[ syntax.vl:1:6 ]
+   │
+ 1 │ def a
+   │      ┬  
+   │      ╰── expected `as` here
+───╯
+error[E0101]: expected a type or indented fields
+   ╭─[ syntax.vl:2:9 ]
+   │
+ 2 │ def b as
+   │         ┬  
+   │         ╰── the definition ends here
+   │ 
+   │ Help: write a type after `as`, or one field per line below it: `name: type`
+───╯
+error[E0009]: tagged unions are not supported yet
+   ╭─[ syntax.vl:6:5 ]
+   │
+ 6 │     | up(host: str)
+   │     ┬  
+   │     ╰── not implemented in this version of valo
+───╯
+error[E0009]: tagged unions are not supported yet
+   ╭─[ syntax.vl:8:10 ]
+   │
+ 8 │ def e as circle(r: float) | none
+   │          ───┬──  
+   │             ╰──── not implemented in this version of valo
+───╯
+error[E0009]: types with type variables are not supported yet
+   ╭─[ syntax.vl:9:6 ]
+   │
+ 9 │ def f[T] as list[T]
+   │      ┬  
+   │      ╰── not implemented in this version of valo
+───╯
+error[E0410]: field y of g needs a type, e.g. y: int
+    ╭─[ syntax.vl:12:5 ]
+    │
+ 12 │     y
+    │     ┬  
+    │     ╰── missing `: type`
+────╯
+error[E0410]: field x of i needs a type, e.g. x: int
+    ╭─[ syntax.vl:16:5 ]
+    │
+ 16 │     x = 1
+    │     ┬  
+    │     ╰── missing `: type`
+────╯
+error[E0101]: `def` is only allowed at the top level
+    ╭─[ syntax.vl:18:5 ]
+    │
+ 18 │     def inner as int
+    │     ─┬─  
+    │      ╰─── this type belongs to a block
+    │ 
+    │ Help: define the type at the top level of the file
+────╯
+error[E0101]: expected `fn`, `def` or `let` after `pub`, found integer `1`
+    ╭─[ syntax.vl:20:5 ]
+    │
+ 20 │ pub 1
+    │ ─┬─ ┬  
+    │  ╰───── `pub` exports a named item
+    │     │  
+    │     ╰── expected `fn`, `def` or `let` here
+────╯

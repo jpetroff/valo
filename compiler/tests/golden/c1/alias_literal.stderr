@@ -1,0 +1,18 @@
+error[E0401]: parameter x of f: expected deep, got float (1.5)
+   ╭─[ alias_literal.vl:5:16 ]
+   │
+ 5 │ fn f(x: deep = 1.5) -> int = 1
+   │         ──┬─   ─┬─  
+   │           ╰───────── annotation
+   │                 │   
+   │                 ╰─── this is float
+───╯
+error[E0401]: binding b: expected deep, got str ("x")
+   ╭─[ alias_literal.vl:4:15 ]
+   │
+ 4 │ let b: deep = "x"
+   │        ──┬─   ─┬─  
+   │          ╰───────── annotation
+   │                │   
+   │                ╰─── this is str
+───╯

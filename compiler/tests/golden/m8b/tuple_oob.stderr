@@ -1,0 +1,9 @@
+error[R0401]: pair[2]: index out of range (len 2)
+   ╭─[ tuple_oob.vl:3:7 ]
+   │
+ 3 │ print(pair[2])
+   │       ───┬───  
+   │          ╰───── out of range
+───╯
+stack trace (most recent call first):
+  0: <main> at tuple_oob.vl:3:7

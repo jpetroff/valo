@@ -1,0 +1,2 @@
+let cfg: dict[str, any] = {"server": none}
+print(cfg.server.port)

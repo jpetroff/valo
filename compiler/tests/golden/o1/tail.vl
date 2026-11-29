@@ -1,0 +1,8 @@
+# A dispatcher adds no stack frame: loops run in constant space.
+fn count(n: int, acc: int) -> int = if n == 0 then acc else count(n - 1, acc + 1)
+overload fn count(n: str, acc: int) -> int = count(unwrap(int::parse(n)), acc)
+print(count("1000000", 0))
+
+fn ping(n: int, who: none) -> str = if n == 0 then "done" else ping(n - 1, true)
+overload fn ping(n: int, who: bool) -> str = ping(n, none)
+print(ping(500000, none))

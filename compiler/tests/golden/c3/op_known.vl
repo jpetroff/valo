@@ -1,0 +1,10 @@
+# The result of an operator is known: so is a method it does not have.
+def vec as
+    x: int
+    fn +(other: vec) -> vec = self
+    fn **(k: int) -> int = self.x ** k
+fn f(s: str) -> str = s
+let v = vec(x=1)
+(v + v)->norm()
+f(v + v)
+f(v ** 2)

@@ -1,0 +1,6 @@
+# Operators are found through the left operand only.
+def vec as
+    x: int
+    fn *(k: int) -> vec = vec(x=self.x * k)
+print(vec(x=1) * 2)
+print(2 * vec(x=1))

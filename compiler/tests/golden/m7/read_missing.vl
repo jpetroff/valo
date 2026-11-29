@@ -1,4 +1,6 @@
-let r = read_file("missing.txt")
+import fs
+
+let r = fs::read("missing.txt")
 print(is_ok(r))
 print(is_err(r))
 print(r)

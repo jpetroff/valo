@@ -1,0 +1,71 @@
+error[E0207]: fn `f` is defined twice
+   ╭─[ calls.vl:9:4 ]
+   │
+ 9 │ fn f(x: str) -> int = 1
+   │    ┬  
+   │    ╰── second definition
+   │
+   ├─[ calls.vl:9:4 ]
+   │
+ 8 │ fn f(x: int) -> int = x
+   │    ┬  
+   │    ╰── first defined here
+   │ 
+   │ Help: top-level fns are visible in the whole file, so each name can be defined only once; rename one of them, or add it to a family with `overload fn`
+───╯
+error[E0205]: `add` takes 2 arguments but 1 was given
+   ╭─[ calls.vl:4:1 ]
+   │
+ 4 │ add(1)
+   │ ───┬──  
+   │    ╰──── called with 1 argument
+   │
+   ├─[ calls.vl:4:1 ]
+   │
+ 1 │ fn add(a: int, b: int) -> int = a + b
+   │    ─┬─  
+   │     ╰─── defined here
+   │ 
+   │ Help: to fix only some arguments, use a partial: `add(a, _)`
+───╯
+error[E0424]: `add` has no parameter named `c`
+   ╭─[ calls.vl:5:11 ]
+   │
+ 5 │ add(1, 2, c=3)
+   │           ┬  
+   │           ╰── unknown keyword
+   │
+   ├─[ calls.vl:5:11 ]
+   │
+ 1 │ fn add(a: int, b: int) -> int = a + b
+   │    ─┬─  
+   │     ╰─── defined here
+   │ 
+   │ Help: `add` takes no keyword arguments
+───╯
+error[E0401]: parameter a of add: expected int | float, got str ("x")
+   ╭─[ calls.vl:6:5 ]
+   │
+ 6 │ add("x", 2)
+   │     ─┬─  
+   │      ╰─── this is str
+   │
+   ├─[ calls.vl:6:5 ]
+   │
+ 1 │ fn add(a: int, b: int) -> int = a + b
+   │           ─┬─  
+   │            ╰─── annotation
+───╯
+error[E0401]: parameter a of add: expected int | float, got none
+   ╭─[ calls.vl:7:5 ]
+   │
+ 7 │ add(none, _)
+   │     ──┬─  
+   │       ╰─── this is none
+   │
+   ├─[ calls.vl:7:5 ]
+   │
+ 1 │ fn add(a: int, b: int) -> int = a + b
+   │           ─┬─  
+   │            ╰─── annotation
+───╯

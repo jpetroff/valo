@@ -83,8 +83,8 @@ identifiers but the start of a raw string (§2.4) and of a regex literal
 ```ebnf
 keyword      = "and" | "as" | "assert" | "def" | "elif" | "else" | "false"
              | "fn" | "for" | "from" | "if" | "import" | "in" | "let"
-             | "match" | "mock" | "none" | "not" | "or" | "test" | "then"
-             | "true" ;
+             | "match" | "mock" | "none" | "not" | "or" | "overload" | "pub"
+             | "test" | "then" | "true" ;
 ```
 
 `_` is lexed as an ordinary `IDENT`; its special roles are syntactic (§4.6)
@@ -218,7 +218,7 @@ Consequences used by the syntactic grammar:
 Example:
 
 ```text
-fn f(x: int) -> int:        fn IDENT ( IDENT : IDENT ) -> IDENT :
+fn f(x: int) -> int         fn IDENT ( IDENT : IDENT ) -> IDENT
     let y = x * 2           NEWLINE INDENT let IDENT = IDENT * INT
     y                       NEWLINE IDENT
 print(f(1))                 NEWLINE DEDENT IDENT ( IDENT ( INT ) )
@@ -232,9 +232,17 @@ print(f(1))                 NEWLINE DEDENT IDENT ( IDENT ( INT ) )
 ### 4.1 Programs and items
 
 ```ebnf
-program      = { item | NEWLINE } EOF ;
+program      = { import | NEWLINE } { item | NEWLINE } EOF ;
 
-item         = ( binding | fn_def | expr ) item_end ;
+import       = ( "import" module [ "as" IDENT ]
+               | "from" module "import" import_name { "," import_name } [ "," ] )
+               item_end ;
+import_name  = IDENT [ "as" IDENT ] ;
+module       = IDENT                                     (* a standard module *)
+             | ( "." | ".." ) "/" { ( "." | ".." ) "/" } { seg "/" } seg ;
+seg          = IDENT | keyword ;
+
+item         = ( [ "pub" ] ( binding | fn_def | type_def ) | "overload" fn_def | expr ) item_end ;
 item_end     = NEWLINE | EOF
              | (* nothing, if the item's last token is a DEDENT *) ;
 
@@ -242,12 +250,18 @@ block        = NEWLINE INDENT item { item } DEDENT ;
 body         = block | expr ;
 ```
 
-`body` is what follows `:` in `fn` and `if`, and `=>` in a lambda: either an
-indented block or an expression on the same line. When a `NEWLINE` follows
-the `:` or `=>` it must be followed by `INDENT`.
+The tokens of a `module` touch each other (`./lib/json`, no spaces). The last
+`seg` must be an `IDENT` unless `as` or `from` is used; `_` is not allowed in
+any of these places.
+
+`body` is what follows `:` in `if`/`elif`/`else`, and `=>` in a lambda:
+either an indented block or an expression on the same line. When a `NEWLINE`
+follows the `:` or `=>` it must be followed by `INDENT`. A `fn` does not use
+`:` (§4.3): its block body starts directly after the header line.
 
 The last item of a `block` must be an `expr` (E0104, §7). A `block`'s value
-is the value of its last item. Items at the top level (`program`) are not
+is the value of its last item. `pub` is allowed only on items of `program`,
+and not on `let _` (E0101). Items at the top level (`program`) are not
 restricted.
 
 ### 4.2 Bindings
@@ -266,16 +280,50 @@ type_params  = "[" IDENT { "," IDENT } [ "," ] "]" ;
 param_list   = param { "," param } [ "," ] ;
 param        = IDENT ":" type [ "=" expr ] ;
 
-fn_body      = ":" body
-             | "=" expr
-             | "=" NEWLINE INDENT expr NEWLINE DEDENT ;
+fn_body      = "=" expr
+             | "=" NEWLINE INDENT expr NEWLINE DEDENT
+             | block
+             | NEWLINE INDENT clause { clause } DEDENT ;
+clause       = "|" pattern { "," pattern } [ "if" expr ] "~>" body item_end ;
 ```
 
-The third form of `fn_body` lets a single-expression body start on the next,
-indented line. A `"="` body is always exactly one expression.
+The second form of `fn_body` lets a single-expression body start on the next,
+indented line. A `"="` body is always exactly one expression. The third form
+is a block body: the header line ends, and the body is the indented block
+below it. The fourth form is a block whose lines all are clauses; each has one
+`pattern` (§4.5) per parameter without a default (E0605), and those parameters
+need names other than `_`. It means `match` over those parameters.
+
+```text
+fn fact(n: int) -> int
+    if n <= 1: 1
+    else: n * fact(n - 1)
+fn sq(x: int) -> int = x * x
+```
+
+A `:` after the header (`fn f() -> int:`) is an error (E0101): it is
+reserved for a future meaning. A header followed by neither `=` nor an
+indented block is also an error (E0101); this shape is reserved for
+declarations.
 
 The parser accepts a parameter without `: type` and a header without
 `-> type` to report them precisely, but both are errors (E0410).
+
+### 4.3a Type definitions
+
+```ebnf
+type_def     = "def" IDENT "as" type                             (* alias  *)
+             | "def" IDENT "as" type NEWLINE INDENT method { method } DEDENT   (* class *)
+             | "def" IDENT "as" NEWLINE INDENT member { member } DEDENT ;      (* record *)
+member       = field | method ;
+method       = fn_def item_end ;          (* its name may be an operator: see below *)
+field        = IDENT ":" type [ "=" expr ] NEWLINE ;
+```
+
+The name of a method may also be one of `+ - * / // % ** < <=` (C3); it then has
+exactly one parameter, without a default (E0101). A method gets a hidden first parameter `self`; `pub` (E0101) and `overload` (E0603)
+have no place before it. A `type_def` may stand only at the top level of a file (E0101). A field without
+`: type` is E0410.
 
 ### 4.4 Expressions
 
@@ -291,26 +339,36 @@ binary_op    = "|>" | "or" | "and"
              | "in" | "not" "in"
              | "+" | "-" | "*" | "/" | "//" | "%" | "**" ;
 
-postfix_expr = primary { call_suffix | index_suffix | "?" } ;
+postfix_expr = primary { call_suffix | index_suffix | field_suffix | method_suffix | "?" } ;
 call_suffix  = "(" [ arg_list ] ")" ;
 index_suffix = "[" expr "]" ;
+field_suffix = "." ( IDENT | KEYWORD ) ;
+method_suffix= "->" IDENT call_suffix ;
 
 primary      = INT | FLOAT | "true" | "false" | "none"
              | string_tokens
              | IDENT
+             | "self"                          (* in a method *)
+             | path
              | "(" ")"                         (* unit *)
              | "(" expr ")"                    (* grouping *)
-             | list ;
+             | tuple | list | dict ;
+
+path         = IDENT "::" IDENT ;              (* int::parse *)
 
 list         = "[" [ expr { "," expr } [ "," ] ] "]"          (* list literal *)
              | "[" expr comp_for { comp_for | comp_if } "]" ;  (* comprehension *)
+tuple        = "(" expr "," [ expr { "," expr } [ "," ] ] ")" ;
+dict         = "{" [ entry { "," entry } [ "," ] ] "}"         (* dict literal *)
+             | "{" entry comp_for { comp_for | comp_if } "}" ; (* dict comprehension *)
+entry        = expr ":" expr ;
 comp_for     = "for" IDENT "in" expr ;
 comp_if      = "if" expr ;
 
-open_form    = lambda | if_expr | assert_expr ;
+open_form    = lambda | if_expr | match_expr | assert_expr ;
 ```
 
-Line breaks inside `[ … ]` are ignored, like inside `( … )`. The loop
+Line breaks inside `[ … ]` and `{ … }` are ignored, like inside `( … )`. The loop
 variable of a `comp_for` is a single name (or `_`).
 
 This grammar describes *which token sequences are expressions*. The tree
@@ -337,12 +395,27 @@ if_rest      = [ NEWLINE ] "elif" expr ":" body if_rest
 - The condition and the `then` branch are each a full `expr`; they end at
   `then`, `:`, or `else`, which are not operators.
 
+```ebnf
+match_expr   = "match" expr ":" NEWLINE INDENT arm { arm } DEDENT ;
+arm          = pattern [ "if" expr ] "~>" body item_end ;
+pattern      = IDENT                                     (* "_" matches anything *)
+             | IDENT ":" type
+             | ( "ok" | "err" ) "(" pattern ")"
+             | [ "-" ] ( INT | FLOAT ) | string_tokens
+             | "true" | "false" | "none" | "(" ")" ;
+```
+
+- A string pattern has no interpolation.
+- An `IDENT` followed by `(` is only `ok` or `err`.
+- Because layout needs line breaks, a `match_expr` cannot stand inside brackets.
+
 ### 4.6 Calls and arguments
 
 ```ebnf
 arg_list     = arg { "," arg } [ "," ] ;
 arg          = IDENT "=" expr                (* keyword argument   *)
              | "_"                           (* placeholder        *)
+             | "**" expr                     (* fields of a record *)
              | expr ;                        (* positional argument *)
 ```
 
@@ -385,6 +458,7 @@ result_type  = union_type [ "!" union_type ] ;
 union_type   = type_atom { "|" type_atom } ;
 
 type_atom    = IDENT [ "[" type_list "]" ]              (* int, list[int] *)
+             | path                                     (* json::value    *)
              | "none"
              | "(" ")"                                  (* unit *)
              | "(" type ")"                             (* grouping *)
@@ -395,12 +469,13 @@ type_list    = type { "," type } [ "," ] ;
 
 In a function type `A -> R`, the left side lists the parameters: `()` means
 no parameters, a tuple `(A, B)` means two parameters `A` and `B`, and any
-other type is a single parameter.
+other type is a single parameter. One parameter that is a tuple is written
+`tuple[A, B] -> R`.
 
 Type precedence, loosest first: `->` < `!` < `|`. So
-`int | none ! error -> str` is `((int | none) ! error) -> str`.
+`int | none ! err -> str` is `((int | none) ! err) -> str`.
 
-Valid type names (§7): `int`, `float`, `bool`, `str`, `none`, `any`, `error`,
+Valid type names (§7): `int`, `float`, `bool`, `str`, `none`, `any`, `err`,
 the generic names `list[T]`, `dict[K, V]`, `tuple[T, …]`, and the type
 variables declared by the enclosing `fn`.
 
@@ -424,7 +499,7 @@ each prefix operator has a single binding power.
 | `* / // %`                   | 20  | 21  | left                                    |
 | prefix `-`                   | —   | 30  | prefix                                  |
 | `**`                         | 41  | 40  | right                                   |
-| call `(`, index `[`, postfix `?` | 50 | —  | postfix                                 |
+| call `(`, index `[`, field `.`, method `->`, postfix `?` | 50 | —  | postfix                                 |
 | lambda, `if`, `assert`       | —   | 0   | open forms: trailing `expr` extends maximally |
 
 ### 5.1 Parsing algorithm (normative)
@@ -440,6 +515,8 @@ parse_expr(min):
         if op is not an infix or postfix operator, or lbp(op) < min: return lhs
         if op is "(":            lhs := Call(lhs, parse_args())
         elif op is "[":          lhs := Index(lhs, parse_expr(0)); expect "]"
+        elif op is ".":          lhs := Field(lhs, name)
+        elif op is "->":         lhs := Method(lhs, name, parse_args())
         elif op is "?":          lhs := Try(lhs)
         elif op is "in" / "not" "in":
                                  lhs := In(lhs, parse_expr(9))
@@ -453,7 +530,8 @@ parse_prefix():
     "assert"  → Assert(parse_expr(0))
     "if"      → if_expr (§4.5); its trailing expressions use parse_expr(0)
     lambda    → Lambda(params, body)   (§4.7); an inline body is parse_expr(0)
-    "(" expr ")" → the inner expression (parse_expr(0))
+    "(" expr ")" → the inner expression (parse_expr(0)); with a "," after it, a tuple
+    "{"       → a dict literal or comprehension (§4.4)
     "["       → a list literal or comprehension (§4.4); elements parse_expr(0)
     otherwise → a primary (§4.4)
 ```
@@ -517,6 +595,7 @@ Let `v` be the left operand of `|>`.
 | `v \|> f(_, _)`                 | `f(v, _)` — still a partial (§6.3)      |
 | `v \|> e` (`e` not a call)      | `e(v)`                                  |
 | `v \|> f(a)?`                   | `f(v, a)?` — the `?` applies to the whole stage |
+| `v \|> r->m(a)`                 | `r->m(v, a)`                            |
 
 `v` is evaluated before the callee and the other arguments. Only a call
 written directly on the right of `|>` receives `v` as an argument:
@@ -538,25 +617,25 @@ f(a, _, k=b)   ≡   { let $a0 = a
 ### 6.4 `?`
 
 ```text
-e?   ≡   match e:  Ok(v) ~> v
-                   Err(x) ~> return Err(x) from the innermost fn or lambda
+e?   ≡   match e:  ok(v) ~> v
+                   err(x) ~> return err(x) from the innermost fn or lambda
 ```
 
-(`match` and `return` are not source syntax; this is the meaning.) A value
-that is neither `Ok` nor `Err` is a runtime error. At the top level, the
-`Err` stops the program (exit code 1). A top-level expression item whose
-value is an `Err` behaves the same way.
+(`return` is not source syntax; this is the meaning.) A value
+that is neither `ok` nor `err` is a runtime error. At the top level, the
+`err` stops the program (exit code 1). A top-level expression item whose
+value is an `err` behaves the same way.
 
 ### 6.5 Membership
 
 ```text
-x in xs        ≡   contains(xs, x)          (x evaluated first)
-x not in xs    ≡   not contains(xs, x)
+x in xs        ≡   xs->contains(x)          (x evaluated first)
+x not in xs    ≡   not xs->contains(x)
 ```
 
-`contains` is the built-in, even where the program rebinds that name.
+This is always the method of the built-in types, on the wrapped value of a class.
 
-### 6.6 List comprehensions
+### 6.6 Comprehensions
 
 The clauses are translated from the last `for` outwards. With `map`,
 `filter` and `flat_map` the built-ins (whatever those names are bound to):
@@ -567,6 +646,13 @@ The clauses are translated from the last `for` outwards. With `map`,
 [e for x in xs <clauses>]         ≡   flat_map(xs, x => [e <clauses>])    (when <clauses> has a `for`)
 ```
 
+A dict comprehension is a list of pairs made into a dict (the built-in `dict`;
+the key is evaluated before the value):
+
+```text
+{k: v for x in xs …}   ≡   dict([(k, v) for x in xs …])
+```
+
 So a later clause may use earlier loop variables, and the list of a later
 `for` is evaluated once per element of the earlier one. The generated
 lambdas are named `<comprehension@line:col>` in stack traces. A `?` inside
@@ -574,7 +660,52 @@ lambdas are named `<comprehension@line:col>` in stack traces. A `?` inside
 lambda, so it is an error (E0208); the first `for`'s list is evaluated
 outside and may use `?`.
 
-### 6.7 String interpolation
+### 6.7 Fields
+
+`d.name` reads the key `"name"` of a dict, as `d["name"]` does; on any other
+value it is a runtime error (R0201). Names after `.` are data: they are never
+looked up as variables or functions.
+
+### 6.8 Records
+
+A record `def` with fields `f1 … fn` means a function with the parameters
+`f1 … fn`, all passed by name (a default is computed for each call, and may use
+the fields before it). Each field is checked against its type; the result is a
+value of a new type. With a spread,
+
+```text
+name(**r, fi=e)   ≡   name(f1=r.f1, …, fi=e, …, fn=r.fn)    (r evaluated once, first)
+```
+
+`r` must be a record of the same type (R0204). `==` compares two records of one
+type field by field.
+
+### 6.9 Methods
+
+`r->m(args)` calls the method `m` of the type of `r`, with `r` as the hidden
+first argument `self`. If the type of `r` is a class without `m`, the wrapped
+value is tried, which then is `self`; and so on (R0211 if none has it). `str`, `list`,
+`tuple` and `dict` values have the methods of their built-in type.
+
+`a op b`, where `a` is a record or class with a method `op`, is a call of that
+method (`op`: `+ - * / // % ** < <=`). `a > b` is `b < a`, `a >= b` is `b <= a`. The
+result of `<` and `<=` must be a bool (R0206). `==` and `!=` are not methods.
+
+`print`, `str` and interpolation call the method `str` of a record or class, `len`
+its method `len`, if it has no required parameters. The result must be a str, an
+int (R0206).
+
+The **known type** of an expression follows from literals, operators,
+constructors, annotations of `let`s and parameters, declared results, `?`,
+fields, indices, `self`, and the type in a pattern `n: T` — always forward, from
+the parts to the whole. Where it is known, the method is found at compile time
+(E0703), and its arguments are checked like those of a fn. Where it is not (`any`,
+a type variable, a union, an unannotated lambda parameter), the method is found at
+run time and takes no keyword arguments (E0422).
+
+`r->m(a, _)` is `x => r->m(a, x)`, with `r` and `a` evaluated once.
+
+### 6.10 String interpolation
 
 `"t0{e1}t1…{en}tn"` evaluates `e1 … en` left to right, converts each value to
 text as `str(ei)` does, and concatenates the pieces.
@@ -590,7 +721,7 @@ reports several errors.
 
 | Code  | Rule |
 |-------|------|
-| E0101 | Unexpected token (any violation of §4), including an indented line where no block is open, a positional argument after a keyword argument, and a lambda parameter with a default. |
+| E0101 | Unexpected token (any violation of §4), including an indented line where no block is open, a positional argument after a keyword argument, a lambda parameter with a default, a `:` after a `fn` header, and a `fn` header with no body. |
 | E0102 | `if` without `else`. |
 | E0103 | `(` or `[` never closed (line breaks inside brackets are joined, so this is reported at the end of input). |
 | E0104 | A block ends with a `let` or `fn` item. |
@@ -605,12 +736,17 @@ reports several errors.
 - **Top-level `fn`s are hoisted**: visible in the whole file. Two top-level
   `fn`s with the same name are E0207. A top-level `let` of the same name
   shadows the `fn` from its own line on.
+- **`overload fn`** (top level only) adds a member to the family of the `fn` of
+  the same name above it. All members share one name, one slot and one call
+  signature.
 - **`let`** introduces a new binding, visible from the next item to the end
   of the enclosing block (or file). Its initialiser is resolved *before* the
   name is bound, so `let x = x + 1` reads the previous `x`. Rebinding a name
   in the same scope is allowed (shadowing).
 - **Parameters** are bound in the function body. A default expression sees
   only the parameters before it.
+- **Arms** of a `match`: a name in a pattern is bound in the guard and the body
+  of its arm. A name may be bound once per arm (E0207).
 - **Local `fn`s** (a `fn` item inside a block) are visible from their own
   line to the end of the block and inside their own body. A local `fn` may
   not refer to a later local `fn` of the same block (E0204).
@@ -619,7 +755,16 @@ reports several errors.
   `let` of that name (reading it before it is set is runtime error R0302).
 - **Lookup order:** locals (innermost block first, newest first), then the
   locals of enclosing functions (captured by value), then top-level `let`s,
-  then top-level `fn`s, then the prelude.
+  then top-level `fn`s, then imported names, then the prelude.
+- **Imports** bind a module name before `::` (`import`), or values (`from`).
+  If a module exports an item with the module's own name, `import` also binds
+  that item, under the module's name or its alias (the short form).
+- **Paths** (`int::parse`): the part before `::` is looked up among the
+  built-in type names and the imported modules only, never among values.
+- **Types** have names of their own, apart from values: a type variable of the
+  fn, then a `def` of the file (visible in the whole file), then an imported
+  type. A record `def` also defines a top-level function, its constructor. The
+  names of built-in types are reserved.
 
 | Code  | Rule |
 |-------|------|
@@ -627,7 +772,19 @@ reports several errors.
 | E0203 | A top-level name used before its `let` at the top level. |
 | E0204 | A local `fn` uses a later local `fn` of its block. |
 | E0206 | `_` used as a value (`_` may only be a `let` name, a lambda parameter, or a placeholder argument). |
-| E0207 | A name defined twice by top-level `fn`s. |
+| E0207 | A name defined twice by top-level `fn`s and records, two types or two fields of one name, or a type called like a built-in one. |
+| E0501 | The module an import names cannot be found or read. |
+| E0502 | Files import each other in a circle. |
+| E0503 | The part after `::`, or a name after `from … import`, does not exist or is not `pub`. |
+| E0504 | Two imported modules of one name, a module named like a built-in type, or an imported name that is already a built-in function, a top-level `fn` or another import. |
+| E0505 | A module used as a value. |
+| E0506 | An expression line in an imported file. |
+| E0507 | The part before `::` is not a built-in type or an imported module. |
+| E0601 | A member of a family whose parameters differ from the first member's in name, order or which have a default. |
+| E0602 | Two members that accept the same outer types for the required parameters, or that overlap without one being more specific. |
+| E0603 | An `overload fn` with no `fn` of its name above it in the file, or inside a block. |
+| E0604 | An arm of a `match` whose values an earlier arm without a guard takes. |
+| E0605 | The wrong number of patterns in an arm. |
 | E0301 | A function captures more than 255 variables. |
 
 ### 7.3 Calls
@@ -642,23 +799,29 @@ partial. Calls to known signatures are checked statically; others at runtime.
 | E0421 | A parameter with a default passed by position (defaults are keyword-only). |
 | E0422 | Keyword arguments to a callee without a known signature. |
 | E0424 | Unknown keyword, or a required parameter passed by name. |
-| E0425 | The same keyword given twice. |
+| E0425 | The same keyword or field given twice. |
+| E0404 | An argument whose known type has no value in common with the type of the parameter. |
+| E0702 | `self` outside of a method, or declared as a parameter. |
+| E0703 | A field or method that values of the (known) type never have. |
+| E0704 | The constructor of a record: a field passed by position, unknown or missing; `**` not first or twice; the constructor used as a value. |
+| E0009 | `**` in any other call. |
 | E0208 | `?` directly inside a comprehension (§6.6). |
 
 ### 7.4 Types
 
 | Code  | Rule |
 |-------|------|
-| E0401 | A literal initialiser or default that cannot match its annotation (`let x: int = none`). |
+| E0401 | A literal initialiser, default, or argument of a call with a known signature that cannot match its annotation (`let x: int = none`, `s->split(5)`). |
 | E0402 | Unknown type name (not built-in and not a declared type variable). |
 | E0403 | Wrong number of type arguments (`list[int, int]`). |
-| E0009 | `dict[…]`, `tuple[…]` and `(A, B)` types (until dicts and tuples exist). |
+| E0701 | A type that is itself, or a union with itself (`def a as a \| int`), not inside a list, dict, tuple, result, function or record. |
 
 Every other value is checked against its annotation at run time (R0204):
 `let` values after their initialiser, parameters on function entry, results
-on return (also through tail calls). `list[T]` is checked element by element;
-function types by arity only; type variables, `any` and the `error` of
-`T ! error` accept every value.
+on return (also through tail calls). `list[T]`, `tuple[A, B]` (also its length)
+and `dict[K, V]` (keys and values) are checked element by element; a record by
+its type alone (its fields were checked when it was made); function types by arity only; type variables, `any` and the `err` of
+`T ! err` accept every value.
 
 ### 7.5 Lexical errors
 
@@ -684,23 +847,29 @@ implementation. Their planned meaning is recorded in `.memory/syntax.md`.
 
 | Form | Where it is rejected |
 |------|----------------------|
-| keywords `def`, `match`, `import`, `from`, `test`, `mock` at the start of an expression | parser |
-| `{` at the start of an expression (dict literals) | parser |
-| `.` (field access) after an expression | parser |
+| keywords `test`, `mock` at the start of an expression | parser |
+| in a `def`: type variables `[T]`, tagged unions (`\| up(…)`) | parser |
 | `for (a, b) in …` (destructuring in a comprehension) | parser |
+| list, tuple and dict patterns | parser |
 | `` `…` `` command literals, `re"…"` regex literals | lexer |
 | `=~`, `!~` | lexer |
 
-The tokens `~>` (match arms), `{`, `}`, `.` and `|` (in expressions) are
-reserved for these features; `|` is used today only in types.
+The token `|` is used today only in types and before clauses.
 
 ---
 
 ## Appendix A. Complete syntactic grammar
 
 ```ebnf
-program      = { item | NEWLINE } EOF ;
-item         = ( binding | fn_def | expr ) item_end ;
+program      = { import | NEWLINE } { item | NEWLINE } EOF ;
+import       = ( "import" module [ "as" IDENT ]
+               | "from" module "import" import_name { "," import_name } [ "," ] )
+               item_end ;
+import_name  = IDENT [ "as" IDENT ] ;
+module       = IDENT
+             | ( "." | ".." ) "/" { ( "." | ".." ) "/" } { seg "/" } seg ;
+seg          = IDENT | keyword ;
+item         = ( [ "pub" ] ( binding | fn_def | type_def ) | "overload" fn_def | expr ) item_end ;
 item_end     = NEWLINE | EOF | (* nothing after a DEDENT *) ;
 block        = NEWLINE INDENT item { item } DEDENT ;
 body         = block | expr ;
@@ -712,9 +881,18 @@ fn_def       = "fn" IDENT [ type_params ] "(" [ param_list ] ")"
 type_params  = "[" IDENT { "," IDENT } [ "," ] "]" ;
 param_list   = param { "," param } [ "," ] ;
 param        = IDENT ":" type [ "=" expr ] ;
-fn_body      = ":" body
-             | "=" expr
-             | "=" NEWLINE INDENT expr NEWLINE DEDENT ;
+fn_body      = "=" expr
+             | "=" NEWLINE INDENT expr NEWLINE DEDENT
+             | block
+             | NEWLINE INDENT clause { clause } DEDENT ;
+clause       = "|" pattern { "," pattern } [ "if" expr ] "~>" body item_end ;
+
+type_def     = "def" IDENT "as" type
+             | "def" IDENT "as" type NEWLINE INDENT method { method } DEDENT
+             | "def" IDENT "as" NEWLINE INDENT member { member } DEDENT ;
+member       = field | method ;
+method       = fn_def item_end ;          (* its name may be an operator: see below *)
+field        = IDENT ":" type [ "=" expr ] NEWLINE ;
 
 expr         = { operand binary_op } last_operand ;
 operand      = { prefix_op } postfix_expr ;
@@ -724,23 +902,36 @@ binary_op    = "|>" | "or" | "and"
              | "==" | "!=" | "<" | "<=" | ">" | ">="
              | "in" | "not" "in"
              | "+" | "-" | "*" | "/" | "//" | "%" | "**" ;
-postfix_expr = primary { call_suffix | index_suffix | "?" } ;
+postfix_expr = primary { call_suffix | index_suffix | field_suffix | method_suffix | "?" } ;
 call_suffix  = "(" [ arg_list ] ")" ;
 index_suffix = "[" expr "]" ;
+field_suffix = "." ( IDENT | KEYWORD ) ;
+method_suffix= "->" IDENT call_suffix ;
 primary      = INT | FLOAT | "true" | "false" | "none"
-             | string_tokens | IDENT
-             | "(" ")" | "(" expr ")" | list ;
+             | string_tokens | IDENT | "self" | path
+             | "(" ")" | "(" expr ")" | tuple | list | dict ;
+path         = IDENT "::" IDENT ;
 list         = "[" [ expr { "," expr } [ "," ] ] "]"
              | "[" expr comp_for { comp_for | comp_if } "]" ;
+tuple        = "(" expr "," [ expr { "," expr } [ "," ] ] ")" ;
+dict         = "{" [ entry { "," entry } [ "," ] ] "}"
+             | "{" entry comp_for { comp_for | comp_if } "}" ;
+entry        = expr ":" expr ;
 comp_for     = "for" IDENT "in" expr ;
 comp_if      = "if" expr ;
 string_tokens= STR_START { STR_TEXT | INTERP_START expr INTERP_END } STR_END ;
-open_form    = lambda | if_expr | assert_expr ;
+open_form    = lambda | if_expr | match_expr | assert_expr ;
 
 if_expr      = "if" expr "then" expr "else" expr
              | "if" expr ":" body if_rest ;
 if_rest      = [ NEWLINE ] "elif" expr ":" body if_rest
              | [ NEWLINE ] "else" ":" body ;
+match_expr   = "match" expr ":" NEWLINE INDENT arm { arm } DEDENT ;
+arm          = pattern [ "if" expr ] "~>" body item_end ;
+pattern      = IDENT | IDENT ":" type
+             | ( "ok" | "err" ) "(" pattern ")"
+             | [ "-" ] ( INT | FLOAT ) | string_tokens
+             | "true" | "false" | "none" | "(" ")" ;
 
 arg_list     = arg { "," arg } [ "," ] ;
 arg          = IDENT "=" expr | "_" | expr ;
@@ -754,7 +945,7 @@ assert_expr  = "assert" expr ;
 type         = result_type [ "->" type ] ;
 result_type  = union_type [ "!" union_type ] ;
 union_type   = type_atom { "|" type_atom } ;
-type_atom    = IDENT [ "[" type_list "]" ] | "none"
+type_atom    = IDENT [ "[" type_list "]" ] | path | "none"
              | "(" ")" | "(" type ")" | "(" type "," [ type_list ] ")" ;
 type_list    = type { "," type } [ "," ] ;
 ```

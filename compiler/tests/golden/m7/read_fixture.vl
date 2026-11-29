@@ -1,5 +1,7 @@
-fn main() -> () ! error:
-    let text = read_file("input.txt")?
-    print(trim(text))
-    Ok(())
+import fs
+
+fn main() -> () ! err
+    let text = fs::read("input.txt")?
+    print(text->trim())
+    ok(())
 main()

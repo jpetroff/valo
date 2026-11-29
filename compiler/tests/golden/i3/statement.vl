@@ -1,0 +1,3 @@
+import ./script
+
+print(script::n)

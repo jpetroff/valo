@@ -1,0 +1,5 @@
+def maybe as int | none
+def deep as maybe
+let a: maybe = 1
+let b: deep = "x"
+fn f(x: deep = 1.5) -> int = 1

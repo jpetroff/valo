@@ -1,0 +1,13 @@
+import ./lib/shape
+import ./lib/shape as s
+from ./lib/shape import circle, rect as box, area
+# The short form: the module exports a type of its own name.
+let a: shape = shape::circle(r=1.5)
+let b: s::rect = shape::rect(w=3.0)
+let c: circle = circle(r=2.0)
+let d: box = box(w=1.0, h=1.0)
+print([area(x) for x in [a, b, c, d]])
+print((a, b))
+fn scale(x: shape::rect) -> box = box(**x, w=9.0)
+print(scale(b))
+print(scale(a))

@@ -1,0 +1,14 @@
+let s = "a"
+let xs: list[int] = [1]
+s->trim(1)
+s->split(1)
+s->split()
+s->split(sep=",")
+s->spilt(",")
+s.trim
+xs->map(str)
+xs->keys()
+xs->join(len(xs))
+5->trim()
+(x => x)->trim()
+str::trim(s)

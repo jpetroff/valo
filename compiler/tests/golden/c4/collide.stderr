@@ -1,0 +1,15 @@
+error[E0504]: two modules are called `json`
+   ╭─[ collide.vl:2:8 ]
+   │
+ 2 │ import ./json
+   │        ───┬──  
+   │           ╰──── second import
+   │
+   ├─[ collide.vl:2:8 ]
+   │
+ 1 │ import json
+   │        ──┬─  
+   │          ╰─── first imported here
+   │ 
+   │ Help: give this one another name: `import ./json as …`
+───╯

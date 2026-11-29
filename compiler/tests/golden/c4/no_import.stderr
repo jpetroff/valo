@@ -1,0 +1,18 @@
+error[E0507]: `json` is not a module or a built-in type
+   ╭─[ no_import.vl:1:7 ]
+   │
+ 1 │ print(json::parse("1"))
+   │       ──┬─  
+   │         ╰─── not found
+   │ 
+   │ Help: add `import json` at the top of the file
+───╯
+error[E0402]: unknown type `json`
+   ╭─[ no_import.vl:2:8 ]
+   │
+ 2 │ let x: json = 1
+   │        ──┬─  
+   │          ╰─── not a type
+   │ 
+   │ Help: add `import json` at the top of the file
+───╯

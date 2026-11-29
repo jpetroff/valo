@@ -1,0 +1,20 @@
+# Type tests, overloads and coverage by record type.
+def circle as
+    r: float
+def rect as
+    w: float
+    h: float
+def shape as circle | rect
+fn area(s: circle) -> float = 3.0 * s.r ** 2.0
+overload fn area(s: rect) -> float = s.w * s.h
+print(area(circle(r=2.0)))
+print(area(rect(w=2.0, h=3.0)))
+fn name(s: shape | none) -> str
+    match s:
+        _: circle ~> "circle"
+        _: shape ~> "shape"
+        none ~> "none"
+print([name(x) for x in [circle(r=1.0), rect(w=1.0, h=1.0), none]])
+print(map([circle(r=1.0)], area))
+fn any_of(x: any) -> any = x
+print(area(any_of(0)))

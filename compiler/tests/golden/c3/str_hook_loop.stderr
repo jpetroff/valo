@@ -1,0 +1,26 @@
+error[R0301]: stack overflow: more than 200 nested calls through built-ins such as map
+   ╭─[ str_hook_loop.vl:3:23 ]
+   │
+ 3 │     fn str() -> str = "vec {self}"
+   │                       ──────┬─────  
+   │                             ╰─────── calls nested too deeply
+───╯
+  help: a method `str`, `len` or an operator that shows, measures or combines `self` in the same way has no end
+  help: a callback that calls map/filter/reduce on deeper and deeper data recurses through the built-in; use a recursive fn instead
+stack trace (most recent call first):
+    0: vec->str       at str_hook_loop.vl:3:23
+    1: vec->str       at str_hook_loop.vl:3:23
+    2: vec->str       at str_hook_loop.vl:3:23
+    3: vec->str       at str_hook_loop.vl:3:23
+    4: vec->str       at str_hook_loop.vl:3:23
+    5: vec->str       at str_hook_loop.vl:3:23
+    6: vec->str       at str_hook_loop.vl:3:23
+    7: vec->str       at str_hook_loop.vl:3:23
+    8: vec->str       at str_hook_loop.vl:3:23
+    9: vec->str       at str_hook_loop.vl:3:23
+       ... 187 frames omitted ...
+  197: vec->str       at str_hook_loop.vl:3:23
+  198: vec->str       at str_hook_loop.vl:3:23
+  199: vec->str       at str_hook_loop.vl:3:23
+  200: <native print>
+  201: <main>         at str_hook_loop.vl:4:1

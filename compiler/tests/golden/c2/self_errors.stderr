@@ -1,0 +1,18 @@
+error[E0702]: `self` is not declared
+   ╭─[ self_errors.vl:3:10 ]
+   │
+ 3 │     fn a(self, n: int) -> int = n
+   │          ──┬─  
+   │            ╰─── remove this parameter
+   │ 
+   │ Help: every method of a `def` has `self`
+───╯
+error[E0101]: expected a name after `let`, found keyword `self`
+   ╭─[ self_errors.vl:5:13 ]
+   │
+ 5 │         let self = 1
+   │         ─┬─ ──┬─  
+   │          ╰──────── binding starts here
+   │               │   
+   │               ╰─── expected a name here
+───╯

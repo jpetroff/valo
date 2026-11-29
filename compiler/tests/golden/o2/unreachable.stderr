@@ -1,0 +1,147 @@
+error[E0604]: this arm can never be reached
+   ╭─[ unreachable.vl:4:9 ]
+   │
+ 4 │         1 ~> 2
+   │         ┬  
+   │         ╰── unreachable
+   │
+   ├─[ unreachable.vl:4:9 ]
+   │
+ 3 │         1 ~> 1
+   │         ┬  
+   │         ╰── this arm already takes these values
+───╯
+error[E0604]: this arm can never be reached
+   ╭─[ unreachable.vl:7:9 ]
+   │
+ 7 │         2 ~> 5
+   │         ┬  
+   │         ╰── unreachable
+   │
+   ├─[ unreachable.vl:7:9 ]
+   │
+ 6 │         n: int ~> 4
+   │         ───┬──  
+   │            ╰──── this arm already takes these values
+───╯
+error[E0604]: this arm can never be reached
+   ╭─[ unreachable.vl:8:9 ]
+   │
+ 8 │         -3 ~> 5
+   │         ─┬  
+   │          ╰── unreachable
+   │
+   ├─[ unreachable.vl:8:9 ]
+   │
+ 6 │         n: int ~> 4
+   │         ───┬──  
+   │            ╰──── this arm already takes these values
+───╯
+error[E0604]: this arm can never be reached
+    ╭─[ unreachable.vl:10:9 ]
+    │
+ 10 │         none ~> 7
+    │         ──┬─  
+    │           ╰─── unreachable
+    │
+    ├─[ unreachable.vl:10:9 ]
+    │
+  9 │         _: int | none ~> 6
+    │         ──────┬──────  
+    │               ╰──────── this arm already takes these values
+────╯
+error[E0604]: this arm can never be reached
+    ╭─[ unreachable.vl:11:9 ]
+    │
+ 11 │         _: int ~> 7
+    │         ───┬──  
+    │            ╰──── unreachable
+    │
+    ├─[ unreachable.vl:11:9 ]
+    │
+  6 │         n: int ~> 4
+    │         ───┬──  
+    │            ╰──── this arm already takes these values
+────╯
+error[E0604]: this arm can never be reached
+    ╭─[ unreachable.vl:13:9 ]
+    │
+ 13 │         ys: list[int] ~> 9
+    │         ──────┬──────  
+    │               ╰──────── unreachable
+    │
+    ├─[ unreachable.vl:13:9 ]
+    │
+ 12 │         xs: list[any] ~> 8
+    │         ──────┬──────  
+    │               ╰──────── this arm already takes these values
+────╯
+error[E0604]: this arm can never be reached
+    ╭─[ unreachable.vl:15:9 ]
+    │
+ 15 │         ok(5) ~> 11
+    │         ──┬──  
+    │           ╰──── unreachable
+    │
+    ├─[ unreachable.vl:15:9 ]
+    │
+ 14 │         ok(n: int) ~> 10
+    │         ─────┬────  
+    │              ╰────── this arm already takes these values
+────╯
+error[E0604]: this arm can never be reached
+    ╭─[ unreachable.vl:17:9 ]
+    │
+ 17 │         ok(ok(_)) ~> 13
+    │         ────┬────  
+    │             ╰────── unreachable
+    │
+    ├─[ unreachable.vl:17:9 ]
+    │
+ 16 │         ok(n) ~> 12
+    │         ──┬──  
+    │           ╰──── this arm already takes these values
+────╯
+error[E0604]: this arm can never be reached
+    ╭─[ unreachable.vl:20:9 ]
+    │
+ 20 │         err("x") if x == none ~> 16
+    │         ────┬───  
+    │             ╰───── unreachable
+    │
+    ├─[ unreachable.vl:20:9 ]
+    │
+ 18 │         err(e) ~> 14
+    │         ───┬──  
+    │            ╰──── this arm already takes these values
+────╯
+error[E0604]: this arm can never be reached
+    ╭─[ unreachable.vl:24:9 ]
+    │
+ 24 │         1.5 ~> 20
+    │         ─┬─  
+    │          ╰─── unreachable
+    │
+    ├─[ unreachable.vl:24:9 ]
+    │
+ 23 │         limit ~> 19
+    │         ──┬──  
+    │           ╰──── this arm already takes these values
+    │ 
+    │ Help: `limit` here is a new name for the matched value; to compare with the existing `limit`, use a guard: `x if x == limit ~> …`
+────╯
+error[E0604]: this arm can never be reached
+    ╭─[ unreachable.vl:25:9 ]
+    │
+ 25 │         _ ~> 21
+    │         ┬  
+    │         ╰── unreachable
+    │
+    ├─[ unreachable.vl:25:9 ]
+    │
+ 23 │         limit ~> 19
+    │         ──┬──  
+    │           ╰──── this arm already takes these values
+    │ 
+    │ Help: `limit` here is a new name for the matched value; to compare with the existing `limit`, use a guard: `x if x == limit ~> …`
+────╯

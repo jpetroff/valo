@@ -1,0 +1,91 @@
+error[E0101]: clauses come right after the header
+   ╭─[ bad_syntax.vl:2:5 ]
+   │
+ 2 │     | 0 ~> 1
+   │     ┬  
+   │     ╰── the header ends with `=`
+   │ 
+   │ Help: drop the `=`
+───╯
+error[E0101]: expected `|`, found name `n`
+   ╭─[ bad_syntax.vl:5:5 ]
+   │
+ 5 │     n ~> 2
+   │     ┬  
+   │     ╰── every clause starts with `|`
+   │ 
+   │ Help: the body of `g` is either clauses or a block, not both
+───╯
+error[E0101]: expected `~>`, found end of line
+   ╭─[ bad_syntax.vl:8:8 ]
+   │
+ 8 │     | 0
+   │        ┬  
+   │        ╰── expected `~>` here
+───╯
+error[E0101]: expected a pattern, found `~>`
+   ╭─[ bad_syntax.vl:9:7 ]
+   │
+ 9 │     | ~> 1
+   │       ─┬  
+   │        ╰── expected a pattern here
+───╯
+error[E0101]: expected `~>`, found `=`
+    ╭─[ bad_syntax.vl:10:9 ]
+    │
+ 10 │     | 1 = 2
+    │         ┬  
+    │         ╰── expected `~>` here
+    │ 
+    │ Help: a pattern is a literal, a name, `_`, `n: type`, `ok(…)` or `err(…)`; to compare with an expression, use a guard: `n if n == … ~> …`
+────╯
+error[E0101]: expected an expression, found `|`
+    ╭─[ bad_syntax.vl:14:5 ]
+    │
+ 14 │     | 0 ~> 1
+    │     ┬  
+    │     ╰── expected an expression here
+────╯
+error[E0101]: a parameter of a fn with clauses needs a name
+    ╭─[ bad_syntax.vl:15:6 ]
+    │
+ 15 │ fn j(_: int, b: int) -> int
+    │      ┬  
+    │      ╰── `_` cannot be matched
+    │ 
+    │ Help: write `_` in the clauses instead
+────╯
+error[E0101]: expected a pattern, found `|`
+    ╭─[ bad_syntax.vl:19:5 ]
+    │
+ 19 │     | 1 ~> 2
+    │     ┬  
+    │     ╰── remove this `|`
+    │ 
+    │ Help: only the clauses of a fn start with `|`
+────╯
+error[E0101]: expected a pattern, found `|`
+    ╭─[ bad_syntax.vl:20:5 ]
+    │
+ 20 │     | _ ~> 3
+    │     ┬  
+    │     ╰── remove this `|`
+    │ 
+    │ Help: only the clauses of a fn start with `|`
+────╯
+error[E0101]: `fn` bodies do not use `:`
+    ╭─[ bad_syntax.vl:21:20 ]
+    │
+ 21 │ fn k(n: int) -> int: | 0 ~> 1
+    │                    ┬  
+    │                    ╰── remove this `:`
+    │ 
+    │ Help: start the body on the next, indented line, or use `= expr` for a one-line body
+────╯
+error[E0101]: expected an expression, found `|`
+    ╭─[ bad_syntax.vl:21:22 ]
+    │
+ 21 │ fn k(n: int) -> int: | 0 ~> 1
+    │                      ┬  
+    │                      ╰── expected an expression here
+────╯

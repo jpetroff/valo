@@ -1,0 +1,11 @@
+error[R0204]: parameter value of ids: expected list[int], but element [0] is str ("a")
+   ╭─[ wrap_mismatch.vl:1:12 ]
+   │
+ 1 │ def ids as list[int]
+   │            ────┬────  
+   │                ╰────── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: ids    at wrap_mismatch.vl:1:12
+     (... 1 tail call elided ...)
+  1: <main> at wrap_mismatch.vl:5:7

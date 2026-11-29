@@ -1,1 +1,1 @@
-Ok(9) Err("bad: x")
+ok(9) err("bad: x")

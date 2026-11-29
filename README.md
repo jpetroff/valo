@@ -4,7 +4,7 @@ valo is a functional, indentation-based scripting language. Source is compiled
 to bytecode and executed by a register-based virtual machine; Lua 5.x is the
 guiding model for the VM and runtime.
 
-Status: early MVP. Bindings, ints, floats, bools, conditionals, functions, lambdas and closures, calls, keyword arguments, `_` partial application, strings with `{…}` interpolation, `none`, `Ok`/`Err` with `?`, stdin and file I/O, lists with comprehensions and `map`/`filter`/`reduce` run, with proper tail calls (milestones M0–M8).
+Status: early MVP. Bindings, ints, floats, bools, conditionals, functions, lambdas and closures, calls, keyword arguments, `_` partial application, strings with `{…}` interpolation, `none`, `ok`/`err` with `?`, stdin and file I/O, lists with comprehensions and `map`/`filter`/`reduce` run, with proper tail calls (milestones M0–M8).
 
 File extensions (tentative): source files use `.vl`, compiled bytecode uses `.vlc`.
 
@@ -39,18 +39,20 @@ value, `_` partial application (`add(1, _)`, `x |> sub(10, _)`), calls with
 compile-time argument checks, keyword-only parameters with defaults (`f(x, retries=2)`),
 pipes `|>`, proper tail calls (loops as tail recursion run in constant stack space; deep
 non-tail recursion stops with a clean R0301), strings (`"Hello, {name}!"`, escapes, raw
-`r"…"`, `+`, comparisons), `none`, results with `?` and `context` (an unhandled `Err` prints
+`r"…"`, `+`, comparisons), `none`, results with `?` and `context` (an unhandled `err` prints
 its context chain and where it came from), lists (`[1, 2]`, `xs[i]`, `+`, `x in xs`,
-`x not in xs`, comprehensions `[x * 2 for x in xs if x > 0]`), and the built-ins `print`
-(with `end=`), `int`, `float`, `str`, `str_len`, `trim`, `parse_int`, `parse_float`, `Ok`,
-`Err`, `context`, `is_ok`, `is_err`, `unwrap`, `or_else`, `read_line`, `read_file`,
-`write_file`, `len`, `get`, `range`, `map`, `filter`, `reduce`, `flat_map`, `each`,
-`contains`, `append`, `reverse`, `lines`, `split`, `join`
+`x not in xs`, comprehensions `[x * 2 for x in xs if x > 0]`), tuples (`(1, "a")`), dicts
+(`{"port": 22}`, `d["port"]`, `d.port`, `{k: f(k) for k in ks}`), and the built-ins `print`
+(with `end=`), `int`, `float`, `str`, `int::parse`, `float::parse`, `int::is` (and for `float`, `bool`, `str`, `list`, `dict`, `tuple`), `ok`,
+`err`, `context`, `is_ok`, `is_err`, `unwrap`, `or_else`, `len`, `get`, `range`, `map`, `filter`, `reduce`, `flat_map`, `each`,
+`dict`, methods of built-in types (`s->trim()`, `xs->append(x)`, `d->keys()`), the standard modules `fs`
+(`read`, `write`), `io` (`read_line`) and `json` (`parse`, `encode`, `new`), and modules (`import ./lib/json`,
+`from ./lib/json import new`, `pub fn`), overloads (`overload fn`), and `match` with literals, type tests, `ok(…)`/`err(…)` and guards, also as clauses of a `fn`, type aliases, records, classes and methods (`def`, `x->f()`), also as operators (`fn +(other: vec)`) and hooks (`fn str()`, `fn len()`)
 run end to end (indentation-aware lexer → Pratt parser → desugaring → name resolver →
 register bytecode → VM with call frames and stack traces).
 
 ```sh
-printf 'fn fact(n: int) -> int:\n    if n <= 1: 1\n    else: n * fact(n - 1)\n\n20 |> fact |> print\n' > demo.vl
+printf 'fn fact(n: int) -> int\n    if n <= 1: 1\n    else: n * fact(n - 1)\n\n20 |> fact |> print\n' > demo.vl
 cargo run -q --bin valo -- run demo.vl                 # 2432902008176640000
 cargo run -q --bin valo -- check demo.vl --dump bytecode
 ```
@@ -74,7 +76,8 @@ cargo fmt --check
 ## Crates
 
 - `valo-compiler` (`compiler/`): turns `.vl` source into bytecode, and provides the `valo` CLI.
-- `valo-vm` (`vm/`): owns the bytecode format and runtime, and provides the `valo-vm` runner.
+- `valo-vm` (`vm/`): owns the bytecode format and runtime, and provides the `valo-vm` runner
+  (uses `indexmap` for dicts, `serde` and `serde_json` for the std module `json`).
 - `valo-lsp` (`tooling/lsp/`): language server built on `valo-compiler`
   (uses `lsp-server`, `lsp-types`, `serde_json`).
 - `valo-dap` (`tooling/dap/`): debug adapter built on `valo-compiler` and
@@ -99,7 +102,6 @@ needs it starts:
 - **imbl**: persistent (immutable, structurally shared) collections for runtime
   lists and maps.
 - **regex**: a regular-expression standard library module.
-- **serde_json**: a JSON standard library module (already used by `valo-lsp`).
 - **comrak**: Markdown rendering for a standard library module or doc tooling.
 - **ureq**: a blocking HTTP client standard library module.
 - **rustyline / reedline**: line editing for an interactive REPL.

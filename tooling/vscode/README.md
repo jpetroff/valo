@@ -5,7 +5,7 @@ indentation-based scripting language (`.vl` files).
 
 - Syntax highlighting, including string interpolation, regex and command literals
 - Comment toggling (`#`), bracket matching and auto-closing
-- Indentation after `:`, `=>`, `~>`, `as`; folding by indentation
+- Indentation after `:`, `=>`, `~>`, `=`, `as` and after a `fn` header line; folding by indentation
 - Errors as you type, from the real compiler, via the `valo-lsp` language server
 - Run and debug `.vl` files (F5, or ▷ in the editor title) via the `valo-dap`
   debug adapter: breakpoints, call stack, stepping, variables, hover,

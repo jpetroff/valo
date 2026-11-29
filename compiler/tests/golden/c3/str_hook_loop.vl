@@ -1,0 +1,4 @@
+def vec as
+    x: int
+    fn str() -> str = "vec {self}"
+print(vec(x=1))

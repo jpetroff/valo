@@ -13,14 +13,14 @@ explain how the compiler and VM are *built*; this folder describes the
 ## At a glance
 
 ```valo
-fn grade(pct: int) -> str:
+fn grade(pct: int) -> str
     if pct > 90: "crit"
     elif pct > 80: "warn"
     else: "ok"
 
-fn parse_pct(s: str) -> int ! error:
-    let n = parse_int(s)
-    if n == none then Err("not a number: {s}") else Ok(n)
+fn parse_pct(s: str) -> int ! err
+    let n = int::parse(s)
+    if n == none then err("not a number: {s}") else ok(n)
 
 let pct = parse_pct("93")?
 print("{pct}% → {grade(pct)}")              # → 93% → crit
@@ -30,10 +30,11 @@ print("{pct}% → {grade(pct)}")              # → 93% → crit
 - `let` bindings are immutable; rebinding shadows.
 - Required type annotations on `fn` parameters and return types.
 - Lambdas `x => …`, explicit partials `f(a, _)`, pipes `x |> f(a)`.
-- Errors as values: `Ok`/`Err`, propagated with `?`.
+- Errors as values: `ok`/`err`, propagated with `?`.
 - Lists `[1, 2]`, `xs[i]`, `x in xs`, comprehensions `[x * 2 for x in xs if x > 0]`.
+- Types: aliases `def maybe as int | none`, records `def disk as` + fields, `disk(**d, used=1)`, methods `d->full()`, operators `fn +(other: vec)`.
+- Tuples `(1, "a")`, dicts `{"port": 22}`, `d["port"]`, `d.port`.
 
-Syntax that is decided but not implemented yet (dicts, tuples, `match`,
-`def` records, imports, command literals, regexes) is listed in
-[syntax guide §19](syntax.md#19-reserved-syntax-not-implemented-yet); the
+Syntax that is decided but not implemented yet (tagged unions, command literals, regexes) is listed in
+[syntax guide §21](syntax.md#21-reserved-syntax-not-implemented-yet); the
 full record of design decisions is `.memory/syntax.md`.

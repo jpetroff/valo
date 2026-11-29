@@ -1,0 +1,1 @@
+pub fn area(r: int) -> int = 3 * r * r

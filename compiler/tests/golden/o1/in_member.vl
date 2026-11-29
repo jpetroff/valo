@@ -1,0 +1,7 @@
+fn half(x: int) -> int = x // 0
+overload fn half(x: list[int]) -> int = x[0]
+fn go(x: any) -> int
+    let r = half(x)
+    r
+print(go([5]))
+print(go(1))

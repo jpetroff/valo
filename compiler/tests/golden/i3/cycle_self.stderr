@@ -1,0 +1,7 @@
+error[E0502]: a module imports itself
+   ╭─[ cycle_self.vl:1:8 ]
+   │
+ 1 │ import ./cycle_self
+   │        ──────┬─────  
+   │              ╰─────── this import closes the cycle
+───╯

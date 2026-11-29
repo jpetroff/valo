@@ -1,0 +1,10 @@
+def disk as
+    used: int
+    fn ratio(n: int) -> int = self.used // n
+    fn safe(n: int) -> int
+        let r = self->ratio(n - n)
+        r
+fn f(x: any) -> int
+    let r = x->safe(3)
+    r
+print(f(disk(used=3)))

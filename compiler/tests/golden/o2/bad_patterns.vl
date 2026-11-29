@@ -1,0 +1,24 @@
+let x = 1
+match x:
+    a, b ~> 1
+    1 + 2 ~> 1
+    foo(y) ~> 1
+    ok ok ~> 1
+    ok() ~> 1
+    [a, b] ~> 1
+    {a} ~> 1
+    1 | 2 ~> 1
+    "a{x}" ~> 1
+    int::parse ~> 1
+    n: ~> 1
+    n: strr ~> 1
+    n => 1
+    n if ~> 1
+    n ~>
+    _ ~> 1
+match x:
+match x
+    1 ~> 2
+print(match x: 1 ~> 2)
+match x, 2:
+    1 ~> 2

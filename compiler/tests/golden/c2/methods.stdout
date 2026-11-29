@@ -1,0 +1,11 @@
+false
+true
+true
+nas: full
+[90, 99]
+nas
+("used", "nas zero", "nas 2")
+["nas: ok", "nas: full"]
+nas: ok -90
+nas: ok
+20

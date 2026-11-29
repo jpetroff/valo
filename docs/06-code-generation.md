@@ -105,18 +105,25 @@ generation finishes and reports all errors at once.
 ### Compiling the program — `compile`
 
 ```rust
-pub fn compile(program: &ast::Program, resolved: &Resolved, sm: &SourceMap, opts: Options)
+pub fn compile(modules: &[Module], resolved: &Resolved, sm: &SourceMap, opts: Options)
     -> Result<Program, Vec<Diagnostic>>
 ```
 
-1. Create the `<main>` `FuncState`.
+`compile` calls `compile_module` for every file, in dependency order (chapter
+4). The last one is the main file:
+
+1. Create the `<main>` `FuncState` (`<module json>` for an imported file).
 2. For each top-level expression: allocate `R0`, compile into it, emit `ECHO`
    if `--echo` was given, free `R0` again. For each top-level `let`: compile
    the initialiser into a temporary and store it with `SETGLOBAL`.
 3. Emit `LOADUNIT r; RETURN r` (every function returns a value; a script's
    result is `()`).
-4. `finish()` and wrap in a `Program` with the globals table, the file name
-   and the line index.
+4. `finish()`. `compile` wraps all of them in a `Program` with the globals
+   table, the file names and the line indexes.
+
+The globals of all files live in one table, so `json::new(x)` is the same
+`GETGLOBAL` + `CALL` as a call within the file. A module's fns and globals are
+named `json::new` (`Module::qualified`) in traces and the debugger.
 
 ## 6.4 Names: the resolver, globals and locals
 
@@ -298,8 +305,8 @@ function's scopes becomes a capture of *every* function in between (Lua's
 `singlevar`), and the use becomes `Res::Upvalue { index }`:
 
 ```text
-fn outer(a: int) -> int:                 captures (valo check --dump resolved)
-    fn mid(b: int) -> int:                 mid     #0 a <- local#0      (a register of outer)
+fn outer(a: int) -> int                  captures (valo check --dump resolved)
+    fn mid(b: int) -> int                  mid     #0 a <- local#0      (a register of outer)
         let f = c => a + b + mid(0)         lambda  #0 a <- upval#0      (mid's own capture)
         f(1)                                        #1 b <- local#2      (a register of mid)
     mid(10)                                         #2 mid <- self       (mid's closure)
@@ -373,13 +380,13 @@ intermediate string per `+`.
 
 **`none` and `?`.** `none` is `LOADNONE dst`. `e?` compiles `e` into `dst`
 and adds `TRY dst dst 0`: one fused instruction instead of a test, a jump
-and a `RETURN`, because it also records the `?`'s position on the `Err`
+and a `RETURN`, because it also records the `?`'s position on the `err`
 (plan D26). Every expression line of `<main>` ends with a *lenient*
-`TRY dst dst 1`, which lets every value through except an `Err`: a result
+`TRY dst dst 1`, which lets every value through except an `err`: a result
 that nobody looked at must not vanish silently (Q23). `?` inside a lambda
 returns from the lambda — `TRY` acts on whatever frame runs it.
 
-## 6.11 Lists (M8)
+## 6.11 Lists, tuples and dicts (M8, C0)
 
 A list literal works like an interpolated string: every element is
 compiled into the next free register, then one `NEWLIST dst base n` moves
@@ -400,12 +407,80 @@ let map = 0                                GETGLOBAL 0 21   ; map  (the built-in
                                            CALL      3 2
 ```
 
+Tuple and dict literals are compiled by the same function
+(`FuncState::sequence`): `NEWTUPLE dst base n`, and `NEWDICT dst base n` over `n`
+key/value pairs in `2n` registers (so at most 127 entries per literal).
+`d.key` is `GETFIELD dst k`, which replaces the dict in `dst` with its value:
+with only two operands, the name may be any of 65536 constants, which a long
+script needs.
+
+```text
+let cfg = {"port": 22}                     LOADK     1 0    ; "port"
+                                           LOADI     2 22
+                                           NEWDICT   0 1 1
+                                           SETGLOBAL 0 42   ; cfg
+cfg.port                                   GETGLOBAL 0 42   ; cfg
+                                           GETFIELD  0 0    ; "port"
+```
+
+## 6.11a Records (C1)
+
+The resolver numbers the types (`Resolved::types`) before it looks at any
+annotation, and records which type a name means by the *position* of the name
+(`Resolved::type_names`): the same name may mean different types in two files.
+A record also gets a global slot, for its constructor. `compile_constructor`
+makes it: the prologue of a fn (defaults, `CHECKTYPE` per field), then `NEWOBJ`,
+which takes the fields from the registers of the parameters. It is only ever
+called with a `CallPlan` with one slot per field, so the VM needs no keyword
+arguments: an omitted field is `LOADMISSING`, and with a spread the other fields
+are read from the record (`Slot::Spread`):
+
+```text
+disk(**d, used=2)                          GETGLOBAL 0 42   ; disk
+                                           GETGLOBAL 4 43   ; d
+                                           CHECKTYPE 4 0    ; `**` in disk(…): disk
+                                           LOADI     3 2
+                                           MOVE      1 4
+                                           GETFIELD  1 1    ; "host"
+                                           MOVE      2 4
+                                           GETFIELD  2 2    ; "mount"
+                                           CALL      0 3
+```
+
+## 6.11b Methods and known types (C2)
+
+A method is a function with a global slot (`disk->full`), like a top-level fn,
+and `self` in its first register. In a call the receiver is the first argument:
+
+```text
+d->full(k=1)      known type        x->full()         unknown type
+  GETGLOBAL 1 d                       MOVE   1 x
+  GETGLOBAL 0 disk->full              METHOD 0 "full"
+  LOADI     2 1                       CALL   0 1
+  CALL      0 2
+```
+
+`METHOD` looks the method up in the type of the value. Which of the two is
+emitted is decided by the resolver: `Resolver::expr` records what each expression
+is known to be (`infer`), from its children. That is not type inference: nothing
+flows backwards, and "unknown" is always an answer. What it says must be true,
+so it only uses what the VM checks (annotations, fields, declared results) or what
+the operation implies. A method that a class gets from the value it wraps is
+always called with `METHOD`, which also replaces `self`. The methods of the built-in
+types (C3) have the global slots of their natives: `s->trim()` on a known str is
+`GETGLOBAL 0 str->trim`. Operators compile as always; the VM finds their methods. What
+`infer` takes for the type of `a + b` is the declared result of the method.
+
+The same types give E0703 (no such member) and E0404 (an argument whose kinds of
+values, `overload::Kinds`, are disjoint from the parameter's).
+
 ## 6.12 Type annotations (M10)
 
-`lower_type` turns an annotation (`TypeExpr`) into the VM's `chunk::Type`:
-`int` → `Type::Int`, `list[T]` → `List`, `A | B | none` → one flattened
-`Union`, `T ! E` → `Result`, any other name → `Var` (a type variable, or
-`error`; both accept everything). Then:
+`Types::lower` (`types.rs`) turns an annotation (`TypeExpr`) into the VM's `chunk::Type`:
+`int` → `Type::Int`, `list[T]` → `List`, `(A, B)` → `Tuple`, `dict[K, V]` → `Dict`, `A | B | none` → one flattened
+`Union`, `T ! E` → `Result`, a type made by `def` → `Named` (an index into
+`Program::types`, C1), any other name → `Var` (a type variable, or
+`err`; both accept everything). Then:
 
 - **parameters**: after the defaults prologue, one `CHECKTYPE i k` per
   annotated parameter, so a computed default is checked too, and so is a
@@ -425,6 +500,68 @@ fn sq(x: int) -> int = x * x
     0001  [1:24]  MOVE      1 0
     …
 ```
+
+### Overloads (O1)
+
+File: [`compiler/src/overload.rs`](../compiler/src/overload.rs)
+
+A family (`fn add` + `overload fn add`) compiles to its members and one
+**dispatcher**, a function that looks at its arguments and tail calls a member.
+Only the dispatcher has a global slot; it captures the members as upvalues.
+
+```text
+function add arity=2 overloads=2        the dispatcher
+  ISTYPE   0 0      ; a: int            skip the next instruction if R0 is an int
+  JMP      to 7                         not an int: try the next member
+  ISTYPE   1 1      ; b: int
+  JMP      to 7
+  GETUPVAL 2 0      ; $add              the int member
+  MOVE     3 0; MOVE 4 1
+  TAILCALL 2 2
+  …                                     pc 7: the float member, the same way
+  NOMATCH  0 2                          R0209
+```
+
+Because it is a tail call, dispatch adds no frame, and the VM does not count it
+as an elided tail call (`Proto::overloads` marks a dispatcher). Omitted
+parameters are passed on as `Missing`, so each member computes its own
+defaults. Calls need nothing special: the family is an ordinary function value.
+
+The order of the tests is fixed while compiling. An outer type is a set of
+*kinds* of values (`overload::Kinds`): `int | none` is `{int, none}`, `any` is
+everything. A member is more specific if each of its sets is contained in the
+other's; those members come first. Two members that overlap otherwise are
+E0602.
+
+### Match (O2)
+
+`FuncState::match_expr` compiles the arms one after the other. Each test is
+followed by a jump to the next arm, which the test *skips* when it succeeds:
+
+| pattern      | code |
+|--------------|------|
+| `n: T`       | `ISTYPE r k; JMP next` |
+| `1`, `"a"`   | `ISTYPE r k; JMP next`, then `EQ tmp r lit; TEST tmp 0; JMP next` |
+| `true`       | `ISTYPE r k; JMP next; TEST r 0; JMP next` |
+| `none`, `()` | `ISTYPE r k; JMP next` |
+| `ok(p)`      | `UNPACK q r 0; JMP next`, then `p` against `R[q]` |
+| `n`, `_`     | nothing |
+
+A literal tests the type first, because `EQ` of two types is R0201. A bound name
+costs nothing: it is another name for the register that holds the value (a
+local is matched in its own register, since locals never change). The guard is
+an ordinary `TEST`. `NOMATCH … 1` (R0210) ends the match, unless the last arm
+takes every value (`pattern::always_taken`).
+
+**Clauses** (O3) need nothing new. The parser turns the body of
+`fn gcd(a: int, b: int)` + `| a, 0 ~> …` into a `Match` whose subjects are the
+names `a` and `b` (`Match::clauses`). Parameters are matched in their own
+registers, so no value is copied, and `NOMATCH 0 2 2` reports them.
+
+[`pattern.rs`](../compiler/src/pattern.rs) finds unreachable arms (E0604) for
+the resolver: arm `i` is unreachable if one earlier arm without a guard
+*covers* it. Arms are compared one to one, so `true` and `false` together do
+not count as covering a bool.
 
 ## 6.13 What codegen does *not* do
 
@@ -448,7 +585,7 @@ fn sq(x: int) -> int = x * x
 | how `_` partials are rewritten | `desugar.rs` (`Desugar::partial`) |
 | how calls are compiled | `FuncState::call` (the argument window) |
 | point runtime errors at the operator | pass `*op_span` instead of `e.span` to the arithmetic `emit` |
-| annotation checks | `lower_type`, `FuncState::check_annotation`, `check_literal` |
+| annotation checks | `Types::lower`, `FuncState::check_annotation`, `check_literal` |
 
 ## 6.15 Exercises
 

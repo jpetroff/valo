@@ -27,12 +27,14 @@ Lines starting with `# →` show what the program prints.
 11. [Lambdas and closures](#11-lambdas-and-closures)
 12. [Partial application with `_`](#12-partial-application-with-_)
 13. [The pipe `|>`](#13-the-pipe-)
-14. [none, results and `?`](#14-none-results-and-)
+14. [none, results, `?` and `match`](#14-none-results--and-match)
 15. [`assert`](#15-assert)
 16. [Type annotations](#16-type-annotations)
 17. [Built-in functions](#17-built-in-functions)
-18. [Lists and comprehensions](#18-lists-and-comprehensions)
-19. [Reserved syntax (not implemented yet)](#19-reserved-syntax-not-implemented-yet)
+18. [Lists, tuples, dicts and comprehensions](#18-lists-tuples-dicts-and-comprehensions)
+19. [Types: `def`](#19-types-def)
+20. [Modules: `import`](#20-modules-import)
+21. [Reserved syntax (not implemented yet)](#21-reserved-syntax-not-implemented-yet)
 
 ---
 
@@ -42,7 +44,7 @@ Lines starting with `# →` show what the program prints.
 #!/usr/bin/env valo
 # Classify a few disk usage percentages.
 
-fn grade(pct: int) -> str:
+fn grade(pct: int) -> str
     if pct > 90: "crit"
     elif pct > 80: "warn"
     else: "ok"
@@ -69,7 +71,8 @@ What this shows:
 
 ### Comments and shebang
 
-`#` starts a comment that runs to the end of the line. A first line such as
+`#` starts a comment that runs to the end of the line. `##` lines right above
+a `fn` or `let` are its documentation, which the editor shows. A first line such as
 `#!/usr/bin/env valo` is therefore an ordinary comment, and makes a valo file
 executable on Unix.
 
@@ -119,12 +122,12 @@ There is no `\` line continuation.
   than the previous one opens a block; a line that is indented less must
   return to the column of an enclosing block (otherwise E0003).
 - Indentation is only allowed where a block is expected: after a `:` that
-  ends a line, after `=>` that ends a line, and after `=` that ends a
-  `fn` header (see [§9](#9-functions-fn)). An unexpected indented line is an
-  error (E0101).
+  ends a line (`if`/`elif`/`else`), after `=>` that ends a line, after a
+  `fn` header, and after `=` that ends a `fn` header (see
+  [§9](#9-functions-fn)). An unexpected indented line is an error (E0101).
 
 ```valo
-fn classify(n: int) -> str:
+fn classify(n: int) -> str
     if n < 0:
         "negative"
     else:
@@ -151,12 +154,14 @@ The following words are **reserved** and cannot be used as names:
 ```text
 and     as      assert  def     elif    else    false   fn
 for     from    if      import  in      let     match   mock
-none    not     or      test    then    true
+none    not     or      overload        pub     test    then
+true
 ```
 
-(`def`, `match`, `import`, `from`, `as`, `test` and `mock` are reserved for
-features that are not implemented yet; see [§19](#19-reserved-syntax-not-implemented-yet).
-`for` and `in` are used by lists, [§18](#18-lists-and-comprehensions).)
+(`test` and `mock` are reserved for features that are not
+implemented yet; see [§21](#21-reserved-syntax-not-implemented-yet). `for` and
+`in` are used by lists, [§18](#18-lists-tuples-dicts-and-comprehensions); `import`, `from`,
+`as` and `pub` by modules, [§20](#20-modules-import); `def` by types, [§19](#19-types-def).)
 
 The single underscore `_` is special: it discards a value (`let _ = …`),
 names an unused lambda parameter, or marks a missing argument
@@ -212,7 +217,7 @@ print(none)             # → none
 print(())               # → ()
 ```
 
-- `none` is the "no value" value (see [§14](#14-none-results-and-)).
+- `none` is the "no value" value (see [§14](#14-none-results--and-match)).
 - `()` is the **unit** value: the result of an expression that has nothing
   useful to return, such as `print(…)` or `assert …`. It is also the unit
   type in annotations: `-> ()`.
@@ -305,7 +310,7 @@ print("{host}:{port}")                 # → nas:8080
 
 ```valo
 let text = "  hello  "
-let text = trim(text)                  # shadows; RHS reads the old `text`
+let text = text->trim()                # shadows; RHS reads the old `text`
 print("[{text}]")                      # → [hello]
 ```
 
@@ -346,7 +351,7 @@ print(2.0 ** -1.0)          # → 0.5
 `int` and `float` never mix implicitly: `1 + 2.0` is a runtime error. The
 one exception is `/`, which always produces a float. Convert explicitly with
 `float(x)` or `int(x)` (which truncates toward zero); text becomes a number
-with `parse_int` / `parse_float`. Integer overflow, an
+with `int::parse` / `float::parse`. Integer overflow, an
 integer power with a negative exponent, and division by zero are runtime
 errors. There is no unary `+`.
 
@@ -395,7 +400,7 @@ From **lowest** to **highest** binding:
 | 8     | `*  /  //  %`                      | left                                   |
 | 9     | unary `-`                          | prefix                                 |
 | 10    | `**`                               | right (right operand may be negated: `2 ** -1`) |
-| 11    | call `f(…)`, index `xs[i]`, postfix `?` | postfix                           |
+| 11    | call `f(…)`, index `xs[i]`, field `d.key`, method `x->f(…)`, postfix `?` | postfix                           |
 
 Parentheses group: `(1 + 2) * 3`.
 
@@ -422,7 +427,7 @@ several lines, or use the block form.
 ### Block form: `:` / `elif` / `else`
 
 ```valo
-fn grade(p: int) -> str:
+fn grade(p: int) -> str
     if p > 90: "crit"
     elif p > 80: "warn"
     else: "ok"
@@ -434,7 +439,7 @@ Each branch is either an expression on the same line after `:` or an
 indented block on the following lines. The two styles can be mixed:
 
 ```valo
-fn describe(n: int) -> str:
+fn describe(n: int) -> str
     if n > 100:
         let excess = n - 100
         "too big by {excess}"
@@ -467,8 +472,8 @@ print(area)                                    # → 12
 ```
 
 At the top level of a file, the last line may be anything. The values of
-top-level expression lines are discarded — except an `Err`, which stops the
-program (see [§14](#14-none-results-and-)).
+top-level expression lines are discarded — except an `err`, which stops the
+program (see [§14](#14-none-results--and-match)).
 
 ---
 
@@ -480,8 +485,8 @@ program (see [§14](#14-none-results-and-)).
 # `=` body: a single expression
 fn add(x: int, y: int) -> int = x + y
 
-# `:` body: an indented block; the value is its last line
-fn hyp2(a: int, b: int) -> int:
+# block body: the header line, then an indented block; the value is its last line
+fn hyp2(a: int, b: int) -> int
     let aa = a * a
     let bb = b * b
     aa + bb
@@ -495,8 +500,10 @@ print(hyp2(3, 4))                              # → 25
 print(sum_sq(1, 2))                            # → 5
 ```
 
-A `:` body may also be a single expression on the same line:
-`fn one() -> int: 1`.
+A `fn` body never starts with `:` — `fn one() -> int: 1` is an error
+(E0101); write `fn one() -> int = 1`. The `:` after a `fn` header is reserved
+for a future meaning. A header with neither `=` nor an indented body below it
+is also an error (E0101).
 
 ### Annotations are required
 
@@ -504,7 +511,7 @@ Every parameter and the return type of a `fn` **must** be annotated (E0410).
 A function that returns nothing useful declares `-> ()`:
 
 ```valo
-fn log(msg: str) -> ():
+fn log(msg: str) -> ()
     print("[log] {msg}")
 
 log("started")                                 # → [log] started
@@ -568,6 +575,38 @@ fn sum_to(n: int, acc: int = 0) -> int =
 print(sum_to(100000))                          # → 5000050000
 ```
 
+### Overloads
+
+`overload fn` gives a function another version for other types. Which one runs
+is decided by the values of the arguments, when the call runs:
+
+```valo
+fn add(a: int, b: int) -> int = a + b
+overload fn add(a: float, b: float) -> float = a + b
+overload fn add(a: any, b: any) -> str = "{a}{b}"
+
+print(add(1, 2))                                # → 3
+print(add(1.5, 2.0))                            # → 3.5
+print(add("x", 2))                              # → x2
+print(map([1, 2], add(10, _)))                  # → [11, 12]
+```
+
+- The **family** is all members of one name in one file, at the top level. The
+  first is a plain `fn` above the others (E0603); `pub` on it exports the
+  family. Other files cannot add members.
+- All members have the same parameters: same names, same order, same ones with
+  a default (E0601). Types, and the values of defaults, may differ.
+- Only the parameters **without** a default count, and only their outer type:
+  `list[int]` stands for every list, `T ! err` for every result. (The chosen
+  member then checks its annotations as usual.)
+- The **most specific** member wins, in whatever order they are written: `int`
+  before `int | none`, before `any` or a type variable. Two members that accept
+  the same arguments, or overlap without one being more specific, are a compile
+  error (E0602), so a call is never ambiguous.
+- If no member accepts the arguments, the program stops with R0209, which lists
+  the candidates.
+- The return type plays no part.
+
 ### Local functions
 
 A `fn` may be defined inside a block. It is visible from its own line to the
@@ -576,7 +615,7 @@ enclosing locals (a closure). A local `fn` may not call a *later* local `fn`
 of the same block (E0204); put mutually recursive functions at the top level.
 
 ```valo
-fn make_adder(n: int) -> (int) -> int:
+fn make_adder(n: int) -> (int) -> int
     fn add(x: int) -> int = x + n
     add
 
@@ -739,7 +778,7 @@ print(n)                                       # → 110
 
 ---
 
-## 14. none, results and `?`
+## 14. none, results, `?` and `match`
 
 ### none
 
@@ -748,52 +787,52 @@ print(n)                                       # → 110
 `or_else` and `unwrap`:
 
 ```valo
-let a = parse_int(" 42 ")
-let b = parse_int("forty-two")
+let a = int::parse(" 42 ")
+let b = int::parse("forty-two")
 print(a)                                       # → 42
 print(b)                                       # → none
 print(b == none)                               # → true
 print(or_else(b, 0))                           # → 0
 ```
 
-### Results: `Ok` and `Err`
+### Results: `ok` and `err`
 
-Operations that can fail return a **result**: `Ok(value)` or `Err(error)`.
-Its type is written `T ! E`, e.g. `int ! error`.
+Operations that can fail return a **result**: `ok(value)` or `err(e)`.
+Its type is written `T ! E`, e.g. `int ! err`.
 
 ```valo
-fn parse_port(s: str) -> int ! error:
-    let n = parse_int(s)
-    if n == none: Err("not a number: {s}")
-    elif 0 < n <= 65535: Ok(n)
-    else: Err("out of range: {n}")
+fn parse_port(s: str) -> int ! err
+    let n = int::parse(s)
+    if n == none: err("not a number: {s}")
+    elif 0 < n <= 65535: ok(n)
+    else: err("out of range: {n}")
 
-print(parse_port("8080"))                      # → Ok(8080)
-print(parse_port("x"))                         # → Err("not a number: x")
+print(parse_port("8080"))                      # → ok(8080)
+print(parse_port("x"))                         # → err("not a number: x")
 print(is_ok(parse_port("99999")))              # → false
 print(or_else(parse_port("x"), 80))            # → 80
 ```
 
 ### Propagating errors with `?`
 
-Postfix `?` unwraps a result: on `Ok(v)` the expression's value is `v`; on
-`Err(e)` the enclosing function (the nearest `fn` or lambda) returns
-`Err(e)` immediately. `?` on a value that is not a result is a runtime error.
+Postfix `?` unwraps a result: on `ok(v)` the expression's value is `v`; on
+`err(e)` the enclosing function (the nearest `fn` or lambda) returns
+`err(e)` immediately. `?` on a value that is not a result is a runtime error.
 
 `context(result, "message")` adds a message to an error chain and passes
-`Ok` values through. It reads well in a pipe: in `x |> f(a)?`, the `?`
+`ok` values through. It reads well in a pipe: in `x |> f(a)?`, the `?`
 applies to the whole stage `f(x, a)`.
 
 ```valo
-fn parse_port(s: str) -> int ! error:
-    let n = parse_int(s)
-    if n == none then Err("not a number: {s}") else Ok(n)
+fn parse_port(s: str) -> int ! err
+    let n = int::parse(s)
+    if n == none then err("not a number: {s}") else ok(n)
 
-fn load(raw: str) -> int ! error:
+fn load(raw: str) -> int ! err
     let port = parse_port(raw) |> context("reading the port")?
-    Ok(port + 1)
+    ok(port + 1)
 
-print(load("8080"))                            # → Ok(8081)
+print(load("8080"))                            # → ok(8081)
 print(is_err(load("http")))                    # → true
 ```
 
@@ -801,21 +840,21 @@ print(is_err(load("http")))                    # → true
 
 ### Unhandled errors at the top level
 
-A top-level line whose value is an `Err` stops the program with exit code 1,
+A top-level line whose value is an `err` stops the program with exit code 1,
 printing the error and its context chain, as if the line ended with `?`. The
 same happens for `?` at the top level.
 
 ```text
-fn inner() -> int ! error = Err("bad port")
-fn outer() -> int ! error:
+fn inner() -> int ! err = err("bad port")
+fn outer() -> int ! err
     let v = inner() |> context("loading config")?
-    Ok(v)
+    ok(v)
 outer()?            # stops here with exit code 1
 print("never")
 ```
 
 ```text
-error[R0601]: unhandled Err: "bad port"
+error[R0601]: unhandled err: "bad port"
    ╭─[ example.vl:5:1 ]   (source box with line 5 shortened here)
   context (outermost first):
     loading config
@@ -824,6 +863,83 @@ error[R0601]: unhandled Err: "bad port"
     outer at example.vl:3:13
     <main> at example.vl:5:1
 ```
+
+### Pattern matching: `match`
+
+`match` compares a value with patterns, from top to bottom, and evaluates the
+first arm that fits. Like `if`, it is an expression.
+
+```valo
+fn describe(x: any) -> str
+    match x:
+        0 ~> "zero"
+        n: int if n < 0 ~> "negative"
+        n: int ~> "int {n}"
+        s: str | none ~> "text or nothing"
+        ok(v) ~> "fine: {v}"
+        err(e) ~>
+            let text = str(e)->trim()
+            "failed: {text}"
+        _ ~> "something else"
+
+print(describe(-3))                             # → negative
+print(describe(ok(1)))                          # → fine: 1
+print(describe(err(" disk full ")))             # → failed: disk full
+print(describe(1.5))                            # → something else
+```
+
+| Pattern                  | Fits                                                   |
+|--------------------------|--------------------------------------------------------|
+| `1`, `-2.5`, `"a"`, `true`, `none`, `()` | a value of the same type that is equal |
+| `n`                      | any value, which `n` then names                        |
+| `_`                      | any value                                              |
+| `n: int`, `_: int | none`| a value of that type                                   |
+| `ok(p)`, `err(p)`        | an `ok` / `err` whose content fits the pattern `p`     |
+
+- The arms are indented below the `match` line; `~>` separates a pattern from
+  its value, which may be an indented block.
+- A **guard** `if cond` after the pattern must be true as well. It sees the
+  names the pattern binds.
+- A **bare name always binds** a new name, even if one like it exists. To
+  compare with an existing value, use a guard: `x if x == limit ~> …`.
+- Values of different types never fit a literal (`1` does not match `1.0`), and
+  comparing them in a pattern is not an error, unlike `==`.
+- After `:` a `|` belongs to the type. Several patterns in one arm (`1 | 2`),
+  list, tuple and dict patterns are not supported yet (E0009).
+- `err(e)` gives the content of the err. `err(e)` on the right makes a *new*
+  err, with a new origin; use `?` to pass one on unchanged.
+- An arm that can never run because an earlier one takes all its values is an
+  error (E0604). If no arm fits, the program stops with R0210.
+- The value of an arm is in tail position, as in `if`.
+- A `match` cannot stand inside brackets, as its arms need lines of their own.
+
+### Clauses
+
+A function that only matches its parameters can be written as **clauses** under
+its header:
+
+```valo
+fn fib(n: int) -> int
+    | 0 ~> 0
+    | 1 ~> 1
+    | n ~> fib(n - 1) + fib(n - 2)
+
+fn gcd(a: int, b: int) -> int
+    | a, 0 ~> a
+    | a, b ~> gcd(b, a % b)
+
+print(fib(10))                                  # → 55
+print(gcd(1071, 462))                           # → 21
+```
+
+- Every line of the body starts with `|`, then one pattern for each parameter
+  **without a default**, in order (E0605), an optional guard, and `~>`.
+- It means the same as a `match` over those parameters: first fit wins, E0604
+  for a clause that can never run, R0210 if none fits. The header stays the
+  signature: annotations are checked before the clauses.
+- Parameters, also those with a default, can be used by name in guards and
+  bodies. A pattern may give a parameter another name.
+- Local fns and the members of an overload family may have clauses too.
 
 ---
 
@@ -857,23 +973,25 @@ values.
 | `none`               | the type of `none`                          |
 | `()`                 | the unit type                               |
 | `any`                | any value                                   |
-| `error`              | the error payload type                      |
+| `err`                | the error payload type                      |
 | `list[int]`          | list whose elements are all `int`           |
-| `dict[str, int]`, `tuple[int, str]`, `(int, str)` | reserved for dicts and tuples (not supported yet, E0009) |
+| `dict[str, int]`     | dict whose keys are all `str` and values all `int` |
+| `tuple[int, str]`, `(int, str)` | tuple of an `int` and a `str`    |
 | `T | none`           | union / optional                            |
-| `T ! error`          | result: `Ok(T)` or `Err(error)`             |
+| `T ! err`            | result: `ok(T)` or `err(e)`                 |
 | `int -> int`         | function type                               |
 | `(int, int) -> int`  | function of two parameters                  |
 | `() -> str`          | function of no parameters                   |
 | `T`                  | a type variable declared in `fn f[T](…)`    |
+| `disk`, `shapes::disk` | a type made by `def` ([§19](#19-types-def)) |
 
 Precedence in types, from loosest to tightest: `->` (right-associative) <
-`!` < `|`. So `int | none ! error` is a result of an optional `int`, and
+`!` < `|`. So `int | none ! err` is a result of an optional `int`, and
 `int -> int -> int` is `int -> (int -> int)`. Parentheses group:
 `(int | none) -> str`.
 
 ```valo
-let r: int | none ! error = Ok(none)
+let r: int | none ! err = ok(none)
 let f: (int, int) -> int = (a, b) => a + b
 let g: int -> int -> int = a => b => a * b
 print(f(2, 3) + g(4)(5))                       # → 25
@@ -892,12 +1010,18 @@ Nothing is converted — an `int` is not a `float`.
   calls.
 - `list[T]` checks every element and names the first bad one:
   `binding rows: expected list[list[int]], but element [2][2] is str ("5")`.
-- `T | none` accepts `none` or a `T`. `T ! error` accepts any `Err` and an
-  `Ok(v)` whose `v` is a `T` — a plain `T` is *not* wrapped in `Ok` for you
-  (the message says `wrap the value in Ok(...)`).
+  `tuple[A, B]` checks the length and every element; `dict[K, V]` checks every
+  key and value (`but element ["b"][2] is …`, `but a key is …`).
+- Before `->`, `(A, B)` lists two parameters. A function of one parameter that
+  is a tuple is written `tuple[A, B] -> R`.
+- `T | none` accepts `none` or a `T`. `T ! err` accepts any `err` and an
+  `ok(v)` whose `v` is a `T` — a plain `T` is *not* wrapped in `ok` for you
+  (the message says `wrap the value in ok(...)`).
 - A function type checks only that the function accepts that many
   arguments. Type variables (`T`) and `any` accept everything.
-- A literal that cannot match is found at compile time (E0401):
+- A literal that cannot match is found at compile time (E0401), as the value
+  of a `let`, as a default, and as an argument of a call to a known function
+  (`s->split(5)`, `area("1", _)`):
 
 ```valo
 let ratio: float = 1          # error[E0401]: binding ratio: expected float, got int (1)
@@ -913,42 +1037,64 @@ print(mean([1, 2]))           # error[R0204]: parameter xs of mean: expected lis
 These are always available (the *prelude*). Like any global name, they can
 be shadowed by a `let` or `fn` of the same name.
 
+Some belong to a type and are written as a **path**, `type::name`:
+`int::parse("42")`. A path is a function like any other (`map(xs, int::parse)`,
+`int::parse(_)`). Names before `::` are looked up apart from values, so no
+`let` or parameter can hide them: after `let int = 5`, `int::parse` still works.
+An unknown name before `::` is E0507, an unknown name after it E0503.
+
+`fs`, `io` and `json` are standard modules: `import fs`, …
+([§20](#20-modules-import)).
+
 | Function                        | Result                                                    |
 |---------------------------------|-----------------------------------------------------------|
 | `print(x, end="\n")`            | writes `x` then `end`; strings print without quotes; `()` |
 | `int(x)`                        | `float` → `int`, truncating toward 0; an `int` unchanged  |
 | `float(x)`                      | `int` → `float`; a `float` unchanged                      |
 | `str(x)`                        | text form of any value                                    |
-| `str_len(s)`                    | number of characters in `s`                               |
-| `trim(s)`                       | `s` without leading and trailing whitespace               |
-| `parse_int(s)`, `parse_float(s)`| the number in `s` (whitespace ignored), or `none`         |
-| `Ok(v)`, `Err(e)`               | build a result                                            |
+| `int::parse(s)`, `float::parse(s)` | the number in `s` (whitespace ignored), or `none`         |
+| `int::is(x)`, `float::is(x)`, `bool::is(x)`, `str::is(x)`, `list::is(x)`, `dict::is(x)`, `tuple::is(x)` | whether `x` is of that type |
+| `ok(v)`, `err(e)`               | build a result                                            |
 | `is_ok(r)`, `is_err(r)`         | test a result                                             |
-| `context(r, msg)`               | add `msg` to an `Err`'s chain; `Ok` passes through        |
-| `unwrap(x)`                     | value of `Ok`; runtime error for `Err` or `none`; else `x`|
-| `or_else(x, default)`           | `default` for `none` or `Err`; value of `Ok`; else `x`    |
-| `read_line()`                   | next line of standard input, or `none` at the end         |
-| `read_file(path)`               | `Ok(text)` or `Err("cannot read …")`                      |
-| `write_file(path, content)`     | `Ok(())` or `Err("cannot write …")`                       |
-| `len(x)`                        | number of elements of a list, or characters of a str      |
-| `get(xs, i)`                    | `xs[i]`, or `none` when `i` is out of range               |
+| `context(r, msg)`               | add `msg` to an `err`'s chain; `ok` passes through        |
+| `unwrap(x)`                     | value of `ok`; runtime error for `err` or `none`; else `x`|
+| `or_else(x, default)`           | `default` for `none` or `err`; value of `ok`; else `x`    |
+| `io::read_line()`               | next line of standard input, or `none` at the end         |
+| `fs::read(path)`                | `ok(text)` or `err("cannot read …")`                      |
+| `fs::write(path, content)`      | `ok(())` or `err("cannot write …")`                       |
+| `json::parse(text)`             | `ok(value)` or `err("invalid JSON at 1:5: …")`            |
+| `json::encode(x, indent=0)`     | `x` as JSON text                                          |
+| `json::new(text)`, `json(d)`    | a JSON object ([§20](#20-modules-import))                 |
+| `len(x)`                        | number of elements of a list, tuple or dict, or characters of a str |
+| `get(xs, i)`                    | `xs[i]`, or `none` when `i` is out of range or a missing key |
+| `dict(pairs)`                   | a dict from a list of `(key, value)` tuples               |
 | `range(n)`, `range(a, b)`       | `[0, …, n-1]`, `[a, …, b-1]`                              |
 | `map(xs, f)`                    | `[f(x) for x in xs]`                                      |
 | `filter(xs, p)`                 | the elements for which `p` returns `true`                 |
 | `reduce(xs, init, f)`           | `f(…f(f(init, x0), x1)…)`                                 |
 | `flat_map(xs, f)`               | the lists `f(x)` joined                                   |
 | `each(xs, f)`                   | calls `f(x)` for every element; `()`                      |
-| `contains(xs, x)`               | `x in xs`                                                 |
-| `append(xs, x)`, `reverse(xs)`  | a new list with `x` at the end / in reverse order         |
-| `lines(s)`                      | the lines of `s`, without `
-` / `
-`                   |
-| `split(s, sep)`, `join(xs, sep)`| like Python's `s.split(sep)` and `sep.join(xs)`           |
+
+The built-in types also have **methods** ([§19](#19-types-def)), called with `->`.
+Like all methods, they are not values: write `x => x->trim()`.
+
+| Method                          | Result                                                    |
+|---------------------------------|-----------------------------------------------------------|
+| `s->trim()`                     | `s` without leading and trailing whitespace               |
+| `s->lines()`                    | the lines of `s`, without `\n` / `\r\n`                    |
+| `s->split(sep)`, `xs->join(sep)` | like Python's `s.split(sep)` and `sep.join(xs)`          |
+| `xs->append(x)`, `xs->reverse()` | a new list with `x` at the end / in reverse order        |
+| `d->keys()`, `d->values()`      | the keys / values of a dict, as a list                    |
+| `x->len()`                      | like `len(x)`: str, list, tuple, dict                     |
+| `xs->get(i)`                    | like `get(xs, i)`: list, tuple, dict                      |
+| `xs->contains(x)`               | `x in xs`: str, list, tuple, dict                         |
 
 ```valo
 # Number the lines of standard input.
-fn number_lines(n: int) -> ():
-    let line = read_line()
+import io
+
+fn number_lines(n: int) -> ()
+    let line = io::read_line()
     if line == none: ()
     else:
         print("{n}: {line}")
@@ -959,7 +1105,7 @@ number_lines(1)
 
 ---
 
-## 18. Lists and comprehensions
+## 18. Lists, tuples, dicts and comprehensions
 
 ### List literals and indexing
 
@@ -991,6 +1137,54 @@ Negative indices are not supported; use `get(xs, i)`, which returns `none`
 instead of failing. `+` builds a new list; `==` compares element by
 element; lists cannot be ordered with `<`.
 
+### Tuples
+
+A tuple holds a fixed number of values, usually of different types. The comma
+makes the tuple: `(1)` is just `1`, and a tuple of one is `(1,)`.
+
+```valo
+let pair = ("nas", 22)
+print(pair[0])                      # → nas
+print((1,))                         # → (1,)
+fn swap[A, B](p: (A, B)) -> (B, A) = (p[1], p[0])
+print(swap(pair))                   # → (22, "nas")
+```
+
+Tuples are indexed like lists and compare element by element; `+` does not
+join them. `(a, b) => …` is a lambda with two parameters, not with one tuple.
+
+### Dicts
+
+```valo
+let cfg = {
+    "name": "nas",
+    "server": {"port": 22, "tags": ["a", "b"]},
+}
+print(cfg["name"])                  # → nas
+print(cfg.server.port)              # → 22
+print(get(cfg, "user"))             # → none
+print({1: "one", (0, 1): "cell"})   # → {1: "one", (0, 1): "cell"}
+print(cfg->keys())                  # → ["name", "server"]
+print({"a": 1, "b": 2} == {"b": 2, "a": 1})   # → true
+```
+
+- Keys and values are expressions: `{host: 1}` uses the value of `host` as the
+  key. A key is a str, int, bool, or a tuple of these; anything else is R0206.
+- A dict keeps the order in which its keys were added. If a key is written
+  twice, the last value wins. `==` ignores the order.
+- `d.key` is short for `d["key"]`, for keys that look like names (keywords
+  included). A `.` only reads data; methods are called with `->`.
+- A missing key is a runtime error (R0401) with the path, and a suggestion for
+  a typo. Use `get(d, key)` for `none` instead.
+
+```text
+error[R0401]: cfg.server.prot: missing key "prot"
+  help: did you mean `port`?
+```
+
+Dicts are immutable values. To build one from computed pairs, use
+`dict([(k, v), …])` or a comprehension. There are no sets.
+
 ### Membership: `in`, `not in`
 
 ```valo
@@ -1000,7 +1194,7 @@ print("mac" not in hosts)           # → true
 print("disk" in "disk full")        # → true
 ```
 
-On a string, `in` tests for a substring. `in` binds like a comparison
+On a string, `in` tests for a substring; on a dict, for a key. `in` binds like a comparison
 (`x + 1 in xs` is `(x + 1) in xs`) but does not chain: `a < b in c` is an
 error (E0101) — add parentheses.
 
@@ -1017,7 +1211,15 @@ print([[x, y] for x in range(3) for y in range(x)])
 # → [[1, 0], [2, 0], [2, 1]]
 ```
 
-A comprehension is shorthand for `map`, `filter` and `flat_map` with
+`{key: value for …}` builds a dict:
+
+```valo
+print({h: len(h) for h in ["nas", "pi"]})          # → {"nas": 3, "pi": 2}
+```
+
+To go through a dict, loop over `d->keys()` or `d->values()`.
+
+A comprehension is shorthand for `map`, `filter`, `flat_map` and `dict` with
 lambdas (they appear as `<comprehension@line:col>` in stack traces), and it
 keeps working even if your program rebinds those names. The loop variable is
 a single name (or `_`).
@@ -1037,9 +1239,9 @@ let total = range(1, 11)
     |> reduce(0, (acc, x) => acc + x)
 print(total)                                       # → 220
 
-let words = "the quick brown fox" |> split(" ")
+let words = "the quick brown fox"->split(" ")
 print(len(words))                                  # → 4
-print(words |> map(str_len) |> map(str) |> join("+"))   # → 3+5+5+3
+print((words |> map(len) |> map(str))->join("+"))   # → 3+5+5+3
 each(["a", "b"], s => print("item {s}"))
 # → item a
 # → item b
@@ -1058,7 +1260,285 @@ stack trace (most recent call first):
 
 ---
 
-## 19. Reserved syntax (not implemented yet)
+## 19. Types: `def`
+
+`def` gives a type a name. It stands at the top level and is visible in the
+whole file.
+
+### Aliases
+
+```valo
+def maybe as int | none
+def pair as (str, int)
+fn size(p: pair) -> maybe = if p[1] > 0 then p[1] else none
+print(size(("a", 3)))               # → 3
+```
+
+An alias is another name for a type, no new type. It may contain itself inside
+a list, dict, tuple or record — not bare (E0701):
+
+```valo
+def value as none | bool | int | float | str | list[value] | dict[str, value]
+let v: value = {"a": [1, {"b": none}]}
+print(v.a[0])                       # → 1
+let w: value = {"a": [1, print]}    # error[R0204]: binding w: expected value, but element ["a"][1] is function (<native print/2>)
+```
+
+### Records
+
+Indented fields make a record: a new type, with a constructor of the same name.
+
+```valo
+def disk as
+    host: str
+    mount: str = "/"
+    used: int
+
+let d = disk(host="nas", used=91)
+print(d)                            # → disk(host="nas", mount="/", used=91)
+print(d.used)                       # → 91
+print(disk(**d, used=95))           # → disk(host="nas", mount="/", used=95)
+print(d == disk(**d))               # → true
+```
+
+- Fields are passed **by name**, in any order; those with a default may be left
+  out. A default may use the fields above it. A wrong, missing or positional
+  field is found at compile time (E0704).
+- `**d` takes the fields of another record of the same type; it comes first,
+  and the fields after it replace those of `d`.
+- Records are immutable. `==` compares two records of one type; two different
+  types cannot be compared, even with the same fields.
+- Fields are checked when a record is made. After that a check of the type is
+  a single comparison. An unknown field is a runtime error (R0401).
+- A constructor is not a value: write `map(xs, x => disk(host=x, used=0))`.
+
+### Methods
+
+`fn` lines in a `def` are methods. `->` calls them; inside, `self` is the value
+before the arrow. It is not declared and not an argument.
+
+```valo
+def task as
+    name: str
+    done: bool = false
+    fn finish() -> task = task(**self, done=true)
+    fn label(mark: str = "x") -> str = if self.done then "[{mark}] {self.name}" else "[ ] {self.name}"
+
+let t = task(name="ship")
+print(t->label())                   # → [ ] ship
+print(t->finish()->label(mark="v")) # → [v] ship
+print([t, t->finish()] |> map(x => x->label()))   # → ["[ ] ship", "[x] ship"]
+```
+
+- `.` reads data, `->` calls methods; a field and a method may share a name.
+- A method must be called. For a function value write `x => x->label()`, or a
+  partial: `t->label(_)`. Pipes and `_` see only the declared arguments:
+  `k |> data->get()` is `data->get(k)`.
+- There are no static methods (use a `fn`), no inheritance, and no overloads
+  inside a type. All methods can be called wherever the value is.
+
+If the type of the receiver is known, the method is found at compile time: a
+misspelled method or field is E0703, and arguments are checked. Otherwise it is
+found when the call runs (R0211), and keyword arguments are not possible (E0422).
+The type is known from annotations, literals, constructors, declared results, `?`,
+fields, indices, and `n: T` in a `match`. Parameters of lambdas are unknown unless
+they are annotated.
+
+The same knowledge finds arguments that can never fit (E0404):
+
+```valo
+let name = str(5)
+print(range(name))   # error[E0404]: parameter a of range: expected int, got str
+```
+
+### Classes: a type around a value
+
+With methods below it, `def name as T` is not an alias but a new type that wraps
+a `T`. Its constructor takes the value.
+
+```valo
+def scores as dict[str, int]
+    fn best() -> int = reduce(self->values(), 0, (a, b) => if a > b then a else b)
+    fn only(names: list[str]) -> scores = scores({k: self[k] for k in self->keys() if k in names})
+
+let s = scores({"ann": 3, "bob": 5})
+print(s)                            # → scores({"ann": 3, "bob": 5})
+print(s->best())                    # → 5
+print(s.ann + s["bob"] + len(s))    # → 10
+print("bob" in s)                   # → true
+print(s->only(["bob"]))             # → scores({"bob": 5})
+```
+
+- Index, `.key`, `in` and the built-ins for lists, dicts and strs go to the
+  wrapped value, and return plain values. Operators and `<` do not.
+- It is a distinct type: a `scores` is not accepted as `dict[str, int]`, and
+  `match` tells them apart.
+- A class over a record or another class also has its fields and methods; one over
+  a `str`, `list`, `tuple` or `dict` has the methods of that type. Its own methods
+  come first.
+
+### Hooks and operators
+
+Some methods are also called by the language:
+
+| Method                        | Called by                                           |
+|-------------------------------|-----------------------------------------------------|
+| `fn str() -> str`             | `print(x)`, `str(x)`, `"{x}"`, also inside a list, dict, … |
+| `fn len() -> int`             | `len(x)`                                            |
+| `fn +(other: T) -> U`         | `x + other`; also `-` `*` `/` `//` `%` `**`         |
+| `fn <(other: T) -> bool`      | `x < other`, and `other > x`                        |
+| `fn <=(other: T) -> bool`     | `x <= other`, and `other >= x`                      |
+
+```valo
+def vec as
+    x: int
+    y: int
+    fn +(other: vec) -> vec = vec(x=self.x + other.x, y=self.y + other.y)
+    fn *(k: int) -> vec = vec(x=self.x * k, y=self.y * k)
+    fn <(other: vec) -> bool = self->len() < other->len()
+    fn len() -> int = self.x ** 2 + self.y ** 2
+    fn str() -> str = "<{self.x} {self.y}>"
+
+let v = vec(x=1, y=2)
+print(v + v * 2)                    # → <3 6>
+print([v])                          # → [<1 2>]
+print(v < v * 2)                    # → true
+print(len(v))                       # → 5
+print(2 * v)                        # error[R0201]: unsupported operand types for `*`: int (2) and vec(x=1, y=2)
+```
+
+- An operator is a method of the **left** operand, with exactly one parameter. It is
+  not found through a wrapped value.
+- `==` and `!=` always compare the fields.
+- `str` and `len` are hooks if they can be called without arguments. A wrong result
+  type is R0206. Error messages do not call `str`; they show `vec(x=1, y=2)`.
+- Inside `fn str()`, `"{self}"` calls `str` again, without end (R0301). Show the
+  fields instead. `int(self)` and `float(self)` read a wrapped number.
+- Hooks and operators may be nested 200 calls deep (R0301).
+
+### Records as types
+
+A record type is a type test in `match`, and tells overloads apart:
+
+```valo
+def circle as
+    r: float
+def rect as
+    w: float
+    h: float
+def shape as circle | rect
+
+fn area(s: circle) -> float = 3.0 * s.r ** 2.0
+overload fn area(s: rect) -> float = s.w * s.h
+
+fn describe(s: shape) -> str
+    match s:
+        c: circle ~> "circle of {c.r}"
+        _ ~> "rect"
+
+print(area(rect(w=2.0, h=3.0)))     # → 6.0
+print(describe(circle(r=1.5)))      # → circle of 1.5
+```
+
+---
+
+## 20. Modules: `import`
+
+A file is a module. Another file reaches what it exports with `pub`:
+
+```valo
+# lib/shapes.vl
+import ./units                          # relative to this file: lib/units.vl
+
+let scale = 2                           # private
+pub let sides = 4
+pub fn area(a: int) -> str = units::cm2(a * a * scale)
+```
+
+```valo
+# main.vl
+import ./lib/shapes
+
+print(shapes::sides)                    # → 4
+print(shapes::area(3))                  # → 18 cm²
+print([1, 2] |> map(shapes::area))      # → ["2 cm²", "8 cm²"]
+```
+
+| Form                                 | Makes visible                                   |
+|--------------------------------------|-------------------------------------------------|
+| `import ./lib/shapes`                | `shapes::…`                                     |
+| `import ./lib/shapes as s`           | `s::…`                                          |
+| `from ./lib/shapes import area`      | `area`                                          |
+| `from ./lib/shapes import area as a` | `a`                                             |
+| `import fs`                          | `fs::…`, a standard module (`fs`, `io`, `json`) |
+
+- A path starts with `./` or `../`, is relative to the importing file, and
+  leaves out `.vl`. A bare name is a standard module.
+- Imports come first in the file. There is no `import *`.
+- Names are private unless they are marked `pub` (E0503). An imported name is
+  not exported again; write `pub let area = shapes::area` for that.
+- A module is not a value: `print(shapes)` is E0505. `shapes::area` is an
+  ordinary function, found at compile time, so calling it costs the same as
+  calling a function of the file.
+- Names before `::` are apart from values: after `let shapes = 1`,
+  `shapes::area` still works.
+
+**Short form.** If a module exports its own name, the repetition can be left
+out: when `json.vl` has `pub fn json(…)`, then after `import ./json` a bare
+`json(…)` means `json::json(…)`. With `import ./json as j` it is `j(…)`. A
+`pub def json` works the same way in types: `x: json`.
+
+**Types** are exported with `pub def` and used as `shapes::circle`, or imported
+by name. A record brings its constructor along: `shapes::circle(r=1.0)`.
+
+**Collisions** are errors (E0504): two modules of the same name; a module
+called like a built-in type; and an imported name (also by the short form)
+that is already a built-in function, a `fn` or type of the file or another import. Use
+`as`. A `let` may shadow an imported name, as it may shadow any other.
+
+**What runs when.** Each file runs once, however many files import it, and
+before the files that import it. An imported file holds only imports, `fn`, `def` and
+`let` (E0506 for anything else). Files cannot import each other in a circle
+(E0502). An `err` that reaches the top level of a module
+(`pub let cfg = load()?`) stops the program, as it does in the main file.
+
+**The standard module `json`** is written in valo, with a type of its own name:
+
+```valo
+import json
+
+let data: json = json::new("\{\"name\": \"nas\", \"limits\": \{\"cpu\": 4\}\}")?
+print(data.limits.cpu)                      # → 4
+print(data)                                 # → {"name":"nas","limits":{"cpu":4}}
+print(data->prune((k, _) => k == "cpu"))    # → {"name":"nas","limits":{}}
+print(json::encode([1, none, {"a": 1.0}]))  # → [1,null,{"a":1.0}]
+print(json({"a": 1})->str(indent=2))
+```
+
+- `json::value` is any JSON value: `none`, `bool`, `int`, `float`, `str`, or a list
+  or dict of them. `json` is a class over `dict[str, json::value]`.
+- `json::parse(text)` reads any JSON value; `json::new(text)` only an object. Nested
+  objects are plain dicts; wrap one with `json(d)` to use the methods.
+- Methods: `->str(indent=0)` (also what `print` shows), `->len()`, `->get(key)`, and
+  `->prune(drop)`: without the entries for which `drop(key, value)` is `true`, also
+  in nested objects.
+- Objects keep the order of the text; a later equal key wins. An integer beyond `int`
+  becomes a `float`. A text nested more than 127 deep is an `err`.
+- `json::encode` writes a class as what it wraps. Records, tuples, results, functions,
+  `NaN`, infinities and keys that are no strs are a runtime error (R0206).
+
+In messages and stack traces a module's functions carry its name; code of a standard
+module is in `<std>/json.vl`:
+
+```text
+stack trace (most recent call first):
+  0: shapes::area at lib/shapes.vl:6:41
+  1: <main>       at main.vl:5:7
+```
+
+---
+
+## 21. Reserved syntax (not implemented yet)
 
 The lexer already recognises these forms so that existing programs keep
 working when they arrive; today they are reported as "not supported yet"
@@ -1066,15 +1546,11 @@ working when they arrive; today they are reported as "not supported yet"
 
 | Syntax                                 | Planned meaning                   |
 |----------------------------------------|-----------------------------------|
-| `{"k": v}`                             | dict literals                     |
-| `d.key`, `record.field`                | field access                      |
 | `[f(a, b) for (a, b) in pairs]`        | destructuring loop variables      |
-| `match v:` with `pat ~> expr` arms     | pattern matching                  |
-| `def Name as …`                        | records, tagged unions, aliases   |
-| `import m`, `from m import f`          | modules                           |
+| `def name as` + `| a(…)`, `def name[T]` | tagged unions, generic types |
 | `` `cmd {arg}` ``                      | command literals                  |
 | `re"…"`, `=~`, `!~`                    | regular expressions               |
 | `test "name":`, `mock f = …`           | tests                             |
 
-The tokens `~>` (match arms) and `|` (unions, process pipes) exist already;
-`|` is used today only in types.
+The token `|` (unions, process pipes) exists already; it
+is used today only in types and before clauses.

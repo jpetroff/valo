@@ -1,0 +1,40 @@
+# Literals, names, `_`, guards, block bodies.
+fn name(x: any) -> str
+    match x:
+        0 ~> "zero"
+        -1 ~> "minus one"
+        1.5 ~> "one and a half"
+        "a" ~> "letter a"
+        true ~> "yes"
+        false ~> "no"
+        none ~> "nothing"
+        () ~> "unit"
+        n if int::is(n) and n > 100 ~> "big {n}"
+        _ ~>
+            let t = "something"
+            t + " else"
+
+each([0, -1, 1.5, "a", true, false, none, (), 101, 100, "b", [1], 0.0], x => print(name(x)))
+
+# A match is an expression.
+let n = 3
+let r = match n % 2:
+    0 ~> "even"
+    _ ~> "odd"
+print(r)
+let s = 1 + match n:
+    3 ~> 10
+    _ ~> 20
+print(s)
+# The matched value is evaluated once, and the arms see what is around them.
+fn noisy(x: int) -> int
+    print("noisy")
+    x
+let t = match noisy(2):
+    1 ~> 0
+    k if k == n ~> 1
+    k ~> k + n
+print(t)
+match t:
+    5 ~> print("five")
+    _ ~> print("other")

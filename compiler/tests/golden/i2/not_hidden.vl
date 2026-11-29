@@ -1,0 +1,6 @@
+# Names before `::` are apart from values: no binding can hide them (S27).
+let int = 5
+print(int)
+print(int::parse("6"))
+fn f(float: str) -> float | none = float::parse(float)
+print(f("1.5"))

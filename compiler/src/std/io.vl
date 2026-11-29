@@ -1,0 +1,4 @@
+# Standard input: `import io`.
+
+## The next line of standard input, or `none` at the end.
+pub fn read_line() -> str | none

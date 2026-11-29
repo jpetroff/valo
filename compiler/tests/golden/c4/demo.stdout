@@ -1,0 +1,20 @@
+{"name":"nas","limits":{"cpu":4,"ram":1.5},"tags":["a",{"n":1}],"port":22,"off":null}
+{"name":"nas","limits":{"ram":1.5},"tags":["a",{}],"off":null}
+{
+  "name": "nas",
+  "limits": {
+    "ram": 1.5
+  },
+  "tags": [
+    "a",
+    {}
+  ],
+  "off": null
+}
+(4, "a", 5, 22, none)
+(5, true, ["name", "limits", "tags", "port", "off"])
+{"cpu": 4, "ram": 1.5}
+{"ram":1.5}
+{"cpu": 4, "ram": 1.5} and {"cpu":4,"ram":1.5}
+["json", "dict", "other"]
+true

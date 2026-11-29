@@ -1,0 +1,19 @@
+import ./json
+import ./limit
+import ./json as j
+from ./json import json
+
+print(json(1))
+print(json::json(2))
+print(json::new(3))
+print(limit)
+print(limit::limit + limit::twice())
+print(j(4))
+print(j::new(5))
+print(map([6], json))
+fn f() -> str = json(7)
+print(f())
+# The file's own let hides the short form, not the module.
+let json = 8
+print(json)
+print(json::new(9))

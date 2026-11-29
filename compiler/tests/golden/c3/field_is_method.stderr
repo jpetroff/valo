@@ -1,0 +1,11 @@
+error[R0201]: `.trim` needs a record or a dict, found str ("a")
+   ╭─[ field_is_method.vl:1:23 ]
+   │
+ 1 │ fn f(x: any) -> any = x.trim
+   │                       ───┬──  
+   │                          ╰──── not a record or a dict
+───╯
+  help: `trim` is a method: write `->trim(…)`
+stack trace (most recent call first):
+  0: f      at field_is_method.vl:1:23
+  1: <main> at field_is_method.vl:2:1

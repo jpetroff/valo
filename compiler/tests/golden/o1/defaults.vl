@@ -1,0 +1,14 @@
+# Parameters with a default take no part in the choice; each member has its
+# own default.
+fn area(w: int, h: int, unit: str = "cm", scale: int = 1) -> str = "{w * h * scale} {unit}"
+overload fn area(w: float, h: float, unit: str = "m", scale: float = w) -> str
+    "{w * h * scale} {unit}"
+
+print(area(2, 3))
+print(area(2.0, 3.0))
+print(area(2, 3, unit="km"))
+print(area(2.0, 3.0, scale=0.5))
+print(2 |> area(3, scale=2))
+print(map([1, 2], area(_, 2, unit="x")))
+let a = area
+print(a(1, 1, unit="u"))

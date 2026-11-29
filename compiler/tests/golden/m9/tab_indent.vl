@@ -1,2 +1,2 @@
-fn f() -> int:
+fn f() -> int
 	1

@@ -1,0 +1,10 @@
+error[R0302]: global `m::late` used before initialisation
+   ╭─[ m.vl:1:17 ]
+   │
+ 1 │ fn f() -> int = late
+   │                 ──┬─  
+   │                   ╰─── read before its `let` ran
+───╯
+stack trace (most recent call first):
+  0: m::f       at m.vl:1:17
+  1: <module m> at m.vl:2:9

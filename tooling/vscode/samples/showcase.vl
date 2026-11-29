@@ -17,14 +17,15 @@
 ##   `:`, `=>`, `~>`, `=` or `as` (a trailing `# comment` is ignored).
 ##
 ## This file follows .memory/syntax.md, which runs ahead of the compiler, and
-## is not meant to run: `test`/`mock` belong in *_test.vl files, imports are
-## post-MVP. Open it in VS Code with the extension to eyeball every scope.
+## is not meant to run: `test`/`mock` belong in *_test.vl files, and the imported
+## files do not exist. Open it in VS Code with the extension to eyeball every scope.
 
-# --- imports (S16) -----------------------------------------------------------
-import json
-import std.proc as p
-import ./lib/disks
-from text import lines, trim
+# --- imports (S26) -----------------------------------------------------------
+import fs
+import io as input
+import ./lib/json
+import ../lib/disks as d
+from ./text import lines, trim as strip
 
 # --- type definitions (S8, S18, S20) -----------------------------------------
 def Disk as
@@ -51,7 +52,7 @@ def Tree[T] as
     | Node(left: Tree[T], value: T, right: Tree[T])
 
 # --- functions (S2, S13, S19, S20, S21) --------------------------------------
-fn grade(p: int) -> str:
+fn grade(p: int) -> str
     if p > 90: "crit"
     elif p > 80: "warn"
     else: "ok"
@@ -59,26 +60,43 @@ fn grade(p: int) -> str:
 fn add(x: int, y: int) -> int = x + y
 
 ## Doc comment: attaches to `first`.
-fn first[T](xs: list[T]) -> T | none:
+fn first[T](xs: list[T]) -> T | none
     if len(xs) > 0 then xs[0] else none
 
-fn swap[A, B](pair: (A, B)) -> (B, A):
+fn swap[A, B](pair: (A, B)) -> (B, A)
     let (a, b) = pair
     (b, a)
 
-fn apply(f: (int, int) -> int, g: str -> int, h: () -> str) -> any:
+fn apply(f: (int, int) -> int, g: str -> int, h: () -> str) -> any
     f(g(h()), 1)
 
-fn read_pct(path: str) -> int ! error:
-    let text = read_file(path) |> context("reading {path}")?
-    match parse_int(trim(text)):
-        none ~> Err(error("not a number: {text}"))
-        p ~> Ok(p)
+fn kind(x: any) -> str
+    match x:
+        0 ~> "zero"
+        n: int if n < 0 ~> "negative"
+        s: str | none ~> "text"
+        ok(n: int) ~> "ok {n}"
+        err(_) ~> "err"
+        _ ~> "other"
+
+fn gcd(a: int, b: int) -> int
+    | a, 0 ~> a
+    | a, b if b > 0 ~> gcd(b, a % b)
+    | _, _ ~> 0
+
+fn add(a: int, b: int) -> int = a + b
+overload fn add(a: float, b: float) -> float = a + b
+
+fn read_pct(path: str) -> int ! err
+    let text = fs::read(path) |> context("reading {path}")?
+    match int::parse(text->trim()):
+        none ~> err("not a number: {text}")
+        p ~> ok(p)
 
 fn sum_sq_even(xs: list[int]) -> int =
     xs |> filter(x => x % 2 == 0) |> map(x => x ** 2) |> reduce(0, (acc, x) => acc + x)
 
-fn parse_line(host: str, line: str) -> Disk | none:
+fn parse_line(host: str, line: str) -> Disk | none
     match line:
         re"(?<pct>\d+)% (?<mnt>\S+)$" ~> Disk(host=host, mount=mnt, used_pct=int(pct))
         _ ~> none
@@ -88,21 +106,27 @@ fn df(
     mount: str = "/",
     env: dict[str, str] = {},
     tags: list[str] = ["a", "b"],
-) -> list[Disk] ! error:   # io inferred (S22)
+) -> list[Disk] ! err    # io inferred (S22)
     fn quote(s: str) -> str = "'{s}'"           # nested fn (S21)
     let out = p.run(`ssh {host} df -P {mount}`, timeout=10, allow_fail=false)?
-    let rows = out.stdout
-        |> lines
+    let rows = out.stdout->lines()
         |> drop(1)
-    rows |> filter_map(parse_line(host, _)) |> Ok
+    rows |> filter_map(parse_line(host, _)) |> ok
 
-fn area(s: Shape) -> float:
+fn area(s: Shape) -> float
     match s:
         Circle(r) if r > 0.0 ~> 3.14159 * r ** 2
         Rect(w=w, h=h) ~> w * h
         _ ~>
             assert false
             0.0
+
+def vec as                                     # operators and hooks (C3)
+    x: int
+    fn +(other: vec) -> vec = vec(x=self.x + other.x)
+    fn //(k: int) -> vec = vec(x=self.x // k)
+    fn <=(other: vec) -> bool = self.x <= other.x
+    fn str() -> str = "<{self.x}>"
 
 # --- bindings, numbers, operators (S5, S9, S11, M1 notes) --------------------
 let port: int = 8080
@@ -122,11 +146,11 @@ let _ = print("side effect only")
 # --- lambdas, calls, partial application, pipes (S1, S3, S19) ----------------
 let inc = x => x + 1
 let typed = (x: int, y: int) => x * y
-let thunk = () => read_line()
+let thunk = () => input::read_line()
 let add_one = add(1, _)
 let handler = req =>
     let body = req.body
-    json.parse(body)
+    json::parse(body)
 let n = "42" |> int |> float |> str |> len
 let total = range(10) |> flat_map(i => [i, i]) |> get(0)
 
@@ -176,12 +200,12 @@ let escaped = `echo \`literal\` \{braces\} --name={name}`
 
 # --- tests (S25) ---------------------------------------------------------------
 test "grade thresholds":
-    mock read_file = path => Ok("91")
+    mock fs::read = path => ok("91")
     assert grade(95) == "crit"
     assert read_pct("/etc/valo/limit")? == 91
 
 # --- composite tail (from .memory/syntax.md) ---------------------------------
 full |> each(d => print("Disk {d.mount} on {d.host}: {grade(d.used_pct)}"))
-let cfg = json.parse(read_file("cfg.json")?)?          # needs `import json` (post-MVP)
+let cfg = json::parse(fs::read("cfg.json")?)?
 let limit_port = cfg.server.port                       # .key sugar on dicts
-let limit = read_pct("/etc/valo/limit")?    # unhandled Err → exit 1 with chain
+let limit = read_pct("/etc/valo/limit")?    # unhandled err → exit 1 with chain

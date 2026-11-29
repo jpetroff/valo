@@ -1,0 +1,10 @@
+import ./json
+
+let str = 5
+let json = str + 1
+let int = 2
+print(json)
+print(int::parse("3"))
+print(json::new(json))
+fn f(json: int) -> int = json::new(json)
+print(f(int))

@@ -1,0 +1,11 @@
+error[R0210]: no arm matches result (ok("long text in an ok"))
+   ╭─[ no_match.vl:2:19 ]
+   │
+ 2 │     let r = match x:
+   │                   ┬  
+   │                   ╰── no pattern matches
+───╯
+  help: add an arm for it, or `_ ~> …` for every other value
+stack trace (most recent call first):
+  0: f      at no_match.vl:2:19
+  1: <main> at no_match.vl:9:7

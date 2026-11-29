@@ -1,0 +1,3 @@
+fn f(x: intt) -> int = 1
+overload fn f(x: strr) -> int = y
+overload fn f(x: int) -> int = 1

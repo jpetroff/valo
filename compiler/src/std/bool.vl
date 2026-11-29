@@ -1,0 +1,4 @@
+# Functions of the built-in type `bool`.
+
+## Whether `x` is a bool.
+pub fn is(x: any) -> bool

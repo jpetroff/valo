@@ -1,0 +1,61 @@
+error[E0201]: undefined name `trim`
+   ╭─[ removed.vl:2:7 ]
+   │
+ 2 │ print(trim(" a "))
+   │       ──┬─  
+   │         ╰─── not found in this scope
+   │ 
+   │ Help: `trim` is a method of str: write `x->trim(…)`, or `x => x->trim(…)` for a function
+───╯
+error[E0201]: undefined name `str_len`
+   ╭─[ removed.vl:3:1 ]
+   │
+ 3 │ str_len("a")
+   │ ───┬───  
+   │    ╰───── not found in this scope
+   │ 
+   │ Help: `str_len` is now written `len`
+───╯
+error[E0201]: undefined name `append`
+   ╭─[ removed.vl:4:1 ]
+   │
+ 4 │ append([1], 2)
+   │ ───┬──  
+   │    ╰──── not found in this scope
+   │ 
+   │ Help: `append` is a method of list: write `x->append(…)`, or `x => x->append(…)` for a function
+───╯
+error[E0201]: undefined name `join`
+   ╭─[ removed.vl:5:10 ]
+   │
+ 5 │ ["a"] |> join(",")
+   │          ──┬─  
+   │            ╰─── not found in this scope
+   │ 
+   │ Help: `join` is a method of list: write `x->join(…)`, or `x => x->join(…)` for a function
+───╯
+error[E0201]: undefined name `split`
+   ╭─[ removed.vl:6:9 ]
+   │
+ 6 │ let f = split
+   │         ──┬──  
+   │           ╰──── not found in this scope
+   │ 
+   │ Help: `split` is a method of str: write `x->split(…)`, or `x => x->split(…)` for a function
+───╯
+error[E0201]: undefined name `keys`
+   ╭─[ removed.vl:7:1 ]
+   │
+ 7 │ keys({"a": 1})
+   │ ──┬─  
+   │   ╰─── not found in this scope
+   │ 
+   │ Help: `keys` is a method of dict: write `x->keys(…)`, or `x => x->keys(…)` for a function
+───╯
+error[E0201]: undefined name `contain`
+   ╭─[ removed.vl:8:1 ]
+   │
+ 8 │ contain("a")
+   │ ───┬───  
+   │    ╰───── not found in this scope
+───╯

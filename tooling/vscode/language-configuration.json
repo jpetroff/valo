@@ -38,6 +38,10 @@
     {
       "beforeText": "^[^#]*(?::|=>|~>|=|\\bas)\\s*(?:#.*)?$",
       "action": { "indent": "indent" }
+    },
+    {
+      "beforeText": "^\\s*fn\\b.*->[^=#]*(?:#.*)?$",
+      "action": { "indent": "indent" }
     }
   ]
 }

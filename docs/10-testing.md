@@ -23,7 +23,7 @@ bottom of each file (chapter 1, *Tests*). Examples:
 |------|-------|
 | `vm/src/opcode.rs` | opcode numbering is dense; extreme `sBx`/`sJ` values |
 | `vm/src/vm.rs` | hand-assembled programs run (`ProtoBuilder`); floor division/modulo table; error trace present |
-| `vm/src/chunk.rs` | line index and `line_col` |
+| `vm/src/chunk.rs` | line index, `line_col`, `file_at` |
 | `compiler/src/span.rs` | columns count characters, not bytes |
 | `compiler/src/lexer.rs` | layout cases, numbers, keywords, every lexical error code |
 | `compiler/src/parser.rs` | error recovery reports several errors per run |
@@ -107,7 +107,7 @@ compiler/tests/golden/m1/
 | `.exit` | expected exit code (absent = 0) |
 | `.args` | extra flags for `valo run` |
 | `.stdin` | input to feed |
-| `.files/` | a directory whose contents are copied next to the program (fixtures for `read_file`, M7) |
+| `.files/` | a directory whose contents are copied next to the program (fixtures for `fs::read`, M7; imported modules, I3) |
 
 Golden tests test what the user sees, including error message wording. They
 are the regression suite for every later milestone: M1's goldens must keep

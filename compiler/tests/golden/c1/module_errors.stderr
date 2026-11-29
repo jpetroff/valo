@@ -1,0 +1,83 @@
+error[E0503]: `hidden` is private in `./lib/shape`
+   ╭─[ module_errors.vl:2:25 ]
+   │
+ 2 │ from ./lib/shape import hidden
+   │                         ───┬──  
+   │                            ╰──── not exported
+   │
+   ├─[ lib/shape.vl:8:5 ]
+   │
+ 8 │ def hidden as int
+   │     ───┬──  
+   │        ╰──── defined here without `pub`
+   │ 
+   │ Help: write `pub` before the definition to export `hidden`
+───╯
+error[E0503]: `./lib/shape` has no `nope`
+   ╭─[ module_errors.vl:3:25 ]
+   │
+ 3 │ from ./lib/shape import nope
+   │                         ──┬─  
+   │                           ╰─── not found
+   │ 
+   │ Help: `./lib/shape` has: circle, rect, area, shape
+───╯
+error[E0504]: the imported type `disk` is already taken
+   ╭─[ module_errors.vl:4:34 ]
+   │
+ 4 │ from ./lib/shape import shape as disk
+   │                                  ──┬─  
+   │                                    ╰─── imported here
+ 5 │ def disk as int
+   │     ──┬─  
+   │       ╰─── a type of this file
+   │ 
+   │ Help: import it under another name: `from ./lib/shape import shape as …`
+───╯
+error[E0503]: `hidden` is private in `shape`
+   ╭─[ module_errors.vl:6:15 ]
+   │
+ 6 │ let a: shape::hidden = 1
+   │               ───┬──  
+   │                  ╰──── not exported
+   │
+   ├─[ lib/shape.vl:8:5 ]
+   │
+ 8 │ def hidden as int
+   │     ───┬──  
+   │        ╰──── defined here without `pub`
+   │ 
+   │ Help: write `pub` before the definition to export `hidden`
+───╯
+error[E0503]: `shape` has no type `circel`
+   ╭─[ module_errors.vl:7:15 ]
+   │
+ 7 │ let b: shape::circel = 1
+   │               ───┬──  
+   │                  ╰──── not a type
+   │ 
+   │ Help: did you mean `shape::circle`?
+───╯
+error[E0503]: `shape::shape` is a type, not a value
+   ╭─[ module_errors.vl:8:9 ]
+   │
+ 8 │ let c = shape::shape
+   │         ──────┬─────  
+   │               ╰─────── used as a value
+───╯
+error[E0503]: `shape` has no type `area`
+   ╭─[ module_errors.vl:9:15 ]
+   │
+ 9 │ let d: shape::area = 1
+   │               ──┬─  
+   │                 ╰─── not a type
+───╯
+error[E0505]: `shape` is a module, not a value
+    ╭─[ module_errors.vl:10:9 ]
+    │
+ 10 │ let e = shape
+    │         ──┬──  
+    │           ╰──── a module cannot be used as a value
+    │ 
+    │ Help: write e.g. `shape::circle`
+────╯

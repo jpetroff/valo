@@ -1,0 +1,12 @@
+error[R0102]: division by zero: 3 // 0
+   ╭─[ trace.vl:3:31 ]
+   │
+ 3 │     fn ratio(n: int) -> int = self.used // n
+   │                               ───────┬──────  
+   │                                      ╰──────── divisor is zero
+───╯
+stack trace (most recent call first):
+  0: disk->ratio at trace.vl:3:31
+  1: disk->safe  at trace.vl:5:17
+  2: f           at trace.vl:8:13
+  3: <main>      at trace.vl:10:7

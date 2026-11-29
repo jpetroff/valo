@@ -26,51 +26,83 @@
 //! - iterator `map` + `collect` into a `Vec` (*Closures and iterators*).
 //! - `bool::then_some` to build an `Option` "only if not empty" (*Option and Result*).
 
+use std::str::FromStr;
+
 use lsp_types::{
     DiagnosticRelatedInformation, DiagnosticSeverity, Location, NumberOrString, Range, Uri,
 };
 use valo_compiler::diagnostic::Diagnostic;
-use valo_compiler::span::Span;
+use valo_compiler::span::{SourceMap, Span};
 
 use crate::line_index::LineIndex;
 
-/// LSP range of a byte span.
-pub fn range(ix: &LineIndex, text: &str, span: Span) -> Range {
-    Range::new(ix.position(text, span.start), ix.position(text, span.end))
+/// Converts positions of one compiled program. Every file of its source map
+/// must be named by its URI.
+pub struct Converter<'a> {
+    sm: &'a SourceMap,
+    /// Per file of `sm`.
+    files: Vec<(Uri, LineIndex)>,
 }
 
-/// Convert one compiler diagnostic. `uri` names the document, for
-/// `relatedInformation` locations (the MVP compiles one file at a time, so
-/// every secondary span is in the same document).
-pub fn diagnostic(uri: &Uri, ix: &LineIndex, text: &str, d: &Diagnostic) -> lsp_types::Diagnostic {
-    let mut message = d.message.clone();
-    if !d.label.is_empty() {
-        message.push('\n');
-        message.push_str(&d.label);
-    }
-    for help in &d.help {
-        message.push_str("\nhelp: ");
-        message.push_str(help);
+impl<'a> Converter<'a> {
+    /// Index every file of `sm`; `None` if a file's name is not a URI.
+    pub fn new(sm: &'a SourceMap) -> Option<Converter<'a>> {
+        let files = sm
+            .files()
+            .iter()
+            .map(|f| Some((Uri::from_str(&f.name).ok()?, LineIndex::new(&f.text))))
+            .collect::<Option<Vec<_>>>()?;
+        Some(Converter { sm, files })
     }
 
-    let related: Vec<DiagnosticRelatedInformation> = d
-        .secondary
-        .iter()
-        .map(|(span, text_)| DiagnosticRelatedInformation {
-            location: Location::new(uri.clone(), range(ix, text, *span)),
-            message: text_.clone(),
-        })
-        .collect();
+    /// The document and LSP range of a span.
+    pub fn location(&self, span: Span) -> Location {
+        let i = self.sm.file_index(span.start);
+        let file = &self.sm.files()[i];
+        let (uri, ix) = &self.files[i];
+        // `LineIndex` works with byte offsets within the document.
+        let at = |pos| ix.position(&file.text, file.offset(pos) as u32);
+        Location::new(uri.clone(), Range::new(at(span.start), at(span.end)))
+    }
 
-    lsp_types::Diagnostic {
-        range: range(ix, text, d.primary),
-        severity: Some(DiagnosticSeverity::ERROR),
-        code: Some(NumberOrString::String(d.code.to_string())),
-        source: Some("valo".to_string()),
-        message,
-        // RUST: `cond.then_some(value)` is `Some(value)` if `cond`, else `None`.
-        related_information: (!related.is_empty()).then_some(related),
-        ..Default::default()
+    /// Convert one compiler diagnostic, and say which document it is in.
+    pub fn diagnostic(&self, d: &Diagnostic) -> (Uri, lsp_types::Diagnostic) {
+        let location = self.location(d.primary);
+        (location.uri.clone(), self.convert(location.range, d))
+    }
+
+    fn convert(&self, range: Range, d: &Diagnostic) -> lsp_types::Diagnostic {
+        let mut message = d.message.clone();
+        if !d.label.is_empty() {
+            message.push('\n');
+            message.push_str(&d.label);
+        }
+        for help in &d.help {
+            message.push_str("\nhelp: ");
+            message.push_str(help);
+        }
+
+        let related: Vec<DiagnosticRelatedInformation> = d
+            .secondary
+            .iter()
+            // An editor cannot open the standard modules.
+            .filter(|(span, _)| !self.sm.file_at(span.start).std)
+            .map(|(span, text_)| DiagnosticRelatedInformation {
+                location: self.location(*span),
+                message: text_.clone(),
+            })
+            .collect();
+
+        lsp_types::Diagnostic {
+            range,
+            severity: Some(DiagnosticSeverity::ERROR),
+            code: Some(NumberOrString::String(d.code.to_string())),
+            source: Some("valo".to_string()),
+            message,
+            // RUST: `cond.then_some(value)` is `Some(value)` if `cond`, else `None`.
+            related_information: (!related.is_empty()).then_some(related),
+            ..Default::default()
+        }
     }
 }
 
@@ -79,19 +111,37 @@ mod tests {
     use super::*;
     use lsp_types::Position;
     use pretty_assertions::assert_eq;
-    use std::str::FromStr;
+
+    /// Positions count from the start of their own document, and a label in
+    /// another file links to that document.
+    #[test]
+    fn locations_are_per_document() {
+        let mut sm = SourceMap::new("file:///a.vl", "one\ntwo\n");
+        sm.add("file:///b.vl", "x\nyy zz\n");
+        let b = sm.files()[1].base as usize;
+        let d = Diagnostic::new("E0201", "m", Span::new(b + 5, b + 7)).with(Span::new(4, 7), "see");
+        let (uri, out) = Converter::new(&sm).unwrap().diagnostic(&d);
+        assert_eq!(uri.as_str(), "file:///b.vl");
+        assert_eq!(
+            out.range,
+            Range::new(Position::new(1, 3), Position::new(1, 5))
+        );
+        let related = &out.related_information.unwrap()[0].location;
+        assert_eq!(related.uri.as_str(), "file:///a.vl");
+        assert_eq!(related.range.start, Position::new(1, 0));
+    }
 
     #[test]
     fn converts_all_parts() {
         let text = "let x = 1\nlet x2 = ä + y\n";
-        let ix = LineIndex::new(text);
-        let uri = Uri::from_str("file:///t.vl").unwrap();
+        let sm = SourceMap::new("file:///t.vl", text);
         let y = text.find('y').unwrap();
         let d = Diagnostic::new("E0201", "unknown name `y`", Span::new(y, y + 1))
             .label("not defined")
             .with(Span::new(4, 5), "did you mean this?")
             .help("define `y` before using it");
-        let out = diagnostic(&uri, &ix, text, &d);
+        let (uri, out) = Converter::new(&sm).unwrap().diagnostic(&d);
+        assert_eq!(uri.as_str(), "file:///t.vl");
         // `ä` is 2 bytes but one UTF-16 unit: `y` is at column 13, not 14.
         assert_eq!(
             out.range,

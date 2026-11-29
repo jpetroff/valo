@@ -2,7 +2,7 @@
 //!
 //! **What this file is:** the table of built-in functions implemented in
 //! Rust and callable from valo (`print`, `int`, `float`; later `len`, `map`,
-//! `read_file`, …). Each entry is a [`NativeDef`] (plan D14).
+//! `fs::read`, …). Each entry is a [`NativeDef`] (plan D14).
 //!
 //! **How they are wired in:** the compiler seeds one global slot per entry
 //! (slots `0..NATIVES.len()`, in table order) and resolves the names like any
@@ -12,16 +12,15 @@
 //! Natives that touch the outside world (`effect: true`) go through
 //! `host::Host`, which is what makes `--dry-run` / `--replay` possible later.
 //!
-//! **Milestones:** M4 (`print`, `int`, `float`), M7a (`str`, `str_len`,
-//! `trim`, `print(end=…)`), M7b (`none`/Result helpers, files, stdin),
-//! M8 (`len`, `get`, `range`, `map`, `filter`, `reduce`, `flat_map`, `each`,
-//! `contains`, `append`, `reverse`, `lines`, `split`, `join`). See
+//! **Milestones:** M4 (`print`, `int`, `float`), M7a (`str`, `print(end=…)`), M7b (`none`/Result helpers, files, stdin),
+//! M8 (`len`, `get`, `range`, `map`, `filter`, `reduce`, `flat_map`, `each`),
+//! C0 (`dict`), C3 (methods: `str->trim`, …). See
 //! `.memory/plan-mvp.md`.
 //!
 //! **Callbacks (M8, plan D7):** `map`, `filter`, … call valo functions with
 //! `Vm::call_value`, which runs them in a nested dispatch loop. A list
 //! argument that nothing else holds is consumed in place (`Rc::try_unwrap`,
-//! `Rc::make_mut`), so `append` on a fresh list does not copy it.
+//! `Rc::make_mut`), so `->append` on a fresh list does not copy it.
 //!
 //! **Textbook chapter:** `docs/07-virtual-machine.md` (section *Calls*).
 //!
@@ -29,7 +28,7 @@
 //!
 //! | I want to…                    | Look at                                                     |
 //! |-------------------------------|-------------------------------------------------------------|
-//! | add a built-in                | write `fn native_x(vm, args)`, append a `NativeDef` to `NATIVES` (append only: ids are table positions) |
+//! | add a built-in                | write `fn native_x(vm, args)`, append a `NativeDef` to `NATIVES` (append only: ids are table positions), declare it in `compiler/src/std/` |
 //! | give a built-in a keyword parameter with a default | `ParamSpec { has_default: true }`; the function then receives `Value::Missing` when it is omitted (M4b) |
 //! | report a wrong argument type  | `arg_type_error` (R0206)                                    |
 //! | call a valo function from a built-in | `vm.call_value(f, args)` (see `native_map`)          |
@@ -40,12 +39,15 @@
 //! - a `static` table (`pub static NATIVES: &[NativeDef]`) (*Structs*).
 //! - `f64::trunc`, range checks before an `as i64` cast (*Integer types and casts*).
 
+use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::OnceLock;
 
 use crate::chunk::NativeId;
 use crate::error::RuntimeError;
-use crate::value::{ErrVal, Value, quote};
-use crate::vm::{Vm, values_equal};
+use crate::json;
+use crate::value::{Dict, ErrVal, Value, quote};
+use crate::vm::{Vm, dict_key, values_equal};
 
 /// One parameter of a built-in function.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,7 +70,10 @@ pub type NativeFn = fn(&mut Vm<'_>, Vec<Value>) -> Result<Value, RuntimeError>;
 /// A built-in function.
 #[derive(Debug, Clone, Copy)]
 pub struct NativeDef {
-    /// Name in the prelude.
+    /// Name as written in a program: a prelude name (`print`), or a path
+    /// into a built-in type (`int::parse`, I2) or a standard module, which
+    /// must be imported (`fs::read`, I3). Or a method of a built-in type
+    /// (`str->trim`, C3): its first parameter is `self`.
     pub name: &'static str,
     /// Parameters (required ones first).
     pub params: &'static [ParamSpec],
@@ -79,9 +84,24 @@ pub struct NativeDef {
 }
 
 impl NativeDef {
-    /// Number of parameters without a default.
+    /// Number of arguments that must be passed.
     pub fn required(&self) -> usize {
-        self.params.iter().filter(|p| !p.has_default).count()
+        self.params.iter().filter(|p| !p.has_default).count() - self.hidden()
+    }
+
+    /// Number of arguments that may be passed.
+    pub fn arity(&self) -> usize {
+        self.params.len() - self.hidden()
+    }
+
+    /// The `self` of a method is not counted as an argument.
+    pub fn hidden(&self) -> usize {
+        usize::from(self.method().is_some())
+    }
+
+    /// For a method: the type it belongs to, and its name.
+    pub fn method(&self) -> Option<(&'static str, &'static str)> {
+        self.name.split_once("->")
     }
 }
 
@@ -111,6 +131,16 @@ const fn pos_opt(name: &'static str) -> ParamSpec {
     }
 }
 
+impl NativeDef {
+    /// Namespace (`None` = prelude) and name within it.
+    pub fn path(&self) -> (Option<&'static str>, &'static str) {
+        match self.name.split_once("::") {
+            Some((namespace, name)) => (Some(namespace), name),
+            None => (None, self.name),
+        }
+    }
+}
+
 /// The id of the built-in called `name` (desugarings refer to `map`,
 /// `contains`, … by id, so user code that shadows the name cannot break
 /// them, plan D14).
@@ -121,7 +151,25 @@ pub fn native_id(name: &str) -> Option<NativeId> {
         .map(|i| NativeId(i as u16))
 }
 
-/// Every built-in, indexed by `NativeId`. Append only.
+/// The method `name` of the built-in type `ty` (C3).
+pub fn native_method(ty: &str, name: &str) -> Option<NativeId> {
+    static METHODS: OnceLock<HashMap<(&str, &str), NativeId>> = OnceLock::new();
+    let methods = METHODS.get_or_init(|| {
+        let all = NATIVES.iter().enumerate();
+        all.filter_map(|(i, n)| Some((n.method()?, NativeId(i as u16))))
+            .collect()
+    });
+    methods.get(&(ty, name)).copied()
+}
+
+/// The names of the methods of the built-in type `ty`.
+pub fn native_methods(ty: &str) -> Vec<&'static str> {
+    let methods = NATIVES.iter().filter_map(NativeDef::method);
+    methods.filter(|(t, _)| *t == ty).map(|(_, n)| n).collect()
+}
+
+/// Every built-in, indexed by `NativeId`. Append only. Types and docs are in
+/// the compiler's headers (`compiler/src/std/*.vl`).
 pub static NATIVES: &[NativeDef] = &[
     NativeDef {
         name: "print",
@@ -149,26 +197,26 @@ pub static NATIVES: &[NativeDef] = &[
         f: native_str,
     },
     NativeDef {
-        name: "str_len",
-        params: &[req("s")],
+        name: "str->len",
+        params: &[req("self")],
         effect: false,
-        f: native_str_len,
+        f: native_len,
     },
     NativeDef {
-        name: "trim",
-        params: &[req("s")],
+        name: "str->trim",
+        params: &[req("self")],
         effect: false,
         f: native_trim,
     },
     // ---- M7b: none, results, input, files ----
     NativeDef {
-        name: "Ok",
+        name: "ok",
         params: &[req("value")],
         effect: false,
         f: native_ok,
     },
     NativeDef {
-        name: "Err",
+        name: "err",
         params: &[req("error")],
         effect: false,
         f: native_err,
@@ -204,31 +252,31 @@ pub static NATIVES: &[NativeDef] = &[
         f: native_or_else,
     },
     NativeDef {
-        name: "parse_int",
+        name: "int::parse",
         params: &[req("s")],
         effect: false,
         f: native_parse_int,
     },
     NativeDef {
-        name: "parse_float",
+        name: "float::parse",
         params: &[req("s")],
         effect: false,
         f: native_parse_float,
     },
     NativeDef {
-        name: "read_line",
+        name: "io::read_line",
         params: &[],
         effect: true,
         f: native_read_line,
     },
     NativeDef {
-        name: "read_file",
+        name: "fs::read",
         params: &[req("path")],
         effect: true,
         f: native_read_file,
     },
     NativeDef {
-        name: "write_file",
+        name: "fs::write",
         params: &[req("path"), req("content")],
         effect: true,
         f: native_write_file,
@@ -283,42 +331,177 @@ pub static NATIVES: &[NativeDef] = &[
         f: native_each,
     },
     NativeDef {
-        name: "contains",
-        params: &[req("xs"), req("x")],
+        name: "list->contains",
+        params: &[req("self"), req("x")],
         effect: false,
         f: native_contains,
     },
     NativeDef {
-        name: "append",
-        params: &[req("xs"), req("x")],
+        name: "list->append",
+        params: &[req("self"), req("x")],
         effect: false,
         f: native_append,
     },
     NativeDef {
-        name: "reverse",
-        params: &[req("xs")],
+        name: "list->reverse",
+        params: &[req("self")],
         effect: false,
         f: native_reverse,
     },
     NativeDef {
-        name: "lines",
-        params: &[req("s")],
+        name: "str->lines",
+        params: &[req("self")],
         effect: false,
         f: native_lines,
     },
     NativeDef {
-        name: "split",
-        params: &[req("s"), req("sep")],
+        name: "str->split",
+        params: &[req("self"), req("sep")],
         effect: false,
         f: native_split,
     },
     NativeDef {
-        name: "join",
-        params: &[req("xs"), req("sep")],
+        name: "list->join",
+        params: &[req("self"), req("sep")],
         effect: false,
         f: native_join,
     },
+    // ---- I4: type tests ----
+    NativeDef {
+        name: "int::is",
+        params: &[req("x")],
+        effect: false,
+        f: |_, args| is(matches!(args[0], Value::Int(_))),
+    },
+    NativeDef {
+        name: "float::is",
+        params: &[req("x")],
+        effect: false,
+        f: |_, args| is(matches!(args[0], Value::Float(_))),
+    },
+    NativeDef {
+        name: "bool::is",
+        params: &[req("x")],
+        effect: false,
+        f: |_, args| is(matches!(args[0], Value::Bool(_))),
+    },
+    NativeDef {
+        name: "str::is",
+        params: &[req("x")],
+        effect: false,
+        f: |_, args| is(matches!(args[0], Value::Str(_))),
+    },
+    NativeDef {
+        name: "list::is",
+        params: &[req("x")],
+        effect: false,
+        f: |_, args| is(matches!(args[0], Value::List(_))),
+    },
+    // ---- C0: dicts and tuples ----
+    NativeDef {
+        name: "dict",
+        params: &[req("pairs")],
+        effect: false,
+        f: native_dict,
+    },
+    NativeDef {
+        name: "dict->keys",
+        params: &[req("self")],
+        effect: false,
+        f: native_keys,
+    },
+    NativeDef {
+        name: "dict->values",
+        params: &[req("self")],
+        effect: false,
+        f: native_values,
+    },
+    NativeDef {
+        name: "dict::is",
+        params: &[req("x")],
+        effect: false,
+        f: |_, args| is(matches!(args[0], Value::Dict(_))),
+    },
+    NativeDef {
+        name: "tuple::is",
+        params: &[req("x")],
+        effect: false,
+        f: |_, args| is(matches!(args[0], Value::Tuple(_))),
+    },
+    // ---- C3: methods of the built-in types (the older ones are above) ----
+    NativeDef {
+        name: "str->contains",
+        params: &[req("self"), req("x")],
+        effect: false,
+        f: native_contains,
+    },
+    NativeDef {
+        name: "list->len",
+        params: &[req("self")],
+        effect: false,
+        f: native_len,
+    },
+    NativeDef {
+        name: "list->get",
+        params: &[req("self"), req("i")],
+        effect: false,
+        f: native_get,
+    },
+    NativeDef {
+        name: "tuple->len",
+        params: &[req("self")],
+        effect: false,
+        f: native_len,
+    },
+    NativeDef {
+        name: "tuple->get",
+        params: &[req("self"), req("i")],
+        effect: false,
+        f: native_get,
+    },
+    NativeDef {
+        name: "tuple->contains",
+        params: &[req("self"), req("x")],
+        effect: false,
+        f: native_contains,
+    },
+    NativeDef {
+        name: "dict->len",
+        params: &[req("self")],
+        effect: false,
+        f: native_len,
+    },
+    NativeDef {
+        name: "dict->get",
+        params: &[req("self"), req("key")],
+        effect: false,
+        f: native_get,
+    },
+    NativeDef {
+        name: "dict->contains",
+        params: &[req("self"), req("key")],
+        effect: false,
+        f: native_contains,
+    },
+    // ---- C4: the Rust part of the std module `json` ----
+    NativeDef {
+        name: "json::parse",
+        params: &[req("text")],
+        effect: false,
+        f: native_json_parse,
+    },
+    NativeDef {
+        name: "json::encode",
+        params: &[req("x"), opt("indent")],
+        effect: false,
+        f: native_json_encode,
+    },
 ];
+
+/// The result of a type test `int::is(x)`.
+fn is(yes: bool) -> Result<Value, RuntimeError> {
+    Ok(Value::Bool(yes))
+}
 
 /// R0206 for a native that got an argument of the wrong type.
 fn arg_type_error(native: &str, expected: &str, got: &Value) -> RuntimeError {
@@ -327,9 +510,9 @@ fn arg_type_error(native: &str, expected: &str, got: &Value) -> RuntimeError {
 
 /// R0206 unless `v` is a string.
 fn str_arg<'v>(native: &str, v: &'v Value) -> Result<&'v str, RuntimeError> {
-    match v {
+    match v.unwrapped() {
         Value::Str(s) => Ok(s),
-        other => Err(arg_type_error(native, "a str", other)),
+        _ => Err(arg_type_error(native, "a str", v)),
     }
 }
 
@@ -340,36 +523,30 @@ fn native_print(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError
         Value::Missing => "\n",
         other => str_arg("print", other)?,
     };
-    let line = format!("{}{end}", args[0]);
+    let mut line = vm.display(&args[0])?;
+    line.push_str(end);
     vm.write_stdout(&line)?;
     Ok(Value::Unit)
 }
 
 /// `str(x)`: the text `print` would show (a string is returned unchanged).
-fn native_str(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+fn native_str(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     match &args[0] {
         Value::Str(s) => Ok(Value::Str(Rc::clone(s))),
-        other => Ok(Value::Str(other.to_string().into())),
+        other => Ok(Value::Str(vm.display(other)?.into())),
     }
 }
 
-/// `str_len(s)`: number of Unicode scalar values (not bytes): `str_len("héllo")`
-/// is 5.
-fn native_str_len(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let s = str_arg("str_len", &args[0])?;
-    Ok(Value::Int(s.chars().count() as i64))
-}
-
-/// `trim(s)`: `s` without leading and trailing whitespace.
+/// `s->trim()`: `s` without leading and trailing whitespace.
 fn native_trim(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let s = str_arg("trim", &args[0])?;
+    let s = str_arg("str->trim", &args[0])?;
     Ok(Value::Str(s.trim().into()))
 }
 
 /// `int(x)`: float → int, rounding toward zero (R0103 for NaN, infinities and
 /// values outside the int range); an int is returned unchanged.
 fn native_int(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    match &args[0] {
+    match args[0].unwrapped() {
         Value::Int(n) => Ok(Value::Int(*n)),
         Value::Float(x) => {
             let t = x.trunc();
@@ -389,7 +566,7 @@ fn native_int(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError>
 /// `float(x)`: int → float (may round above 2^53); a float is returned
 /// unchanged.
 fn native_float(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    match &args[0] {
+    match args[0].unwrapped() {
         Value::Int(n) => Ok(Value::Float(*n as f64)),
         Value::Float(x) => Ok(Value::Float(*x)),
         other => Err(arg_type_error("float", "an int", other)),
@@ -398,7 +575,7 @@ fn native_float(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeErro
 
 // ---- M7b: none, results, input, files -------------------------------------
 
-/// A new `Err(payload)` created at the running code's current position.
+/// A new `err(payload)` created at the running code's current position.
 fn new_err(vm: &Vm<'_>, payload: Value) -> Value {
     Value::Err(Rc::new(ErrVal {
         payload,
@@ -408,18 +585,18 @@ fn new_err(vm: &Vm<'_>, payload: Value) -> Value {
     }))
 }
 
-/// `Ok(v)`.
+/// `ok(v)`.
 fn native_ok(_vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
     Ok(Value::Ok(Rc::new(args.swap_remove(0))))
 }
 
-/// `Err(e)`: remembers where it was called (the origin in R0601 output).
+/// `err(e)`: remembers where it was called (the origin in R0601 output).
 fn native_err(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
     Ok(new_err(vm, args.swap_remove(0)))
 }
 
-/// `context(r, msg)`: an `Err` gets `msg` added to its context chain; an
-/// `Ok` passes through unchanged.
+/// `context(r, msg)`: an `err` gets `msg` added to its context chain; an
+/// `ok` passes through unchanged.
 fn native_context(_vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
     let msg: Rc<str> = str_arg("context", &args[1])?.into();
     match args.swap_remove(0) {
@@ -428,7 +605,7 @@ fn native_context(_vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, Runti
             Ok(Value::Err(e))
         }
         ok @ Value::Ok(_) => Ok(ok),
-        other => Err(arg_type_error("context", "a result (Ok or Err)", &other)),
+        other => Err(arg_type_error("context", "a result (ok or err)", &other)),
     }
 }
 
@@ -437,7 +614,7 @@ fn native_is_ok(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeErro
     match &args[0] {
         Value::Ok(_) => Ok(Value::Bool(true)),
         Value::Err(_) => Ok(Value::Bool(false)),
-        other => Err(arg_type_error("is_ok", "a result (Ok or Err)", other)),
+        other => Err(arg_type_error("is_ok", "a result (ok or err)", other)),
     }
 }
 
@@ -446,11 +623,11 @@ fn native_is_err(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeErr
     match &args[0] {
         Value::Ok(_) => Ok(Value::Bool(false)),
         Value::Err(_) => Ok(Value::Bool(true)),
-        other => Err(arg_type_error("is_err", "a result (Ok or Err)", other)),
+        other => Err(arg_type_error("is_err", "a result (ok or err)", other)),
     }
 }
 
-/// `unwrap(x)`: the value inside an `Ok`; R0403 for an `Err`, R0402 for
+/// `unwrap(x)`: the value inside an `ok`; R0403 for an `err`, R0402 for
 /// `none`; any other value is returned as it is (an optional that is set).
 fn native_unwrap(_vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
     match args.swap_remove(0) {
@@ -462,7 +639,7 @@ fn native_unwrap(_vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, Runtim
 }
 
 /// `or_else(x, default)` (provisional name): `default` for `none` and for
-/// an `Err`, the value inside an `Ok`, else `x` itself.
+/// an `err`, the value inside an `ok`, else `x` itself.
 fn native_or_else(_vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
     let default = args.pop().expect("two arguments");
     Ok(match args.pop().expect("two arguments") {
@@ -472,21 +649,21 @@ fn native_or_else(_vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, Runti
     })
 }
 
-/// `parse_int(s)`: the int written in `s` (surrounding whitespace and a
+/// `int::parse(s)`: the int written in `s` (surrounding whitespace and a
 /// sign allowed), or `none`.
 fn native_parse_int(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let s = str_arg("parse_int", &args[0])?;
+    let s = str_arg("int::parse", &args[0])?;
     Ok(s.trim().parse::<i64>().map_or(Value::None, Value::Int))
 }
 
-/// `parse_float(s)`: the float written in `s` (`1.5`, `2e3`, `inf`), or
+/// `float::parse(s)`: the float written in `s` (`1.5`, `2e3`, `inf`), or
 /// `none`.
 fn native_parse_float(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let s = str_arg("parse_float", &args[0])?;
+    let s = str_arg("float::parse", &args[0])?;
     Ok(s.trim().parse::<f64>().map_or(Value::None, Value::Float))
 }
 
-/// `read_line()`: the next line of standard input without its line ending,
+/// `io::read_line()`: the next line of standard input without its line ending,
 /// or `none` at the end of input.
 fn native_read_line(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
     match vm.host().read_line() {
@@ -496,9 +673,9 @@ fn native_read_line(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, Runtime
     }
 }
 
-/// `read_file(path)`: `Ok(content)` or `Err("cannot read …: reason")`.
+/// `fs::read(path)`: `ok(content)` or `err("cannot read …: reason")`.
 fn native_read_file(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let path = str_arg("read_file", &args[0])?;
+    let path = str_arg("fs::read", &args[0])?;
     match vm.host().read_file(path) {
         Ok(text) => Ok(Value::Ok(Rc::new(Value::Str(text.into())))),
         Err(e) => {
@@ -508,10 +685,10 @@ fn native_read_file(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeE
     }
 }
 
-/// `write_file(path, content)`: `Ok(())` or `Err("cannot write …: reason")`.
+/// `fs::write(path, content)`: `ok(())` or `err("cannot write …: reason")`.
 fn native_write_file(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let path = str_arg("write_file", &args[0])?;
-    let content = str_arg("write_file", &args[1])?;
+    let path = str_arg("fs::write", &args[0])?;
+    let content = str_arg("fs::write", &args[1])?;
     match vm.host().write_file(path, content) {
         Ok(()) => Ok(Value::Ok(Rc::new(Value::Unit))),
         Err(e) => {
@@ -544,9 +721,28 @@ fn io_message(e: &std::io::Error) -> String {
 
 /// R0206 unless `v` is a list.
 fn list_arg(native: &str, v: Value) -> Result<Rc<Vec<Value>>, RuntimeError> {
-    match v {
+    // (A class is a shared pointer: cloning what it wraps is cheap.)
+    let list = match &v {
+        Value::Obj(_) => v.unwrapped().clone(),
+        _ => v,
+    };
+    match list {
         Value::List(xs) => Ok(xs),
-        other => Err(arg_type_error(native, "a list", &other)),
+        other => {
+            let err = arg_type_error(native, "a list", &other);
+            Err(match other {
+                Value::Dict(_) => err.help("use d->keys() or d->values() to go through a dict"),
+                _ => err,
+            })
+        }
+    }
+}
+
+/// R0206 unless `v` is a dict.
+fn dict_arg<'v>(native: &str, v: &'v Value) -> Result<&'v Dict, RuntimeError> {
+    match v.unwrapped() {
+        Value::Dict(d) => Ok(d),
+        _ => Err(arg_type_error(native, "a dict", v)),
     }
 }
 
@@ -584,24 +780,40 @@ fn two(mut args: Vec<Value>) -> (Value, Value) {
     (a, b)
 }
 
-/// `len(x)`: number of elements of a list, or of Unicode scalar values of
-/// a str (like `str_len`).
-fn native_len(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    match &args[0] {
+/// `len(x)`: number of elements of a list, tuple or dict, or of Unicode
+/// scalar values of a str. Of another value: what its method `len` says (C3).
+fn native_len(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    if let Some(n) = vm.hook(&args[0], "len")? {
+        return match n {
+            Value::Int(_) => Ok(n),
+            other => Err(RuntimeError::hook_result(&args[0], "len", "an int", &other)),
+        };
+    }
+    match args[0].unwrapped() {
         Value::List(xs) => Ok(Value::Int(xs.len() as i64)),
+        Value::Tuple(xs) => Ok(Value::Int(xs.len() as i64)),
+        Value::Dict(d) => Ok(Value::Int(d.len() as i64)),
         Value::Str(s) => Ok(Value::Int(s.chars().count() as i64)),
-        other => Err(arg_type_error("len", "a list or a str", other)),
+        other => Err(arg_type_error("len", "a list, tuple, dict or str", other)),
     }
 }
 
-/// `get(xs, i)`: `xs[i]`, or `none` when `i` is out of range (S14).
+/// `get(xs, i)`: `xs[i]`, or `none` when `i` is out of range or a key that
+/// the dict does not have (S14).
 fn native_get(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     let (xs, i) = two(args);
+    let items: &[Value] = match xs.unwrapped() {
+        Value::List(xs) => xs,
+        Value::Tuple(xs) => xs,
+        Value::Dict(d) => {
+            return Ok(d.get(&dict_key(i)?).cloned().unwrap_or(Value::None));
+        }
+        other => return Err(arg_type_error("get", "a list, tuple or dict", other)),
+    };
     let i = int_arg("get", &i)?;
-    let xs = list_arg("get", xs)?;
     Ok(usize::try_from(i)
         .ok()
-        .and_then(|i| xs.get(i))
+        .and_then(|i| items.get(i))
         .cloned()
         .unwrap_or(Value::None))
 }
@@ -691,78 +903,162 @@ fn native_each(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError>
     Ok(Value::Unit)
 }
 
-/// `contains(xs, x)` (`x in xs`): whether a list has an element equal to
-/// `x` (`==` rules: comparing different types is an error), or whether a
-/// str contains the str `x`.
+/// `xs->contains(x)` and `x in xs`: whether a list or tuple has an element
+/// equal to `x` (`==` rules: comparing different types is an error), a dict
+/// has the key `x`, or a str contains the str `x`.
 fn native_contains(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    match (&args[0], &args[1]) {
-        (Value::List(xs), x) => {
-            for y in xs.iter() {
-                if values_equal(y, x)? {
-                    return Ok(Value::Bool(true));
-                }
+    fn any_equal(xs: &[Value], x: &Value) -> Result<Value, RuntimeError> {
+        for y in xs {
+            if values_equal(y, x)? {
+                return Ok(Value::Bool(true));
             }
-            Ok(Value::Bool(false))
         }
+        Ok(Value::Bool(false))
+    }
+    match (args[0].unwrapped(), &args[1]) {
+        (Value::List(xs), x) => any_equal(xs, x),
+        (Value::Tuple(xs), x) => any_equal(xs, x),
+        (Value::Dict(d), x) => Ok(Value::Bool(d.contains_key(&dict_key(x.clone())?))),
         (Value::Str(s), Value::Str(t)) => Ok(Value::Bool(s.contains(&**t))),
         (Value::Str(_), other) => Err(arg_type_error(
             "contains",
             "a str to search for in a str",
             other,
         )),
-        (other, _) => Err(arg_type_error("contains", "a list or a str", other)),
+        (other, _) => Err(arg_type_error(
+            "contains",
+            "a list, tuple, dict or str",
+            other,
+        )),
     }
 }
 
-/// `append(xs, x)`: a list with `x` added at the end. O(1) when nothing
+// ---- C0: dicts -------------------------------------------------------------
+
+/// `dict(pairs)`: a dict from a list of `(key, value)` tuples; a later equal
+/// key replaces the value of an earlier one.
+fn native_dict(_vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let pairs = list_arg("dict", args.swap_remove(0))?;
+    let mut d = Dict::with_capacity(pairs.len());
+    for (i, pair) in pairs.iter().enumerate() {
+        match pair {
+            Value::Tuple(kv) if kv.len() == 2 => {
+                d.insert(dict_key(kv[0].clone())?, kv[1].clone());
+            }
+            other => {
+                return Err(RuntimeError::native_elem(
+                    "dict",
+                    "a list of (key, value) tuples",
+                    i,
+                    other,
+                ));
+            }
+        }
+    }
+    Ok(Value::Dict(Rc::new(d)))
+}
+
+/// `d->keys()`: the keys, in insertion order.
+fn native_keys(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let d = dict_arg("dict->keys", &args[0])?;
+    let keys = d.keys().map(|k| k.value().clone()).collect();
+    Ok(Value::List(Rc::new(keys)))
+}
+
+/// `d->values()`: the values, in insertion order of the keys.
+fn native_values(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let d = dict_arg("dict->values", &args[0])?;
+    Ok(Value::List(Rc::new(d.values().cloned().collect())))
+}
+
+// ---- C4: JSON ---------------------------------------------------------------
+
+/// `json::parse(text)`: `ok(value)` or `err("invalid JSON at 1:5: …")`.
+fn native_json_parse(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    match json::parse(str_arg("json::parse", &args[0])?) {
+        Ok(v) => Ok(Value::Ok(Rc::new(v))),
+        Err(message) => Ok(new_err(vm, Value::Str(message.into()))),
+    }
+}
+
+/// `json::encode(x, indent=0)`: JSON text. A class is written as what it
+/// wraps; other values of a `def`, functions, results, `NaN`, … are R0206.
+fn native_json_encode(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    /// More would be a mistake, and cost memory for every line.
+    const MAX_INDENT: i64 = 100;
+    let indent = match &args[1] {
+        Value::Missing => 0,
+        n => match int_arg("json::encode", n)? {
+            i @ 0..=MAX_INDENT => i as usize,
+            _ => {
+                let expected = format!("an indent from 0 to {MAX_INDENT}");
+                return Err(arg_type_error("json::encode", &expected, n));
+            }
+        },
+    };
+    let mut path = Vec::new();
+    if let Some(bad) = json::find_unencodable(&args[0], &mut path) {
+        return Err(RuntimeError::not_json(bad, &path));
+    }
+    let text = json::encode(&args[0], indent).map_err(RuntimeError::internal)?;
+    Ok(Value::Str(text.into()))
+}
+
+/// `xs->append(x)`: a list with `x` added at the end. O(1) when nothing
 /// else holds `xs` (it is reused), else a copy.
 fn native_append(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     let (xs, x) = two(args);
-    let mut xs = list_arg("append", xs)?;
+    let mut xs = list_arg("list->append", xs)?;
     Rc::make_mut(&mut xs).push(x);
     Ok(Value::List(xs))
 }
 
-/// `reverse(xs)`: the elements in reverse order.
+/// `xs->reverse()`: the elements in reverse order.
 fn native_reverse(_vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let mut xs = list_arg("reverse", args.swap_remove(0))?;
+    let mut xs = list_arg("list->reverse", args.swap_remove(0))?;
     Rc::make_mut(&mut xs).reverse();
     Ok(Value::List(xs))
 }
 
-/// `lines(s)`: the lines of `s` without their line endings (`\n` or
+/// `s->lines()`: the lines of `s` without their line endings (`\n` or
 /// `\r\n`); a final line ending does not start another line.
 fn native_lines(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let s = str_arg("lines", &args[0])?;
+    let s = str_arg("str->lines", &args[0])?;
     Ok(Value::List(Rc::new(
         s.lines().map(|l| Value::Str(l.into())).collect(),
     )))
 }
 
-/// `split(s, sep)`: the pieces of `s` between occurrences of `sep`
+/// `s->split(sep)`: the pieces of `s` between occurrences of `sep`
 /// (Python's `s.split(sep)`; an empty `sep` is an error).
 fn native_split(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let s = str_arg("split", &args[0])?;
-    let sep = str_arg("split", &args[1])?;
+    let s = str_arg("str->split", &args[0])?;
+    let sep = str_arg("str->split", &args[1])?;
     if sep.is_empty() {
-        return Err(arg_type_error("split", "a non-empty separator", &args[1]));
+        return Err(arg_type_error(
+            "str->split",
+            "a non-empty separator",
+            &args[1],
+        ));
     }
     Ok(Value::List(Rc::new(
         s.split(sep).map(|p| Value::Str(p.into())).collect(),
     )))
 }
 
-/// `join(xs, sep)`: the strs of `xs` with `sep` between them.
+/// `xs->join(sep)`: the strs of `xs` with `sep` between them.
 fn native_join(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let sep = str_arg("join", &args[1])?;
-    let Value::List(xs) = &args[0] else {
-        return Err(arg_type_error("join", "a list of str", &args[0]));
+    let sep = str_arg("list->join", &args[1])?;
+    let Value::List(xs) = args[0].unwrapped() else {
+        return Err(arg_type_error("list->join", "a list of str", &args[0]));
     };
     let mut out = String::new();
     for (i, x) in xs.iter().enumerate() {
         let Value::Str(t) = x else {
-            return Err(RuntimeError::native_elem("join", "a list of str", i, x)
-                .help("convert the elements first, e.g. map(xs, str)"));
+            return Err(
+                RuntimeError::native_elem("list->join", "a list of str", i, x)
+                    .help("convert the elements first, e.g. map(xs, str)"),
+            );
         };
         if i > 0 {
             out.push_str(sep);

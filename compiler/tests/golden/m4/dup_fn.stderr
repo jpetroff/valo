@@ -11,5 +11,5 @@ error[E0207]: fn `f` is defined twice
    │    ┬  
    │    ╰── first defined here
    │ 
-   │ Help: top-level fns are visible in the whole file, so each name can be defined only once; rename one of them
+   │ Help: top-level fns are visible in the whole file, so each name can be defined only once; rename one of them, or add it to a family with `overload fn`
 ───╯

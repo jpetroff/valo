@@ -1,0 +1,18 @@
+error[E0101]: `fn` bodies do not use `:`
+   ╭─[ fn_colon.vl:1:21 ]
+   │
+ 1 │ fn sq(x: int) -> int:
+   │                     ┬  
+   │                     ╰── remove this `:`
+   │ 
+   │ Help: start the body on the next, indented line, or use `= expr` for a one-line body
+───╯
+error[E0101]: `fn` bodies do not use `:`
+   ╭─[ fn_colon.vl:4:16 ]
+   │
+ 4 │ fn one() -> int: 1
+   │                ┬  
+   │                ╰── remove this `:`
+   │ 
+   │ Help: start the body on the next, indented line, or use `= expr` for a one-line body
+───╯

@@ -1,0 +1,7 @@
+import ./m
+import ./hidden
+
+print(m)
+let x = hidden
+m |> print
+let y: m = 1

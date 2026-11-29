@@ -1,0 +1,10 @@
+error[R0204]: parameter other of vec->+: expected vec, got int (1)
+   ╭─[ op_arg.vl:3:10 ]
+   │
+ 3 │     fn +(other: vec) -> vec = vec(x=self.x + other.x)
+   │          ─────┬────  
+   │               ╰────── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: vec->+ at op_arg.vl:3:10
+  1: <main> at op_arg.vl:4:1

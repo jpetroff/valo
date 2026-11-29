@@ -1,0 +1,9 @@
+error[R0204]: `**` in a(…): expected a, got b(x=1)
+   ╭─[ bad_spread.vl:7:9 ]
+   │
+ 7 │ print(a(**any_of(b(x=1))))
+   │         ────────┬───────  
+   │                 ╰───────── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: <main> at bad_spread.vl:7:9

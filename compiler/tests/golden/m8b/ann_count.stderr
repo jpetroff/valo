@@ -1,0 +1,23 @@
+error[E0403]: `dict` takes 2 type arguments, found 1
+   ╭─[ ann_count.vl:1:8 ]
+   │
+ 1 │ let a: dict[str] = {}
+   │        ────┬────  
+   │            ╰────── wrong number of type arguments
+───╯
+error[E0403]: `dict` needs type arguments, e.g. dict[str, int]
+   ╭─[ ann_count.vl:2:8 ]
+   │
+ 2 │ let b: dict = {}
+   │        ──┬─  
+   │          ╰─── missing `[…]`
+───╯
+error[E0402]: unknown type `strr`
+   ╭─[ ann_count.vl:3:14 ]
+   │
+ 3 │ let c: (int, strr) = (1, "a")
+   │              ──┬─  
+   │                ╰─── not a type
+   │ 
+   │ Help: did you mean `str`?
+───╯

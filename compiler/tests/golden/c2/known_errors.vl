@@ -1,0 +1,23 @@
+def disk as
+    host: str
+    used: int
+    fn full(limit: int = 90) -> bool = self.used > limit
+    fn pair(a: int, b: int) -> int = self.usd + a
+def names as list[str]
+    fn first() -> str = self[0]
+let d = disk(host="a", used=1)
+d->ful()
+d.hots
+d->host()
+d->full(10)
+d->full(limt=10)
+d->pair(1)
+d->pair(1, "b")
+[1]->map(str)
+"a"->tirm()
+"a".trim
+fn f(x: any) -> bool = x->full(limit=1)
+fn g(x: disk | none) -> bool = x->full(limit=1)
+names(["a"])->frist()
+names(["a"]).first
+let h = d->grow(1)

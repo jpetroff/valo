@@ -1,0 +1,220 @@
+error[E0401]: parameter w of area: expected int, got str ("1")
+    ╭─[ lit_args.vl:12:6 ]
+    │
+ 12 │ area("1", 2)
+    │      ─┬─  
+    │       ╰─── this is str
+    │
+    ├─[ lit_args.vl:12:6 ]
+    │
+  5 │ fn area(w: int, h: int, unit: str = "m") -> str = "{w * h} {unit}"
+    │            ─┬─  
+    │             ╰─── annotation
+────╯
+error[E0401]: parameter h of area: expected int, got float (-2.5)
+    ╭─[ lit_args.vl:13:9 ]
+    │
+ 13 │ area(1, -2.5, unit=3)
+    │         ──┬─  
+    │           ╰─── this is float
+    │
+    ├─[ lit_args.vl:13:9 ]
+    │
+  5 │ fn area(w: int, h: int, unit: str = "m") -> str = "{w * h} {unit}"
+    │                    ─┬─  
+    │                     ╰─── annotation
+────╯
+error[E0401]: parameter unit of area: expected str, got int (3)
+    ╭─[ lit_args.vl:13:20 ]
+    │
+ 13 │ area(1, -2.5, unit=3)
+    │                    ┬  
+    │                    ╰── this is int
+    │
+    ├─[ lit_args.vl:13:20 ]
+    │
+  5 │ fn area(w: int, h: int, unit: str = "m") -> str = "{w * h} {unit}"
+    │                               ─┬─  
+    │                                ╰─── annotation
+────╯
+error[E0401]: parameter x of scale: expected float, got int (2)
+    ╭─[ lit_args.vl:14:7 ]
+    │
+ 14 │ scale(2)
+    │       ┬  
+    │       ╰── this is int
+    │
+    ├─[ lit_args.vl:14:7 ]
+    │
+  8 │ fn scale(x: float) -> float = x
+    │             ──┬──  
+    │               ╰──── annotation
+    │ 
+    │ Help: write it as a float: 2.0
+────╯
+error[E0401]: parameter w of area: expected int, got none
+    ╭─[ lit_args.vl:15:3 ]
+    │
+ 15 │ g(none, 2)
+    │   ──┬─  
+    │     ╰─── this is none
+    │
+    ├─[ lit_args.vl:15:3 ]
+    │
+  5 │ fn area(w: int, h: int, unit: str = "m") -> str = "{w * h} {unit}"
+    │            ─┬─  
+    │             ╰─── annotation
+────╯
+error[E0401]: parameter a of lam: expected int, got str ("x")
+    ╭─[ lit_args.vl:16:5 ]
+    │
+ 16 │ lam("x", "y")
+    │     ─┬─  
+    │      ╰─── this is str
+    │
+    ├─[ lit_args.vl:16:5 ]
+    │
+ 10 │ let lam = (a: int, b) => a
+    │               ─┬─  
+    │                ╰─── annotation
+────╯
+error[E0401]: parameter w of area: expected int, got str ("1")
+    ╭─[ lit_args.vl:17:6 ]
+    │
+ 17 │ area("1", _)
+    │      ─┬─  
+    │       ╰─── this is str
+    │
+    ├─[ lit_args.vl:17:6 ]
+    │
+  5 │ fn area(w: int, h: int, unit: str = "m") -> str = "{w * h} {unit}"
+    │            ─┬─  
+    │             ╰─── annotation
+────╯
+error[E0401]: parameter n of h: expected int, got float (5.0)
+    ╭─[ lit_args.vl:18:1 ]
+    │
+ 18 │ 5.0 |> h
+    │ ─┬─  
+    │  ╰─── this is float
+    │
+    ├─[ m.vl:1:16 ]
+    │
+  1 │ pub fn half(n: int) -> int = n // 2
+    │                ─┬─  
+    │                 ╰─── annotation
+────╯
+error[E0401]: parameter n of m::half: expected int, got ()
+    ╭─[ lit_args.vl:19:9 ]
+    │
+ 19 │ m::half(())
+    │         ─┬  
+    │          ╰── this is ()
+    │
+    ├─[ m.vl:1:16 ]
+    │
+  1 │ pub fn half(n: int) -> int = n // 2
+    │                ─┬─  
+    │                 ╰─── annotation
+────╯
+error[E0401]: parameter x of opt: expected int | none, got float (1.0)
+    ╭─[ lit_args.vl:21:5 ]
+    │
+ 21 │ opt(1.0, 2, 3)
+    │     ─┬─  
+    │      ╰─── this is float
+    │
+    ├─[ lit_args.vl:21:5 ]
+    │
+  7 │ fn opt(x: int | none, r: int ! err, f: int -> int) -> any = x
+    │           ─────┬────  
+    │                ╰────── annotation
+────╯
+error[E0401]: parameter r of opt: expected int ! err, got int (2)
+    ╭─[ lit_args.vl:21:10 ]
+    │
+ 21 │ opt(1.0, 2, 3)
+    │          ┬  
+    │          ╰── this is int
+    │
+    ├─[ lit_args.vl:21:10 ]
+    │
+  7 │ fn opt(x: int | none, r: int ! err, f: int -> int) -> any = x
+    │                          ────┬────  
+    │                              ╰────── annotation
+────╯
+error[E0401]: parameter f of opt: expected int -> int, got int (3)
+    ╭─[ lit_args.vl:21:13 ]
+    │
+ 21 │ opt(1.0, 2, 3)
+    │             ┬  
+    │             ╰── this is int
+    │
+    ├─[ lit_args.vl:21:13 ]
+    │
+  7 │ fn opt(x: int | none, r: int ! err, f: int -> int) -> any = x
+    │                                        ─────┬────  
+    │                                             ╰────── annotation
+────╯
+error[E0401]: parameter b of inner: expected bool, got int (0)
+    ╭─[ lit_args.vl:25:11 ]
+    │
+ 25 │     inner(0)
+    │           ┬  
+    │           ╰── this is int
+    │
+    ├─[ lit_args.vl:25:11 ]
+    │
+ 24 │     fn inner(b: bool) -> bool = b
+    │                 ──┬─  
+    │                   ╰─── annotation
+────╯
+error[E0401]: parameter sep of str->split: expected str, got int (5)
+    ╭─[ lit_args.vl:27:18 ]
+    │
+ 27 │ print("a"->split(5), end=1)
+    │                  ┬  
+    │                  ╰── this is int
+────╯
+error[E0401]: parameter end of print: expected str, got int (1)
+    ╭─[ lit_args.vl:27:26 ]
+    │
+ 27 │ print("a"->split(5), end=1)
+    │                          ┬  
+    │                          ╰── this is int
+────╯
+error[E0401]: parameter x of float: expected int | float, got str ("1")
+    ╭─[ lit_args.vl:28:7 ]
+    │
+ 28 │ float("1")
+    │       ─┬─  
+    │        ╰─── this is str
+────╯
+error[E0401]: parameter r of is_ok: expected any ! err, got int (1)
+    ╭─[ lit_args.vl:29:13 ]
+    │
+ 29 │ print(is_ok(1))
+    │             ┬  
+    │             ╰── this is int
+────╯
+error[E0401]: parameter s of int::parse: expected str, got int (1)
+    ╭─[ lit_args.vl:30:12 ]
+    │
+ 30 │ int::parse(1)
+    │            ┬  
+    │            ╰── this is int
+────╯
+error[E0401]: parameter i of get: expected int | str | bool | tuple, got float (1.5)
+    ╭─[ lit_args.vl:31:10 ]
+    │
+ 31 │ get([1], 1.5)
+    │          ─┬─  
+    │           ╰─── this is float
+────╯
+error[E0401]: parameter f of map: expected T -> U, got int (2)
+    ╭─[ lit_args.vl:32:10 ]
+    │
+ 32 │ map([1], 2)
+    │          ┬  
+    │          ╰── this is int
+────╯

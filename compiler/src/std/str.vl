@@ -1,0 +1,20 @@
+# Functions and methods of the built-in type `str`.
+
+## Whether `x` is a str.
+pub fn is(x: any) -> bool
+
+pub def str
+    ## The number of characters.
+    fn len() -> int
+
+    ## The text without leading and trailing whitespace.
+    fn trim() -> str
+
+    ## The lines of the text, without their line endings.
+    fn lines() -> list[str]
+
+    ## The pieces of the text between the occurrences of `sep`.
+    fn split(sep: str) -> list[str]
+
+    ## Whether the text contains `x`.
+    fn contains(x: str) -> bool

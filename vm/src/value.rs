@@ -14,9 +14,10 @@
 //! | I want to…                         | Look at                                        |
 //! |------------------------------------|------------------------------------------------|
 //! | add a new runtime type             | add a variant to `enum Value`, then `type_name` and `Display` below (the compiler will point at every other `match` that must handle it) |
-//! | change how a value is printed      | `impl fmt::Display for Value`                  |
+//! | change how a value is printed      | `impl fmt::Display for Value`; `Value::show` for values that hold values |
 //! | change type names in error messages| `Value::type_name`                             |
 //! | change what a function value holds | `struct Closure`                               |
+//! | allow another type as a dict key   | `Key::new` and `impl Hash for Key`             |
 //!
 //! ## Design (plan §2.4, D3)
 //!
@@ -25,7 +26,7 @@
 //! place. There is no nil: optional values use `none` (M7), and registers
 //! start out as `Unit`. Variants arrive milestone by milestone:
 //! `Closure`, `Native` (M4), `Str` (M7a), `None`, `Ok`, `Err` (M7b), `List` (M8),
-//! `Tuple`, `Dict` (M8b), `Missing` (M4b, internal).
+//! `Tuple`, `Dict` (C0 = M8b), `Missing` (M4b, internal).
 //!
 //! ## No reference cycles (invariant)
 //!
@@ -49,11 +50,15 @@
 //!   list every place to update (*Pattern matching*).
 //! - `impl fmt::Display` — makes `format!("{value}")` work (*Traits, impl and derive*).
 
-use std::fmt;
+use std::convert::Infallible;
+use std::fmt::{self, Write as _};
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
+use indexmap::IndexMap;
+
 use crate::builtins::NATIVES;
-use crate::chunk::{NativeId, Proto};
+use crate::chunk::{NativeId, Proto, RecordType};
 use crate::error::Site;
 
 /// A runtime value.
@@ -74,12 +79,18 @@ pub enum Value {
     /// value change it in place (`Rc::make_mut`) only when nothing else
     /// holds it.
     List(Rc<Vec<Value>>),
+    /// An immutable tuple (S14, C0): one or more values of any types.
+    Tuple(Rc<[Value]>),
+    /// An immutable dict (S14, C0) in insertion order (Q24).
+    Dict(Rc<Dict>),
+    /// A record (S8, C1).
+    Obj(Rc<Obj>),
     /// The empty value `none` (S9): an optional `T | none` is a plain `T`
     /// or `none`, with no wrapper (M7).
     None,
-    /// A successful result `Ok(v)` (S10, M7).
+    /// A successful result `ok(v)` (S10, M7).
     Ok(Rc<Value>),
-    /// A failed result `Err(e)` with its history (S10, D26, M7).
+    /// A failed result `err(e)` with its history (S10, D26, M7).
     Err(Rc<ErrVal>),
     /// A function defined in valo (M4).
     Closure(Rc<Closure>),
@@ -93,7 +104,62 @@ pub enum Value {
     Missing,
 }
 
-/// The inside of an `Err`: the payload plus where it came from (plan D26,
+/// The entries of a dict, in insertion order. `==` on it ignores the order.
+pub type Dict = IndexMap<Key, Value>;
+
+/// A dict key: a str, int, bool, or tuple of keys. No other value can be
+/// compared with every other key without an error (floats have `NaN`).
+// RUST: the field is private, so `Key::new` is the only way to make one and
+// the two `impl`s below can rely on what it holds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Key(Value);
+
+impl Key {
+    /// `v` as a key, or `v` back if it is not one of the key types.
+    pub fn new(v: Value) -> Result<Key, Value> {
+        fn fits(v: &Value) -> bool {
+            match v {
+                Value::Str(_) | Value::Int(_) | Value::Bool(_) => true,
+                Value::Tuple(items) => items.iter().all(fits),
+                _ => false,
+            }
+        }
+        if fits(&v) { Ok(Key(v)) } else { Err(v) }
+    }
+
+    /// A str as a key.
+    pub fn str(s: &str) -> Key {
+        Key(Value::Str(s.into()))
+    }
+
+    /// The key as a value.
+    pub fn value(&self) -> &Value {
+        &self.0
+    }
+}
+
+// Keys hold no floats, so equality is reflexive.
+impl Eq for Key {}
+
+impl Hash for Key {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        fn go<H: Hasher>(v: &Value, state: &mut H) {
+            match v {
+                Value::Str(s) => (0u8, s).hash(state),
+                Value::Int(n) => (1u8, n).hash(state),
+                Value::Bool(b) => (2u8, b).hash(state),
+                Value::Tuple(items) => {
+                    (3u8, items.len()).hash(state);
+                    items.iter().for_each(|x| go(x, state));
+                }
+                _ => {}
+            }
+        }
+        go(&self.0, state);
+    }
+}
+
+/// The inside of an `err`: the payload plus where it came from (plan D26,
 /// Q21). `context`, `propagated` grow as the value travels (`context(r,
 /// msg)`, `?`); `Rc::make_mut` copies only if the value is shared.
 #[derive(Debug, Clone, PartialEq)]
@@ -106,6 +172,33 @@ pub struct ErrVal {
     pub origin: Site,
     /// Every `?` that propagated it, innermost first.
     pub propagated: Vec<Site>,
+}
+
+/// A record: its type and its fields, in the order of the type. Or a class:
+/// its type and the value it wraps.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Obj {
+    /// Its type.
+    pub ty: Rc<RecordType>,
+    /// One value per field of the type.
+    pub fields: Box<[Value]>,
+}
+
+impl Obj {
+    /// The field `name`.
+    pub fn field(&self, name: &str) -> Option<&Value> {
+        let i = self.ty.fields.iter().position(|f| &**f == name)?;
+        self.fields.get(i)
+    }
+
+    /// The value that a class wraps (C2).
+    pub fn base(&self) -> Option<&Value> {
+        if self.ty.wraps {
+            self.fields.first()
+        } else {
+            None
+        }
+    }
 }
 
 /// A function value: compiled code plus the values it captured (plan D5).
@@ -130,9 +223,9 @@ impl Closure {
 
 impl Value {
     /// User-visible type name, as used in error messages (lowercase, S4).
-    // RUST: `&self` borrows the value read-only; `&'static str` means the
-    // returned text is a literal baked into the program.
-    pub fn type_name(&self) -> &'static str {
+    // RUST: `&self` borrows the value read-only; the returned text lives as
+    // long as the value (the name of a record type is stored in it).
+    pub fn type_name(&self) -> &str {
         match self {
             Value::Unit => "()",
             Value::Bool(_) => "bool",
@@ -140,6 +233,9 @@ impl Value {
             Value::Float(_) => "float",
             Value::Str(_) => "str",
             Value::List(_) => "list",
+            Value::Tuple(_) => "tuple",
+            Value::Dict(_) => "dict",
+            Value::Obj(o) => &o.ty.name,
             Value::None => "none",
             Value::Ok(_) | Value::Err(_) => "result",
             Value::Closure(_) | Value::Native(_) => "function",
@@ -149,13 +245,106 @@ impl Value {
 }
 
 impl Value {
+    /// What a class wraps, if this is a class (C2): what index, `.key` and
+    /// the built-ins for lists, dicts and strs work on.
+    pub fn unwrapped(&self) -> &Value {
+        match self {
+            Value::Obj(o) => match o.base() {
+                Some(base) => base.unwrapped(),
+                None => self,
+            },
+            _ => self,
+        }
+    }
+
     /// How a value is written *inside* another value and in messages
-    /// (`left: "a"`, `Err("bad port")`, the debugger): strings quoted and
+    /// (`left: "a"`, `err("bad port")`, the debugger): strings quoted and
     /// escaped like valo source, everything else as `Display`.
     pub fn repr(&self) -> String {
         match self {
             Value::Str(s) => quote(s),
             other => other.to_string(),
+        }
+    }
+
+    /// Append the text of a value to `out`. `hook` may supply the text of a
+    /// record or class (`Vm::display`: its method `str`); on `None`, it is
+    /// shown as its constructor call.
+    pub fn show<E>(&self, out: &mut String, hook: &mut ShowHook<'_, E>) -> Result<(), E> {
+        match self {
+            // `[1, "a"]`: elements in their `repr` form (strings quoted).
+            Value::List(xs) => {
+                out.push('[');
+                show_items(xs, out, hook)?;
+                out.push(']');
+            }
+            // `(1, "a")`; one element is `(1,)`, as it is written.
+            Value::Tuple(xs) => {
+                out.push('(');
+                show_items(xs, out, hook)?;
+                out.push_str(if xs.len() == 1 { ",)" } else { ")" });
+            }
+            // `{"k": 1}`
+            Value::Dict(d) => {
+                out.push('{');
+                for (i, (k, v)) in d.iter().enumerate() {
+                    if i > 0 {
+                        out.push_str(", ");
+                    }
+                    k.value().show_inside(out, hook)?;
+                    out.push_str(": ");
+                    v.show_inside(out, hook)?;
+                }
+                out.push('}');
+            }
+            Value::Obj(o) => {
+                if let Some(text) = hook(self)? {
+                    out.push_str(&text);
+                    return Ok(());
+                }
+                out.push_str(&o.ty.name);
+                out.push('(');
+                if o.ty.wraps {
+                    show_items(&o.fields, out, hook)?;
+                } else {
+                    // `disk(host="nas")`
+                    for (i, (name, x)) in o.ty.fields.iter().zip(o.fields.iter()).enumerate() {
+                        if i > 0 {
+                            out.push_str(", ");
+                        }
+                        out.push_str(name);
+                        out.push('=');
+                        x.show_inside(out, hook)?;
+                    }
+                }
+                out.push(')');
+            }
+            Value::Ok(v) => {
+                out.push_str("ok(");
+                v.show_inside(out, hook)?;
+                out.push(')');
+            }
+            Value::Err(e) => {
+                out.push_str("err(");
+                e.payload.show_inside(out, hook)?;
+                out.push(')');
+            }
+            // RUST: writing to a String cannot fail.
+            leaf => {
+                let _ = write!(out, "{leaf}");
+            }
+        }
+        Ok(())
+    }
+
+    /// `show` inside another value: strings are quoted.
+    fn show_inside<E>(&self, out: &mut String, hook: &mut ShowHook<'_, E>) -> Result<(), E> {
+        match self {
+            Value::Str(s) => {
+                out.push_str(&quote(s));
+                Ok(())
+            }
+            other => other.show(out, hook),
         }
     }
 
@@ -166,9 +355,25 @@ impl Value {
         match self {
             Value::None => "none".to_string(),
             Value::Unit => "()".to_string(),
+            // `disk(host="nas")` says its type already.
+            Value::Obj(_) => preview(&self.repr()),
             other => format!("{} ({})", other.type_name(), preview(&other.repr())),
         }
     }
+}
+
+/// Supplies the text of a record or class, or `None` (see `Value::show`).
+pub type ShowHook<'h, E> = dyn FnMut(&Value) -> Result<Option<Rc<str>>, E> + 'h;
+
+/// `xs` as they are shown inside another value, separated by commas.
+fn show_items<E>(xs: &[Value], out: &mut String, hook: &mut ShowHook<'_, E>) -> Result<(), E> {
+    for (i, x) in xs.iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        x.show_inside(out, hook)?;
+    }
+    Ok(())
 }
 
 /// Longest value text shown inside an error message.
@@ -221,24 +426,26 @@ impl fmt::Display for Value {
             // `print("hi")` prints the text itself; inside other values and in
             // messages strings are quoted (`Value::repr`).
             Value::Str(s) => f.write_str(s),
-            // `[1, "a"]`: elements in their `repr` form (strings quoted).
-            Value::List(xs) => {
-                f.write_str("[")?;
-                for (i, x) in xs.iter().enumerate() {
-                    if i > 0 {
-                        f.write_str(", ")?;
-                    }
-                    f.write_str(&x.repr())?;
+            // Values that hold other values.
+            Value::List(_)
+            | Value::Tuple(_)
+            | Value::Dict(_)
+            | Value::Obj(_)
+            | Value::Ok(_)
+            | Value::Err(_) => {
+                let mut out = String::new();
+                // RUST: `Infallible` has no values: this cannot fail.
+                let plain: Result<(), Infallible> = self.show(&mut out, &mut |_| Ok(None));
+                match plain {
+                    Ok(()) => f.write_str(&out),
+                    Err(never) => match never {},
                 }
-                f.write_str("]")
             }
             Value::None => f.write_str("none"),
-            Value::Ok(v) => write!(f, "Ok({})", v.repr()),
-            Value::Err(e) => write!(f, "Err({})", e.payload.repr()),
             // `<fn fact/1>`: name and number of parameters.
             Value::Closure(c) => write!(f, "<fn {}/{}>", c.proto.name, c.proto.arity),
             Value::Native(id) => match NATIVES.get(id.0 as usize) {
-                Some(n) => write!(f, "<native {}/{}>", n.name, n.params.len()),
+                Some(n) => write!(f, "<native {}/{}>", n.name, n.arity()),
                 None => f.write_str("<native ?>"),
             },
             // Only visible in `--trace-exec` output.

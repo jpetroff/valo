@@ -1,10 +1,10 @@
 ---
 source: compiler/src/codegen.rs
-expression: "disasm(\"fn outer(a: int) -> int:\\n    fn mid(b: int) -> int:\\n        \\\n             let f = c => a + b + c + mid(0)\\n        f(1)\\n    mid(10)\")"
+expression: "disasm(\"fn outer(a: int) -> int\\n    fn mid(b: int) -> int\\n        \\\n             let f = c => a + b + c + mid(0)\\n        f(1)\\n    mid(10)\")"
 ---
 function <main> arity=0 regs=1 consts=0 protos=1   ; t.vl:1:1
   0000  [1:4]   CLOSURE   0 0      ; <fn outer/1>
-  0001  [1:4]   SETGLOBAL 0 32     ; outer
+  0001  [1:4]   SETGLOBAL 0 53     ; outer
   0002  [5:12]  LOADUNIT  0
   0003  [5:12]  RETURN    0
 constants: (none)

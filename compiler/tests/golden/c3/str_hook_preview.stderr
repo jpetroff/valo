@@ -1,0 +1,10 @@
+error[R0204]: return value of f: expected int, got vec(x=1)
+   ╭─[ str_hook_preview.vl:5:23 ]
+   │
+ 5 │ fn f(x: any) -> int = x
+   │                       ┬  
+   │                       ╰── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: f      at str_hook_preview.vl:5:23
+  1: <main> at str_hook_preview.vl:6:1

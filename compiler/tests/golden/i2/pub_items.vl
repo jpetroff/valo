@@ -1,0 +1,7 @@
+# `pub` marks exports; it changes nothing inside the file (S26).
+pub let limit = 3
+pub fn twice(x: int) -> int = x * 2
+pub fn block(x: int) -> int
+    let y = twice(x)
+    y + limit
+print(block(5))

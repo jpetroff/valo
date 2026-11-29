@@ -1,0 +1,6 @@
+# A file may be called like a standard module; the standard one is loaded once.
+import json
+import ./lib/conf
+import ./lib/json as mine
+print(conf::load("\{\"port\": 1\}")?)
+print((mine::new("1")?, json::new("\{\}")?))

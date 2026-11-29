@@ -1,0 +1,10 @@
+error[R0204]: parameter v of f: expected a, got b(x=1)
+   ╭─[ wrong_record.vl:5:6 ]
+   │
+ 5 │ fn f(v: a) -> int = v.x
+   │      ──┬─  
+   │        ╰─── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: f      at wrong_record.vl:5:6
+  1: <main> at wrong_record.vl:8:7

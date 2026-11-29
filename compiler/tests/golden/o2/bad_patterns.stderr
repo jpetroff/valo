@@ -1,0 +1,162 @@
+error[E0605]: expected 1 pattern, found 2
+   ╭─[ bad_patterns.vl:3:5 ]
+   │
+ 3 │     a, b ~> 1
+   │     ──┬─  
+   │       ╰─── wrong number of patterns
+───╯
+error[E0101]: expected `~>`, found `+`
+   ╭─[ bad_patterns.vl:4:7 ]
+   │
+ 4 │     1 + 2 ~> 1
+   │       ┬  
+   │       ╰── expected `~>` here
+   │ 
+   │ Help: a pattern is a literal, a name, `_`, `n: type`, `ok(…)` or `err(…)`; to compare with an expression, use a guard: `n if n == … ~> …`
+───╯
+error[E0101]: `foo(…)` is not a pattern
+   ╭─[ bad_patterns.vl:5:5 ]
+   │
+ 5 │     foo(y) ~> 1
+   │     ─┬─  
+   │      ╰─── only `ok(…)` and `err(…)` can be matched
+   │ 
+   │ Help: match any value and test it in a guard: `x if … ~> …`
+───╯
+error[E0101]: expected `~>`, found name `ok`
+   ╭─[ bad_patterns.vl:6:8 ]
+   │
+ 6 │     ok ok ~> 1
+   │        ─┬  
+   │         ╰── expected `~>` here
+   │ 
+   │ Help: a pattern is a literal, a name, `_`, `n: type`, `ok(…)` or `err(…)`; to compare with an expression, use a guard: `n if n == … ~> …`
+───╯
+error[E0101]: expected a pattern, found `)`
+   ╭─[ bad_patterns.vl:7:8 ]
+   │
+ 7 │     ok() ~> 1
+   │        ┬  
+   │        ╰── expected a pattern here
+───╯
+error[E0009]: list patterns are not supported yet
+   ╭─[ bad_patterns.vl:8:5 ]
+   │
+ 8 │     [a, b] ~> 1
+   │     ┬  
+   │     ╰── not implemented in this version of valo
+───╯
+error[E0009]: dict patterns are not supported yet
+   ╭─[ bad_patterns.vl:9:5 ]
+   │
+ 9 │     {a} ~> 1
+   │     ┬  
+   │     ╰── not implemented in this version of valo
+───╯
+error[E0009]: `|` in patterns is not supported yet
+    ╭─[ bad_patterns.vl:10:7 ]
+    │
+ 10 │     1 | 2 ~> 1
+    │       ┬  
+    │       ╰── not implemented in this version of valo
+    │ 
+    │ Help: write one arm for each pattern; for types, `n: int | none` works
+────╯
+error[E0101]: a string pattern cannot interpolate
+    ╭─[ bad_patterns.vl:11:5 ]
+    │
+ 11 │     "a{x}" ~> 1
+    │     ───┬──  
+    │        ╰──── not a fixed text
+    │ 
+    │ Help: use a guard: `s if s == "…" ~> …`
+────╯
+error[E0101]: expected `~>`, found `::`
+    ╭─[ bad_patterns.vl:12:8 ]
+    │
+ 12 │     int::parse ~> 1
+    │        ─┬  
+    │         ╰── expected `~>` here
+    │ 
+    │ Help: a pattern is a literal, a name, `_`, `n: type`, `ok(…)` or `err(…)`; to compare with an expression, use a guard: `n if n == … ~> …`
+────╯
+error[E0101]: expected a type, found `~>`
+    ╭─[ bad_patterns.vl:13:8 ]
+    │
+ 13 │     n: ~> 1
+    │        ─┬  
+    │         ╰── expected a type here
+────╯
+error[E0101]: expected `~>`, found `=>`
+    ╭─[ bad_patterns.vl:15:7 ]
+    │
+ 15 │     n => 1
+    │       ─┬  
+    │        ╰── expected `~>` here
+    │ 
+    │ Help: a pattern is a literal, a name, `_`, `n: type`, `ok(…)` or `err(…)`; to compare with an expression, use a guard: `n if n == … ~> …`
+────╯
+error[E0101]: expected an expression, found `~>`
+    ╭─[ bad_patterns.vl:16:10 ]
+    │
+ 16 │     n if ~> 1
+    │          ─┬  
+    │           ╰── expected an expression here
+────╯
+error[E0101]: expected an expression, found end of line
+    ╭─[ bad_patterns.vl:17:9 ]
+    │
+ 17 │     n ~>
+    │         ┬  
+    │         ╰── expected an expression here
+────╯
+error[E0101]: expected indented arms, found end of line
+    ╭─[ bad_patterns.vl:19:9 ]
+    │
+ 19 │ match x:
+    │ ──┬──   ┬  
+    │   ╰──────── match starts here
+    │         │  
+    │         ╰── expected the end of the line and indented arms
+    │ 
+    │ Help: write one arm per line, indented: `pattern ~> value` (a match cannot stand inside brackets)
+────╯
+error[E0101]: expected `:` after the value to match, found end of line
+    ╭─[ bad_patterns.vl:20:8 ]
+    │
+ 20 │ match x
+    │        ┬  
+    │        ╰── expected `:` after the value to match here
+────╯
+error[E0101]: unexpected indentation
+    ╭─[ bad_patterns.vl:21:1 ]
+    │
+ 21 │     1 ~> 2
+    │ ──┬─  
+    │   ╰─── this line is indented, but no block was opened
+────╯
+error[E0101]: expected indented arms, found integer `1`
+    ╭─[ bad_patterns.vl:22:16 ]
+    │
+ 22 │ print(match x: 1 ~> 2)
+    │       ──┬──    ┬  
+    │         ╰───────── match starts here
+    │                │  
+    │                ╰── expected the end of the line and indented arms
+    │ 
+    │ Help: write one arm per line, indented: `pattern ~> value` (a match cannot stand inside brackets)
+────╯
+error[E0101]: expected `:` after the value to match, found `,`
+    ╭─[ bad_patterns.vl:23:8 ]
+    │
+ 23 │ match x, 2:
+    │        ┬  
+    │        ╰── expected `:` after the value to match here
+────╯
+error[E0101]: unexpected indentation
+    ╭─[ bad_patterns.vl:24:1 ]
+    │
+ 24 │     1 ~> 2
+    │ ──┬─  
+    │   ╰─── this line is indented, but no block was opened
+────╯

@@ -1,0 +1,15 @@
+error[E0602]: two members of `f` accept the same arguments
+   ╭─[ overload_tuples.vl:2:13 ]
+   │
+ 2 │ overload fn f(x: tuple[int, int, int]) -> int = 2
+   │             ┬  
+   │             ╰── second member
+   │
+   ├─[ overload_tuples.vl:2:13 ]
+   │
+ 1 │ fn f(x: tuple[int, int]) -> int = 1
+   │    ┬  
+   │    ╰── first member
+   │ 
+   │ Help: members are chosen by the outer types of the parameters without a default: `list[int]` and `list[str]` are both lists, all tuples are alike, all functions too, and `any` is like a type variable
+───╯

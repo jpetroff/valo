@@ -1,0 +1,12 @@
+error[R0601]: unhandled err: "bad port 8o"
+   ╭─[ cfg.vl:6:16 ]
+   │
+ 6 │ pub let port = load("8o")?
+   │                ─────┬─────  
+   │                     ╰─────── err not handled
+───╯
+  origin: cfg::load at cfg.vl:3:23
+  propagated by `?` in:
+    <module cfg> at cfg.vl:6:16
+stack trace (most recent call first):
+  0: <module cfg> at cfg.vl:6:16

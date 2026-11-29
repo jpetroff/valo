@@ -1,0 +1,6 @@
+import ./lib/calc
+
+fn run(n: int) -> int
+    let r = calc::div(n, 0)
+    r + 1
+print(run(7))

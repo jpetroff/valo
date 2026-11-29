@@ -1,2 +1,2 @@
-fn grade(p: int):
+fn grade(p: int)
     p + 1

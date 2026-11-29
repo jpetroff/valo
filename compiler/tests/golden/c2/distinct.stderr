@@ -1,0 +1,10 @@
+error[R0204]: parameter x of f: expected list[int], got ids([1])
+   ╭─[ distinct.vl:3:6 ]
+   │
+ 3 │ fn f(x: list[int]) -> int = x[0]
+   │      ──────┬─────  
+   │            ╰─────── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: f      at distinct.vl:3:6
+  1: <main> at distinct.vl:5:7

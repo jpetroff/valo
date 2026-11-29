@@ -31,7 +31,7 @@ valo is indentation-based like Python. Indentation is turned into explicit
 tokens so that the parser can treat blocks like brackets:
 
 ```text
-fn f(x: int) -> int:          fn f ( x : int ) -> int : NEWLINE
+fn f(x: int) -> int           fn f ( x : int ) -> int NEWLINE
     let y = x                 INDENT let y = x NEWLINE
     y                         y NEWLINE
 f(3)                          DEDENT f ( 3 ) NEWLINE EOF
@@ -59,7 +59,7 @@ pub enum TokenKind {
     Int(i64), Float(f64), Ident(String), Kw(Keyword),
     Plus, Minus, Star, StarStar, Slash, SlashSlash, Percent,      // + - * ** / // %
     LParen, RParen, LBracket, RBracket, LBrace, RBrace,           // ( ) [ ] { }
-    Comma, Dot, Colon, Eq, EqEq, NotEq, Lt, Le, Gt, Ge,           // , . : = == != < <= > >=
+    Comma, Dot, Colon, ColonColon, Eq, EqEq, NotEq, Lt, Le, Gt, Ge,           // , . : :: = == != < <= > >=
     Arrow, FatArrow, SquigArrow, PipeGt, Bar, Bang, Question,     // -> => ~> |> | ! ?
     Newline, Indent, Dedent, Eof,                                 // layout
 }
@@ -77,7 +77,7 @@ Design notes:
   parser never re-reads digits.
 - Keywords are recognised after reading an identifier: `Keyword::lookup(text)`
   returns `Some(Keyword::Let)` for `"let"`, `None` for ordinary names.
-  Constructor names like `Ok` stay `Ident`.
+  Constructor names like `ok` stay `Ident`.
 - `TokenKind::describe` gives the wording for messages ("expected an
   expression, found end of line").
 

@@ -1,0 +1,11 @@
+error[R0204]: return value of f: expected int, got str ("a")
+   ╭─[ return_type.vl:3:9 ]
+   │
+ 3 │ ╭─▶     let y: any = x
+ 4 │ ├─▶     y
+   │ │           
+   │ ╰─────────── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: f      at return_type.vl:3:9
+  1: <main> at return_type.vl:6:7

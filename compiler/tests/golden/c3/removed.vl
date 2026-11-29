@@ -1,0 +1,8 @@
+# The flat helpers became methods.
+print(trim(" a "))
+str_len("a")
+append([1], 2)
+["a"] |> join(",")
+let f = split
+keys({"a": 1})
+contain("a")

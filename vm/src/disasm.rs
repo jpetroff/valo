@@ -49,13 +49,26 @@
 
 use std::fmt::Write;
 
-use crate::chunk::{Const, Program, Proto, UpvalSrc};
+use crate::chunk::{Const, Program, Proto, TypeBody, UpvalSrc};
 use crate::opcode::{Format, OpCode};
 
 /// Disassemble a whole program.
 pub fn disassemble(program: &Program) -> String {
     let mut out = String::new();
-    proto(&mut out, program, &program.main, 0);
+    for p in program.inits.iter().chain([&program.main]) {
+        proto(&mut out, program, p, 0);
+    }
+    if !program.types.is_empty() {
+        let _ = writeln!(out, "types:");
+    }
+    for (i, t) in program.types.iter().enumerate() {
+        let body = match &t.body {
+            TypeBody::Alias(t) => t.to_string(),
+            TypeBody::Record(r) => format!("record({})", r.fields.join(", ")),
+            TypeBody::Class { base, .. } => format!("class({base})"),
+        };
+        let _ = writeln!(out, "  {i}  {} = {body}", t.name);
+    }
     out
 }
 
@@ -77,6 +90,12 @@ fn proto(out: &mut String, program: &Program, p: &Proto, depth: usize) {
     } else {
         format!(" upvals={}", p.upvals.len())
     };
+    // `overloads=` only for a dispatcher (O1).
+    let overloads = if p.overloads.is_empty() {
+        String::new()
+    } else {
+        format!(" overloads={}", p.overloads.len())
+    };
     // `-> T` for a declared return type (M10).
     let ret = match &p.ret_type {
         Some(t) => format!(" -> {t}"),
@@ -84,13 +103,13 @@ fn proto(out: &mut String, program: &Program, p: &Proto, depth: usize) {
     };
     let _ = writeln!(
         out,
-        "{pad}function {} arity={}{required} regs={} consts={}{upvals} protos={}{ret}   ; {}:{dl}:{dc}",
+        "{pad}function {} arity={}{required} regs={} consts={}{upvals}{overloads} protos={}{ret}   ; {}:{dl}:{dc}",
         p.name,
         p.arity,
         p.num_regs,
         p.consts.len(),
         p.protos.len(),
-        program.source_name
+        program.files[program.file_at(p.def_span.start)].name
     );
     // Walk instructions and their spans side by side.
     for (pc, (instr, span)) in p.code.iter().zip(&p.spans).enumerate() {
@@ -114,7 +133,9 @@ fn proto(out: &mut String, program: &Program, p: &Proto, depth: usize) {
         };
         // EXTEND: add an arm here to annotate other opcodes.
         let comment = match op {
-            OpCode::LOADK => p.consts.get(instr.bx() as usize).map(const_repr),
+            OpCode::LOADK | OpCode::GETFIELD | OpCode::METHOD => {
+                p.consts.get(instr.bx() as usize).map(const_repr)
+            }
             OpCode::GETGLOBAL | OpCode::SETGLOBAL => program
                 .globals
                 .get(instr.bx() as usize)
@@ -130,7 +151,11 @@ fn proto(out: &mut String, program: &Program, p: &Proto, depth: usize) {
                 .map(|c| format!("<fn {}/{}>", c.name, c.arity)),
             OpCode::GETUPVAL => p.upvals.get(instr.b() as usize).map(|u| u.name.to_string()),
             OpCode::GETSELF => Some(p.name.to_string()),
-            OpCode::CHECKTYPE => p
+            OpCode::NEWOBJ => program
+                .types
+                .get(instr.bx() as usize)
+                .map(|t| t.name.to_string()),
+            OpCode::CHECKTYPE | OpCode::ISTYPE => p
                 .checks
                 .get(instr.bx() as usize)
                 .map(|c| format!("{}: {}", c.what, c.ty)),

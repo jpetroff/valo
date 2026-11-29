@@ -1,0 +1,11 @@
+error[E0301]: dict literal has too many elements (max 127)
+     ╭─[ too_big.vl:1:9 ]
+     │
+   1 │ ╭─▶ let d = {
+     ┆ ┆   
+ 132 │ ├─▶ }
+     │ │       
+     │ ╰─────── here
+     │     
+     │     Help: build it from a list of pairs: dict([(key, value), …] + […])
+─────╯

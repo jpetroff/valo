@@ -1,0 +1,5 @@
+# Arithmetic and order do not go to the wrapped value.
+def meters as int
+    fn twice() -> int = 2
+fn any_of(x: any) -> any = x
+print(any_of(meters(1)) + any_of(meters(2)))

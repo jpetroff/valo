@@ -1,0 +1,9 @@
+error[R0201]: unsupported operand types for `-`: vec(x=1) and vec(x=1)
+   ╭─[ op_missing.vl:5:7 ]
+   │
+ 5 │ print(v - v)
+   │       ──┬──  
+   │         ╰──── wrong operand type
+───╯
+stack trace (most recent call first):
+  0: <main> at op_missing.vl:5:7

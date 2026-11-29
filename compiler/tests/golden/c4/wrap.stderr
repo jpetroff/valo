@@ -1,0 +1,10 @@
+error[R0204]: parameter value of json: expected dict[str, json::value], but element ["a"]["b"][1] is function (<native print/2>)
+    ╭─[ <std>/json.vl:14:17 ]
+    │
+ 14 │ pub def json as dict[str, value]
+    │                 ────────┬───────  
+    │                         ╰───────── does not match the annotation
+────╯
+stack trace (most recent call first):
+  0: json   at <std>/json.vl:14:17
+  1: <main> at wrap.vl:2:7

@@ -1,0 +1,14 @@
+# Functions and methods of the built-in type `tuple`.
+
+## Whether `x` is a tuple.
+pub fn is(x: any) -> bool
+
+pub def tuple
+    ## The number of elements.
+    fn len() -> int
+
+    ## The element at index `i`, or `none` when `i` is out of range.
+    fn get(i: int) -> any
+
+    ## Whether an element is equal to `x`.
+    fn contains(x: any) -> bool

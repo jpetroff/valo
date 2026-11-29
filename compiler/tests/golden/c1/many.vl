@@ -1,0 +1,6 @@
+# Copy-update in a long loop; a constructor in tail position.
+def acc as
+    n: int
+    sum: int = 0
+fn loop(a: acc) -> acc = if a.n == 0 then a else loop(acc(**a, n=a.n - 1, sum=a.sum + a.n))
+print(loop(acc(n=100000)))

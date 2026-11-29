@@ -1,0 +1,71 @@
+error[E0207]: a type cannot be called `int`
+   ╭─[ names.vl:1:5 ]
+   │
+ 1 │ def int as str
+   │     ─┬─  
+   │      ╰─── this is the name of a built-in type
+───╯
+error[E0207]: type `a` is defined twice
+   ╭─[ names.vl:3:5 ]
+   │
+ 3 │ def a as str
+   │     ┬  
+   │     ╰── second definition
+   │
+   ├─[ names.vl:3:5 ]
+   │
+ 2 │ def a as int
+   │     ┬  
+   │     ╰── first defined here
+───╯
+error[E0207]: `disk` is both a fn and a type
+   ╭─[ names.vl:7:4 ]
+   │
+ 7 │ fn disk(x: int) -> int = x
+   │    ──┬─  
+   │      ╰─── second definition
+   │
+   ├─[ names.vl:7:4 ]
+   │
+ 4 │ def disk as
+   │     ──┬─  
+   │       ╰─── first defined here
+   │ 
+   │ Help: this type also defines a function, its constructor; rename one of them
+───╯
+error[E0402]: unknown type `nope`
+   ╭─[ names.vl:8:10 ]
+   │
+ 8 │ def b as nope
+   │          ──┬─  
+   │            ╰─── not a type
+   │ 
+   │ Help: did you mean `none`?
+───╯
+error[E0207]: field `host` is defined twice in disk
+   ╭─[ names.vl:6:5 ]
+   │
+ 6 │     host: str
+   │     ──┬─  
+   │       ╰─── second definition
+   │
+   ├─[ names.vl:6:5 ]
+   │
+ 5 │     host: str
+   │     ──┬─  
+   │       ╰─── first defined here
+───╯
+error[E0403]: `list` needs type arguments, e.g. list[int]
+    ╭─[ names.vl:10:8 ]
+    │
+ 10 │     x: list
+    │        ──┬─  
+    │          ╰─── missing `[…]`
+────╯
+error[E0201]: `a` is a type, not a value
+    ╭─[ names.vl:11:9 ]
+    │
+ 11 │ let v = a
+    │         ┬  
+    │         ╰── used as a value
+────╯

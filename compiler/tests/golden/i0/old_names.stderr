@@ -1,0 +1,27 @@
+error[E0402]: unknown type `error`
+   ╭─[ old_names.vl:2:26 ]
+   │
+ 2 │ fn half(n: int) -> int ! error =
+   │                          ──┬──  
+   │                            ╰──── not a type
+   │ 
+   │ Help: `error` is now written `err`
+───╯
+error[E0201]: undefined name `Ok`
+   ╭─[ old_names.vl:3:24 ]
+   │
+ 3 │     if n % 2 == 0 then Ok(n // 2) else Err("odd")
+   │                        ─┬  
+   │                         ╰── not found in this scope
+   │ 
+   │ Help: `Ok` is now written `ok`
+───╯
+error[E0201]: undefined name `Err`
+   ╭─[ old_names.vl:3:40 ]
+   │
+ 3 │     if n % 2 == 0 then Ok(n // 2) else Err("odd")
+   │                                        ─┬─  
+   │                                         ╰─── not found in this scope
+   │ 
+   │ Help: `Err` is now written `err`
+───╯

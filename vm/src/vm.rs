@@ -22,6 +22,7 @@
 //! | change float arithmetic or true division `/` | `float_arith`, `arith`                             |
 //! | support arithmetic on a new type (str, M7)   | `arith`: add a `(Value::Str(..), Value::Str(..))` arm |
 //! | change `==` / `<` rules                      | `values_equal`, `less`                              |
+//! | change the hooks `str`, `len`, operators (C3) | `Vm::hook`, `Vm::display`, `Vm::operator`          |
 //! | change conditions and jumps                  | `TEST`, `JMP`, `ASSERT` arms in `execute`           |
 //! | change the stack trace contents              | `Vm::unwind`                                       |
 //! | change `--trace-exec` output                 | `Vm::trace_instr`                                  |
@@ -64,13 +65,15 @@
 
 use std::rc::Rc;
 
-use crate::builtins::NATIVES;
-use crate::chunk::{Const, GlobalKind, NativeId, Program, Proto, SrcSpan, Type, UpvalSrc};
+use crate::builtins::{NATIVES, native_method};
+use crate::chunk::{
+    Const, GlobalKind, NativeId, Program, Proto, SrcSpan, Type, TypeBody, TypeDesc, UpvalSrc,
+};
 use crate::debug::{DebugHook, LineTable, Resume, VmView};
 use crate::error::{ErrorKind, RuntimeError, Site, TraceEntry};
 use crate::host::Host;
 use crate::opcode::{Format, Instr, OpCode};
-use crate::value::{Closure, Value};
+use crate::value::{Closure, Dict, Key, Obj, Value};
 
 /// Most frames that may be active at once (R0301 beyond).
 pub const MAX_FRAMES: usize = 200_000;
@@ -117,10 +120,27 @@ pub(crate) struct Frame {
     pub(crate) ret_checks: Vec<Rc<Proto>>,
 }
 
+/// One step from a checked value to the part of it that does not match.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step<'v> {
+    /// Element of a list or tuple.
+    Index(usize),
+    /// The value of a dict at this key.
+    Entry(&'v Key),
+    /// A key of a dict (always the last step).
+    Key,
+}
+
 /// Whether `v` matches `ty`. On a mismatch, returns the offending value
-/// (the whole `v`, or a list element) and fills `path` with the list
-/// indices that lead to it.
-pub fn find_mismatch<'v>(v: &'v Value, ty: &Type, path: &mut Vec<usize>) -> Option<&'v Value> {
+/// (the whole `v`, or a part of it) and fills `path` with the steps that
+/// lead to it. `types`: the program's types, for `Type::Named`.
+pub fn find_mismatch<'v>(
+    v: &'v Value,
+    ty: &Type,
+    types: &[TypeDesc],
+    path: &mut Vec<Step<'v>>,
+) -> Option<&'v Value> {
+    let fits = |v: &'v Value, t: &Type| find_mismatch(v, t, types, &mut Vec::new()).is_none();
     let ok = match (ty, v) {
         (Type::Any | Type::Var(_), _) => true,
         (Type::Unit, Value::Unit)
@@ -129,32 +149,82 @@ pub fn find_mismatch<'v>(v: &'v Value, ty: &Type, path: &mut Vec<usize>) -> Opti
         | (Type::Bool, Value::Bool(_))
         | (Type::Str, Value::Str(_))
         | (Type::None, Value::None) => true,
+        // A record was checked when it was made: comparing types is enough.
+        (Type::Named(id, _), _) => match types.get(id.0 as usize).map(|d| &d.body) {
+            Some(TypeBody::Alias(t)) => return find_mismatch(v, t, types, path),
+            Some(TypeBody::Record(_) | TypeBody::Class { .. }) => {
+                matches!(v, Value::Obj(o) if o.ty.id == *id)
+            }
+            None => false,
+        },
         (Type::List(t), Value::List(xs)) => {
             if t.accepts_all() {
                 return None;
             }
             for (i, x) in xs.iter().enumerate() {
-                path.push(i);
-                if let Some(bad) = find_mismatch(x, t, path) {
+                path.push(Step::Index(i));
+                if let Some(bad) = find_mismatch(x, t, types, path) {
                     return Some(bad);
                 }
                 path.pop();
             }
             true
         }
-        (Type::Union(ts), _) => ts
-            .iter()
-            .any(|t| find_mismatch(v, t, &mut Vec::new()).is_none()),
-        (Type::Result(_, _), Value::Err(_)) => true,
-        (Type::Result(t, _), Value::Ok(inner)) => {
-            find_mismatch(inner, t, &mut Vec::new()).is_none()
+        (Type::Tuple(ts), Value::Tuple(_)) if ts.is_empty() => true,
+        (Type::Tuple(ts), Value::Tuple(xs)) if ts.len() == xs.len() => {
+            for (i, (t, x)) in ts.iter().zip(xs.iter()).enumerate() {
+                path.push(Step::Index(i));
+                if let Some(bad) = find_mismatch(x, t, types, path) {
+                    return Some(bad);
+                }
+                path.pop();
+            }
+            true
         }
+        (Type::Dict(kt, vt), Value::Dict(d)) => {
+            if kt.accepts_all() && vt.accepts_all() {
+                return None;
+            }
+            for (k, x) in d.iter() {
+                if !fits(k.value(), kt) {
+                    path.push(Step::Key);
+                    return Some(k.value());
+                }
+                path.push(Step::Entry(k));
+                if let Some(bad) = find_mismatch(x, vt, types, path) {
+                    return Some(bad);
+                }
+                path.pop();
+            }
+            true
+        }
+        // If only one member fits `v` from the outside (`list[int]` in
+        // `list[int] | none`), say what is wrong inside `v`.
+        (Type::Union(ts), _) => {
+            let mut inside: Vec<(&'v Value, Vec<Step<'v>>)> = Vec::new();
+            for t in ts {
+                let mut steps = Vec::new();
+                match find_mismatch(v, t, types, &mut steps) {
+                    None => return None,
+                    Some(bad) if !steps.is_empty() => inside.push((bad, steps)),
+                    Some(_) => {}
+                }
+            }
+            if inside.len() == 1 {
+                let (bad, steps) = inside.remove(0);
+                path.extend(steps);
+                return Some(bad);
+            }
+            false
+        }
+        (Type::Result(_, _), Value::Err(_)) => true,
+        (Type::Result(t, _), Value::Ok(inner)) => fits(inner, t),
         (Type::Fn(params, _), Value::Closure(c)) => {
             (c.proto.required as usize..=c.proto.arity as usize).contains(&params.len())
         }
         (Type::Fn(params, _), Value::Native(id)) => NATIVES
             .get(id.0 as usize)
-            .is_some_and(|d| (d.required()..=d.params.len()).contains(&params.len())),
+            .is_some_and(|d| (d.required()..=d.arity()).contains(&params.len())),
         _ => false,
     };
     if ok { None } else { Some(v) }
@@ -183,6 +253,8 @@ pub struct Vm<'h> {
     options: Options,
     /// An attached debugger (`valo-dap`), called at every line start.
     hook: Option<&'h mut dyn DebugHook>,
+    /// The program's types (`Program::types`, C1).
+    types: Vec<TypeDesc>,
     /// Which instructions start a line; built by `run` when a hook is set.
     lines: Option<LineTable>,
     /// Built-ins running right now: `(id, frames.len() when called)`, for
@@ -203,6 +275,7 @@ impl<'h> Vm<'h> {
             global_builtin: Vec::new(),
             host,
             options,
+            types: Vec::new(),
             hook: None,
             lines: None,
             native_marks: Vec::new(),
@@ -217,13 +290,9 @@ impl<'h> Vm<'h> {
         self.hook = Some(hook);
     }
 
-    /// Run a program to completion and return `main`'s result.
+    /// Run a program to completion: the top-level code of every imported
+    /// module, then `main`, whose result is returned.
     pub fn run(&mut self, program: &Program) -> Result<Value, RuntimeError> {
-        let main = Rc::new(Closure::new(Rc::clone(&program.main)));
-        self.stack.clear();
-        self.frames.clear();
-        self.native_marks.clear();
-        self.reentry_depth = 0;
         // Built-in slots are filled now; user slots wait for SETGLOBAL.
         self.globals = program
             .globals
@@ -239,15 +308,28 @@ impl<'h> Vm<'h> {
             .iter()
             .map(|g| matches!(g.kind, GlobalKind::Native(_)))
             .collect();
+        self.types = program.types.clone();
         if self.hook.is_some() {
             self.lines = Some(LineTable::new(program));
         }
-        // Slot 0 is main's function slot (Lua convention); registers follow.
-        self.stack
-            .resize(1 + main.proto.num_regs as usize, Value::Unit);
-        self.stack[0] = Value::Closure(Rc::clone(&main));
+        for init in &program.inits {
+            self.run_top_level(init)?;
+        }
+        self.run_top_level(&program.main)
+    }
+
+    /// Run the top-level code of one file as the only frame.
+    fn run_top_level(&mut self, proto: &Rc<Proto>) -> Result<Value, RuntimeError> {
+        let closure = Rc::new(Closure::new(Rc::clone(proto)));
+        self.stack.clear();
+        self.frames.clear();
+        self.native_marks.clear();
+        self.reentry_depth = 0;
+        // Slot 0 is its function slot (Lua convention); registers follow.
+        self.stack.resize(1 + proto.num_regs as usize, Value::Unit);
+        self.stack[0] = Value::Closure(Rc::clone(&closure));
         self.frames.push(Frame {
-            closure: main,
+            closure,
             base: 1,
             pc: 0,
             tail_calls: 0,
@@ -347,7 +429,7 @@ impl<'h> Vm<'h> {
                     // Not traced: `ra` belongs to the finished frame.
                     continue;
                 }
-                // `?` (M7, D26): unwrap an Ok, or return the Err from this
+                // `?` (M7, D26): unwrap an ok, or return the err from this
                 // function, recording this `?` on it.
                 OpCode::TRY => {
                     let lenient = instr.c() == 1;
@@ -385,13 +467,49 @@ impl<'h> Vm<'h> {
                         .get(instr.bx() as usize)
                         .ok_or_else(|| internal("type check index out of range"))?;
                     let mut path = Vec::new();
-                    if let Some(bad) = find_mismatch(&self.stack[ra], &check.ty, &mut path) {
+                    let v = &self.stack[ra];
+                    if let Some(bad) = find_mismatch(v, &check.ty, &self.types, &mut path) {
                         return Err(RuntimeError::annotation_mismatch(
                             &check.what,
                             &check.ty,
                             bad,
                             &path,
                         ));
+                    }
+                }
+                // Overload dispatch (O1): skip the next instruction if the
+                // argument matches.
+                OpCode::ISTYPE => {
+                    let check = proto
+                        .checks
+                        .get(instr.bx() as usize)
+                        .ok_or_else(|| internal("type check index out of range"))?;
+                    let v = &self.stack[ra];
+                    if find_mismatch(v, &check.ty, &self.types, &mut Vec::new()).is_none() {
+                        self.frame_mut().pc += 1;
+                    }
+                }
+                OpCode::NOMATCH => {
+                    let args = self
+                        .stack
+                        .get(ra..ra + instr.b() as usize)
+                        .ok_or_else(|| internal("register out of range"))?;
+                    return Err(match instr.c() {
+                        0 => RuntimeError::no_overload(&proto.name, args, &proto.overloads),
+                        2 => RuntimeError::no_clause(&proto.name, args),
+                        _ => RuntimeError::no_arm(args),
+                    });
+                }
+                // `ok(p)` / `err(p)` patterns (O2).
+                OpCode::UNPACK => {
+                    let payload = match (&self.stack[base + instr.b() as usize], instr.c()) {
+                        (Value::Ok(v), 0) => Some((**v).clone()),
+                        (Value::Err(e), 1) => Some(e.payload.clone()),
+                        _ => None,
+                    };
+                    if let Some(v) = payload {
+                        self.stack[ra] = v;
+                        self.frame_mut().pc += 1;
                     }
                 }
                 OpCode::TAILCALL => {
@@ -438,14 +556,17 @@ impl<'h> Vm<'h> {
                         .get(first..first + instr.c() as usize)
                         .ok_or_else(|| internal("register out of range"))?;
                     let mut out = String::new();
-                    for v in parts {
-                        match v {
-                            Value::Str(t) => out.push_str(t),
-                            // RUST: `write!` into a String (Display) cannot fail.
-                            other => {
-                                use std::fmt::Write as _;
-                                let _ = write!(out, "{other}");
-                            }
+                    if parts.iter().any(holds_values) {
+                        // `display` may run code: the registers are not borrowed.
+                        let parts = parts.to_vec();
+                        for v in parts {
+                            out.push_str(&self.display(&v)?);
+                        }
+                    } else {
+                        for v in parts {
+                            use std::fmt::Write as _;
+                            // RUST: `write!` into a String cannot fail.
+                            let _ = write!(out, "{v}");
                         }
                     }
                     self.stack[ra] = Value::Str(out.into());
@@ -501,7 +622,14 @@ impl<'h> Vm<'h> {
                 | OpCode::POW => {
                     let b = &self.stack[base + instr.b() as usize];
                     let c = &self.stack[base + instr.c() as usize];
-                    let v = arith(op, b, c)?;
+                    let v = match b {
+                        Value::Obj(_) => None,
+                        _ => arith(op, b, c).ok(),
+                    };
+                    let v = match v {
+                        Some(v) => v,
+                        None => self.operator(op, at_bc(base, instr))?,
+                    };
                     self.stack[ra] = v;
                 }
                 OpCode::NEG => {
@@ -558,8 +686,11 @@ impl<'h> Vm<'h> {
                 OpCode::LT | OpCode::LE => {
                     let b = &self.stack[base + instr.b() as usize];
                     let c = &self.stack[base + instr.c() as usize];
-                    let v = less(b, c, op == OpCode::LE)?;
-                    self.stack[ra] = Value::Bool(v);
+                    let v = match less(b, c, op == OpCode::LE) {
+                        Ok(v) => Value::Bool(v),
+                        Err(_) => self.operator(op, at_bc(base, instr))?,
+                    };
+                    self.stack[ra] = v;
                 }
                 OpCode::NOT => {
                     let v = match &self.stack[base + instr.b() as usize] {
@@ -606,17 +737,54 @@ impl<'h> Vm<'h> {
                 // R[A] = [R[B], …, R[B+C-1]] (M8). The element registers are
                 // temporaries, so their values are moved, not cloned.
                 OpCode::NEWLIST => {
-                    let first = base + instr.b() as usize;
-                    let items = self
-                        .stack
-                        .get_mut(first..first + instr.c() as usize)
-                        .ok_or_else(|| internal("register out of range"))?
-                        .iter_mut()
-                        .map(|v| std::mem::replace(v, Value::Unit))
-                        .collect();
-                    self.stack[ra] = Value::List(Rc::new(items));
+                    let items = self.take(base + instr.b() as usize, instr.c() as usize)?;
+                    self.stack[ra] = Value::List(Rc::new(items.collect()));
                 }
-                // R[A] = R[B][R[C]] (M8): a list and an int in 0..len.
+                OpCode::NEWTUPLE => {
+                    let items = self.take(base + instr.b() as usize, instr.c() as usize)?;
+                    self.stack[ra] = Value::Tuple(items.collect());
+                }
+                // C pairs: key, value, key, value, … (C0). A later equal key
+                // replaces the value of an earlier one.
+                OpCode::NEWDICT => {
+                    let n = instr.c() as usize;
+                    let mut items = self.take(base + instr.b() as usize, 2 * n)?;
+                    let mut d = Dict::with_capacity(n);
+                    while let (Some(k), Some(v)) = (items.next(), items.next()) {
+                        d.insert(dict_key(k)?, v);
+                    }
+                    drop(items);
+                    self.stack[ra] = Value::Dict(Rc::new(d));
+                }
+                OpCode::METHOD => {
+                    let Some(Const::Str(name)) = proto.consts.get(instr.bx() as usize) else {
+                        return Err(internal("method name is not a string constant"));
+                    };
+                    let v = &self.stack[ra + 1];
+                    let Some((m, receiver)) = method(v, name) else {
+                        return Err(RuntimeError::no_method(v, name));
+                    };
+                    let receiver = receiver.clone();
+                    self.stack[ra] = self.method_value(m, name)?;
+                    self.stack[ra + 1] = receiver;
+                }
+                OpCode::GETFIELD => {
+                    let Some(Const::Str(name)) = proto.consts.get(instr.bx() as usize) else {
+                        return Err(internal("field name is not a string constant"));
+                    };
+                    self.stack[ra] = field(&self.stack[ra], name)?;
+                }
+                OpCode::NEWOBJ => {
+                    let ty = match self.types.get(instr.bx() as usize).map(|d| d.body.own()) {
+                        Some(Some(ty)) => Rc::clone(ty),
+                        _ => return Err(internal("not a record type")),
+                    };
+                    let n = if ty.wraps { 1 } else { ty.fields.len() };
+                    let fields = self.take(base, n)?.collect();
+                    self.stack[ra] = Value::Obj(Rc::new(Obj { ty, fields }));
+                }
+                // R[A] = R[B][R[C]] (M8): a list or tuple and an int in
+                // 0..len, or a dict and a key (C0).
                 OpCode::INDEX => {
                     let b = &self.stack[base + instr.b() as usize];
                     let c = &self.stack[base + instr.c() as usize];
@@ -624,13 +792,10 @@ impl<'h> Vm<'h> {
                     self.stack[ra] = v;
                 }
                 OpCode::ECHO => {
-                    let s = format!("{}\n", self.stack[ra]);
+                    let v = self.stack[ra].clone();
+                    let mut s = self.display(&v)?;
+                    s.push('\n');
                     self.host.write_stdout(&s).map_err(host_io)?;
-                }
-                // Declared in opcode.rs but not implemented yet: the compiler
-                // never emits them, so reaching this means corrupt bytecode.
-                other => {
-                    return Err(internal(format!("opcode {other} is not implemented yet")));
                 }
             }
 
@@ -649,7 +814,7 @@ impl<'h> Vm<'h> {
             return Ok(());
         };
         let frame = self.frames.last().expect("execute without a frame");
-        let Some(line) = lines.line_start(&frame.closure.proto, frame.pc) else {
+        let Some(at) = lines.line_start(&frame.closure.proto, frame.pc) else {
             return Ok(());
         };
         let view = VmView {
@@ -661,7 +826,7 @@ impl<'h> Vm<'h> {
             native_marks: &self.native_marks,
             at_error: false,
         };
-        match hook.on_line(&view, line) {
+        match hook.on_line(&view, at) {
             Resume::Continue => Ok(()),
             Resume::Abort => Err(RuntimeError::interrupted()),
         }
@@ -692,7 +857,7 @@ impl<'h> Vm<'h> {
     /// The running frame.
     /// Where the running code is: the innermost frame's function and the
     /// span of the instruction it is executing (for a native: the call).
-    /// The `Err` built-in records it as the error's origin (M7).
+    /// The `err` built-in records it as the error's origin (M7).
     pub fn current_site(&self) -> Site {
         match self.frames.last() {
             Some(f) => Site {
@@ -712,12 +877,26 @@ impl<'h> Vm<'h> {
         }
     }
 
+    /// Move `n` values out of the stack, starting at slot `first`.
+    fn take(
+        &mut self,
+        first: usize,
+        n: usize,
+    ) -> Result<impl Iterator<Item = Value>, RuntimeError> {
+        Ok(self
+            .stack
+            .get_mut(first..first + n)
+            .ok_or_else(|| internal("register out of range"))?
+            .iter_mut()
+            .map(|v| std::mem::replace(v, Value::Unit)))
+    }
+
     fn frame_mut(&mut self) -> &mut Frame {
         self.frames.last_mut().expect("execute without a frame")
     }
 
     /// Finish the running frame with result `v`. Returns `Some(v)` when that
-    /// frame was `<main>` (the program is done).
+    /// frame was top-level code (`<main>`, or a module's).
     /// A frame entered through `call_value` also returns `Some(v)`: that
     /// ends the nested dispatch loop, and `call_value` hands `v` to the
     /// built-in that asked for it.
@@ -730,7 +909,7 @@ impl<'h> Vm<'h> {
         for p in std::iter::once(&frame.closure.proto).chain(&frame.ret_checks) {
             let Some(ty) = &p.ret_type else { continue };
             let mut path = Vec::new();
-            if let Some(bad) = find_mismatch(&v, ty, &mut path) {
+            if let Some(bad) = find_mismatch(&v, ty, &self.types, &mut path) {
                 let what = format!("return value of {}", p.name);
                 return Err(RuntimeError::annotation_mismatch(&what, ty, bad, &path));
             }
@@ -747,9 +926,11 @@ impl<'h> Vm<'h> {
         // The result replaces the callee in its function slot, which is the
         // caller's `R[A]` of the CALL.
         self.stack[done.base - 1] = v;
-        // Drop the callee's registers (and the values they hold).
+        // Drop the callee's registers (and the values they hold). The stack
+        // may also be too short: a tail call to a function with few
+        // registers cuts it below the end of the caller's window.
         let end = caller.base + caller.closure.proto.num_regs as usize;
-        self.stack.truncate(end);
+        self.stack.resize(end, Value::Unit);
         Ok(None)
     }
 
@@ -775,7 +956,7 @@ impl<'h> Vm<'h> {
             other => return Err(RuntimeError::not_callable(other)),
         };
         let arity = c.proto.arity as usize;
-        check_arg_count(&c.proto.name, c.proto.required as usize, arity, nargs)?;
+        check_args(&c.proto, nargs)?;
         let base = self.frame_mut().base;
         let top = base + c.proto.num_regs as usize;
         if top > MAX_STACK {
@@ -803,9 +984,14 @@ impl<'h> Vm<'h> {
             let old = Rc::clone(old);
             frame.ret_checks.push(old);
         }
+        // A dispatcher is not a function of the user: its tail call is part
+        // of the call that reached it (O1).
+        let dispatched = !old.overloads.is_empty();
         frame.closure = c;
         frame.pc = 0;
-        frame.tail_calls = frame.tail_calls.saturating_add(1);
+        if !dispatched {
+            frame.tail_calls = frame.tail_calls.saturating_add(1);
+        }
         Ok(None)
     }
 
@@ -820,7 +1006,7 @@ impl<'h> Vm<'h> {
             Value::Closure(c) => {
                 let c = Rc::clone(c);
                 let arity = c.proto.arity as usize;
-                check_arg_count(&c.proto.name, c.proto.required as usize, arity, nargs)?;
+                check_args(&c.proto, nargs)?;
                 if self.frames.len() >= MAX_FRAMES {
                     return Err(stack_overflow());
                 }
@@ -851,7 +1037,7 @@ impl<'h> Vm<'h> {
                 let def = NATIVES
                     .get(id.0 as usize)
                     .ok_or_else(|| internal("native index out of range"))?;
-                check_arg_count(def.name, def.required(), def.params.len(), nargs)?;
+                check_arg_count(def.name, def.required(), def.arity(), nargs - def.hidden())?;
                 // Owned arguments: moved out, `Unit` left behind (plan D12).
                 let mut args: Vec<Value> = self.stack[ra + 1..=ra + nargs]
                     .iter_mut()
@@ -907,13 +1093,82 @@ impl<'h> Vm<'h> {
         result
     }
 
+    /// The code of a method.
+    fn method_value(&self, m: Method, name: &str) -> Result<Value, RuntimeError> {
+        match m {
+            Method::Native(id) => Ok(Value::Native(id)),
+            Method::Global(slot) => {
+                let f = self.globals.get(slot as usize).and_then(Option::as_ref);
+                f.cloned().ok_or_else(|| RuntimeError::global_uninit(name))
+            }
+        }
+    }
+
+    /// The result of the hook `name` (`str`, `len`) of `v` (C3): a method of a
+    /// `def` that can be called without arguments. `None` if `v` has none.
+    pub fn hook(&mut self, v: &Value, name: &str) -> Result<Option<Value>, RuntimeError> {
+        let Some((m @ Method::Global(_), receiver)) = method(v, name) else {
+            return Ok(None);
+        };
+        let f = self.method_value(m, name)?;
+        match &f {
+            Value::Closure(c) if c.proto.required <= 1 => {}
+            _ => return Ok(None),
+        }
+        self.call_value(f, vec![receiver.clone()]).map(Some)
+    }
+
+    /// The text of a value as `print`, `str` and interpolation show it: like
+    /// `Display`, but a record or class with a method `str` says itself what
+    /// it looks like (C3), also inside another value. Messages and the
+    /// debugger use `Display`, which runs no code of the program.
+    pub fn display(&mut self, v: &Value) -> Result<String, RuntimeError> {
+        let mut out = String::new();
+        v.show(&mut out, &mut |obj| match self.hook(obj, "str")? {
+            None => Ok(None),
+            Some(Value::Str(s)) => Ok(Some(s)),
+            Some(other) => Err(RuntimeError::hook_result(obj, "str", "a str", &other)),
+        })?;
+        Ok(out)
+    }
+
+    /// `R[B] op R[C]` where `R[B]` is a record or class, or the operands do not
+    /// fit: the method called like the operator of the left one (C3), else the
+    /// error. It does not go to a wrapped value.
+    #[cold]
+    fn operator(&mut self, op: OpCode, (b, c): (usize, usize)) -> Result<Value, RuntimeError> {
+        let sym = symbol(op);
+        let ordering = matches!(op, OpCode::LT | OpCode::LE);
+        let (left, right) = (self.stack[b].clone(), self.stack[c].clone());
+        let own = |v: &Value| match v {
+            Value::Obj(o) => o.ty.method(sym),
+            _ => None,
+        };
+        let Some(slot) = own(&left) else {
+            let failed = match ordering {
+                true => less(&left, &right, op == OpCode::LE).map(Value::Bool),
+                false => arith(op, &left, &right),
+            };
+            return failed.map_err(|e| match (own(&right), &right) {
+                (Some(_), Value::Obj(o)) => e.operator_on_right(sym, &o.ty.name, &left),
+                _ => e,
+            });
+        };
+        let f = self.method_value(Method::Global(slot), sym)?;
+        let v = self.call_value(f, vec![left.clone(), right])?;
+        if ordering && !matches!(v, Value::Bool(_)) {
+            return Err(RuntimeError::hook_result(&left, sym, "a bool", &v));
+        }
+        Ok(v)
+    }
+
     /// Write program output (used by natives such as `print`).
     pub fn write_stdout(&mut self, s: &str) -> Result<(), RuntimeError> {
         self.host.write_stdout(s).map_err(host_io)
     }
 
     /// The host, for natives that perform effects (`read_line`,
-    /// `read_file`, …, M7). File errors are values (`Err`), so natives
+    /// `read_file`, …, M7). File errors are values (`err`), so natives
     /// handle the `io::Result` themselves.
     pub fn host(&mut self) -> &mut dyn Host {
         &mut *self.host
@@ -960,6 +1215,17 @@ fn internal(msg: impl Into<String>) -> RuntimeError {
 /// R0301.
 fn stack_overflow() -> RuntimeError {
     RuntimeError::stack_overflow(MAX_FRAMES)
+}
+
+/// `check_arg_count` for a closure. The `self` of a method is not counted.
+fn check_args(proto: &Proto, nargs: usize) -> Result<(), RuntimeError> {
+    let hidden = usize::from(proto.is_method);
+    check_arg_count(
+        &proto.name,
+        proto.required as usize - hidden,
+        proto.arity as usize - hidden,
+        nargs - hidden,
+    )
 }
 
 /// R0207 unless `required <= nargs <= arity`.
@@ -1047,7 +1313,7 @@ pub fn float_arith(op: OpCode, x: f64, y: f64, b: &Value, c: &Value) -> Result<f
 
 /// `==` (D10): same-type comparison only. Floats compare by IEEE rules, so
 /// `NaN == NaN` is false. Different types → R0201.
-/// EXTEND (M7): `none` may be compared with any type; strings, lists, Ok/Err.
+/// EXTEND (M7): `none` may be compared with any type; strings, lists, ok/err.
 pub fn values_equal(b: &Value, c: &Value) -> Result<bool, RuntimeError> {
     Ok(match (b, c) {
         (Value::Unit, Value::Unit) => true,
@@ -1057,16 +1323,23 @@ pub fn values_equal(b: &Value, c: &Value) -> Result<bool, RuntimeError> {
         (Value::Str(x), Value::Str(y)) => x == y,
         // Lists: same length and equal elements, in order (M8). Comparing
         // elements of different types is an error, as it is outside lists.
-        (Value::List(x), Value::List(y)) => {
-            if x.len() != y.len() {
+        (Value::List(x), Value::List(y)) => return all_equal(x, y),
+        (Value::Tuple(x), Value::Tuple(y)) => return all_equal(x, y),
+        // Dicts: the same keys, in any order, with equal values (C0).
+        (Value::Dict(x), Value::Dict(y)) => {
+            if x.len() != y.len() || x.keys().any(|k| !y.contains_key(k)) {
                 return Ok(false);
             }
-            for (a, b) in x.iter().zip(y.iter()) {
-                if !values_equal(a, b)? {
+            for (k, v) in x.iter() {
+                if !values_equal(v, &y[k])? {
                     return Ok(false);
                 }
             }
             true
+        }
+        // Records of one type: equal fields (C1).
+        (Value::Obj(x), Value::Obj(y)) if x.ty.id == y.ty.id => {
+            return all_equal(&x.fields, &y.fields);
         }
         // Any value may be compared with `none`: that is how an optional
         // is tested (plan §2.4).
@@ -1079,6 +1352,19 @@ pub fn values_equal(b: &Value, c: &Value) -> Result<bool, RuntimeError> {
         }
         _ => return Err(RuntimeError::compare_types(b, c)),
     })
+}
+
+/// Same length and equal elements, in order.
+fn all_equal(x: &[Value], y: &[Value]) -> Result<bool, RuntimeError> {
+    if x.len() != y.len() {
+        return Ok(false);
+    }
+    for (a, b) in x.iter().zip(y) {
+        if !values_equal(a, b)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// `<` (or `<=` when `or_equal`): ints, floats, strings (by code point,
@@ -1095,18 +1381,87 @@ pub fn less(b: &Value, c: &Value, or_equal: bool) -> Result<bool, RuntimeError> 
     }
 }
 
-/// `xs[i]` (M8): a list and an int index in `0..len` (no negative
-/// indexing in the MVP). Out of range → R0401 with the index and length
-/// (`RuntimeError::access`, so the CLI can name the access path).
+/// `v` as a dict key, R0206 if it cannot be one.
+pub fn dict_key(v: Value) -> Result<Key, RuntimeError> {
+    Key::new(v).map_err(|v| RuntimeError::bad_key(&v))
+}
+
+/// `xs[i]` (M8): a list or tuple and an int index in `0..len` (no negative
+/// indexing in the MVP), or a dict and a key (C0). Out of range or missing →
+/// R0401 (`RuntimeError::access`, so the CLI can name the access path).
 pub fn index(b: &Value, c: &Value) -> Result<Value, RuntimeError> {
-    match (b, c) {
-        (Value::List(xs), Value::Int(i)) => usize::try_from(*i)
-            .ok()
-            .and_then(|i| xs.get(i))
+    let items: &[Value] = match b.unwrapped() {
+        Value::List(xs) => xs,
+        Value::Tuple(xs) => xs,
+        Value::Dict(d) => {
+            let found = d.get(&dict_key(c.clone())?).cloned();
+            return found.ok_or_else(|| RuntimeError::missing_key(d, c, false));
+        }
+        other => return Err(RuntimeError::not_indexable(other)),
+    };
+    let Value::Int(i) = c else {
+        return Err(RuntimeError::index_type(b.unwrapped(), c));
+    };
+    usize::try_from(*i)
+        .ok()
+        .and_then(|i| items.get(i))
+        .cloned()
+        .ok_or_else(|| RuntimeError::index_out_of_range(*i, items.len()))
+}
+
+/// Where the code of a method is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Method {
+    /// In this global slot: a method of a `def`.
+    Global(u32),
+    /// A method of a built-in type (C3).
+    Native(NativeId),
+}
+
+/// Method `name` of `v` (C2), and the `self` it gets: `v`, or the value that
+/// `v` wraps if that has the method.
+fn method<'v>(v: &'v Value, name: &str) -> Option<(Method, &'v Value)> {
+    let mut at = v;
+    while let Value::Obj(o) = at {
+        if let Some(slot) = o.ty.method(name) {
+            return Some((Method::Global(slot), at));
+        }
+        at = o.base()?;
+    }
+    native_method(at.type_name(), name).map(|id| (Method::Native(id), at))
+}
+
+/// Whether a value may hold others: its text may need a method `str`.
+fn holds_values(v: &Value) -> bool {
+    matches!(
+        v,
+        Value::List(_)
+            | Value::Tuple(_)
+            | Value::Dict(_)
+            | Value::Obj(_)
+            | Value::Ok(_)
+            | Value::Err(_)
+    )
+}
+
+/// The stack slots of the operands `R[B]` and `R[C]`.
+fn at_bc(base: usize, instr: Instr) -> (usize, usize) {
+    (base + instr.b() as usize, base + instr.c() as usize)
+}
+
+/// `v.name`: a key of a dict (C0) or a field of a record (C1).
+pub fn field(v: &Value, name: &Rc<str>) -> Result<Value, RuntimeError> {
+    match v.unwrapped() {
+        Value::Dict(d) => {
+            let key = Value::Str(Rc::clone(name));
+            let found = d.get(&dict_key(key.clone())?).cloned();
+            found.ok_or_else(|| RuntimeError::missing_key(d, &key, true))
+        }
+        Value::Obj(o) => o
+            .field(name)
             .cloned()
-            .ok_or_else(|| RuntimeError::index_out_of_range(*i, xs.len())),
-        (Value::List(_), other) => Err(RuntimeError::index_type(other)),
-        (other, _) => Err(RuntimeError::not_indexable(other)),
+            .ok_or_else(|| RuntimeError::missing_field(o, name)),
+        _ => Err(RuntimeError::no_fields(v, name)),
     }
 }
 
@@ -1121,7 +1476,8 @@ fn native_entry(id: NativeId) -> TraceEntry {
     }
 }
 
-/// Source-level symbol of an arithmetic opcode (for error messages).
+/// Source-level symbol of an arithmetic or ordering opcode: for messages, and
+/// the name of the operator's method (C3).
 pub fn symbol(op: OpCode) -> &'static str {
     match op {
         OpCode::ADD => "+",
@@ -1131,6 +1487,8 @@ pub fn symbol(op: OpCode) -> &'static str {
         OpCode::IDIV => "//",
         OpCode::MOD => "%",
         OpCode::POW => "**",
+        OpCode::LT => "<",
+        OpCode::LE => "<=",
         _ => "?",
     }
 }
@@ -1384,12 +1742,12 @@ mod tests {
         crate::builtins::native_id(name).expect("known native").0
     }
 
-    /// M7: `fail()` returns `Err("bad")` (made by the `Err` built-in);
+    /// M7: `fail()` returns `err("bad")` (made by the `err` built-in);
     /// `mid()` does `fail()?`; `<main>` calls `mid()` and applies TRY with
-    /// flag `c`. The Err records its origin and every `?` on its way.
+    /// flag `c`. The err records its origin and every `?` on its way.
     fn try_program(c: u8) -> Program {
         let fail = ProtoBuilder::new("fail", 2)
-            .global("Err")
+            .global("err")
             .konst(Const::Str("bad".into()))
             .op(Instr::abx(OpCode::GETGLOBAL, 0, 0))
             .op(Instr::abx(OpCode::LOADK, 1, 0))
@@ -1404,7 +1762,7 @@ mod tests {
             .op(Instr::abc(OpCode::RETURN, 0, 0, 0))
             .build();
         ProtoBuilder::new("<main>", 1)
-            .native_global(native("Err"))
+            .native_global(native("err"))
             .global("fail")
             .global("mid")
             .proto(fail)
@@ -1425,7 +1783,7 @@ mod tests {
         for c in [0, 1] {
             let e = run(&try_program(c)).0.unwrap_err();
             assert_eq!(e.kind.code(), "R0601");
-            assert_eq!(e.message, "unhandled Err: \"bad\"");
+            assert_eq!(e.message, "unhandled err: \"bad\"");
             let trail = e.trail.expect("trail");
             assert_eq!(&*trail.origin.fn_name, "fail");
             let sites: Vec<&str> = trail.propagated.iter().map(|s| &*s.fn_name).collect();
@@ -1437,7 +1795,7 @@ mod tests {
     fn try_unwraps_ok_and_checks_its_operand() {
         let prog = |load: Instr, c: u8| {
             ProtoBuilder::new("<main>", 2)
-                .native_global(native("Ok"))
+                .native_global(native("ok"))
                 .op(Instr::abx(OpCode::GETGLOBAL, 0, 0))
                 .op(load)
                 .op(Instr::abc(OpCode::CALL, 0, 1, 0))
@@ -1447,16 +1805,16 @@ mod tests {
                 .op(Instr::abc(OpCode::RETURN, 1, 0, 0))
                 .program()
         };
-        // Ok(7)? = 7; then 7? passes only when lenient.
+        // ok(7)? = 7; then 7? passes only when lenient.
         let seven = Instr::asbx(OpCode::LOADI, 1, 7);
         assert_eq!(run(&prog(seven, 1)).0, Ok(Value::Int(7)));
         let e = run(&prog(seven, 0)).0.unwrap_err();
         assert_eq!(e.kind.code(), "R0208");
-        assert_eq!(e.message, "`?` needs a result (Ok or Err), got int (7)");
-        // Ok(none)? = none; none? is R0208 with a hint.
+        assert_eq!(e.message, "`?` needs a result (ok or err), got int (7)");
+        // ok(none)? = none; none? is R0208 with a hint.
         let none = Instr::abc(OpCode::LOADNONE, 1, 0, 0);
         let e = run(&prog(none, 0)).0.unwrap_err();
-        assert_eq!(e.message, "`?` needs a result (Ok or Err), got none");
+        assert_eq!(e.message, "`?` needs a result (ok or err), got none");
         assert!(e.notes[0].contains("or_else"), "{:?}", e.notes);
     }
 
@@ -1468,7 +1826,7 @@ mod tests {
         assert!(!values_equal(&Value::Str("".into()), &Value::None).unwrap());
         assert!(values_equal(&ok(Value::Int(1)), &ok(Value::Int(1))).unwrap());
         assert!(!values_equal(&ok(Value::Int(1)), &ok(Value::Int(2))).unwrap());
-        assert_eq!(ok(Value::Str("a".into())).to_string(), "Ok(\"a\")");
+        assert_eq!(ok(Value::Str("a".into())).to_string(), "ok(\"a\")");
         assert_eq!(Value::None.to_string(), "none");
     }
 
@@ -1693,6 +2051,93 @@ mod tests {
             .map(|t| (&*t.fn_name, t.tail_calls))
             .collect();
         assert_eq!(frames, [("f", 5), ("<main>", 0)]);
+    }
+
+    /// `pick(x)` dispatches on int and calls `f(n) = n // 0` (O1).
+    fn overloaded(arg: Instr) -> Program {
+        let f = ProtoBuilder::new("pick", 2)
+            .arity(1)
+            .op(Instr::asbx(OpCode::LOADI, 1, 0))
+            .op(Instr::abc(OpCode::IDIV, 1, 0, 1))
+            .op(Instr::abc(OpCode::RETURN, 1, 0, 0))
+            .build();
+        let mut dispatcher = ProtoBuilder::new("pick", 3)
+            .arity(1)
+            .check("x", Type::Int)
+            .upval("$pick", UpvalSrc::Reg(0))
+            .op(Instr::abx(OpCode::ISTYPE, 0, 0))
+            .op(Instr::sj(OpCode::JMP, 3))
+            .op(Instr::abc(OpCode::GETUPVAL, 1, 0, 0))
+            .op(Instr::abc(OpCode::MOVE, 2, 0, 0))
+            .op(Instr::abc(OpCode::TAILCALL, 1, 1, 0))
+            .op(Instr::abc(OpCode::NOMATCH, 0, 1, 0))
+            .build();
+        dispatcher.overloads = vec!["pick(x: int)".into()];
+        ProtoBuilder::new("<main>", 3)
+            .proto(f)
+            .proto(dispatcher)
+            .op(Instr::abx(OpCode::CLOSURE, 0, 0))
+            .op(Instr::abx(OpCode::CLOSURE, 1, 1))
+            .op(arg)
+            .op(Instr::abc(OpCode::CALL, 1, 1, 0))
+            .op(Instr::abc(OpCode::RETURN, 1, 0, 0))
+            .program()
+    }
+
+    #[test]
+    fn a_dispatcher_leaves_no_mark_in_the_trace() {
+        let e = run(&overloaded(Instr::asbx(OpCode::LOADI, 2, 7)))
+            .0
+            .unwrap_err();
+        assert_eq!(e.kind.code(), "R0102");
+        let frames: Vec<(&str, u32)> = e
+            .trace
+            .iter()
+            .map(|t| (&*t.fn_name, t.tail_calls))
+            .collect();
+        assert_eq!(frames, [("pick", 0), ("<main>", 0)]);
+    }
+
+    #[test]
+    fn no_overload_lists_the_candidates() {
+        let e = run(&overloaded(Instr::abc(OpCode::LOADNONE, 2, 0, 0)))
+            .0
+            .unwrap_err();
+        assert_eq!(e.kind.code(), "R0209");
+        assert_eq!(e.message, "no overload of pick accepts (none)");
+        assert_eq!(e.notes, ["candidates:", "  pick(x: int)"]);
+    }
+
+    /// UNPACK of `v` as an ok (`c = 0`) or err (`c = 1`): the payload, or
+    /// `false` if it does not fit (O2).
+    fn unpack(v: &str, c: u8) -> Result<Value, RuntimeError> {
+        let mut p = ProtoBuilder::new("<main>", 3);
+        if v != "plain" {
+            p = p.native_global(native(v));
+        }
+        p = match v {
+            "plain" => p.op(Instr::asbx(OpCode::LOADI, 0, 5)),
+            _ => p
+                .op(Instr::abx(OpCode::GETGLOBAL, 0, 0))
+                .op(Instr::asbx(OpCode::LOADI, 1, 5))
+                .op(Instr::abc(OpCode::CALL, 0, 1, 0)),
+        };
+        let p = p
+            .op(Instr::abc(OpCode::LOADBOOL, 2, 0, 0))
+            .op(Instr::abc(OpCode::UNPACK, 2, 0, c))
+            .op(Instr::sj(OpCode::JMP, 0))
+            .op(Instr::abc(OpCode::RETURN, 2, 0, 0))
+            .program();
+        run(&p).0
+    }
+
+    #[test]
+    fn unpack_takes_the_payload() {
+        assert_eq!(unpack("ok", 0), Ok(Value::Int(5)));
+        assert_eq!(unpack("err", 1), Ok(Value::Int(5)));
+        for (v, c) in [("ok", 1), ("err", 0), ("plain", 0), ("plain", 1)] {
+            assert_eq!(unpack(v, c), Ok(Value::Bool(false)), "{v} {c}");
+        }
     }
 
     #[test]
@@ -1924,7 +2369,8 @@ mod tests {
             assert_eq!(e.kind.code(), "R0401");
             assert_eq!(e.message, msg);
             let a = e.access.expect("access");
-            assert_eq!((a.index.as_str(), a.len), (i.to_string().as_str(), 3));
+            assert_eq!(a.index, Some(i.to_string()));
+            assert_eq!(a.problem, "index out of range (len 3)");
         }
         let e = run(&index_program(Instr::abc(OpCode::LOADNONE, 4, 0, 0)))
             .0
@@ -2116,22 +2562,22 @@ mod tests {
         Type::List(Box::new(t))
     }
 
-    fn mismatch(v: &Value, t: &Type) -> Option<(Value, Vec<usize>)> {
+    fn mismatch<'v>(v: &'v Value, t: &Type) -> Option<(Value, Vec<Step<'v>>)> {
         let mut path = Vec::new();
-        find_mismatch(v, t, &mut path).map(|bad| (bad.clone(), path))
+        find_mismatch(v, t, &[], &mut path).map(|bad| (bad.clone(), path))
     }
 
     #[test]
     fn type_display_uses_user_spelling() {
         let opt = Type::Union(vec![Type::Int, Type::None]);
-        let res = Type::Result(Box::new(opt.clone()), Box::new(Type::Var("error".into())));
+        let res = Type::Result(Box::new(opt.clone()), Box::new(Type::Var("err".into())));
         assert_eq!(opt.to_string(), "int | none");
-        assert_eq!(res.to_string(), "int | none ! error");
+        assert_eq!(res.to_string(), "int | none ! err");
         assert_eq!(list_of(opt.clone()).to_string(), "list[int | none]");
         let f1 = Type::Fn(vec![Type::Int], Box::new(Type::Bool));
         assert_eq!(f1.to_string(), "int -> bool");
         let f2 = Type::Fn(vec![Type::Int, Type::Str], Box::new(res.clone()));
-        assert_eq!(f2.to_string(), "(int, str) -> int | none ! error");
+        assert_eq!(f2.to_string(), "(int, str) -> int | none ! err");
         let higher = Type::Fn(vec![f1.clone()], Box::new(Type::Unit));
         assert_eq!(higher.to_string(), "(int -> bool) -> ()");
         assert_eq!(
@@ -2160,7 +2606,7 @@ mod tests {
         assert_eq!(mismatch(&Value::None, &opt), None);
         assert_eq!(mismatch(&Value::Int(5), &opt), None);
         assert!(mismatch(&Value::Str("x".into()), &opt).is_some());
-        let res = Type::Result(Box::new(Type::Int), Box::new(Type::Var("error".into())));
+        let res = Type::Result(Box::new(Type::Int), Box::new(Type::Var("err".into())));
         let ok = |v| Value::Ok(Rc::new(v));
         assert_eq!(mismatch(&ok(Value::Int(1)), &res), None);
         let err = Value::Err(Rc::new(ErrVal {
@@ -2183,7 +2629,7 @@ mod tests {
         let xs = list(vec![Value::Int(1), Value::Int(2), Value::Str("a".into())]);
         assert_eq!(
             mismatch(&xs, &list_of(Type::Int)),
-            Some((Value::Str("a".into()), vec![2]))
+            Some((Value::Str("a".into()), vec![Step::Index(2)]))
         );
         assert_eq!(mismatch(&xs, &list_of(Type::Any)), None);
         let nested = list(vec![
@@ -2192,9 +2638,106 @@ mod tests {
         ]);
         assert_eq!(
             mismatch(&nested, &list_of(list_of(Type::Int))),
-            Some((Value::Bool(true), vec![1, 1]))
+            Some((Value::Bool(true), vec![Step::Index(1), Step::Index(1)]))
         );
         assert!(mismatch(&Value::Int(1), &list_of(Type::Int)).is_some());
+    }
+
+    fn dict(entries: &[(Value, Value)]) -> Value {
+        let entries = entries.iter().cloned();
+        Value::Dict(Rc::new(
+            entries.map(|(k, v)| (dict_key(k).unwrap(), v)).collect(),
+        ))
+    }
+
+    fn tuple(xs: &[Value]) -> Value {
+        Value::Tuple(xs.into())
+    }
+
+    #[test]
+    fn tuples_and_dicts_are_checked_deeply_with_a_path() {
+        let (a, one) = (Value::Str("a".into()), Value::Int(1));
+        let pair = tuple(&[one.clone(), a.clone()]);
+        let pair_of = |x, y| Type::Tuple(vec![x, y]);
+        assert_eq!(mismatch(&pair, &pair_of(Type::Int, Type::Str)), None);
+        assert_eq!(
+            mismatch(&pair, &pair_of(Type::Int, Type::Int)),
+            Some((a.clone(), vec![Step::Index(1)]))
+        );
+        // Another length; any length; another type.
+        assert_eq!(
+            mismatch(&pair, &Type::Tuple(vec![Type::Int])),
+            Some((pair.clone(), vec![]))
+        );
+        assert_eq!(mismatch(&pair, &Type::Tuple(vec![])), None);
+        assert!(mismatch(&list(vec![]), &Type::Tuple(vec![])).is_some());
+
+        let d = dict(&[(a.clone(), list(vec![one.clone(), pair.clone()]))]);
+        let dict_of = |k, v| Type::Dict(Box::new(k), Box::new(v));
+        assert_eq!(mismatch(&d, &dict_of(Type::Any, Type::Any)), None);
+        let key = dict_key(a.clone()).unwrap();
+        assert_eq!(
+            mismatch(&d, &dict_of(Type::Str, list_of(Type::Int))),
+            Some((pair.clone(), vec![Step::Entry(&key), Step::Index(1)]))
+        );
+        assert_eq!(
+            mismatch(&d, &dict_of(Type::Int, Type::Any)),
+            Some((a, vec![Step::Key]))
+        );
+        assert!(mismatch(&pair, &dict_of(Type::Any, Type::Any)).is_some());
+        assert_eq!(
+            dict_of(Type::Str, pair_of(Type::Int, Type::Any)).to_string(),
+            "dict[str, tuple[int, any]]"
+        );
+        let f = Type::Fn(vec![pair_of(Type::Int, Type::Str)], Box::new(Type::Unit));
+        assert_eq!(f.to_string(), "tuple[int, str] -> ()");
+    }
+
+    #[test]
+    fn dict_keys() {
+        for v in [Value::Float(1.0), Value::None, Value::Unit, list(vec![])] {
+            assert_eq!(dict_key(v.clone()).unwrap_err().kind.code(), "R0206");
+            assert!(dict_key(tuple(&[Value::Int(1), v])).is_err());
+        }
+        // Unlike in Python, `1` and `true` are different keys.
+        let d = dict(&[
+            (Value::Int(1), Value::Int(10)),
+            (Value::Bool(true), Value::Int(20)),
+            (tuple(&[Value::Int(1)]), Value::Int(30)),
+            (Value::Int(1), Value::Int(40)),
+        ]);
+        assert_eq!(d.to_string(), "{1: 40, true: 20, (1,): 30}");
+        assert_eq!(index(&d, &tuple(&[Value::Int(1)])), Ok(Value::Int(30)));
+        assert_eq!(index(&d, &Value::Int(2)).unwrap_err().kind.code(), "R0401");
+    }
+
+    #[test]
+    fn dicts_compare_without_order() {
+        let (a, b) = (Value::Str("a".into()), Value::Str("b".into()));
+        let (one, two) = (Value::Int(1), Value::Int(2));
+        let x = dict(&[(a.clone(), one.clone()), (b.clone(), two.clone())]);
+        let y = dict(&[(b.clone(), two.clone()), (a.clone(), one.clone())]);
+        assert_eq!(values_equal(&x, &y), Ok(true));
+        assert_eq!(values_equal(&x, &dict(&[(a.clone(), one)])), Ok(false));
+        // Values of different types cannot be compared; nor can two types.
+        let z = dict(&[(a.clone(), a.clone()), (b, two)]);
+        assert_eq!(values_equal(&x, &z).unwrap_err().kind.code(), "R0201");
+        assert!(values_equal(&x, &tuple(&[a])).is_err());
+    }
+
+    #[test]
+    fn newtuple_newdict_and_getfield() {
+        // ({"k": 7}.k,)
+        let p = ProtoBuilder::new("<main>", 3)
+            .konst(Const::Str("k".into()))
+            .op(Instr::abx(OpCode::LOADK, 1, 0))
+            .op(Instr::asbx(OpCode::LOADI, 2, 7))
+            .op(Instr::abc(OpCode::NEWDICT, 0, 1, 1))
+            .op(Instr::abx(OpCode::GETFIELD, 0, 0))
+            .op(Instr::abc(OpCode::NEWTUPLE, 0, 0, 1))
+            .op(Instr::abc(OpCode::RETURN, 0, 0, 0))
+            .program();
+        assert_eq!(run(&p).0, Ok(tuple(&[Value::Int(7)])));
     }
 
     #[test]
@@ -2284,7 +2827,7 @@ mod tests {
         let f = ProtoBuilder::new("f", 1)
             .ret(Type::Result(
                 Box::new(Type::Int),
-                Box::new(Type::Var("error".into())),
+                Box::new(Type::Var("err".into())),
             ))
             .op(Instr::asbx(OpCode::LOADI, 0, 3))
             .op(Instr::abc(OpCode::RETURN, 0, 0, 0))
@@ -2298,9 +2841,9 @@ mod tests {
         let e = run(&p).0.unwrap_err();
         assert_eq!(
             e.message,
-            "return value of f: expected int ! error, got int (3)"
+            "return value of f: expected int ! err, got int (3)"
         );
-        assert_eq!(e.notes, ["help: wrap the value in Ok(...)"]);
+        assert_eq!(e.notes, ["help: wrap the value in ok(...)"]);
     }
 
     proptest! {

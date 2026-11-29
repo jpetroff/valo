@@ -1,0 +1,9 @@
+error[R0206]: json::encode() expects an indent from 0 to 100, got int (-1)
+   ╭─[ encode_indent.vl:2:7 ]
+   │
+ 2 │ print(json::encode([1], indent=-1))
+   │       ──────────────┬─────────────  
+   │                     ╰─────────────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at encode_indent.vl:2:7

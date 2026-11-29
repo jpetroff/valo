@@ -1,0 +1,2 @@
+from json import new
+pub fn load(s: str) -> any ! err = ok(new(s)?.port)

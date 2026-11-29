@@ -1,0 +1,11 @@
+error[R0211]: int has no method `say`
+    ╭─[ dynamic.vl:15:36 ]
+    │
+ 15 │ print(map([cat(name="a"), 5], x => x->say()))
+    │                                    ────┬───  
+    │                                        ╰───── no such method
+────╯
+stack trace (most recent call first):
+  0: <lambda@15:31> at dynamic.vl:15:36
+  1: <native map>
+  2: <main>         at dynamic.vl:15:7

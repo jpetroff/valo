@@ -1,0 +1,7 @@
+# Files: `import fs`.
+
+## The text of a file, or an err that says why it cannot be read.
+pub fn read(path: str) -> str ! err
+
+## Writes a file, replacing what it held.
+pub fn write(path: str, content: str) -> () ! err

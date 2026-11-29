@@ -38,7 +38,7 @@
 //! | `*` `/` `//` `%`           | 20      | 21       | left          |
 //! | prefix `-`                 | —       | 30       | prefix        |
 //! | `**`                       | 41      | 40       | right         |
-//! | call `f(args)`, `e?`       | 50      | —        | postfix       |
+//! | call, `e?`, `x[i]`, `d.k`  | 50      | —        | postfix       |
 //!
 //! Comparisons *chain* (Python): `a < b <= c` becomes one `Compare` node
 //! with two links, not `(a < b) <= c` (`Parser::compare_chain`).
@@ -52,8 +52,9 @@
 //!
 //! ## Layout: lines, blocks and `if` (syntax.md S6)
 //!
-//! - A block is `NEWLINE INDENT item+ DEDENT` after a `:` (`Parser::branch`);
-//!   its last item must be an expression (E0104).
+//! - A block is `NEWLINE INDENT item+ DEDENT` after a `:` of `if`/`elif`/`else`
+//!   (`Parser::branch`) or directly after a `fn` header line, which takes no
+//!   `:` (`Parser::fn_def`); its last item must be an expression (E0104).
 //! - The lexer emits `NEWLINE` *before* `DEDENT`, so an expression that ends
 //!   with a block has already consumed its line: `end_of_line` accepts a
 //!   just-consumed `DEDENT`.
@@ -70,12 +71,16 @@
 //! | add a prefix form (literals, lambdas)       | `Parser::prefix`                                      |
 //! | change lambda syntax (S3)                   | `paren_lambda_ahead`, `lambda_params`, `lambda_rest`  |
 //! | change `if` syntax                          | `if_expr`, `if_block_rest`, `branch`                  |
-//! | add postfix forms (`.field`, `[i]`)         | `Parser::expr` loop (calls: `call_args`, `?`: `Infix::Try`; the others still report E0009) |
+//! | add postfix forms (`.field`, `[i]`)         | `Parser::expr` loop (calls: `call_args`, `?`: `Infix::Try`, `.`: `field_name`, `->`: `method_name`) |
+//! | change list, dict or tuple literals         | `list`, `dict`, `tuple`, `comprehension`              |
 //! | change call arguments (keywords, `_`)       | `call_args`                                           |
-//! | change `fn` definitions                     | `fn_def`, `params`                                    |
-//! | add statements (`def`)                      | `Parser::item` (dispatch on the first token; see `let_binding`) |
+//! | change `fn` definitions / bodies            | `fn_def`, `params`, `colon_after_fn_header`, `missing_fn_body` |
+//! | change type definitions (S8)                | `type_def`, `members`, `field`, `method`              |
+//! | change imports (S26)                        | `import`, `import_path`, `late_import`                |
+//! | add statements                              | `Parser::item` (dispatch on the first token; see `let_binding`) |
 //! | change type annotation syntax               | `type_expr`, `type_result`, `type_union`, `type_primary` |
 //! | add a construct with an indented body       | call `branch` (or `block`) after its `:`              |
+//! | change `match`, clauses or patterns         | `match_expr`, `clauses`, `arm`, `pattern_inner`       |
 //! | change error recovery                       | `sync_line`, `skip_block`                             |
 //!
 //! Syntax error codes: E0101 unexpected token, E0102 `if` without `else`,
@@ -93,8 +98,9 @@
 //! - `.clone()` of a token to keep it while advancing (*Ownership and borrowing*).
 
 use crate::ast::{
-    Arg, BinOp, Binding, Clause, CmpLink, CmpOp, Expr, ExprKind, FnDef, Item, Lambda, LambdaOrigin,
-    LogicOp, NodeId, Param, Program, StrPart, TypeExpr, TypeKind, UnaryOp,
+    Arg, Arm, BinOp, Binding, Clause, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Import,
+    ImportName, ImportPath, ImportWhat, Item, Lambda, LambdaOrigin, LogicOp, Match, NodeId, Param,
+    Path, Pattern, PatternKind, Program, SELF, StrPart, TypeDef, TypeExpr, TypeKind, UnaryOp,
 };
 use crate::diagnostic::Diagnostic;
 use crate::span::Span;
@@ -128,6 +134,9 @@ enum Infix {
     Try,
     /// `xs[i]` (M8).
     Index,
+    Field,
+    /// `x->f(…)` (C2).
+    Method,
     /// `x in xs` / `x not in xs` (M8); `true` = `not in`.
     In(bool),
 }
@@ -147,20 +156,88 @@ fn cmp_op(kind: &TokenKind) -> Option<CmpOp> {
 
 /// Parse a token stream (which must end with `EOF`).
 pub fn parse(tokens: &[Token]) -> (Program, Vec<Diagnostic>) {
+    parse_from(tokens, 0)
+}
+
+/// [`parse`], with `NodeId`s from `first_id` on. The files of one program
+/// each start where the previous one ended (`Program::next_id`), so that one
+/// set of side tables (`resolve::Resolved`) can serve all of them.
+pub fn parse_from(tokens: &[Token], first_id: u32) -> (Program, Vec<Diagnostic>) {
+    parse_file(tokens, first_id, false)
+}
+
+/// Parse a file of `std/`, which may have `pub fn`s without a body
+/// (`FnDef::native`) and methods of built-in types.
+pub fn parse_std(tokens: &[Token], first_id: u32) -> (Program, Vec<Diagnostic>) {
+    parse_file(tokens, first_id, true)
+}
+
+fn parse_file(tokens: &[Token], first_id: u32, header: bool) -> (Program, Vec<Diagnostic>) {
     let mut p = Parser {
         tokens,
         pos: 0,
         diags: Vec::new(),
-        next_id: 0,
+        next_id: first_id,
         depth: 0,
+        header,
     };
     let program = p.program();
     (program, p.diags)
 }
 
+/// The operators that a type can define as methods (C3): the name of the
+/// method.
+fn operator_name(t: &TokenKind) -> Option<&'static str> {
+    Some(match t {
+        TokenKind::Plus => "+",
+        TokenKind::Minus => "-",
+        TokenKind::Star => "*",
+        TokenKind::Slash => "/",
+        TokenKind::SlashSlash => "//",
+        TokenKind::Percent => "%",
+        TokenKind::StarStar => "**",
+        TokenKind::Lt => "<",
+        TokenKind::Le => "<=",
+        _ => return None,
+    })
+}
+
+/// E0101 for an operator after `fn` that cannot be defined (here).
+fn not_a_method_operator(t: &Token, method: bool) -> Option<Diagnostic> {
+    let help = match t.kind {
+        TokenKind::EqEq | TokenKind::NotEq if method => {
+            "`==` and `!=` compare all fields of a value; that cannot be changed"
+        }
+        TokenKind::Gt | TokenKind::Ge if method => {
+            "`a > b` is `b < a`, and `a >= b` is `b <= a`: define `<` and `<=`"
+        }
+        _ if !method && operator_name(&t.kind).is_some() => {
+            "operators are methods: define them in the block of a `def`"
+        }
+        _ => return None,
+    };
+    Some(
+        Diagnostic::new(
+            "E0101",
+            format!("{} cannot be defined here", t.kind.describe()),
+            t.span,
+        )
+        .label("expected a name")
+        .help(help),
+    )
+}
+
 /// Marker: a diagnostic was recorded; the caller should recover.
 // RUST: a struct with no fields carries no data; it only says "failed".
 struct Failed;
+
+/// What every arm of a `match`, or every clause of a fn, must look like.
+struct ArmShape<'n> {
+    /// Number of patterns.
+    count: usize,
+    /// For clauses: name of the fn and its span.
+    of: Option<(&'n str, Span)>,
+}
 
 /// Result of a parsing function.
 type PResult<T> = Result<T, Failed>;
@@ -175,6 +252,8 @@ struct Parser<'t> {
     next_id: u32,
     /// Current expression/type nesting depth (see `MAX_DEPTH`).
     depth: u32,
+    /// A std header: a `fn` needs no body.
+    header: bool,
 }
 
 impl Parser<'_> {
@@ -209,8 +288,9 @@ impl Parser<'_> {
 
     // ---- statements ----------------------------------------------------
 
-    /// program := (NEWLINE | item)* EOF
+    /// program := (NEWLINE | import)* (NEWLINE | item)* EOF
     fn program(&mut self) -> Program {
+        let mut imports = Vec::new();
         let mut items = Vec::new();
         loop {
             match self.peek().kind {
@@ -228,29 +308,691 @@ impl Parser<'_> {
                     );
                     self.skip_block();
                 }
-                _ => match self.item() {
+                TokenKind::Kw(Keyword::Import | Keyword::From) => {
+                    let late = !items.is_empty();
+                    match self.import() {
+                        Ok(import) => {
+                            if late {
+                                self.late_import(import.span);
+                            }
+                            match self.end_of_line() {
+                                Ok(()) => imports.push(import),
+                                Err(Failed) => self.sync_line(),
+                            }
+                        }
+                        Err(Failed) => self.sync_line(),
+                    }
+                }
+                _ => match self.item(true) {
                     Ok(item) => items.push(item),
                     Err(Failed) => self.sync_line(),
                 },
             }
         }
         Program {
+            imports,
             items,
             next_id: self.next_id,
         }
     }
 
-    /// item := (let_binding | fn_def | expr) (NEWLINE | EOF)
-    ///
-    /// EXTEND: look at the first token here to dispatch to `def`, …
-    fn item(&mut self) -> PResult<Item> {
-        let item = match self.peek().kind {
-            TokenKind::Kw(Keyword::Let) => Item::Let(self.let_binding()?),
-            TokenKind::Kw(Keyword::Fn) => Item::Fn(self.fn_def()?),
-            _ => Item::Expr(self.expr(0)?),
+    /// ```text
+    /// import := 'import' module ('as' NAME)?
+    ///         | 'from' module 'import' import_name (',' import_name)* ','?
+    /// import_name := NAME ('as' NAME)?
+    /// ```
+    fn import(&mut self) -> PResult<Import> {
+        let kw = self.bump();
+        let path = self.import_path(&kw)?;
+        let what = if kw.kind == TokenKind::Kw(Keyword::Import) {
+            let alias = self.import_alias()?;
+            // The module's name must be usable before `::`.
+            if alias.is_none() && Keyword::lookup(path.module_name()).is_some() {
+                let d = Diagnostic::new(
+                    "E0101",
+                    format!(
+                        "`{}` is a keyword and cannot name a module",
+                        path.module_name()
+                    ),
+                    path.span,
+                )
+                .label("needs another name")
+                .help(format!("write `import {} as …`", path.text));
+                return Err(self.error(d));
+            }
+            ImportWhat::Module { alias }
+        } else {
+            self.expect(&TokenKind::Kw(Keyword::Import), "`import`")?;
+            let mut names = Vec::new();
+            loop {
+                let (name, span) = self.import_name_token("a name to import")?;
+                let alias = self.import_alias()?;
+                names.push(ImportName { name, span, alias });
+                if self.peek().kind != TokenKind::Comma {
+                    break;
+                }
+                self.bump();
+                // A trailing comma is allowed.
+                if matches!(self.peek().kind, TokenKind::Newline | TokenKind::Eof) {
+                    break;
+                }
+            }
+            ImportWhat::Names(names)
         };
+        let last = self.tokens[self.pos - 1].span;
+        Ok(Import {
+            span: kw.span.to(last),
+            path,
+            what,
+        })
+    }
+
+    /// `module := NAME | ('.' | '..') '/' ('..' '/')* (NAME '/')* NAME`.
+    /// The lexer has no path token, so this joins the pieces, which must
+    /// touch each other: `./lib/json` is `.` `/` `lib` `/` `json`.
+    fn import_path(&mut self, kw: &Token) -> PResult<ImportPath> {
+        let first = self.peek().clone();
+        if let TokenKind::Ident(name) = &first.kind {
+            if name != "_" {
+                self.bump();
+                let next = self.peek().clone();
+                if matches!(next.kind, TokenKind::Slash | TokenKind::Dot) {
+                    return Err(self.error(
+                        Diagnostic::new(
+                            "E0101",
+                            format!("expected end of line, found {}", next.kind.describe()),
+                            next.span,
+                        )
+                        .label("unexpected here")
+                        .help("the path of a file starts with `./` or `../`"),
+                    ));
+                }
+                return Ok(ImportPath {
+                    text: name.clone(),
+                    span: first.span,
+                });
+            }
+        }
+        let mut text = String::new();
+        let mut span = first.span;
+        // Whether the last piece was a name or dots; `/` comes next.
+        let mut after_part = false;
+        // Whether a name was seen (dots may only come before names).
+        let mut named = false;
+        loop {
+            let t = self.peek().clone();
+            if !text.is_empty() && t.span.start != span.end {
+                break;
+            }
+            match &t.kind {
+                TokenKind::Slash if after_part => {
+                    text.push('/');
+                    after_part = false;
+                }
+                TokenKind::Dot if !named && !after_part => {
+                    text.push('.');
+                    let next = &self.tokens[(self.pos + 1).min(self.tokens.len() - 1)];
+                    if next.kind == TokenKind::Dot && next.span.start == t.span.end {
+                        text.push('.');
+                        span = span.to(next.span);
+                        self.bump();
+                    }
+                    after_part = true;
+                }
+                // Keywords are fine as directory names.
+                TokenKind::Ident(name) if !after_part && !text.is_empty() && name != "_" => {
+                    text.push_str(name);
+                    (after_part, named) = (true, true);
+                }
+                TokenKind::Kw(k) if !after_part && !text.is_empty() => {
+                    text.push_str(k.as_str());
+                    (after_part, named) = (true, true);
+                }
+                _ => break,
+            }
+            span = span.to(t.span);
+            self.bump();
+        }
+        if named && after_part {
+            if self.peek().kind == TokenKind::Dot && self.peek().span.start == span.end {
+                let at = self.peek().span;
+                return Err(self.error(
+                    Diagnostic::new("E0101", "a module path has no file extension", at)
+                        .label("unexpected here")
+                        .help(format!("write `{text}`; `.vl` is added")),
+                ));
+            }
+            return Ok(ImportPath { text, span });
+        }
+        let t = self.peek().clone();
+        let mut d = if matches!(t.kind, TokenKind::StrStart) && text.is_empty() {
+            Diagnostic::new("E0101", "a module path is not a string", t.span)
+                .label("expected a module here")
+        } else {
+            Diagnostic::new(
+                "E0101",
+                format!("expected a module, found {}", t.kind.describe()),
+                t.span,
+            )
+            .label("expected a module here")
+        };
+        d = d.with(kw.span, "import starts here").help(
+            "write `./lib/json` for a file (relative to this one, without `.vl`), or the name of a standard module",
+        );
+        Err(self.error(d))
+    }
+
+    /// `('as' NAME)?`
+    fn import_alias(&mut self) -> PResult<Option<(String, Span)>> {
+        if self.peek().kind != TokenKind::Kw(Keyword::As) {
+            return Ok(None);
+        }
+        self.bump();
+        self.import_name_token("a name after `as`").map(Some)
+    }
+
+    /// A name that an import binds or asks for (not `_`).
+    fn import_name_token(&mut self, what: &str) -> PResult<(String, Span)> {
+        let t = self.peek().clone();
+        match t.kind {
+            TokenKind::Ident(name) if name != "_" => {
+                self.bump();
+                Ok((name, t.span))
+            }
+            other => {
+                let mut d = Diagnostic::new(
+                    "E0101",
+                    format!("expected {what}, found {}", other.describe()),
+                    t.span,
+                )
+                .label("expected a name here");
+                if other == TokenKind::Star {
+                    d = d.help("name each import; there is no `import *`");
+                }
+                Err(self.error(d))
+            }
+        }
+    }
+
+    /// E0101 for an import below the first item or inside a block.
+    fn late_import(&mut self, span: Span) {
+        self.diags.push(
+            Diagnostic::new("E0101", "imports come first in the file", span)
+                .label("import after other code")
+                .help("move this line to the top of the file"),
+        );
+    }
+
+    /// item := ('pub'? (let_binding | fn_def | type_def) | 'overload' fn_def) (NEWLINE | EOF)
+    ///       | expr (NEWLINE | EOF)
+    ///
+    /// `top_level`: a line of the file itself, where `pub` is allowed (S26).
+    ///
+    /// EXTEND: look at the first token here to dispatch to `test`, …
+    fn item(&mut self, top_level: bool) -> PResult<Item> {
+        let public = match self.peek().kind {
+            TokenKind::Kw(Keyword::Pub) => Some(self.bump().span),
+            _ => None,
+        };
+        let mut item = match self.peek().kind {
+            TokenKind::Kw(Keyword::Let) => Item::Let(self.let_binding()?),
+            TokenKind::Kw(Keyword::Fn) => Item::Fn(self.fn_def(false)?),
+            TokenKind::Kw(Keyword::Overload) => {
+                if let Some(span) = public {
+                    self.pub_overload(span);
+                }
+                let kw = self.bump().span;
+                if self.peek().kind == TokenKind::Kw(Keyword::Pub) {
+                    let span = self.bump().span;
+                    self.pub_overload(span);
+                }
+                if self.peek().kind != TokenKind::Kw(Keyword::Fn) {
+                    let t = self.peek().clone();
+                    return Err(self.error(
+                        Diagnostic::new(
+                            "E0101",
+                            format!(
+                                "expected `fn` after `overload`, found {}",
+                                t.kind.describe()
+                            ),
+                            t.span,
+                        )
+                        .label("expected `fn` here"),
+                    ));
+                }
+                let mut d = self.fn_def(false)?;
+                d.overload = Some(kw);
+                if !top_level {
+                    self.diags.push(
+                        Diagnostic::new(
+                            "E0603",
+                            "`overload fn` is only allowed at the top level",
+                            kw,
+                        )
+                        .label("this fn belongs to a block")
+                        .help("define the family at the top level of the file"),
+                    );
+                }
+                Item::Fn(d)
+            }
+            // Only inside a block: `program` handles the top level.
+            TokenKind::Kw(Keyword::Import | Keyword::From) if public.is_none() => {
+                let import = self.import()?;
+                self.late_import(import.span);
+                return Err(Failed);
+            }
+            TokenKind::Kw(Keyword::Def) => {
+                let kw = self.peek().span;
+                let d = self.type_def()?;
+                if !top_level {
+                    return Err(self.error(
+                        Diagnostic::new("E0101", "`def` is only allowed at the top level", kw)
+                            .label("this type belongs to a block")
+                            .help("define the type at the top level of the file"),
+                    ));
+                }
+                Item::Def(d)
+            }
+            _ => match public {
+                Some(span) => return Err(self.pub_without_item(span)),
+                None => Item::Expr(self.expr(0)?),
+            },
+        };
+        let overload = matches!(&item, Item::Fn(d) if d.overload.is_some());
+        if let (Some(span), false) = (public, overload) {
+            self.check_pub(span, &item, top_level);
+        }
+        match &mut item {
+            Item::Let(b) => b.public = public.is_some(),
+            Item::Fn(d) => d.public = public.is_some(),
+            Item::Def(d) => d.public = public.is_some(),
+            Item::Expr(_) => {}
+        }
         self.end_of_line()?;
         Ok(item)
+    }
+
+    /// `pub` together with `overload`.
+    fn pub_overload(&mut self, span: Span) {
+        self.diags.push(
+            Diagnostic::new("E0101", "`pub` and `overload` do not go together", span)
+                .label("remove this `pub`")
+                .help("a family is exported as a whole: write `pub` before its first `fn`"),
+        );
+    }
+
+    /// `pub` before something that cannot be exported.
+    fn pub_without_item(&mut self, span: Span) -> Failed {
+        let t = self.peek().clone();
+        self.error(
+            Diagnostic::new(
+                "E0101",
+                format!(
+                    "expected `fn`, `def` or `let` after `pub`, found {}",
+                    t.kind.describe()
+                ),
+                t.span,
+            )
+            .label("expected `fn`, `def` or `let` here")
+            .with(span, "`pub` exports a named item"),
+        )
+    }
+
+    /// Report a `pub` that has no meaning where it stands.
+    fn check_pub(&mut self, span: Span, item: &Item, top_level: bool) {
+        if !top_level {
+            self.diags.push(
+                Diagnostic::new("E0101", "`pub` is only allowed at the top level", span)
+                    .label("this item belongs to a block")
+                    .help("remove `pub`: a block's names are never visible outside it"),
+            );
+        } else if let Item::Let(b) = item {
+            if b.name == "_" {
+                self.diags.push(
+                    Diagnostic::new("E0101", "`_` cannot be exported", span)
+                        .label("`let _` binds no name"),
+                );
+            }
+        }
+    }
+
+    /// The rest of `namespace::name` after `namespace` (token `t`); the
+    /// current token is `::`.
+    fn path(&mut self, namespace: String, namespace_span: Span) -> PResult<Path> {
+        self.bump();
+        let t = self.peek().clone();
+        let TokenKind::Ident(name) = t.kind else {
+            return Err(self.error(
+                Diagnostic::new(
+                    "E0101",
+                    format!("expected a name after `::`, found {}", t.kind.describe()),
+                    t.span,
+                )
+                .label("expected a name here"),
+            ));
+        };
+        self.bump();
+        if self.peek().kind == TokenKind::ColonColon {
+            let at = self.peek().span;
+            return Err(self.error(
+                Diagnostic::new("E0101", "a path has only two parts", at)
+                    .label("second `::`")
+                    .help("write `module::name`"),
+            ));
+        }
+        Ok(Path {
+            namespace,
+            namespace_span,
+            name,
+            name_span: t.span,
+        })
+    }
+
+    /// ```text
+    /// type_def := 'def' NAME 'as' type                          alias
+    ///           | 'def' NAME 'as' type NEWLINE INDENT fn_def+ DEDENT        class
+    ///           | 'def' NAME 'as' NEWLINE INDENT (field | fn_def)+ DEDENT  record
+    /// field    := NAME ':' type ('=' expr)? NEWLINE
+    /// ```
+    ///
+    /// Tagged unions (M13) and type variables are E0009. The `span` covers the
+    /// fields, not the methods.
+    fn type_def(&mut self) -> PResult<TypeDef> {
+        let kw = self.bump();
+        let t = self.peek().clone();
+        let name = match t.kind {
+            TokenKind::Ident(name) if name != "_" => name,
+            other => {
+                return Err(self.error(
+                    Diagnostic::new(
+                        "E0101",
+                        format!(
+                            "expected a type name after `def`, found {}",
+                            other.describe()
+                        ),
+                        t.span,
+                    )
+                    .label("expected a name here"),
+                ));
+            }
+        };
+        self.bump();
+        if self.header && self.peek().kind != TokenKind::Kw(Keyword::As) {
+            return self.builtin_type(kw.span, name, t.span);
+        }
+        if self.peek().kind == TokenKind::LBracket {
+            let at = self.peek().span;
+            let failed = self.unsupported("types with type variables are", at);
+            return Err(self.skip_def(failed));
+        }
+        self.expect(&TokenKind::Kw(Keyword::As), "`as`")?;
+        let mut methods = Vec::new();
+        let body = if self.indent_follows() {
+            self.bump();
+            self.bump();
+            match self.peek().kind {
+                TokenKind::Bar => {
+                    let at = self.peek().span;
+                    let failed = self.unsupported("tagged unions are", at);
+                    // Back to the INDENT.
+                    self.pos -= 1;
+                    self.skip_block();
+                    return Err(failed);
+                }
+                _ => {
+                    let (fields, m) = self.members(&name, t.span, false);
+                    methods = m;
+                    DefBody::Record(fields)
+                }
+            }
+        } else {
+            match (
+                &self.peek().kind,
+                self.tokens.get(self.pos + 1).map(|t| &t.kind),
+            ) {
+                (TokenKind::Newline | TokenKind::Eof, _) => {
+                    let at = self.peek().span;
+                    return Err(self.error(
+                        Diagnostic::new("E0101", "expected a type or indented fields", at)
+                            .label("the definition ends here")
+                            .help("write a type after `as`, or one field per line below it: `name: type`"),
+                    ));
+                }
+                (TokenKind::Ident(_), Some(TokenKind::LParen)) => {
+                    let at = self.peek().span;
+                    return Err(self.unsupported("tagged unions are", at));
+                }
+                _ => {}
+            }
+            let alias = self.type_expr()?;
+            if self.indent_follows() {
+                self.bump();
+                self.bump();
+                methods = self.members(&name, t.span, true).1;
+                DefBody::Class(Param {
+                    id: self.id(),
+                    name: "value".to_string(),
+                    span: alias.span,
+                    ann: Some(alias),
+                    default: None,
+                })
+            } else {
+                DefBody::Alias(alias)
+            }
+        };
+        let end = match &body {
+            DefBody::Alias(t) => t.span,
+            DefBody::Class(p) => p.span,
+            DefBody::Record(fields) => fields.last().map_or(t.span, |p| {
+                let ann = p.ann.as_ref().map_or(p.span, |t| t.span);
+                p.default.as_ref().map_or(ann, |d| d.span)
+            }),
+        };
+        Ok(TypeDef {
+            id: self.id(),
+            name,
+            name_span: t.span,
+            body,
+            methods,
+            span: kw.span.to(end),
+            public: false,
+        })
+    }
+
+    /// In a std header, after `def name`: the type variables and the methods of
+    /// a built-in type (C3). Written as a record without fields.
+    fn builtin_type(&mut self, kw: Span, name: String, name_span: Span) -> PResult<TypeDef> {
+        if self.peek().kind == TokenKind::LBracket {
+            while self.bump().kind != TokenKind::RBracket {}
+        }
+        self.expect(&TokenKind::Newline, "the end of the line")?;
+        self.expect(&TokenKind::Indent, "indented methods")?;
+        let (_, methods) = self.members(&name, name_span, true);
+        Ok(TypeDef {
+            id: self.id(),
+            name,
+            name_span,
+            body: DefBody::Record(Vec::new()),
+            methods,
+            span: kw.to(name_span),
+            public: false,
+        })
+    }
+
+    /// E0009 for valid syntax of a later milestone; `what`: `methods are`.
+    fn unsupported(&mut self, what: &str, at: Span) -> Failed {
+        self.error(
+            Diagnostic::new("E0009", format!("{what} not supported yet"), at)
+                .label("not implemented in this version of valo"),
+        )
+    }
+
+    /// After an error in a `def` line: skip the line and the block below it.
+    fn skip_def(&mut self, failed: Failed) -> Failed {
+        while !matches!(self.peek().kind, TokenKind::Newline | TokenKind::Eof) {
+            self.bump();
+        }
+        if self.indent_follows() {
+            self.bump();
+            self.skip_block();
+        }
+        failed
+    }
+
+    /// The lines of a `def` block, up to the DEDENT: fields (unless it is a
+    /// class) and methods. Errors are recovered line by line.
+    fn members(&mut self, def_name: &str, def_span: Span, class: bool) -> (Vec<Param>, Vec<FnDef>) {
+        let (mut fields, mut methods) = (Vec::new(), Vec::new());
+        loop {
+            let failed = match self.peek().kind {
+                TokenKind::Dedent => {
+                    self.bump();
+                    return (fields, methods);
+                }
+                TokenKind::Eof => return (fields, methods),
+                TokenKind::Newline => {
+                    self.bump();
+                    continue;
+                }
+                TokenKind::Kw(Keyword::Fn | Keyword::Pub | Keyword::Overload) => {
+                    match self.method(def_name, def_span) {
+                        Ok(m) => {
+                            methods.push(m);
+                            self.end_of_line().is_err()
+                        }
+                        Err(Failed) => true,
+                    }
+                }
+                _ => match self.field(def_name, class) {
+                    Ok(p) => {
+                        fields.push(p);
+                        self.end_of_line().is_err()
+                    }
+                    Err(Failed) => true,
+                },
+            };
+            if failed {
+                self.sync_line();
+                if self.peek().kind == TokenKind::Indent {
+                    self.skip_block();
+                }
+            }
+        }
+    }
+
+    /// A method of a `def`: a `fn` that gets a hidden first parameter `self`
+    /// of the defined type.
+    fn method(&mut self, def_name: &str, def_span: Span) -> PResult<FnDef> {
+        while self.peek().kind != TokenKind::Kw(Keyword::Fn) {
+            let t = self.bump();
+            let d = match t.kind {
+                TokenKind::Kw(Keyword::Pub) => {
+                    Diagnostic::new("E0101", "`pub` is not needed here", t.span)
+                        .label("remove this `pub`")
+                        .help("the methods of a type can be called wherever its values are")
+                }
+                TokenKind::Kw(Keyword::Overload) => {
+                    Diagnostic::new("E0603", "methods cannot be overloaded", t.span)
+                        .label("this fn is a method")
+                        .help("give it another name, or test the argument with `match`")
+                }
+                other => Diagnostic::new(
+                    "E0101",
+                    format!("expected `fn`, found {}", other.describe()),
+                    t.span,
+                )
+                .label("expected `fn` here"),
+            };
+            let known = d.message.starts_with('`') || d.code == "E0603";
+            let failed = self.error(d);
+            if !known {
+                return Err(failed);
+            }
+        }
+        let mut m = self.fn_def(true)?;
+        if !m.name.starts_with(|c: char| c.is_alphabetic() || c == '_') {
+            let ok = matches!(&m.params[..], [p] if p.default.is_none());
+            if !ok {
+                self.diags.push(
+                    Diagnostic::new(
+                        "E0101",
+                        format!("operator `{}` needs one parameter", m.name),
+                        m.name_span,
+                    )
+                    .label("the right operand")
+                    .help("the left operand is `self`"),
+                );
+            }
+        }
+        let receiver = Param {
+            id: self.id(),
+            name: SELF.to_string(),
+            span: m.name_span,
+            ann: Some(TypeExpr {
+                span: def_span,
+                kind: TypeKind::Name(def_name.to_string()),
+            }),
+            default: None,
+        };
+        m.params.insert(0, receiver);
+        Ok(m)
+    }
+
+    /// One field line of a record.
+    fn field(&mut self, def_name: &str, class: bool) -> PResult<Param> {
+        let t = self.peek().clone();
+        let name = match t.kind {
+            _ if class => {
+                return Err(self.error(
+                    Diagnostic::new(
+                        "E0101",
+                        format!("expected a method, found {}", t.kind.describe()),
+                        t.span,
+                    )
+                    .label("expected `fn` here")
+                    .help("a type after `as` wraps one value; for fields, end the line after `as`"),
+                ));
+            }
+            TokenKind::Ident(name) if name != "_" => name,
+            other => {
+                return Err(self.error(
+                    Diagnostic::new(
+                        "E0101",
+                        format!("expected a field name, found {}", other.describe()),
+                        t.span,
+                    )
+                    .label("expected `name: type` here"),
+                ));
+            }
+        };
+        self.bump();
+        let ann = if self.peek().kind == TokenKind::Colon {
+            self.bump();
+            Some(self.type_expr()?)
+        } else {
+            self.diags.push(
+                Diagnostic::new(
+                    "E0410",
+                    format!("field {name} of {def_name} needs a type, e.g. {name}: int"),
+                    t.span,
+                )
+                .label("missing `: type`"),
+            );
+            None
+        };
+        let default = if self.peek().kind == TokenKind::Eq {
+            self.bump();
+            Some(self.expr(0)?)
+        } else {
+            None
+        };
+        Ok(Param {
+            id: self.id(),
+            name,
+            span: t.span,
+            ann,
+            default,
+        })
     }
 
     /// let_binding := 'let' NAME (':' type)? '=' expr   (syntax.md S5)
@@ -282,22 +1024,37 @@ impl Parser<'_> {
             name_span: t.span,
             ann,
             init,
+            public: false,
         })
     }
 
     /// ```text
     /// fn_def := 'fn' NAME ('[' NAME (',' NAME)* ','? ']')? '(' params ')'
     ///           ('->' type)? fn_body
-    /// fn_body := ':' branch                      block (or inline) body
-    ///          | '=' expr                        one-liner
+    /// fn_body := '=' expr                        one-liner
     ///          | '=' NEWLINE INDENT expr DEDENT  one-liner continued below
+    ///          | NEWLINE INDENT block            block body (no `:`, S2)
+    ///          | NEWLINE INDENT clause+ DEDENT   clauses (S29)
+    /// clause := '|' arm
     /// ```
     ///
-    /// Missing annotations are reported (E0410, S13) without stopping.
-    fn fn_def(&mut self) -> PResult<FnDef> {
+    /// Missing annotations are reported (E0410, S13) without stopping. A `:`
+    /// after the header is reserved for a future meaning and rejected
+    /// (`colon_after_fn_header`); a header with no body is rejected by
+    /// `missing_fn_body`, except in a std header (`parse_std`). `method`: the
+    /// name may be an operator (C3).
+    fn fn_def(&mut self, method: bool) -> PResult<FnDef> {
         let kw = self.bump();
         let t = self.bump();
-        let TokenKind::Ident(name) = t.kind else {
+        let name = match &t.kind {
+            TokenKind::Ident(name) => Some(name.clone()),
+            op if method => operator_name(op).map(str::to_string),
+            _ => None,
+        };
+        let Some(name) = name else {
+            if let Some(d) = not_a_method_operator(&t, method) {
+                return Err(self.error(d));
+            }
             if matches!(t.kind, TokenKind::Newline | TokenKind::Eof) {
                 self.pos -= usize::from(t.kind != TokenKind::Eof);
             }
@@ -358,27 +1115,45 @@ impl Parser<'_> {
             );
             None
         };
+        let native = self.header && !self.indent_follows() && self.peek().kind != TokenKind::Eq;
         let body = match self.peek().kind {
-            TokenKind::Colon => {
-                self.bump();
-                self.branch()?
-            }
             TokenKind::Eq => {
                 self.bump();
                 self.one_liner_body()?
             }
+            TokenKind::Newline if self.indent_follows() => {
+                self.bump();
+                self.bump();
+                if self.peek().kind == TokenKind::Bar {
+                    self.clauses(&name, t.span, &params)
+                } else {
+                    self.block()?
+                }
+            }
+            TokenKind::Colon => {
+                self.colon_after_fn_header();
+                // Recover: parse the body as the old `:` form did, so the
+                // error does not cascade into the indented lines below.
+                self.branch()?
+            }
+            TokenKind::Newline | TokenKind::Eof if self.header => Expr {
+                id: self.id(),
+                span: self.peek().span,
+                kind: ExprKind::Unit,
+            },
+            TokenKind::Newline | TokenKind::Eof => return Err(self.missing_fn_body()),
             _ => {
                 let at = self.peek().clone();
                 return Err(self.error(
                     Diagnostic::new(
                         "E0101",
                         format!(
-                            "expected `:` or `=` before the body, found {}",
+                            "expected `=` or an indented body, found {}",
                             at.kind.describe()
                         ),
                         at.span,
                     )
-                    .label("expected `:` (block body) or `=` (one-line body) here"),
+                    .label("expected `=` (one-line body) or the end of the header line here"),
                 ));
             }
         };
@@ -391,6 +1166,9 @@ impl Parser<'_> {
             ret,
             span: kw.span.to(body.span),
             body,
+            public: false,
+            overload: None,
+            native,
         })
     }
 
@@ -405,6 +1183,21 @@ impl Parser<'_> {
                 return Ok((params, self.bump().span));
             }
             let t = self.bump();
+            if t.kind == TokenKind::Kw(Keyword::SelfValue) {
+                self.diags.push(
+                    Diagnostic::new("E0702", "`self` is not declared", t.span)
+                        .label("remove this parameter")
+                        .help("every method of a `def` has `self`"),
+                );
+                if self.peek().kind == TokenKind::Colon {
+                    self.bump();
+                    self.type_expr()?;
+                }
+                if self.peek().kind == TokenKind::Comma {
+                    self.bump();
+                }
+                continue;
+            }
             let TokenKind::Ident(name) = t.kind else {
                 if matches!(t.kind, TokenKind::Newline | TokenKind::Eof) {
                     self.pos -= usize::from(t.kind != TokenKind::Eof);
@@ -481,16 +1274,61 @@ impl Parser<'_> {
         }
     }
 
+    /// `:` after a fn header (S2): reported, then consumed so the caller can
+    /// still parse the body. The `:` is reserved for a future meaning (e.g. a
+    /// short form for declarations), so it is an error rather than optional.
+    fn colon_after_fn_header(&mut self) {
+        let colon = self.bump();
+        self.diags.push(
+            Diagnostic::new("E0101", "`fn` bodies do not use `:`", colon.span)
+                .label("remove this `:`")
+                .help(
+                    "start the body on the next, indented line, or use `= expr` for a one-line body",
+                ),
+        );
+    }
+
+    /// A fn header with neither `=` nor an indented block after it (the
+    /// current token is the NEWLINE or EOF ending the header). Kept as its
+    /// own path: a body-less header may become a declaration later.
+    fn missing_fn_body(&mut self) -> Failed {
+        let at = self.peek().span;
+        self.error(
+            Diagnostic::new("E0101", "expected `=` or an indented body", at)
+                .label("the fn header ends here without a body")
+                .help("indent the body on the lines below the header, or write `= expr`"),
+        )
+    }
+
+    /// Is the current token a NEWLINE followed by an INDENT (an indented
+    /// block starts on the next line)?
+    fn indent_follows(&self) -> bool {
+        self.peek().kind == TokenKind::Newline
+            && self.tokens.get(self.pos + 1).map(|t| &t.kind) == Some(&TokenKind::Indent)
+    }
+
     /// After `=` in a fn header: one expression, either on the same line or
     /// alone on an indented line below (S2, provisional).
     fn one_liner_body(&mut self) -> PResult<Expr> {
-        let indented = self.peek().kind == TokenKind::Newline
-            && self.tokens.get(self.pos + 1).map(|t| &t.kind) == Some(&TokenKind::Indent);
-        if !indented {
+        if !self.indent_follows() {
             return self.expr(0);
         }
         self.bump();
         self.bump();
+        if self.peek().kind == TokenKind::Bar {
+            let d = Diagnostic::new(
+                "E0101",
+                "clauses come right after the header",
+                self.peek().span,
+            )
+            .label("the header ends with `=`")
+            .help("drop the `=`");
+            // Recover at the end of the clauses.
+            let failed = self.error(d);
+            self.pos -= 1;
+            self.skip_block();
+            return Err(failed);
+        }
         let e = self.expr(0)?;
         if self.peek().kind == TokenKind::Newline {
             self.bump();
@@ -503,7 +1341,7 @@ impl Parser<'_> {
         Err(self.error(
             Diagnostic::new("E0101", "a `=` body is a single expression", at)
                 .label("this line continues the body")
-                .help("use `:` instead of `=` for a body with several lines"),
+                .help("drop the `=` and indent the body below the header for a body with several lines"),
         ))
     }
 
@@ -587,6 +1425,13 @@ impl Parser<'_> {
         let t = self.bump();
         match t.kind {
             TokenKind::Ident(name) => {
+                if self.peek().kind == TokenKind::ColonColon {
+                    let path = self.path(name, t.span)?;
+                    return Ok(TypeExpr {
+                        span: path.span(),
+                        kind: TypeKind::Path(path),
+                    });
+                }
                 if self.peek().kind != TokenKind::LBracket {
                     return Ok(TypeExpr {
                         span: t.span,
@@ -799,8 +1644,11 @@ impl Parser<'_> {
                 // `x |> f(a)?` (whose `?` the desugaring moves outside the
                 // pipe) apply it to the call.
                 TokenKind::Question => (Infix::Try, CALL_BP, 0),
-                // Postfix index `xs[i]` (M8): as tight as a call.
+                // Postfix index `xs[i]` (M8) and `.key` (C0): as tight as a call.
                 TokenKind::LBracket => (Infix::Index, CALL_BP, 0),
+                TokenKind::Dot => (Infix::Field, CALL_BP, 0),
+                // `x->f(…)` (C2).
+                TokenKind::Arrow => (Infix::Method, CALL_BP, 0),
                 // Membership (S14, M8): comparison precedence, no chaining.
                 TokenKind::Kw(Keyword::In) => (Infix::In(false), CMP_BP, CMP_BP + 1),
                 TokenKind::Kw(Keyword::Not)
@@ -808,18 +1656,6 @@ impl Parser<'_> {
                         == Some(&TokenKind::Kw(Keyword::In)) =>
                 {
                     (Infix::In(true), CMP_BP, CMP_BP + 1)
-                }
-                // Known operators of later milestones: say so clearly
-                // instead of a confusing "expected end of line".
-                TokenKind::Dot => {
-                    return Err(self.error(
-                        Diagnostic::new(
-                            "E0009",
-                            format!("{} is not supported yet", t.kind.describe()),
-                            t.span,
-                        )
-                        .label("not implemented in this version of valo"),
-                    ));
                 }
                 // Anything else ends the expression (NEWLINE, `)`, ...).
                 _ => break,
@@ -843,13 +1679,46 @@ impl Parser<'_> {
             if let Infix::Index = op {
                 let open = self.bump();
                 let index = self.expr(0)?;
-                let close = self.close_bracket(open.span, "`]`", "the index")?;
+                let close =
+                    self.close_bracket(open.span, &TokenKind::RBracket, "`]`", "the index")?;
                 lhs = Expr {
                     id: self.id(),
                     span: lhs.span.to(close),
                     kind: ExprKind::Index {
                         base: Box::new(lhs),
                         index: Box::new(index),
+                    },
+                };
+                continue;
+            }
+            if let Infix::Field = op {
+                self.bump();
+                let (name, name_span) = self.field_name()?;
+                lhs = Expr {
+                    id: self.id(),
+                    span: lhs.span.to(name_span),
+                    kind: ExprKind::Field {
+                        base: Box::new(lhs),
+                        name,
+                        name_span,
+                    },
+                };
+                continue;
+            }
+            if let Infix::Method = op {
+                let arrow = self.bump().span;
+                let (name, name_span) = self.method_name(arrow)?;
+                let open = self.bump();
+                let (args, close) = self.call_args(open.span)?;
+                lhs = Expr {
+                    id: self.id(),
+                    span: lhs.span.to(close),
+                    kind: ExprKind::MethodCall {
+                        recv: Box::new(lhs),
+                        name,
+                        name_span,
+                        args,
+                        piped: None,
                     },
                 };
                 continue;
@@ -911,9 +1780,13 @@ impl Parser<'_> {
                     lhs: lhs_box,
                     rhs: rhs_box,
                 },
-                Infix::Compare | Infix::Call | Infix::Try | Infix::Index | Infix::In(_) => {
-                    unreachable!("handled above")
-                }
+                Infix::Compare
+                | Infix::Call
+                | Infix::Try
+                | Infix::Index
+                | Infix::Field
+                | Infix::Method
+                | Infix::In(_) => unreachable!("handled above"),
             };
             lhs = Expr {
                 id: self.id(),
@@ -930,6 +1803,7 @@ impl Parser<'_> {
     /// args := (arg (',' arg)* ','?)? ')'
     /// arg  := NAME '=' expr        keyword argument (S19)
     ///       | '_'                  placeholder (S1; accepted from M6)
+    ///       | '**' expr            fields of a record (S17, C1)
     ///       | expr                 positional; not after a keyword argument
     /// ```
     ///
@@ -958,6 +1832,14 @@ impl Parser<'_> {
                     if name == "_" =>
                 {
                     Arg::Placeholder(self.bump().span)
+                }
+                (TokenKind::StarStar, _) => {
+                    let start = self.bump().span;
+                    let value = self.expr(0)?;
+                    Arg::Spread {
+                        span: start.to(value.span),
+                        value,
+                    }
                 }
                 _ => {
                     let e = self.expr(0)?;
@@ -1045,15 +1927,84 @@ impl Parser<'_> {
         Ok(())
     }
 
-    /// The closing `]` of a bracket opened at `open`: E0103 when the line
-    /// (or file) ends first, else E0101 "expected `what` after `after`".
-    fn close_bracket(&mut self, open: Span, what: &str, after: &str) -> PResult<Span> {
+    /// The method name after `->`; the current token afterwards is `(`.
+    fn method_name(&mut self, arrow: Span) -> PResult<(String, Span)> {
+        let t = self.peek().clone();
+        let TokenKind::Ident(name) = t.kind else {
+            return Err(self.error(
+                Diagnostic::new(
+                    "E0101",
+                    format!(
+                        "expected a method name after `->`, found {}",
+                        t.kind.describe()
+                    ),
+                    t.span,
+                )
+                .label("expected a name here"),
+            ));
+        };
+        self.bump();
+        if self.peek().kind != TokenKind::LParen {
+            let at = self.peek().span;
+            return Err(self.error(
+                Diagnostic::new("E0101", "a method must be called", at)
+                    .label("expected `(` here")
+                    .with(arrow, "method call")
+                    .help(format!(
+                        "write `->{name}()`; for a function value, `x => x->{name}()`; to read a field, `.{name}`"
+                    )),
+            ));
+        }
+        Ok((name, t.span))
+    }
+
+    /// The name after `.`: an identifier, or a keyword (`d.match`).
+    fn field_name(&mut self) -> PResult<(String, Span)> {
+        let t = self.peek().clone();
+        let name = match t.kind {
+            TokenKind::Ident(name) => name,
+            TokenKind::Kw(k) => k.as_str().to_string(),
+            other => {
+                let d = Diagnostic::new(
+                    "E0101",
+                    format!("expected a key after `.`, found {}", other.describe()),
+                    t.span,
+                )
+                .label("expected a name here");
+                let d = match other {
+                    TokenKind::Int(n) => {
+                        d.help(format!("to index a tuple or list, write `x[{n}]`"))
+                    }
+                    _ => d.help("`d.name` is short for `d[\"name\"]`"),
+                };
+                return Err(self.error(d));
+            }
+        };
+        self.bump();
+        Ok((name, t.span))
+    }
+
+    /// The closing bracket `close` of one opened at `open`: E0103 when the
+    /// line (or file) ends first, else E0101 "expected `what` after `after`".
+    fn close_bracket(
+        &mut self,
+        open: Span,
+        close: &TokenKind,
+        what: &str,
+        after: &str,
+    ) -> PResult<Span> {
         let at = self.peek().clone();
-        if at.kind == TokenKind::RBracket {
+        if at.kind == *close {
             return Ok(self.bump().span);
         }
+        let opener = match close {
+            TokenKind::RBracket => '[',
+            TokenKind::RBrace => '{',
+            _ => '(',
+        };
         let d = if matches!(at.kind, TokenKind::Newline | TokenKind::Eof) {
-            Diagnostic::new("E0103", "unclosed `[`", open).label("opened here, never closed")
+            Diagnostic::new("E0103", format!("unclosed `{opener}`"), open)
+                .label("opened here, never closed")
         } else {
             Diagnostic::new(
                 "E0101",
@@ -1064,7 +2015,7 @@ impl Parser<'_> {
                 at.span,
             )
             .label(format!("expected {what} here"))
-            .with(open, "to close this `[`")
+            .with(open, format!("to close this `{opener}`"))
         };
         Err(self.error(d))
     }
@@ -1090,7 +2041,7 @@ impl Parser<'_> {
         }
         let first = self.expr(0)?;
         if self.peek().kind == TokenKind::Kw(Keyword::For) {
-            return self.comprehension(open, first);
+            return self.comprehension(open, None, first);
         }
         let mut items = vec![first];
         while self.peek().kind == TokenKind::Comma {
@@ -1100,7 +2051,8 @@ impl Parser<'_> {
             }
             items.push(self.expr(0)?);
         }
-        let close = self.close_bracket(open, "`,` or `]`", "a list element")?;
+        let close =
+            self.close_bracket(open, &TokenKind::RBracket, "`,` or `]`", "a list element")?;
         Ok(Expr {
             id: self.id(),
             span: open.to(close),
@@ -1108,8 +2060,62 @@ impl Parser<'_> {
         })
     }
 
-    /// The clauses of `[elem for x in xs if c …]`, starting at `for`.
-    fn comprehension(&mut self, open: Span, elem: Expr) -> PResult<Expr> {
+    /// After `{` (already consumed, at `open`): a dict literal or a dict
+    /// comprehension (S14, S15, C0).
+    ///
+    /// ```text
+    /// dict  := '{' '}' | '{' entry (',' entry)* ','? '}'
+    ///        | '{' entry clause+ '}'
+    /// entry := expr ':' expr
+    /// ```
+    fn dict(&mut self, open: Span) -> PResult<Expr> {
+        let mut entries = Vec::new();
+        while self.peek().kind != TokenKind::RBrace {
+            let key = self.expr(0)?;
+            let at = self.peek().clone();
+            if matches!(at.kind, TokenKind::Newline | TokenKind::Eof) {
+                return Err(self.error(
+                    Diagnostic::new("E0103", "unclosed `{`", open)
+                        .label("opened here, never closed"),
+                ));
+            }
+            if at.kind != TokenKind::Colon {
+                return Err(self.error(
+                    Diagnostic::new(
+                        "E0101",
+                        format!(
+                            "expected `:` after a dict key, found {}",
+                            at.kind.describe()
+                        ),
+                        at.span,
+                    )
+                    .label("expected `:` and a value here")
+                    .with(open, "in the dict starting here")
+                    .help("an entry is written `key: value`; there are no set literals"),
+                ));
+            }
+            self.bump();
+            let value = self.expr(0)?;
+            if entries.is_empty() && self.peek().kind == TokenKind::Kw(Keyword::For) {
+                return self.comprehension(open, Some(key), value);
+            }
+            entries.push((key, value));
+            if self.peek().kind != TokenKind::Comma {
+                break;
+            }
+            self.bump();
+        }
+        let close = self.close_bracket(open, &TokenKind::RBrace, "`,` or `}`", "a dict entry")?;
+        Ok(Expr {
+            id: self.id(),
+            span: open.to(close),
+            kind: ExprKind::Dict(entries),
+        })
+    }
+
+    /// The clauses of `[elem for x in xs if c …]` or (with a `key`)
+    /// `{key: elem for …}`, starting at `for`.
+    fn comprehension(&mut self, open: Span, key: Option<Expr>, elem: Expr) -> PResult<Expr> {
         let mut clauses = Vec::new();
         loop {
             match self.peek().kind {
@@ -1158,11 +2164,16 @@ impl Parser<'_> {
                 _ => break,
             }
         }
-        let close = self.close_bracket(open, "`for`, `if` or `]`", "a comprehension clause")?;
+        let (close, what) = match key {
+            Some(_) => (TokenKind::RBrace, "`for`, `if` or `}`"),
+            None => (TokenKind::RBracket, "`for`, `if` or `]`"),
+        };
+        let close = self.close_bracket(open, &close, what, "a comprehension clause")?;
         Ok(Expr {
             id: self.id(),
             span: open.to(close),
             kind: ExprKind::Comprehension {
+                key: key.map(Box::new),
                 elem: Box::new(elem),
                 clauses,
             },
@@ -1258,14 +2269,341 @@ impl Parser<'_> {
 
     /// branch := NEWLINE INDENT block | expr      (the body after a `:`)
     fn branch(&mut self) -> PResult<Expr> {
-        let indented = self.peek().kind == TokenKind::Newline
-            && self.tokens.get(self.pos + 1).map(|t| &t.kind) == Some(&TokenKind::Indent);
-        if !indented {
+        if !self.indent_follows() {
             return self.expr(0);
         }
         self.bump();
         self.bump();
         self.block()
+    }
+
+    /// ```text
+    /// match := 'match' expr ':' NEWLINE INDENT arm+ DEDENT
+    /// ```
+    ///
+    /// Errors inside an arm are recovered line by line, like in a block.
+    fn match_expr(&mut self, kw: Token) -> PResult<Expr> {
+        let subject = self.expr(0)?;
+        self.expect(&TokenKind::Colon, "`:` after the value to match")?;
+        if !self.indent_follows() {
+            let at = self.peek().clone();
+            return Err(self.error(
+                Diagnostic::new(
+                    "E0101",
+                    format!("expected indented arms, found {}", at.kind.describe()),
+                    at.span,
+                )
+                .label("expected the end of the line and indented arms")
+                .with(kw.span, "match starts here")
+                .help("write one arm per line, indented: `pattern ~> value` (a match cannot stand inside brackets)"),
+            ));
+        }
+        self.bump();
+        self.bump();
+        let arms = self.arms(&ArmShape { count: 1, of: None });
+        let end = arms.last().map_or(subject.span, |a| a.body.span);
+        Ok(Expr {
+            id: self.id(),
+            span: kw.span.to(end),
+            kind: ExprKind::Match(Box::new(Match {
+                subjects: vec![subject],
+                arms,
+                clauses: false,
+            })),
+        })
+    }
+
+    /// The clauses of fn `name` (S29, O3), up to the DEDENT: a `match` over its
+    /// required parameters.
+    fn clauses(&mut self, name: &str, name_span: Span, params: &[Param]) -> Expr {
+        let start = self.peek().span;
+        let required = || params.iter().filter(|p| p.default.is_none());
+        for p in required().filter(|p| p.name == "_") {
+            self.diags.push(
+                Diagnostic::new(
+                    "E0101",
+                    "a parameter of a fn with clauses needs a name",
+                    p.span,
+                )
+                .label("`_` cannot be matched")
+                .help("write `_` in the clauses instead"),
+            );
+        }
+        let subjects: Vec<Expr> = required()
+            .map(|p| Expr {
+                id: self.id(),
+                span: p.span,
+                kind: ExprKind::Name(p.name.clone()),
+            })
+            .collect();
+        let arms = self.arms(&ArmShape {
+            count: subjects.len(),
+            of: Some((name, name_span)),
+        });
+        let end = arms.last().map_or(start, |a| a.body.span);
+        Expr {
+            id: self.id(),
+            span: start.to(end),
+            kind: ExprKind::Match(Box::new(Match {
+                subjects,
+                arms,
+                clauses: true,
+            })),
+        }
+    }
+
+    /// arm+ DEDENT, or clause+ DEDENT.
+    fn arms(&mut self, shape: &ArmShape) -> Vec<Arm> {
+        let mut arms = Vec::new();
+        loop {
+            match self.peek().kind {
+                TokenKind::Dedent => {
+                    self.bump();
+                    break;
+                }
+                TokenKind::Eof => break,
+                TokenKind::Newline => {
+                    self.bump();
+                }
+                _ => match self.arm(shape) {
+                    Ok(arm) => arms.push(arm),
+                    Err(Failed) => self.sync_line(),
+                },
+            }
+        }
+        arms
+    }
+
+    /// arm := pattern (',' pattern)* ('if' expr)? '~>' branch
+    fn arm(&mut self, shape: &ArmShape) -> PResult<Arm> {
+        let first = self.peek().clone();
+        match (&shape.of, first.kind == TokenKind::Bar) {
+            (Some(_), true) => {
+                self.bump();
+            }
+            (None, false) => {}
+            (Some((name, _)), false) => {
+                return Err(self.error(
+                    Diagnostic::new(
+                        "E0101",
+                        format!("expected `|`, found {}", first.kind.describe()),
+                        first.span,
+                    )
+                    .label("every clause starts with `|`")
+                    .help(format!(
+                        "the body of `{name}` is either clauses or a block, not both"
+                    )),
+                ));
+            }
+            (None, true) => {
+                return Err(self.error(
+                    Diagnostic::new("E0101", "expected a pattern, found `|`", first.span)
+                        .label("remove this `|`")
+                        .help("only the clauses of a fn start with `|`"),
+                ));
+            }
+        }
+        let mut patterns = vec![self.pattern()?];
+        while self.peek().kind == TokenKind::Comma {
+            self.bump();
+            patterns.push(self.pattern()?);
+        }
+        if patterns.len() != shape.count {
+            let span = patterns[0].span.to(patterns[patterns.len() - 1].span);
+            self.wrong_pattern_count(span, patterns.len(), shape);
+        }
+        let guard = if self.peek().kind == TokenKind::Kw(Keyword::If) {
+            self.bump();
+            Some(self.expr(0)?)
+        } else {
+            None
+        };
+        if self.peek().kind != TokenKind::SquigArrow {
+            return Err(self.after_pattern(guard.is_some()));
+        }
+        self.bump();
+        let body = self.branch()?;
+        self.end_of_line()?;
+        Ok(Arm {
+            patterns,
+            guard,
+            body,
+        })
+    }
+
+    /// E0605.
+    fn wrong_pattern_count(&mut self, span: Span, found: usize, shape: &ArmShape) {
+        let ArmShape { count, of } = shape;
+        let s = if *count == 1 { "" } else { "s" };
+        let mut d = Diagnostic::new(
+            "E0605",
+            format!("expected {count} pattern{s}, found {found}"),
+            span,
+        )
+        .label("wrong number of patterns");
+        if let Some((_, name_span)) = of {
+            d = d.with(
+                *name_span,
+                format!("has {count} parameter{s} without a default"),
+            );
+            d = match count {
+                0 => d.help("only parameters without a default can be matched"),
+                _ => d.help("clauses match the parameters without a default, in order"),
+            };
+        }
+        self.diags.push(d);
+    }
+
+    /// Something else than `~>` after a pattern or guard.
+    fn after_pattern(&mut self, guarded: bool) -> Failed {
+        let t = self.peek().clone();
+        if t.kind == TokenKind::Bar {
+            return self.error(
+                Diagnostic::new("E0009", "`|` in patterns is not supported yet", t.span)
+                    .label("not implemented in this version of valo")
+                    .help("write one arm for each pattern; for types, `n: int | none` works"),
+            );
+        }
+        let mut d = Diagnostic::new(
+            "E0101",
+            format!("expected `~>`, found {}", t.kind.describe()),
+            t.span,
+        )
+        .label("expected `~>` here");
+        if !guarded && t.kind != TokenKind::Newline {
+            d = d.help("a pattern is a literal, a name, `_`, `n: type`, `ok(…)` or `err(…)`; to compare with an expression, use a guard: `n if n == … ~> …`");
+        }
+        self.error(d)
+    }
+
+    /// ```text
+    /// pattern := '_' | NAME | ('_' | NAME) ':' type
+    ///          | ('ok' | 'err') '(' pattern ')'
+    ///          | '-'? (INT | FLOAT) | STRING | 'true' | 'false' | 'none' | '(' ')'
+    /// ```
+    fn pattern(&mut self) -> PResult<Pattern> {
+        self.enter()?;
+        let r = self.pattern_inner();
+        self.depth -= 1;
+        r
+    }
+
+    fn pattern_inner(&mut self) -> PResult<Pattern> {
+        let t = self.peek().clone();
+        let next = self.tokens.get(self.pos + 1).map(|t| t.kind.clone());
+        let (span, kind) = match (&t.kind, next) {
+            (TokenKind::Ident(n), Some(TokenKind::LParen)) => {
+                if n != "ok" && n != "err" {
+                    return Err(self.error(
+                        Diagnostic::new("E0101", format!("`{n}(…)` is not a pattern"), t.span)
+                            .label("only `ok(…)` and `err(…)` can be matched")
+                            .help("match any value and test it in a guard: `x if … ~> …`"),
+                    ));
+                }
+                self.bump();
+                let open = self.bump().span;
+                let inner = Box::new(self.pattern()?);
+                let close = match self.peek().kind {
+                    TokenKind::Newline | TokenKind::Eof => {
+                        return Err(self.error(
+                            Diagnostic::new("E0103", "unclosed `(`", open)
+                                .label("opened here, never closed"),
+                        ));
+                    }
+                    _ => self.expect(&TokenKind::RParen, "`)`")?.span,
+                };
+                let kind = match n.as_str() {
+                    "ok" => PatternKind::Ok(inner),
+                    _ => PatternKind::Err(inner),
+                };
+                (t.span.to(close), kind)
+            }
+            (TokenKind::Ident(n), next) => {
+                let name = (n != "_").then(|| n.clone());
+                self.bump();
+                if next == Some(TokenKind::Colon) {
+                    self.bump();
+                    let ty = self.type_expr()?;
+                    let kind = PatternKind::Type {
+                        name,
+                        name_span: t.span,
+                        ty,
+                    };
+                    let end = self.tokens[self.pos - 1].span;
+                    (t.span.to(end), kind)
+                } else {
+                    (t.span, name.map_or(PatternKind::Wild, PatternKind::Bind))
+                }
+            }
+            (TokenKind::LParen, Some(TokenKind::RParen))
+            | (
+                TokenKind::Int(_)
+                | TokenKind::Float(_)
+                | TokenKind::StrStart
+                | TokenKind::Kw(Keyword::True | Keyword::False | Keyword::None),
+                _,
+            )
+            | (TokenKind::Minus, Some(TokenKind::Int(_) | TokenKind::Float(_))) => {
+                let literal = self.pattern_literal()?;
+                (literal.span, PatternKind::Literal(literal))
+            }
+            (TokenKind::LBracket | TokenKind::LBrace | TokenKind::LParen, _) => {
+                let what = match t.kind {
+                    TokenKind::LBracket => "list",
+                    TokenKind::LParen => "tuple",
+                    _ => "dict",
+                };
+                return Err(self.error(
+                    Diagnostic::new(
+                        "E0009",
+                        format!("{what} patterns are not supported yet"),
+                        t.span,
+                    )
+                    .label("not implemented in this version of valo"),
+                ));
+            }
+            _ => {
+                return Err(self.error(
+                    Diagnostic::new(
+                        "E0101",
+                        format!("expected a pattern, found {}", t.kind.describe()),
+                        t.span,
+                    )
+                    .label("expected a pattern here"),
+                ));
+            }
+        };
+        Ok(Pattern {
+            id: self.id(),
+            span,
+            kind,
+        })
+    }
+
+    /// A literal in a pattern (the current token starts one).
+    fn pattern_literal(&mut self) -> PResult<Expr> {
+        let t = self.bump();
+        if t.kind != TokenKind::Minus {
+            self.pos -= 1;
+            let literal = self.prefix()?;
+            if let ExprKind::Interp(_) = literal.kind {
+                return Err(self.error(
+                    Diagnostic::new("E0101", "a string pattern cannot interpolate", literal.span)
+                        .label("not a fixed text")
+                        .help("use a guard: `s if s == \"…\" ~> …`"),
+                ));
+            }
+            return Ok(literal);
+        }
+        let operand = self.prefix()?;
+        Ok(Expr {
+            id: self.id(),
+            span: t.span.to(operand.span),
+            kind: ExprKind::Unary {
+                op: UnaryOp::Neg,
+                operand: Box::new(operand),
+            },
+        })
     }
 
     /// block := item+ DEDENT   (after NEWLINE INDENT; value = last item)
@@ -1286,7 +2624,7 @@ impl Parser<'_> {
                 TokenKind::Newline => {
                     self.bump();
                 }
-                _ => match self.item() {
+                _ => match self.item(false) {
                     Ok(item) => items.push(item),
                     Err(Failed) => {
                         failed = true;
@@ -1314,8 +2652,10 @@ impl Parser<'_> {
             Item::Expr(e) => e.span,
             Item::Let(b) => b.name_span,
             Item::Fn(d) => d.span,
+            Item::Def(_) => unreachable!("`item` rejects a def in a block"),
         };
         let span = match last {
+            Item::Def(_) => unreachable!("`item` rejects a def in a block"),
             Item::Expr(e) => first_span.to(e.span),
             Item::Fn(d) => {
                 self.diags.push(
@@ -1507,6 +2847,26 @@ impl Parser<'_> {
         })
     }
 
+    /// `(first,` … (S14, C0): the rest of a tuple, whose `(` is at `open`; the
+    /// current token is the comma.
+    fn tuple(&mut self, open: Span, first: Expr) -> PResult<Expr> {
+        let mut items = vec![first];
+        while self.peek().kind == TokenKind::Comma {
+            self.bump();
+            if self.peek().kind == TokenKind::RParen {
+                break;
+            }
+            items.push(self.expr(0)?);
+        }
+        let close =
+            self.close_bracket(open, &TokenKind::RParen, "`,` or `)`", "a tuple element")?;
+        Ok(Expr {
+            id: self.id(),
+            span: open.to(close),
+            kind: ExprKind::Tuple(items),
+        })
+    }
+
     /// Prefix position: literals, `()`, names, `-x`, `not x`, `if`,
     /// `assert`, parenthesised groups, lambdas.
     /// EXTEND: strings (M7) and list literals (M8) start here.
@@ -1539,10 +2899,24 @@ impl Parser<'_> {
                 };
                 self.lambda_rest(t.span, vec![param])
             }
+            TokenKind::Ident(name) if self.peek().kind == TokenKind::ColonColon => {
+                let path = self.path(name, t.span)?;
+                Ok(Expr {
+                    id: self.id(),
+                    span: path.span(),
+                    kind: ExprKind::Path(path),
+                })
+            }
             TokenKind::Ident(name) => Ok(Expr {
                 id: self.id(),
                 span: t.span,
                 kind: ExprKind::Name(name),
+            }),
+            // The hidden parameter of the method around (E0702 elsewhere).
+            TokenKind::Kw(Keyword::SelfValue) => Ok(Expr {
+                id: self.id(),
+                span: t.span,
+                kind: ExprKind::Name(SELF.to_string()),
             }),
             TokenKind::Kw(Keyword::Not) => {
                 let operand = self.expr(PREFIX_NOT_BP)?;
@@ -1553,8 +2927,10 @@ impl Parser<'_> {
                 })
             }
             TokenKind::Kw(Keyword::If) => self.if_expr(t),
+            TokenKind::Kw(Keyword::Match) => self.match_expr(t),
             TokenKind::StrStart => self.string(t.span),
             TokenKind::LBracket => self.list(t.span),
+            TokenKind::LBrace => self.dict(t.span),
             TokenKind::Kw(Keyword::None) => Ok(Expr {
                 id: self.id(),
                 span: t.span,
@@ -1601,45 +2977,23 @@ impl Parser<'_> {
                 // No AST node is created for the parentheses themselves; the
                 // tree shape already records the grouping.
                 let mut inner = self.expr(0)?;
-                let close = self.peek().clone();
-                if close.kind == TokenKind::RParen {
-                    self.bump();
-                    inner.span = t.span.to(close.span);
-                    return Ok(inner);
+                if self.peek().kind == TokenKind::Comma {
+                    return self.tuple(t.span, inner);
                 }
-                let d = if matches!(close.kind, TokenKind::Newline | TokenKind::Eof) {
-                    Diagnostic::new("E0103", "unclosed `(`", t.span)
-                        .label("opened here, never closed")
-                } else {
-                    Diagnostic::new(
-                        "E0101",
-                        format!("expected `)`, found {}", close.kind.describe()),
-                        close.span,
-                    )
-                    .label("expected `)` here")
-                    .with(t.span, "to close this `(`")
-                };
-                Err(self.error(d))
+                let close =
+                    self.close_bracket(t.span, &TokenKind::RParen, "`)`", "the expression")?;
+                inner.span = t.span.to(close);
+                Ok(inner)
             }
             // Valid syntax of later milestones: report "not supported yet".
-            TokenKind::Kw(
-                Keyword::Def
-                | Keyword::Match
-                | Keyword::Import
-                | Keyword::From
-                | Keyword::Test
-                | Keyword::Mock,
-            )
-            | TokenKind::LBrace => {
-                let what = match &t.kind {
-                    TokenKind::LBrace => "dict literals are".to_string(),
-                    other => format!("`{other}` is"),
-                };
-                Err(self.error(
-                    Diagnostic::new("E0009", format!("{what} not supported yet"), t.span)
-                        .label("not implemented in this version of valo"),
-                ))
-            }
+            TokenKind::Kw(Keyword::Test | Keyword::Mock) => Err(self.error(
+                Diagnostic::new(
+                    "E0009",
+                    format!("`{}` is not supported yet", t.kind),
+                    t.span,
+                )
+                .label("not implemented in this version of valo"),
+            )),
             other => {
                 // Do not swallow line structure while reporting: step back so
                 // `sync_line` sees the NEWLINE/INDENT/DEDENT we just consumed.
@@ -1703,12 +3057,48 @@ mod tests {
     }
 
     #[test]
+    fn imports() {
+        assert_eq!(
+            parse_ok(
+                "import fs\n\nimport ./lib/json as j\nimport ../up\nimport ../../a/test as t\n\
+                 from ./a import b, c as d,\nprint(1)\n"
+            ),
+            "(import fs)\n(import ./lib/json as j)\n(import ../up)\n(import ../../a/test as t)\n\
+             (from ./a import b (c as d))\n(expr (call print 1))\n"
+        );
+    }
+
+    #[test]
+    fn matches() {
+        assert_eq!(
+            parse_ok(
+                "match f(x):\n    -1 ~> a\n    n: int | none if n > 2 ~> b\n    ok(err(_: str)) ~>\n        \
+                 let y = 1\n        y\n    _ ~> c\nd\n"
+            ),
+            "(expr (match (call f x) (arm (neg 1) a) (arm (n : (| int none)) (if (> n 2)) b) \
+             (arm (ok (err (_ : str))) (block (let y 1) (expr y))) (arm _ c)))\n(expr d)\n"
+        );
+    }
+
+    #[test]
+    fn clauses() {
+        assert_eq!(
+            parse_ok(
+                "fn f(a: int, b: int, k: int = 1) -> int\n    | 0, _ ~> 1\n    | a, n: int if n > k ~>\n        \
+                 let y = a\n        y\n\nf(1, 2)\n"
+            ),
+            "(fn f ((a : int) (b : int) (k : int = 1)) -> int (clauses a b (arm 0 _ 1) \
+             (arm a (n : int) (if (> n k)) (block (let y a) (expr y)))))\n(expr (call f 1 2))\n"
+        );
+    }
+
+    #[test]
     fn errors_recover_per_line() {
         assert_eq!(parse_codes("1 +\n2 2\n3\n(1"), ["E0101", "E0101", "E0103"]);
         assert_eq!(parse_codes("  1"), ["E0101"]);
         assert_eq!(
-            parse_codes("{1}\nx.y\n[a for (a, b) in y]"),
-            ["E0009", "E0009", "E0009"]
+            parse_codes("{1}\nx.1\n[a for (a, b) in y]"),
+            ["E0101", "E0101", "E0009"]
         );
         assert_eq!(
             parse_codes("let = 1\nlet x 1\nlet y: = 2\n1 + let"),
@@ -1773,7 +3163,7 @@ mod tests {
     #[test]
     fn let_and_annotations() {
         insta::assert_snapshot!(parse_ok(
-            "let a = 1\nlet b: int = a + 2\nlet xs: list[int] = b\nlet r: int | none ! error = a\n\
+            "let a = 1\nlet b: int = a + 2\nlet xs: list[int] = b\nlet r: int | none ! err = a\n\
              let f: (int, int) -> int = a\nlet g: () -> str = a\nlet h: int -> int -> int = a\n\
              let t: (int, dict[str, (int,)]) = a\na * b"
         ));
@@ -1787,7 +3177,7 @@ mod tests {
             "x => x + 1\n(a, b: int) => a * b |> f\n() => read_line()\n(x) => (y) => x\n\
              map(xs, x => x * 2)\n(1 + 2)\n(a)\n\
              let sq = x =>\n    let y = x * x\n    y\n\
-             fn outer(a: int) -> int:\n    fn inner(b: int) -> int = a + b\n    inner(1)"
+             fn outer(a: int) -> int\n    fn inner(b: int) -> int = a + b\n    inner(1)"
         ));
     }
 
@@ -1834,6 +3224,107 @@ mod tests {
     }
 
     #[test]
+    fn type_definitions() {
+        assert_eq!(
+            parse_ok(
+                "def ids as list[int] | none\npub def disk as\n    host: str\n\n    used: int = 1 + 1\n\
+                 disk(**d, used=2)"
+            ),
+            "(def ids (| (list int) none))\n\
+             (pub (def disk (record (host : str) (used : int = (+ 1 1)))))\n\
+             (expr (call disk **d used=2))\n"
+        );
+        // The line after a broken def is parsed normally.
+        for src in [
+            "def f[T] as\n    x: T\n",
+            "def f as\n    | up(x: int)\n    | down\n",
+            "def f as up(x: int) | down\n",
+        ] {
+            assert_eq!(
+                parse_codes(&format!("{src}1 +")),
+                ["E0009", "E0101"],
+                "{src}"
+            );
+        }
+        for src in [
+            "def\n",
+            "def 1 as int\n",
+            "def f\n",
+            "def f as\n",
+            "def f as\n    1\n",
+        ] {
+            assert_eq!(
+                parse_codes(&format!("{src}1 +")),
+                ["E0101", "E0101"],
+                "{src}"
+            );
+        }
+        assert_eq!(
+            parse_codes("def f as\n    x\n    y = 1\n"),
+            ["E0410", "E0410"]
+        );
+        assert_eq!(parse_codes("let x = def\n"), ["E0101"]);
+        assert_eq!(
+            parse_ok(
+                "def f as\n    x: int\n    fn m(n: int) -> int\n        self.x\n    fn k() -> int = 1\n\
+                 def g as list[int]\n    fn m() -> int = self[0]\n1\na->b(1)->c().d\nx |> a->b(_, k=2)"
+            ),
+            "(def f (record (x : int)) (fn m ((self : f) (n : int)) -> int (block (expr (. self x)))) \
+             (fn k ((self : f)) -> int 1))\n\
+             (def g (class (list int)) (fn m ((self : g)) -> int (index self 0)))\n(expr 1)\n\
+             (expr (. (-> (-> a b 1) c) d))\n(expr (|> x (-> a b _ k=2)))\n"
+        );
+        for (src, codes) in [
+            (
+                "def f as int\n    x: int\n    fn m() -> int = 1\n",
+                &["E0101"][..],
+            ),
+            ("def f as int\n    pub fn m() -> int = 1\n", &["E0101"]),
+            ("def f as int\n    overload fn m() -> int = 1\n", &["E0603"]),
+            (
+                "def f as int\n    fn m(self, n: int) -> int = 1\n",
+                &["E0702"],
+            ),
+            (
+                "def f as int\n    fn m() -> int:\n        1\n    fn k() -> int = 1 +\n",
+                &["E0101", "E0101"],
+            ),
+            ("a->b\na->1()\n", &["E0101", "E0101"]),
+        ] {
+            let mut want = codes.to_vec();
+            want.push("E0101");
+            assert_eq!(parse_codes(&format!("{src}1 +")), want, "{src}");
+        }
+    }
+
+    #[test]
+    fn tuples_dicts_and_fields() {
+        assert_eq!(
+            parse_ok(
+                "(1,)\n(1, (2))\n((a, b) => a, c)\n{}\n{\"a\": 1, k: {},}\n{k: v for k in ks if k}"
+            ),
+            "(expr (tuple 1))\n(expr (tuple 1 2))\n(expr (tuple (lambda ((a) (b)) a) c))\n\
+             (expr (dict))\n(expr (dict \"a\": 1 k: (dict)))\n\
+             (expr (dict-comp k: v (for k ks) (if k)))\n"
+        );
+        assert_eq!(
+            parse_ok("a.b.match[0].c(1).d?\n-a.b\nx |> a.f(1)\n\"{a.b}{{}}{{1: \"}\"}}\""),
+            "(expr (? (. (call (. (index (. (. a b) match) 0) c) 1) d)))\n(expr (neg (. a b)))\n\
+             (expr (|> x (call (. a f) 1)))\n\
+             (expr (interp (. a b) (dict) (dict 1: \"}\")))\n"
+        );
+        assert_eq!(parse_codes("{1: 2"), ["E0103"]);
+        assert_eq!(parse_codes("{1"), ["E0103"]);
+        assert_eq!(parse_codes("{1: 2, **d}"), ["E0101"]);
+        assert_eq!(parse_codes("{1: 2, 3: 4 for x in xs}"), ["E0101"]);
+        assert_eq!(parse_codes("(1, 2"), ["E0103"]);
+        assert_eq!(parse_codes("(1, 2]"), ["E0101"]);
+        assert_eq!(parse_codes("(,)"), ["E0101"]);
+        assert_eq!(parse_codes("x."), ["E0101"]);
+        assert_eq!(parse_codes("x.\"a\""), ["E0101"]);
+    }
+
+    #[test]
     fn list_errors() {
         assert_eq!(parse_codes("[1, 2"), ["E0103"]);
         assert_eq!(parse_codes("[1 2]"), ["E0101"]);
@@ -1858,7 +3349,7 @@ mod tests {
     fn functions_and_calls() {
         insta::assert_snapshot!(parse_ok(
             "fn add(x: int, y: int) -> int = x + y\n\
-             fn fact(n: int) -> int:\n    if n <= 1: 1\n    else: n * fact(n - 1)\n\
+             fn fact(n: int) -> int\n    if n <= 1: 1\n    else: n * fact(n - 1)\n\
              fn first[T, U](xs: list[T], f: T -> U,) -> T | none =\n    g(xs)\n\
              fn unit() -> () = ()\n\
              f()\nf(1)(2, 3,)\n-f(x) ** 2\nadd(\n    1,\n    2,\n)\n\
@@ -1872,13 +3363,26 @@ mod tests {
     fn function_errors() {
         // Missing annotations are reported, and parsing goes on.
         assert_eq!(
-            parse_codes("fn f(x, y: int):\n    x\nfn g(a: int) = a\n1 +"),
+            parse_codes("fn f(x, y: int)\n    x\nfn g(a: int) = a\n1 +"),
             ["E0410", "E0410", "E0410", "E0101"]
         );
         assert_eq!(parse_codes("fn (x: int) -> int = x"), ["E0101"]);
         assert_eq!(parse_codes("fn f(x: int) -> int x"), ["E0101"]);
         assert_eq!(parse_codes("fn f(1) -> int = 1"), ["E0101"]);
         assert_eq!(parse_codes("fn f() -> int =\n    1\n    2"), ["E0101"]);
+        // `:` after the header is reserved (S2): one error, and the body is
+        // still parsed, so the lines below do not cascade.
+        assert_eq!(
+            parse_codes("fn f() -> int:\n    let a = 1\n    a\n1 +"),
+            ["E0101", "E0101"]
+        );
+        assert_eq!(parse_codes("fn f() -> int: 1\nf()"), ["E0101"]);
+        assert_eq!(parse_codes("fn f():\n    1"), ["E0410", "E0101"]);
+        // A header without a body (reserved for declarations).
+        assert_eq!(parse_codes("fn f() -> int\nf()"), ["E0101"]);
+        assert_eq!(parse_codes("fn f() -> int"), ["E0101"]);
+        // A missing return type is reported when the body starts below.
+        assert_eq!(parse_codes("fn f(x: int)\n    x"), ["E0410"]);
         assert_eq!(parse_codes("f(1 2)"), ["E0101"]);
         assert_eq!(parse_codes("f(a=1, 2)"), ["E0101"]);
         assert_eq!(parse_codes("f(1"), ["E0103"]);

@@ -1,0 +1,8 @@
+# What is wrong, and where.
+import fs
+import json
+each(fs::read("bad.txt")?->lines(), s => print(json::parse(s)))
+print(json::parse("[1,\n 2,\n x]"))
+# Only an object is a `json`.
+each(["[1]", "null", "1.5", "true", "\"a\""], s => print(json::new(s)))
+print(json::parse(reduce(range(200), "", (a, _) => a + "[")))

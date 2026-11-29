@@ -1,0 +1,5 @@
+let n = 5
+print(flaot::parse("1"))
+print(json::parse("1"))
+print(n::parse("1"))
+fn f(x: json::value) -> int = 1

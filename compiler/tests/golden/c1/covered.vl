@@ -1,0 +1,10 @@
+def circle as
+    r: float
+def shape as circle | int
+let x = circle(r=1.0)
+match x:
+    _: shape ~> 1
+    _: circle ~> 2
+    _ ~> 3
+fn f(s: shape) -> int = 1
+overload fn f(s: circle | str) -> int = 2

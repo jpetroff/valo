@@ -1,14 +1,14 @@
 ---
 source: compiler/src/codegen.rs
-expression: "disasm(\"fn loop(n: int, acc: int) -> int:\\n    if n == 0: acc\\n    elif n < 0: loop(-n, acc)\\n    \\\n             else:\\n        let m = n - 1\\n        loop(m, acc + 1)\\n\\\n             fn g(n: int) -> int = 1 + loop(n, 0)\\nprint(g(3))\")"
+expression: "disasm(\"fn loop(n: int, acc: int) -> int\\n    if n == 0: acc\\n    elif n < 0: loop(-n, acc)\\n    \\\n             else:\\n        let m = n - 1\\n        loop(m, acc + 1)\\n\\\n             fn g(n: int) -> int = 1 + loop(n, 0)\\nprint(g(3))\")"
 ---
 function <main> arity=0 regs=3 consts=0 protos=2   ; t.vl:1:1
   0000  [1:4]   CLOSURE   0 0      ; <fn loop/2>
-  0001  [1:4]   SETGLOBAL 0 32     ; loop
+  0001  [1:4]   SETGLOBAL 0 53     ; loop
   0002  [7:4]   CLOSURE   0 1      ; <fn g/1>
-  0003  [7:4]   SETGLOBAL 0 33     ; g
+  0003  [7:4]   SETGLOBAL 0 54     ; g
   0004  [8:1]   GETGLOBAL 0 0      ; print
-  0005  [8:7]   GETGLOBAL 1 33     ; g
+  0005  [8:7]   GETGLOBAL 1 54     ; g
   0006  [8:9]   LOADI     2 3
   0007  [8:7]   CALL      1 1
   0008  [8:1]   CALL      0 1
@@ -31,7 +31,7 @@ constants: (none)
     0011  [3:10]  LT        2 2 3
     0012  [3:10]  TEST      2 0
     0013  [3:10]  JMP       6        ; to 20
-    0014  [3:17]  GETGLOBAL 2 32     ; loop
+    0014  [3:17]  GETGLOBAL 2 53     ; loop
     0015  [3:23]  MOVE      3 0
     0016  [3:22]  NEG       3 3
     0017  [3:26]  MOVE      4 1
@@ -40,7 +40,7 @@ constants: (none)
     0020  [5:17]  MOVE      3 0
     0021  [5:21]  LOADI     4 1
     0022  [5:17]  SUB       3 3 4
-    0023  [6:9]   GETGLOBAL 4 32     ; loop
+    0023  [6:9]   GETGLOBAL 4 53     ; loop
     0024  [6:14]  MOVE      5 3
     0025  [6:17]  MOVE      6 1
     0026  [6:23]  LOADI     7 1
@@ -55,7 +55,7 @@ constants: (none)
   function g arity=1 regs=5 consts=0 protos=0 -> int   ; t.vl:7:4
     0000  [7:6]   CHECKTYPE 0 0      ; parameter n of g: int
     0001  [7:23]  LOADI     1 1
-    0002  [7:27]  GETGLOBAL 2 32     ; loop
+    0002  [7:27]  GETGLOBAL 2 53     ; loop
     0003  [7:32]  MOVE      3 0
     0004  [7:35]  LOADI     4 0
     0005  [7:27]  CALL      2 2

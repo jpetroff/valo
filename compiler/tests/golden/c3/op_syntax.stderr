@@ -1,0 +1,54 @@
+error[E0101]: `+` cannot be defined here
+   ╭─[ op_syntax.vl:1:4 ]
+   │
+ 1 │ fn +(a: int) -> int = a
+   │    ┬  
+   │    ╰── expected a name
+   │ 
+   │ Help: operators are methods: define them in the block of a `def`
+───╯
+error[E0101]: `==` cannot be defined here
+   ╭─[ op_syntax.vl:4:8 ]
+   │
+ 4 │     fn ==(other: vec) -> bool = true
+   │        ─┬  
+   │         ╰── expected a name
+   │ 
+   │ Help: `==` and `!=` compare all fields of a value; that cannot be changed
+───╯
+error[E0101]: `>` cannot be defined here
+   ╭─[ op_syntax.vl:5:8 ]
+   │
+ 5 │     fn >(other: vec) -> bool = true
+   │        ┬  
+   │        ╰── expected a name
+   │ 
+   │ Help: `a > b` is `b < a`, and `a >= b` is `b <= a`: define `<` and `<=`
+───╯
+error[E0101]: operator `-` needs one parameter
+   ╭─[ op_syntax.vl:6:8 ]
+   │
+ 6 │     fn -() -> vec = self
+   │        ┬  
+   │        ╰── the right operand
+   │ 
+   │ Help: the left operand is `self`
+───╯
+error[E0101]: operator `*` needs one parameter
+   ╭─[ op_syntax.vl:7:8 ]
+   │
+ 7 │     fn *(k: int, n: int) -> vec = self
+   │        ┬  
+   │        ╰── the right operand
+   │ 
+   │ Help: the left operand is `self`
+───╯
+error[E0101]: operator `/` needs one parameter
+   ╭─[ op_syntax.vl:8:8 ]
+   │
+ 8 │     fn /(k: int = 1) -> vec = self
+   │        ┬  
+   │        ╰── the right operand
+   │ 
+   │ Help: the left operand is `self`
+───╯

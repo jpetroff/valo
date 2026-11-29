@@ -1,0 +1,8 @@
+fn f(x: int, why: str = "w") -> int = x
+overload fn f(x: list[int], why: str = "w") -> int = len(x)
+fn g(x: any) -> int = f(x)
+fn h(x: any) -> int
+    let r = g(x)
+    r
+print(h([1]))
+print(h("a"))

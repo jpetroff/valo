@@ -1,0 +1,81 @@
+error[E0504]: two modules are called `m`
+   ╭─[ collision.vl:2:8 ]
+   │
+ 2 │ import ./other/m
+   │        ────┬────  
+   │            ╰────── second import
+   │
+   ├─[ collision.vl:2:8 ]
+   │
+ 1 │ import ./m
+   │        ─┬─  
+   │         ╰─── first imported here
+   │ 
+   │ Help: give this one another name: `import ./other/m as …`
+───╯
+error[E0504]: a module cannot be called `int`
+   ╭─[ collision.vl:3:15 ]
+   │
+ 3 │ import ./m as int
+   │               ─┬─  
+   │                ╰─── this is the name of a built-in type
+   │ 
+   │ Help: give this one another name: `import ./m as …`
+───╯
+error[E0504]: the imported name `print` is already taken
+   ╭─[ collision.vl:4:17 ]
+   │
+ 4 │ from ./m import print, own, f as map
+   │                 ──┬──  
+   │                   ╰──── this is the name of a built-in function
+   │ 
+   │ Help: import it under another name: `from ./m import print as …`
+───╯
+error[E0504]: the imported name `own` is already taken
+   ╭─[ collision.vl:4:24 ]
+   │
+ 4 │ from ./m import print, own, f as map
+   │                        ─┬─  
+   │                         ╰─── imported here
+   │ 
+ 9 │ fn own() -> int = 1
+   │    ─┬─  
+   │     ╰─── a fn of this file
+   │ 
+   │ Help: import it under another name: `from ./m import own as …`
+───╯
+error[E0504]: the imported name `map` is already taken
+   ╭─[ collision.vl:4:34 ]
+   │
+ 4 │ from ./m import print, own, f as map
+   │                                  ─┬─  
+   │                                   ╰─── this is the name of a built-in function
+   │ 
+   │ Help: import it under another name: `from ./m import f as …`
+───╯
+error[E0504]: the imported name `f` is already taken
+   ╭─[ collision.vl:6:23 ]
+   │
+ 6 │ from ./other/m import f
+   │                       ┬  
+   │                       ╰── second import
+   │
+   ├─[ collision.vl:6:23 ]
+   │
+ 5 │ from ./m import f
+   │                 ┬  
+   │                 ╰── first imported here
+   │ 
+   │ Help: import it under another name: `from ./other/m import f as …`
+───╯
+error[E0504]: the imported name `unwrap` is already taken
+   ╭─[ collision.vl:7:8 ]
+   │
+ 7 │ import ./unwrap
+   │        ────┬───  
+   │            ╰───── this is the name of a built-in function
+   │ 
+   │ Help 1: the module exports its own name, so importing it also defines `unwrap`
+   │ 
+   │ Help 2: give this one another name: `import ./unwrap as …`
+───╯

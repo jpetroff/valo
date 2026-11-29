@@ -1,0 +1,50 @@
+error[E0101]: `pub` and `overload` do not go together
+   ╭─[ bad_syntax.vl:2:1 ]
+   │
+ 2 │ pub overload fn f(x: str) -> int = 1
+   │ ─┬─  
+   │  ╰─── remove this `pub`
+   │ 
+   │ Help: a family is exported as a whole: write `pub` before its first `fn`
+───╯
+error[E0101]: `pub` and `overload` do not go together
+   ╭─[ bad_syntax.vl:3:10 ]
+   │
+ 3 │ overload pub fn f(x: float) -> int = 1
+   │          ─┬─  
+   │           ╰─── remove this `pub`
+   │ 
+   │ Help: a family is exported as a whole: write `pub` before its first `fn`
+───╯
+error[E0101]: expected `fn` after `overload`, found keyword `let`
+   ╭─[ bad_syntax.vl:4:10 ]
+   │
+ 4 │ overload let x = 1
+   │          ─┬─  
+   │           ╰─── expected `fn` here
+───╯
+error[E0101]: expected `fn` after `overload`, found end of line
+   ╭─[ bad_syntax.vl:5:9 ]
+   │
+ 5 │ overload
+   │         ┬  
+   │         ╰── expected `fn` here
+───╯
+error[E0101]: expected a name after `let`, found keyword `overload`
+   ╭─[ bad_syntax.vl:6:5 ]
+   │
+ 6 │ let overload = 1
+   │ ─┬─ ────┬───  
+   │  ╰──────────── binding starts here
+   │         │     
+   │         ╰───── expected a name here
+───╯
+error[E0603]: `overload fn` is only allowed at the top level
+   ╭─[ bad_syntax.vl:9:5 ]
+   │
+ 9 │     overload fn h(x: str) -> int = 1
+   │     ────┬───  
+   │         ╰───── this fn belongs to a block
+   │ 
+   │ Help: define the family at the top level of the file
+───╯

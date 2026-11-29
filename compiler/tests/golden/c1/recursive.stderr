@@ -1,0 +1,9 @@
+error[R0204]: binding bad: expected value, but element ["a"][2] is function (<fn <lambda@25:31>/1>)
+    ╭─[ recursive.vl:25:18 ]
+    │
+ 25 │ let bad: value = {"a": [1, 2, x => x]}
+    │                  ──────────┬──────────  
+    │                            ╰──────────── does not match the annotation
+────╯
+stack trace (most recent call first):
+  0: <main> at recursive.vl:25:18

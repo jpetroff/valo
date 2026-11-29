@@ -1,0 +1,8 @@
+from ./shapes/square import area, side as s, name,
+from ./shapes/circle import area as circle_area
+
+print(area(3))
+print(s)
+print(name)
+print(circle_area(2))
+print(area(s) |> circle_area)

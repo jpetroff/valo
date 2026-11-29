@@ -1,0 +1,35 @@
+# E0404: an argument of a known type that can never fit.
+def disk as
+    host: str
+    fn to(other: disk, n: int = 0) -> int = n
+fn f(n: int) -> str = str(n)
+let s = f(1)
+f(s)
+f([1, 2])
+f("a{s}")
+f(1.5 * 2.0)
+let d = disk(host="a")
+f(d)
+f(d.host)
+d->to(s)
+d->to(d, n=f(1))
+disk(host=f)
+disk(host=[s])
+len(d)
+len(1 + 2)
+disk(**{"host": s})
+disk(**s)
+f(len(s))
+fn g(x: int | str | none, y: any, z: list[int], r: int ! err) -> int
+    f(x)
+    f(y)
+    f(z)
+    f(z[0])
+    f(r?)
+    f(r)
+    match x:
+        a: str ~> f(a)
+        a: int ~> f(a)
+        a ~> f(a)
+let lst: list[str] = []
+f(lst[0])

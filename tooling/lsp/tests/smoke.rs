@@ -18,7 +18,10 @@ use lsp_types::notification::{
     DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Exit, Initialized,
     Notification as _, PublishDiagnostics,
 };
-use lsp_types::request::{HoverRequest, Initialize, Request as _, Shutdown};
+use lsp_types::request::{
+    Completion, GotoDefinition, HoverRequest, Initialize, Request as _, Shutdown,
+    SignatureHelpRequest,
+};
 use lsp_types::{NumberOrString, Position, PublishDiagnosticsParams, Range};
 use serde_json::json;
 
@@ -171,7 +174,7 @@ fn unsupported_requests_get_an_error_not_silence() {
     let ed = Editor::start();
     ed.request(
         7,
-        HoverRequest::METHOD,
+        Completion::METHOD,
         json!({ "textDocument": { "uri": URI }, "position": { "line": 0, "character": 0 } }),
     );
     let Message::Response(resp) = ed.recv() else {
@@ -179,5 +182,440 @@ fn unsupported_requests_get_an_error_not_silence() {
     };
     assert_eq!(resp.id, RequestId::from(7));
     assert!(resp.response_result.is_err());
+    ed.stop();
+}
+
+/// Errors go to the file they are in; files that import a changed one are
+/// checked again, with unsaved texts (I3).
+#[test]
+fn imports_between_open_and_closed_files() {
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp imports");
+    std::fs::create_dir_all(dir.join("lib")).unwrap();
+    std::fs::write(dir.join("lib/m.vl"), "pub fn f(n: int) -> int = n\n").unwrap();
+    std::fs::write(dir.join("broken.vl"), "pub let x = nope\n").unwrap();
+    let dir = dir.canonicalize().unwrap();
+    let uri = |name: &str| valo_lsp::uri::path_to_uri(&dir.join(name));
+    let (main, m, broken) = (uri("main.vl"), uri("lib/m.vl"), uri("broken.vl"));
+    assert!(main.contains("lsp%20imports"));
+
+    let ed = Editor::start();
+    let open = |uri: &str, text: &str| {
+        let doc = json!({ "uri": uri, "languageId": "valo", "version": 1, "text": text });
+        ed.notify(DidOpenTextDocument::METHOD, json!({ "textDocument": doc }));
+    };
+    let change = |uri: &str, version: i32, text: &str| {
+        ed.notify(
+            DidChangeTextDocument::METHOD,
+            json!({
+                "textDocument": { "uri": uri, "version": version },
+                "contentChanges": [{ "text": text }],
+            }),
+        );
+    };
+    let codes = |d: &PublishDiagnosticsParams| -> Vec<String> {
+        let code = |d: &lsp_types::Diagnostic| match d.code.clone() {
+            Some(NumberOrString::String(s)) => s,
+            other => panic!("{other:?}"),
+        };
+        d.diagnostics.iter().map(code).collect()
+    };
+
+    // `main.vl` is only in the editor; `lib/m.vl` is read from disk.
+    open(&main, "import ./lib/m\nprint(m::f(1))\n");
+    let d = ed.diagnostics();
+    assert_eq!((d.uri.as_str(), codes(&d)), (main.as_str(), vec![]));
+
+    // Opening and editing `lib/m.vl`, unsaved, breaks `main.vl`.
+    open(&m, "pub fn f(n: int) -> int = n\n");
+    assert_eq!(ed.diagnostics().uri.as_str(), m);
+    change(&m, 2, "fn f(n: int) -> int = n\n");
+    let d = ed.diagnostics();
+    assert_eq!((d.uri.as_str(), codes(&d)), (m.as_str(), vec![]));
+    let d = ed.diagnostics();
+    assert_eq!(d.uri.as_str(), main);
+    assert_eq!(codes(&d), ["E0503"]);
+    let related = d.diagnostics[0].related_information.as_ref().unwrap();
+    assert_eq!(related[0].location.uri.as_str(), m);
+
+    // Closing it without saving brings back the text on disk.
+    ed.notify(
+        DidCloseTextDocument::METHOD,
+        json!({ "textDocument": { "uri": m } }),
+    );
+    let d = ed.diagnostics();
+    assert_eq!((d.uri.as_str(), d.version), (m.as_str(), None));
+    let d = ed.diagnostics();
+    assert_eq!((d.uri.as_str(), codes(&d)), (main.as_str(), vec![]));
+
+    // An error in an imported file that is not open is shown there, and
+    // goes away with the import.
+    change(&main, 2, "import ./broken\n");
+    let d = ed.diagnostics();
+    assert_eq!((d.uri.as_str(), codes(&d)), (main.as_str(), vec![]));
+    let d = ed.diagnostics();
+    assert_eq!(d.uri.as_str(), broken);
+    assert_eq!(codes(&d), ["E0201"]);
+    change(&main, 3, "import ./missing\n");
+    let d = ed.diagnostics();
+    assert_eq!(
+        (d.uri.as_str(), codes(&d)),
+        (main.as_str(), vec!["E0501".to_string()])
+    );
+    let d = ed.diagnostics();
+    assert_eq!((d.uri.as_str(), codes(&d)), (broken.as_str(), vec![]));
+
+    ed.stop();
+}
+
+/// Types made by `def` (C1): hover, go to definition, signature help.
+#[test]
+fn types() {
+    let uri = "file:///tmp/valo_types.vl";
+    let text = "## A disk.\ndef disk as\n    host: str\n    size: (bytes) = 0\n\
+                def bytes as int\n\
+                let d: disk = disk(host=\"nas\", size=1)\n\
+                def crate as disk\n    ## Grows.\n    fn grow(by: int) -> crate = self\n\
+                crate(d)->grow(1)->grow(2)\n";
+    let ed = Editor::start();
+    let doc = json!({ "uri": uri, "languageId": "valo", "version": 1, "text": text });
+    ed.notify(DidOpenTextDocument::METHOD, json!({ "textDocument": doc }));
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+    let id = std::cell::Cell::new(10);
+    let ask = |method: &str, line: u32, character: u32| -> serde_json::Value {
+        id.set(id.get() + 1);
+        ed.request(
+            id.get(),
+            method,
+            json!({ "textDocument": { "uri": uri }, "position": { "line": line, "character": character } }),
+        );
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        resp.response_result.expect("a result")
+    };
+    let hover = |line, character| {
+        let h = ask(HoverRequest::METHOD, line, character);
+        h["contents"]["value"].as_str().map(str::to_string)
+    };
+    let disk = "```valo\ndef disk as\n    host: str\n    size: (bytes) = 0\n```\n\nA disk.";
+    for character in [8, 15] {
+        assert_eq!(hover(5, character).as_deref(), Some(disk));
+    }
+    assert_eq!(hover(1, 5).as_deref(), Some(disk));
+    assert_eq!(
+        hover(3, 12).as_deref(),
+        Some("```valo\ndef bytes as int\n```")
+    );
+    let def = |line, character| {
+        let start = ask(GotoDefinition::METHOD, line, character)["range"]["start"].clone();
+        (start["line"].as_u64(), start["character"].as_u64())
+    };
+    assert_eq!(def(5, 8), (Some(1), Some(4)));
+    assert_eq!(def(5, 15), (Some(1), Some(4)));
+    assert_eq!(def(3, 12), (Some(4), Some(4)));
+    let help = ask(SignatureHelpRequest::METHOD, 5, 37);
+    assert_eq!(
+        help["signatures"][0]["label"],
+        "disk(host: str, size: (bytes) = 0) -> disk"
+    );
+    assert_eq!(help["activeParameter"], 1);
+    // Methods (C2).
+    let grow = "```valo\nfn crate->grow(by: int) -> crate\n```\n\nGrows.";
+    for (line, character) in [(8, 9), (9, 11), (9, 20)] {
+        assert_eq!(hover(line, character).as_deref(), Some(grow));
+    }
+    assert_eq!(def(9, 20), (Some(8), Some(7)));
+    let help = ask(SignatureHelpRequest::METHOD, 9, 25);
+    assert_eq!(help["signatures"][0]["label"], "->grow(by: int) -> crate");
+    assert_eq!(
+        hover(9, 1).as_deref(),
+        Some("```valo\ndef crate as disk\n```")
+    );
+    ed.stop();
+}
+
+/// Hover, go to definition and signature help (I4).
+#[test]
+fn hover_definition_and_signature_help() {
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_i4");
+    std::fs::create_dir_all(&dir).unwrap();
+    let dir = dir.canonicalize().unwrap();
+    let lib = "## The area of a rectangle.\n## In square units.\n\
+               pub fn area(w: int, h: int,\n            unit: str = \"ä\") -> str = \"{w * h} {unit}\"\n";
+    std::fs::write(dir.join("shapes.vl"), lib).unwrap();
+    let uri = |name: &str| valo_lsp::uri::path_to_uri(&dir.join(name));
+    let (main, shapes) = (uri("main.vl"), uri("shapes.vl"));
+    let text = "import ./shapes\n\
+                from ./shapes import area as a\n\
+                let side: int = 3\n\
+                fn twice(n: int) -> int = n * 2\n\
+                let double = twice\n\
+                print(shapes::area(side, twice(side)))\n\
+                [1] |> map(n => n + side)\n\
+                let t = a(1, 2)\n\
+                \"ä {double(side)}\" |> print\n";
+    let ed = Editor::start();
+    let doc = json!({ "uri": main, "languageId": "valo", "version": 1, "text": text });
+    ed.notify(DidOpenTextDocument::METHOD, json!({ "textDocument": doc }));
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+
+    let id = std::cell::Cell::new(10);
+    let ask = |method: &str, line: u32, character: u32| -> serde_json::Value {
+        id.set(id.get() + 1);
+        ed.request(
+            id.get(),
+            method,
+            json!({ "textDocument": { "uri": main }, "position": { "line": line, "character": character } }),
+        );
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        assert_eq!(resp.id, RequestId::from(id.get()));
+        resp.response_result.expect("a result")
+    };
+    let hover = |line, character| {
+        let h = ask(HoverRequest::METHOD, line, character);
+        h["contents"]["value"].as_str().map(str::to_string)
+    };
+    let valo = |code: &str| Some(format!("```valo\n{code}\n```"));
+    let area = "```valo\nfn shapes::area(w: int, h: int, unit: str = \"ä\") -> str\n```\n\n\
+                The area of a rectangle.\nIn square units.";
+    assert_eq!(hover(5, 15).as_deref(), Some(area)); // `area` of the path
+    assert_eq!(hover(1, 22).as_deref(), Some(area)); // the import line
+    assert_eq!(hover(7, 8).as_deref(), Some(area)); // by its alias
+    assert_eq!(hover(2, 5), valo("let side: int")); // a definition
+    assert_eq!(hover(5, 21), valo("let side: int")); // a use
+    assert_eq!(hover(3, 26), valo("n: int")); // a parameter
+    assert_eq!(hover(5, 26), valo("fn twice(n: int) -> int"));
+    assert_eq!(hover(8, 5), valo("let double(n: int) -> int")); // after a 2-byte char
+    let print = hover(5, 2).unwrap();
+    assert!(
+        print.contains("fn print(x: any, end: str = \"\\n\") -> ()"),
+        "{print}"
+    );
+    assert!(print.contains("standard output"), "{print}");
+    let map = hover(6, 8).unwrap();
+    assert!(
+        map.contains("fn map[T, U](xs: list[T], f: T -> U) -> list[U]"),
+        "{map}"
+    );
+    assert_eq!(hover(4, 1), None); // a keyword
+
+    let def = |line, character| {
+        let d = ask(GotoDefinition::METHOD, line, character);
+        let start = &d["range"]["start"];
+        let place = (start["line"].as_u64()?, start["character"].as_u64()?);
+        Some((d["uri"].as_str()?.to_string(), place))
+    };
+    assert_eq!(def(5, 20), Some((main.clone(), (2, 4)))); // side
+    assert_eq!(def(5, 10), Some((shapes.clone(), (2, 7)))); // shapes::area
+    assert_eq!(def(7, 8), Some((shapes.clone(), (2, 7)))); // a
+    assert_eq!(def(0, 10), Some((shapes.clone(), (0, 0)))); // import ./shapes
+    assert_eq!(def(6, 16), Some((main.clone(), (6, 11)))); // the lambda's n
+    assert_eq!(def(8, 5), Some((main.clone(), (4, 4)))); // double
+    assert_eq!(def(5, 2), None); // print: no source
+
+    let help = |line, character| {
+        let h = ask(SignatureHelpRequest::METHOD, line, character);
+        let label = h["signatures"][0]["label"].as_str()?.to_string();
+        Some((label, h["activeParameter"].as_u64()?))
+    };
+    let label = "shapes::area(w: int, h: int, unit: str = \"ä\") -> str".to_string();
+    assert_eq!(help(5, 19), Some((label.clone(), 0)));
+    assert_eq!(help(5, 25), Some((label.clone(), 1)));
+    assert_eq!(help(5, 31), Some(("twice(n: int) -> int".to_string(), 0)));
+    // A piped value is the first argument.
+    let map = "map[T, U](xs: list[T], f: T -> U) -> list[U]".to_string();
+    assert_eq!(help(6, 11), Some((map, 1)));
+    assert_eq!(help(2, 5), None);
+
+    // While a call is typed the text does not parse; names still work.
+    let broken = "import ./shapes\nlet x = shapes::area(1, unit=\n";
+    ed.notify(
+        DidChangeTextDocument::METHOD,
+        json!({
+            "textDocument": { "uri": main, "version": 2 },
+            "contentChanges": [{ "text": broken }],
+        }),
+    );
+    assert_eq!(ed.diagnostics().diagnostics.len(), 1);
+    assert_eq!(help(1, 23), Some((label.clone(), 1)));
+    let h = ask(SignatureHelpRequest::METHOD, 1, 29);
+    assert_eq!(h["activeParameter"], 2);
+    // `unit: str = "ä"` in UTF-16 units.
+    assert_eq!(
+        h["signatures"][0]["parameters"][2]["label"],
+        json!([29, 44])
+    );
+    assert_eq!(hover(1, 18).as_deref(), Some(area));
+
+    // A resolver error elsewhere does not turn the rest off.
+    ed.notify(
+        DidChangeTextDocument::METHOD,
+        json!({
+            "textDocument": { "uri": main, "version": 3 },
+            "contentChanges": [{ "text": "let a: int = 1\nprint(nope)\nprint(a)\n" }],
+        }),
+    );
+    assert_eq!(ed.diagnostics().diagnostics.len(), 1);
+    assert_eq!(hover(2, 6), valo("let a: int"));
+    assert_eq!(hover(1, 7), None);
+    ed.stop();
+}
+
+/// An overload family shows all its members (O1).
+#[test]
+fn overloads_show_every_member() {
+    let ed = Editor::start();
+    ed.open(
+        "## Ints.\nfn add(a: int, b: int) -> int = a + b\n\
+         ## Floats.\noverload fn add(a: float, b: float) -> float = a + b\n\
+         print(add(1, 2))\n",
+    );
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+    let ask = |method: &str, line: u32, character: u32| -> serde_json::Value {
+        ed.request(
+            5,
+            method,
+            json!({ "textDocument": { "uri": URI }, "position": { "line": line, "character": character } }),
+        );
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        resp.response_result.expect("a result")
+    };
+    let text =
+        "```valo\nfn add(a: int, b: int) -> int\nfn add(a: float, b: float) -> float\n```\n\nInts.";
+    for (line, character) in [(4, 7), (1, 4), (3, 13)] {
+        let h = ask(HoverRequest::METHOD, line, character);
+        assert_eq!(h["contents"]["value"], text, "{line}:{character}");
+    }
+    let d = ask(GotoDefinition::METHOD, 4, 7);
+    let lines: Vec<_> = d
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| &l["range"]["start"]["line"])
+        .collect();
+    assert_eq!(lines, [1, 3]);
+    let s = ask(SignatureHelpRequest::METHOD, 4, 13);
+    let sigs = s["signatures"].as_array().unwrap();
+    assert_eq!(sigs.len(), 2);
+    assert_eq!(sigs[1]["label"], "add(a: float, b: float) -> float");
+    assert_eq!(sigs[1]["documentation"], "Floats.");
+    assert_eq!(s["activeParameter"], 1);
+    ed.stop();
+}
+
+/// Names bound by the arms of a `match` (O2).
+#[test]
+fn hover_on_pattern_names() {
+    let ed = Editor::start();
+    ed.open(
+        "let x = ok(1)\nmatch x:\n    ok(n: int) ~> print(n)\n    other ~> print(other)\n\
+         fn f(a: int) -> int\n    | 0 ~> a\n    | k ~> k + a\n",
+    );
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+    for (line, character, want) in [
+        (2, 7, "let n: int"),
+        (2, 24, "let n: int"),
+        (3, 5, "let other"),
+        (3, 20, "let other"),
+        // Clauses: the parameter itself, and the name a clause gives it.
+        (4, 5, "a: int"),
+        (5, 11, "a: int"),
+        (6, 11, "let k"),
+    ] {
+        ed.request(
+            5,
+            HoverRequest::METHOD,
+            json!({ "textDocument": { "uri": URI }, "position": { "line": line, "character": character } }),
+        );
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        let h = resp.response_result.expect("a result");
+        assert_eq!(h["contents"]["value"], format!("```valo\n{want}\n```"));
+    }
+    ed.stop();
+}
+
+/// Methods of built-in types, and operators (C3).
+#[test]
+fn hover_on_builtin_methods_and_operators() {
+    let ed = Editor::start();
+    ed.open(
+        "let s = \" a \"\ns->split(\",\")->reverse()\nfn f(x: any) -> any = x->trim()\n\
+         def vec as\n    x: int\n    ## Adds.\n    fn +(other: vec) -> vec = self\n",
+    );
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+    for (line, character, want) in [
+        (
+            1,
+            4,
+            "```valo\nfn str->split(sep: str) -> list[str]\n```\n\nThe pieces of the text between the occurrences of `sep`.",
+        ),
+        (
+            1,
+            16,
+            "```valo\nfn list->reverse() -> list[T]\n```\n\nThe elements in reverse order.",
+        ),
+    ] {
+        ed.request(
+            5,
+            HoverRequest::METHOD,
+            json!({ "textDocument": { "uri": URI }, "position": { "line": line, "character": character } }),
+        );
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        let h = resp.response_result.expect("a result");
+        assert_eq!(h["contents"]["value"], want);
+    }
+    ed.stop();
+}
+
+/// A standard module written in valo (C4): hover works, but there is no file to
+/// go to.
+#[test]
+fn standard_modules() {
+    let ed = Editor::start();
+    ed.open(
+        "import json\nlet j = json::new(\"x\")?\njson::parse(\"1\")\nj->prune((_, v) => v == 1)\n",
+    );
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+    let ask = |method: &str, line: u32, character: u32| -> serde_json::Value {
+        ed.request(
+            7,
+            method,
+            json!({ "textDocument": { "uri": URI }, "position": { "line": line, "character": character } }),
+        );
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        resp.response_result.expect("a result")
+    };
+    for (line, character, want) in [
+        (
+            1,
+            15,
+            "```valo\nfn json::new(input: str) -> json ! err\n```\n\nThe JSON object written in `input`; an err if it is another JSON value.",
+        ),
+        (
+            2,
+            8,
+            "```valo\nfn json::parse(text: str) -> any ! err\n```\n\nThe value of a JSON text, or an err that says what is wrong and where. An int\nthat is too large becomes a float; a later equal key wins.",
+        ),
+        (
+            3,
+            4,
+            "```valo\nfn json->prune(drop: (str, any) -> bool) -> json\n```\n\nThe object without the entries for which `drop(key, value)` is `true`,\nalso in nested objects.",
+        ),
+    ] {
+        let h = ask(HoverRequest::METHOD, line, character);
+        assert_eq!(h["contents"]["value"], want);
+        assert!(ask(GotoDefinition::METHOD, line, character).is_null());
+    }
+    assert!(ask(GotoDefinition::METHOD, 0, 8).is_null());
     ed.stop();
 }

@@ -1,0 +1,11 @@
+error[R0211]: cat has no method `sya`
+   ╭─[ no_method.vl:4:23 ]
+   │
+ 4 │ fn f(x: any) -> any = x->sya()
+   │                       ────┬───  
+   │                           ╰───── no such method
+───╯
+  help: did you mean `say`?
+stack trace (most recent call first):
+  0: f      at no_method.vl:4:23
+  1: <main> at no_method.vl:5:7

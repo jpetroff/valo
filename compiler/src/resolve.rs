@@ -37,8 +37,21 @@
 //!   `let x = x + 1` reads the previous `x`.
 //! - Lookup order: locals (innermost block first, newest first), then
 //!   top-level `let`s seen so far (newest first), then top-level fns, then
-//!   the prelude. Each function on the stack is searched before the
+//!   imported names, then the prelude. Each function on the stack is searched before the
 //!   globals.
+//! - **Paths** `int::parse` (S26, S27): the part before `::` is looked up in
+//!   `Resolver::namespaces` (built-in types, imported modules), never
+//!   among values, so no binding can hide it. The whole path resolves to a
+//!   global slot at compile time: a call costs the same as `f(x)`.
+//! - **Modules** (S26, I3) are resolved one after the other, dependencies
+//!   first, into one set of global slots; `Resolver::exports` holds what
+//!   the finished ones offer. A name listed in `from … import` and the short
+//!   form (`json` for `json::json`) are found after the file's own top-level
+//!   names and before the prelude; they may not collide with a fn of the
+//!   file, the prelude or each other (E0504).
+//! - **Overloads** (S29, O1): a top-level `fn` and the `overload fn`s of its
+//!   name form a family with one global slot and one signature;
+//!   `Resolver::family` checks it with `overload.rs`.
 //! - **Inside a fn body** "top-level `let`s seen so far" means: those before
 //!   the `fn`. If the name is still not found, the first *later* top-level
 //!   `let` of that name is used (a forward reference; reading it before it
@@ -49,7 +62,7 @@
 //!   to a known signature are checked here (E0205) instead of at runtime
 //!   (R0207).
 //! - **Types** in annotations live in their own namespace: `int float bool
-//!   str none any error`, `list[T]`, `dict[K, V]`, `tuple[…]` and the fn's
+//!   str none any err`, `list[T]`, `dict[K, V]`, `tuple[…]` and the fn's
 //!   type variables (E0402 unknown name, E0403 wrong number of type
 //!   arguments). They are only checked for existence here; values are
 //!   checked at runtime from M10.
@@ -58,7 +71,10 @@
 //!   as a value, E0207 defined twice, E0402/E0403 bad type, E0421 defaulted
 //!   parameter passed by position, E0422 keyword arguments to an unknown
 //!   callee, E0424 unknown keyword / required parameter passed by name,
-//!   E0425 keyword given twice, E0204 local fn uses a later local fn, E0208
+//!   E0425 keyword given twice, E0503 unknown or private name of a module,
+//!   E0504 import collision, E0505 module as a value, E0506 statement in an
+//!   imported file, E0507 unknown name before `::`,
+//!   E0601–E0603 overload families, E0604 unreachable arm, E0204 local fn uses a later local fn, E0401 literal argument of the wrong type, E0208
 //!   `?` inside a comprehension (M8), E0301 more than 255 captures.
 //! - **Keyword arguments** (S19, plan D28): for a call to a known signature,
 //!   `plan_call` records which argument fills each parameter
@@ -75,6 +91,10 @@
 //! | add a function-like construct             | push/pop a `FnScope` (see `fn_def`, `lambda`) |
 //! | change the lookup order                   | `Resolver::lookup`, `lookup_in` (captures)    |
 //! | change undefined-name messages            | `Resolver::undefined`, `suggest`             |
+//! | change how `a::b` is looked up            | `Resolver::path`, `namespace`, `builtin_namespaces` |
+//! | change what an import makes visible       | `Resolver::import`, `add_imported`, `exports_of` |
+//! | change what is known of a function        | `Sig` (built-ins: `headers.rs`)              |
+//! | change the rules of overload families     | `Resolver::declare_families`, `family`; `overload.rs` |
 //! | change argument checks of calls           | `Resolver::call`, `plan_call`, `wrong_count` |
 //! | add a builtin type name                   | `SCALAR_TYPES`, `GENERIC_TYPES`, `Resolver::check_type` |
 //! | change the `--dump resolved` format       | `dump`                                       |
@@ -90,15 +110,30 @@
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::ops::Range;
+use std::rc::Rc;
 
-use valo_vm::builtins::NATIVES;
+use valo_vm::builtins::{NATIVES, native_method, native_methods};
+pub use valo_vm::chunk::TypeId;
+use valo_vm::chunk::{RecordType, Type, TypeBody, TypeDesc};
+use valo_vm::suggest::suggest;
+use valo_vm::value::Value;
 
 use crate::ast::{
-    Arg, Binding, Expr, ExprKind, FnDef, Item, Lambda, LambdaOrigin, NodeId, Param, Program,
-    StrPart, TypeExpr, TypeKind,
+    Arg, Arm, Binding, DefBody, Expr, ExprKind, FnDef, Import, ImportName, ImportWhat, Item,
+    Lambda, LambdaOrigin, Match, NodeId, Param, Path, Pattern, PatternKind, SELF, StrPart, TypeDef,
+    TypeExpr, TypeKind,
 };
 use crate::diagnostic::Diagnostic;
+use crate::headers;
+use crate::modules::{Module, Target, native_modules};
+use crate::overload::{Kinds, Relation, dispatch_order, relation};
+use crate::pattern::covered_by;
 use crate::span::{SourceMap, Span};
+use crate::types::{
+    Member, Types, binary_type, builtin_name, head, index_type, literal_mismatch, literal_value,
+    member, unguarded_cycle, unwrapped,
+};
 
 /// Index of a local binding (unique per program; codegen maps it to a register).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -179,6 +214,10 @@ pub struct DefInfo {
     pub name: String,
     /// Span of the name where it is defined.
     pub span: Span,
+    /// Its type annotation.
+    pub ann: Option<Span>,
+    /// A parameter (else a `let` or a local fn).
+    pub param: bool,
 }
 
 /// What a global slot holds.
@@ -199,6 +238,8 @@ pub struct GlobalInfo {
     pub name: String,
     /// Span of the defining name (empty for built-ins).
     pub span: Span,
+    /// The type annotation of a `let`.
+    pub ann: Option<Span>,
     /// Kind of slot.
     pub slot: GlobalSlot,
 }
@@ -215,7 +256,7 @@ pub struct Use {
 }
 
 /// Output of name resolution.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Resolved {
     /// `ExprKind::Name` node → its target.
     pub names: HashMap<NodeId, Res>,
@@ -234,6 +275,54 @@ pub struct Resolved {
     /// Captures of every lambda (keyed by its `Expr` id) and nested fn
     /// (keyed by its `FnDef` id), M6.
     pub captures: HashMap<NodeId, FnCaptures>,
+    /// Known signatures.
+    pub sigs: Vec<Sig>,
+    /// Name target → index into `sigs`.
+    pub known: HashMap<SigKey, usize>,
+    /// What each module sees, indexed like the modules.
+    pub scopes: Vec<ModuleScope>,
+    /// The overload families, by the node of their first member.
+    pub families: HashMap<NodeId, Family>,
+    /// The types made by `def` (C1), indexed by `TypeId`.
+    pub types: Vec<TypeDesc>,
+    /// Where they are defined, likewise.
+    pub type_defs: Vec<TypeInfo>,
+    /// Which of them a name in a type means: the span of the name (or path).
+    pub type_names: HashMap<Span, TypeId>,
+    /// `MethodCall` node → the slot of its method (C2). Calls not listed find
+    /// their method when they run.
+    pub methods: HashMap<NodeId, GlobalId>,
+}
+
+/// A type made by `def`, for diagnostics and editors.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeInfo {
+    /// Span of the defining name.
+    pub span: Span,
+    /// The whole definition.
+    pub def: Span,
+}
+
+impl Resolved {
+    /// The known signature of a name's target.
+    pub fn sig(&self, r: Res) -> Option<&Sig> {
+        self.known.get(&sig_key(r)).map(|&i| &self.sigs[i])
+    }
+
+    /// To lower annotations.
+    pub fn types(&self) -> Types<'_> {
+        Types::new(&self.types, &self.type_names)
+    }
+}
+
+/// An overload family (O1). All members share one global slot, which holds
+/// the dispatcher.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Family {
+    /// Its members in source order (`FnDef` nodes), the first one included.
+    pub members: Vec<NodeId>,
+    /// The order in which the dispatcher tries them (indices into `members`).
+    pub order: Vec<usize>,
 }
 
 /// How a call's arguments map onto the callee's parameters, in declaration
@@ -244,6 +333,9 @@ pub struct CallPlan {
     /// trailing defaulted parameters are left out (the VM fills them with
     /// `Missing`).
     pub slots: Vec<Slot>,
+    /// For a constructor call with a spread `**d` (C1): which argument it is,
+    /// and the type that `d` must have.
+    pub spread: Option<(usize, TypeId)>,
 }
 
 /// What fills one parameter slot of a call.
@@ -253,52 +345,311 @@ pub enum Slot {
     Arg(usize),
     /// Nothing: the callee computes the default (`LOADMISSING`).
     Missing,
+    /// This field of the spread argument.
+    Spread,
 }
 
 /// Scalar type names (S4, S9, S10, S13).
-const SCALAR_TYPES: &[&str] = &["int", "float", "bool", "str", "none", "any", "error"];
+const SCALAR_TYPES: &[&str] = &["int", "float", "bool", "str", "none", "any", "err"];
 /// Generic type names and their number of type arguments (`None` = one or more).
 const GENERIC_TYPES: &[(&str, Option<usize>)] =
     &[("list", Some(1)), ("dict", Some(2)), ("tuple", None)];
 
-/// Parameters of a statically known callee.
+/// Whether `name` is a built-in type, which no module may be called (S27).
+pub fn is_builtin_type(name: &str) -> bool {
+    SCALAR_TYPES.contains(&name) || GENERIC_TYPES.iter().any(|(n, _)| *n == name)
+}
+
+/// Names reached with `name::member`: a built-in type (I2) or an imported
+/// module (I3).
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Sig {
-    /// Display name.
+struct Namespace {
+    /// The part before `::`.
     name: String,
-    /// Parameter names in order, and whether each has a default.
-    params: Vec<(String, bool)>,
+    /// What may stand after `::`.
+    members: Vec<(String, GlobalId)>,
+    /// The same, in types.
+    types: Vec<(String, TypeId)>,
+    /// Top-level names of the module that are not `pub`, and where they are
+    /// defined.
+    private: Vec<(String, Span)>,
+    /// The import line (`None` for a built-in type).
+    import: Option<Span>,
+}
+
+/// What a resolved module offers to the files that import it.
+#[derive(Debug, Clone, Default)]
+struct Exports {
+    /// The module's own name.
+    name: String,
+    /// Its `pub` names.
+    public: Vec<(String, GlobalId)>,
+    /// Its `pub` types. (A record is here and, as a constructor, above.)
+    types: Vec<(String, TypeId)>,
+    /// Its other top-level names.
+    private: Vec<(String, Span)>,
+}
+
+/// A name an import makes usable without `::`.
+#[derive(Debug, Clone)]
+struct Imported {
+    name: String,
+    global: GlobalId,
+    /// Where it is imported.
+    span: Span,
+    /// The short form of `import json` (`json` for `json::json`), not a name
+    /// listed after `from … import`.
+    short: bool,
+}
+
+/// A type an import makes usable without `::`.
+#[derive(Debug, Clone)]
+struct ImportedType {
+    name: String,
+    id: TypeId,
+    /// Where it is imported.
+    span: Span,
+    /// As in `Imported`.
+    short: bool,
+}
+
+/// One namespace per built-in type that a program can name before `::`
+/// (`none` is a keyword and `any` holds no values of its own).
+fn builtin_namespaces() -> Vec<Namespace> {
+    SCALAR_TYPES
+        .iter()
+        .copied()
+        .chain(GENERIC_TYPES.iter().map(|(n, _)| *n))
+        .filter(|n| !matches!(*n, "none" | "any"))
+        .map(|n| Namespace {
+            name: n.to_string(),
+            members: Vec::new(),
+            types: Vec::new(),
+            private: Vec::new(),
+            import: None,
+        })
+        .collect()
+}
+
+/// The signature of a statically known callee.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sig {
+    /// Name as defined (`new`, not `json::new`; a built-in's whole path).
+    pub name: String,
+    /// Type variables.
+    pub type_params: Vec<String>,
+    /// Parameters in order.
+    pub params: Vec<SigParam>,
+    /// Return type (`None` for a lambda).
+    pub ret: Option<Span>,
     /// How many leading parameters may be passed by position: the required
     /// ones, plus a built-in's omittable positional ones (`range(a, b)`,
     /// Q26). The rest are keyword-only (S19).
-    positional: usize,
+    pub positional: usize,
     /// Where it is defined (`None` for built-ins).
-    def: Option<Span>,
+    pub def: Option<Span>,
+    /// For a built-in: its index in `NATIVES`. The other spans of the
+    /// signature are then ranges of its header's text (`headers::header`).
+    pub native: Option<u16>,
+    /// For an overload family (O1): its members, as indices into
+    /// `Resolved::sigs`. The parameters above are the first member's, with
+    /// the union of all members' types.
+    pub overloads: Vec<usize>,
+    /// For the constructor of a record (C1): its type. All parameters are
+    /// passed by name.
+    pub record: Option<TypeId>,
+    /// For every constructor, also of a class (C2): the type it makes.
+    pub makes: Option<TypeId>,
+    /// The type of the result (`ret` without a type).
+    pub ret_ann: Option<TypeExpr>,
 }
 
-/// Resolve every name in `program`.
-pub fn resolve(program: &Program) -> Result<Resolved, Vec<Diagnostic>> {
+/// A parameter of a [`Sig`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct SigParam {
+    /// Its name.
+    pub name: String,
+    /// May be omitted.
+    pub has_default: bool,
+    /// The whole parameter as written: `indent: int = 0`.
+    pub span: Span,
+    /// Its type (a lambda's may be missing).
+    pub ann: Option<TypeExpr>,
+}
+
+impl Sig {
+    fn new(name: &str, params: &[Param]) -> Sig {
+        Sig {
+            name: name.to_string(),
+            type_params: Vec::new(),
+            params: params
+                .iter()
+                .map(|p| SigParam {
+                    name: p.name.clone(),
+                    has_default: p.default.is_some(),
+                    span: param_span(p),
+                    ann: p.ann.clone(),
+                })
+                .collect(),
+            ret: None,
+            positional: params.iter().filter(|p| p.default.is_none()).count(),
+            def: None,
+            native: None,
+            overloads: Vec::new(),
+            record: None,
+            makes: None,
+            ret_ann: None,
+        }
+    }
+
+    /// Of the constructor of type `id`.
+    fn of_constructor(d: &TypeDef, params: &[Param], id: TypeId) -> Sig {
+        let sig = Sig::new(&d.name, params);
+        let record = matches!(d.body, DefBody::Record(_)).then_some(id);
+        Sig {
+            ret: Some(d.name_span),
+            positional: if record.is_some() { 0 } else { sig.positional },
+            def: Some(d.name_span),
+            record,
+            makes: Some(id),
+            ..sig
+        }
+    }
+
+    /// Of a method of type `def_name`, without `self`.
+    fn of_method(m: &FnDef, def_name: &str) -> Sig {
+        let mut sig = Sig::of_fn(m);
+        sig.params.remove(0);
+        sig.positional -= 1;
+        sig.name = format!("{def_name}->{}", m.name);
+        sig
+    }
+
+    /// Of a fn definition.
+    fn of_fn(d: &FnDef) -> Sig {
+        Sig {
+            type_params: d.type_params.iter().map(|(n, _)| n.clone()).collect(),
+            ret: d.ret.as_ref().map(|t| t.span),
+            ret_ann: d.ret.clone(),
+            def: Some(d.name_span),
+            ..Sig::new(&d.name, &d.params)
+        }
+    }
+
+    /// Of the built-in `NATIVES[i]`, with the types of its header.
+    fn of_native(i: usize) -> Sig {
+        let (native, def) = (&NATIVES[i], &headers::header(i).def);
+        let sig = match native.method() {
+            Some((ty, _)) => Sig::of_method(def, ty),
+            None => Sig::of_fn(def),
+        };
+        Sig {
+            name: native.name.to_string(),
+            positional: native.params[native.hidden()..]
+                .iter()
+                .filter(|p| !p.has_default || p.positional)
+                .count(),
+            def: None,
+            native: Some(i as u16),
+            ..sig
+        }
+    }
+
+    /// How a call is written: `area(a: int, unit: str = "m") -> str`, with
+    /// `shown` as the name; and the byte range of each parameter in it.
+    pub fn label(&self, shown: &str, sm: &SourceMap) -> (String, Vec<Range<usize>>) {
+        let slice = |span: Span| match self.native {
+            Some(i) => &headers::header(i as usize).text[span.start as usize..span.end as usize],
+            None => sm.slice(span),
+        };
+        // A parameter may be written over several lines.
+        let one_line = |span| slice(span).split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut out = shown.to_string();
+        if !self.type_params.is_empty() {
+            let _ = write!(out, "[{}]", self.type_params.join(", "));
+        }
+        out.push('(');
+        let mut ranges = Vec::new();
+        for (i, p) in self.params.iter().enumerate() {
+            if i > 0 {
+                out.push_str(", ");
+            }
+            let start = out.len();
+            out.push_str(&one_line(p.span));
+            ranges.push(start..out.len());
+        }
+        out.push(')');
+        if let Some(ret) = self.ret {
+            let _ = write!(out, " -> {}", one_line(ret));
+        }
+        (out, ranges)
+    }
+}
+
+/// From a parameter's name to the end of its default or type.
+fn param_span(p: &Param) -> Span {
+    let end = match (&p.default, &p.ann) {
+        (Some(d), _) => d.span,
+        (None, Some(t)) => t.span,
+        (None, None) => p.span,
+    };
+    p.span.to(end)
+}
+
+/// The names one module sees at the end of its top level, in lookup order,
+/// for the language server.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ModuleScope {
+    /// Usable as they are: own lets (newest first) and fns, imported names,
+    /// the prelude.
+    pub names: Vec<(String, GlobalId)>,
+    /// Paths: `json::new`.
+    pub paths: Vec<(String, GlobalId)>,
+    /// Types made by `def`, by name and by path.
+    pub types: Vec<(String, TypeId)>,
+}
+
+/// Resolve every name of a program: its modules in dependency order
+/// (`modules::load`).
+pub fn resolve(modules: &[Module]) -> Result<Resolved, Vec<Diagnostic>> {
+    let (resolved, diags) = resolve_all(modules);
+    if diags.is_empty() {
+        Ok(resolved)
+    } else {
+        Err(diags)
+    }
+}
+
+/// [`resolve`], but a program with errors still gives what was resolved (for
+/// the language server).
+pub fn resolve_all(modules: &[Module]) -> (Resolved, Vec<Diagnostic>) {
     let mut r = Resolver {
         prelude: Vec::new(),
+        types: builtin_namespaces(),
+        natives: Vec::new(),
+        exports: Vec::new(),
+        namespaces: Vec::new(),
+        imported: Vec::new(),
+        own_types: Vec::new(),
+        imported_types: Vec::new(),
         items: Vec::new(),
         all_lets: Vec::new(),
         lets_done: 0,
         funcs: vec![FnScope::default()],
         fn_ctx: None,
-        sigs: Vec::new(),
-        known: HashMap::new(),
+        literals: HashMap::new(),
+        fields: HashMap::new(),
+        expr_types: HashMap::new(),
+        local_types: HashMap::new(),
+        global_types: HashMap::new(),
         out: Resolved::default(),
         diags: Vec::new(),
     };
-    r.declare_globals(program);
-    for item in &program.items {
-        r.item(item, true);
+    r.declare_natives();
+    for m in modules {
+        r.module(m);
     }
-    if r.diags.is_empty() {
-        Ok(r.out)
-    } else {
-        Err(r.diags)
-    }
+    (r.out, r.diags)
 }
 
 /// One block scope.
@@ -326,8 +677,10 @@ struct FnScope {
 
 /// Key of a known signature: a global slot or a local binding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum SigKey {
+pub enum SigKey {
+    /// A global slot.
     Global(GlobalId),
+    /// A local binding.
     Binding(BindingId),
 }
 
@@ -350,7 +703,23 @@ struct FnCtx {
 struct Resolver {
     /// Built-ins (global slots `0..N`).
     prelude: Vec<(String, GlobalId)>,
-    /// Top-level fns (hoisted: visible everywhere).
+    /// The namespaces of the built-in types.
+    types: Vec<Namespace>,
+    /// The standard modules.
+    natives: Vec<Exports>,
+    /// The modules resolved so far, indexed like the `modules` argument.
+    exports: Vec<Exports>,
+
+    // The fields up to `fn_ctx` belong to the module being resolved.
+    /// What may stand before `::` (S26, S27), apart from all values.
+    namespaces: Vec<Namespace>,
+    /// Names imported for use without `::`.
+    imported: Vec<Imported>,
+    /// The types this file defines.
+    own_types: Vec<(String, TypeId)>,
+    /// Types imported for use without `::`.
+    imported_types: Vec<ImportedType>,
+    /// Top-level fns and constructors (hoisted: visible everywhere).
     items: Vec<(String, GlobalId)>,
     /// Every top-level `let` (not `_`) in source order.
     all_lets: Vec<(String, Span, GlobalId)>,
@@ -361,84 +730,865 @@ struct Resolver {
     funcs: Vec<FnScope>,
     /// Set while resolving a fn or lambda body.
     fn_ctx: Option<FnCtx>,
-    /// Known signatures.
-    sigs: Vec<Sig>,
-    /// Name target → index into `sigs`.
-    known: HashMap<SigKey, usize>,
+    /// Literals bound by a `_` partial (`$a0`), for E0401.
+    literals: HashMap<BindingId, (Value, Span)>,
+    /// The fields of each record, with their types.
+    fields: HashMap<TypeId, Vec<(String, Type)>>,
+    /// What expressions and bindings are known to be (C2). Never `any` or a
+    /// type variable: those are not listed.
+    expr_types: HashMap<NodeId, Type>,
+    local_types: HashMap<BindingId, Type>,
+    global_types: HashMap<GlobalId, Type>,
     out: Resolved,
     diags: Vec<Diagnostic>,
 }
 
 impl Resolver {
-    /// Pre-pass: number every global slot (built-ins, top-level fns and
-    /// lets) and record the signatures of fns and built-ins.
-    fn declare_globals(&mut self, program: &Program) {
+    /// Number the global slots of the built-ins and record their signatures.
+    fn declare_natives(&mut self) {
+        self.natives = native_modules()
+            .into_iter()
+            .map(|n| Exports {
+                name: n.to_string(),
+                ..Exports::default()
+            })
+            .collect();
         for (i, n) in NATIVES.iter().enumerate() {
             let g = self.new_global(n.name, Span::default(), GlobalSlot::Native(i as u16));
-            self.prelude.push((n.name.to_string(), g));
-            self.add_sig(
-                SigKey::Global(g),
-                Sig {
-                    name: n.name.to_string(),
-                    params: n
-                        .params
-                        .iter()
-                        .map(|p| (p.name.to_string(), p.has_default))
-                        .collect(),
-                    positional: n
-                        .params
-                        .iter()
-                        .filter(|p| !p.has_default || p.positional)
-                        .count(),
-                    def: None,
-                },
-            );
+            match n.path() {
+                // A method of a built-in type (`method_of`).
+                _ if n.method().is_some() => {}
+                (None, name) => self.prelude.push((name.to_string(), g)),
+                (Some(namespace), name) => {
+                    let members = match self.types.iter_mut().find(|t| t.name == namespace) {
+                        Some(t) => &mut t.members,
+                        None => {
+                            let module = self.natives.iter_mut().find(|m| m.name == namespace);
+                            &mut module.expect("`native_modules` lists it").public
+                        }
+                    };
+                    members.push((name.to_string(), g));
+                }
+            }
+            self.add_sig(SigKey::Global(g), Sig::of_native(i));
         }
-        for item in &program.items {
+    }
+
+    /// Resolve one module. Its imports are in `exports` already; afterwards,
+    /// so is the module itself.
+    fn module(&mut self, m: &Module) {
+        self.namespaces = self.types.clone();
+        self.imported.clear();
+        self.own_types.clear();
+        self.imported_types.clear();
+        self.items.clear();
+        self.all_lets.clear();
+        self.lets_done = 0;
+        if let Some(natives) = self
+            .natives
+            .iter()
+            .find(|n| m.std && Some(&n.name) == m.name.as_ref())
+        {
+            self.items = natives.public.clone();
+        }
+        self.declare_globals(m);
+        for (import, target) in m.program.imports.iter().zip(&m.targets) {
+            self.import(import, *target);
+        }
+        self.define_types(m);
+        self.declare_families(m);
+        for item in &m.program.items {
+            if let (Item::Expr(e), Some(name)) = (item, &m.name) {
+                self.diags.push(
+                    Diagnostic::new(
+                        "E0506",
+                        format!("module `{name}` may only hold definitions"),
+                        e.span,
+                    )
+                    .label("this is run for its effect")
+                    .help("a file that is imported holds only `import`, `fn`, `def` and `let`; move this line into a fn"),
+                );
+            }
+            self.item(item, true);
+        }
+        let exports = self.exports_of(m);
+        self.exports.push(exports);
+        let scope = self.scope_of_module();
+        self.out.scopes.push(scope);
+    }
+
+    /// Pre-pass: number the global slots of a module's fns, constructors and
+    /// lets, and its types, and record the signatures of the fns.
+    fn declare_globals(&mut self, m: &Module) {
+        for item in &m.program.items {
             match item {
                 Item::Let(b) if b.name != "_" => {
-                    let g = self.new_global(&b.name, b.name_span, GlobalSlot::Let);
+                    let shown = m.qualified(&b.name);
+                    let g = self.new_global(&shown, b.name_span, GlobalSlot::Let);
+                    self.out.globals[g.0 as usize].ann = b.ann.as_ref().map(|t| t.span);
                     self.all_lets.push((b.name.clone(), b.name_span, g));
                 }
-                Item::Fn(d) => self.declare_fn(d),
+                Item::Fn(d) if d.overload.is_none() => {
+                    self.declare_fn(d.id, &m.qualified(&d.name), Sig::of_fn(d));
+                }
+                Item::Def(d) => self.declare_type(m, d),
                 _ => {}
             }
         }
     }
 
-    fn declare_fn(&mut self, d: &FnDef) {
-        if let Some((_, first)) = self.items.iter().find(|(n, _)| *n == d.name) {
-            let first_span = self.out.globals[first.0 as usize].span;
+    /// Number a type, and the slot of its constructor. What it stands for is
+    /// filled in by `define_types`, when the names of all types are known.
+    fn declare_type(&mut self, m: &Module, d: &TypeDef) {
+        let name = d.name.as_str();
+        let taken = |message: String| Diagnostic::new("E0207", message, d.name_span);
+        if is_builtin_type(name) {
             self.diags.push(
-                Diagnostic::new(
-                    "E0207",
-                    format!("fn `{}` is defined twice", d.name),
-                    d.name_span,
-                )
-                .label("second definition")
-                .with(first_span, "first defined here")
-                .help("top-level fns are visible in the whole file, so each name can be defined only once; rename one of them"),
+                taken(format!("a type cannot be called `{name}`"))
+                    .label("this is the name of a built-in type"),
             );
             return;
         }
-        let g = self.new_global(&d.name, d.name_span, GlobalSlot::Fn);
-        self.out.lets.insert(d.id, Some(Res::Global(g)));
-        self.items.push((d.name.clone(), g));
-        self.add_sig(SigKey::Global(g), fn_sig(d));
+        if let Some((_, first)) = self.own_types.iter().find(|(n, _)| n == name) {
+            let first = self.out.type_defs[first.0 as usize].span;
+            self.diags.push(
+                taken(format!("type `{name}` is defined twice"))
+                    .label("second definition")
+                    .with(first, "first defined here"),
+            );
+            return;
+        }
+        let id = TypeId(self.out.types.len() as u32);
+        // The short form of S26: `json` for `json::json`.
+        let path = match &m.name {
+            Some(module) if module == name => name.to_string(),
+            _ => m.qualified(name),
+        };
+        let body = match &d.body {
+            DefBody::Alias(_) => TypeBody::Alias(Type::Any),
+            DefBody::Record(fields) => TypeBody::Record(Rc::new(RecordType {
+                id,
+                name: name.into(),
+                fields: fields.iter().map(|p| p.name.as_str().into()).collect(),
+                wraps: false,
+                methods: self.declare_methods(d, &path),
+            })),
+            DefBody::Class(_) => TypeBody::Class {
+                ty: Rc::new(RecordType {
+                    id,
+                    name: name.into(),
+                    fields: Vec::new(),
+                    wraps: true,
+                    methods: self.declare_methods(d, &path),
+                }),
+                base: Type::Any,
+            },
+        };
+        self.out.types.push(TypeDesc {
+            name: path.as_str().into(),
+            body,
+        });
+        self.out.type_defs.push(TypeInfo {
+            span: d.name_span,
+            def: d.span,
+        });
+        self.own_types.push((name.to_string(), id));
+        if let Some(params) = d.body.params() {
+            self.declare_fn(d.id, &path, Sig::of_constructor(d, params, id));
+        }
+    }
+
+    /// Number the slots of the methods of a type. `path`: the type in
+    /// messages.
+    fn declare_methods(&mut self, d: &TypeDef, path: &str) -> Vec<(Rc<str>, u32)> {
+        let mut out: Vec<(Rc<str>, u32)> = Vec::new();
+        for m in &d.methods {
+            if let Some((_, slot)) = out.iter().find(|(n, _)| **n == *m.name) {
+                let first = self.out.globals[*slot as usize].span;
+                self.diags.push(
+                    Diagnostic::new(
+                        "E0207",
+                        format!("method `{}` is defined twice in {}", m.name, d.name),
+                        m.name_span,
+                    )
+                    .label("second definition")
+                    .with(first, "first defined here"),
+                );
+                continue;
+            }
+            let shown = format!("{path}->{}", m.name);
+            let g = self.new_global(&shown, m.name_span, GlobalSlot::Fn);
+            self.out.lets.insert(m.id, Some(Res::Global(g)));
+            self.add_sig(SigKey::Global(g), Sig::of_method(m, path));
+            out.push((m.name.as_str().into(), g.0));
+        }
+        out
+    }
+
+    /// Find what the aliases of a module stand for (E0701), and which types
+    /// its fns and constructors name: calls are checked before the walk
+    /// reaches their definitions.
+    fn define_types(&mut self, m: &Module) {
+        for item in &m.program.items {
+            match item {
+                Item::Fn(d) => {
+                    let anns = d.params.iter().filter_map(|p| p.ann.as_ref());
+                    for t in anns.chain(&d.ret) {
+                        self.bind_type(t, &d.type_params);
+                    }
+                }
+                Item::Def(d) => {
+                    if let DefBody::Alias(t) = &d.body {
+                        self.check_type(t);
+                    }
+                    let params = d.body.params().unwrap_or_default();
+                    for t in params.iter().filter_map(|p| p.ann.as_ref()) {
+                        self.bind_type(t, &[]);
+                    }
+                    for m in &d.methods {
+                        let anns = m.params.iter().filter_map(|p| p.ann.as_ref());
+                        for t in anns.chain(&m.ret) {
+                            self.bind_type(t, &m.type_params);
+                        }
+                    }
+                }
+                Item::Let(b) => {
+                    if let Some(t) = &b.ann {
+                        self.bind_type(t, &[]);
+                    }
+                }
+                Item::Expr(_) => {}
+            }
+        }
+        let mut aliases = Vec::new();
+        for item in &m.program.items {
+            let Item::Def(d) = item else { continue };
+            let own = self.own_types.iter().find(|(n, _)| *n == d.name);
+            let Some((_, id)) = own else { continue };
+            if self.out.type_defs[id.0 as usize].span != d.name_span {
+                continue; // defined twice
+            }
+            let id = *id;
+            let types = self.out.types();
+            match &d.body {
+                DefBody::Alias(t) => {
+                    let alias = TypeBody::Alias(types.lower(t));
+                    self.out.types[id.0 as usize].body = alias;
+                    aliases.push((d, id));
+                }
+                DefBody::Class(p) => {
+                    let wrapped = p.ann.as_ref().map_or(Type::Any, |t| types.lower(t));
+                    if let TypeBody::Class { base, .. } = &mut self.out.types[id.0 as usize].body {
+                        *base = wrapped;
+                    }
+                    aliases.push((d, id));
+                }
+                DefBody::Record(fields) => {
+                    let field = |p: &Param| {
+                        let ty = p.ann.as_ref().map_or(Type::Any, |t| types.lower(t));
+                        (p.name.clone(), ty)
+                    };
+                    let fields = fields.iter().map(field).collect();
+                    self.fields.insert(id, fields);
+                }
+            }
+        }
+        // A fn may use a `let` below it: its annotation is all that is known.
+        for item in &m.program.items {
+            let Item::Let(b) = item else { continue };
+            let slot = self.all_lets.iter().find(|(_, s, _)| *s == b.name_span);
+            if let (Some((_, _, g)), Some(t)) = (slot, &b.ann) {
+                let ty = self.out.types().lower(t);
+                if !ty.accepts_all() {
+                    self.global_types.insert(*g, ty);
+                }
+            }
+        }
+        for (d, id) in aliases {
+            let Some(path) = unguarded_cycle(id, &self.out.types) else {
+                continue;
+            };
+            // Breaks the cycle, so that it is reported once and nothing
+            // follows it.
+            match &mut self.out.types[id.0 as usize].body {
+                TypeBody::Alias(t) | TypeBody::Class { base: t, .. } => *t = Type::Any,
+                TypeBody::Record(_) => {}
+            }
+            let through: Vec<String> = path[..path.len() - 1]
+                .iter()
+                .map(|t| format!("`{}`", self.out.types[t.0 as usize].name))
+                .collect();
+            let label = match through.is_empty() {
+                true => "this type is itself".to_string(),
+                false => format!("this type is itself, through {}", through.join(" and ")),
+            };
+            self.diags.push(
+                Diagnostic::new(
+                    "E0701",
+                    format!("type `{}` contains itself without end", d.name),
+                    d.name_span,
+                )
+                .label(label)
+                .help(format!(
+                    "a type may contain itself inside a list, dict, tuple or record, e.g. `list[{}]`",
+                    d.name
+                )),
+            );
+        }
+    }
+
+    /// Record which types an annotation names. Says nothing about unknown
+    /// names: `check_type` does when the walk gets there.
+    fn bind_type(&mut self, t: &TypeExpr, type_params: &[(String, Span)]) {
+        match &t.kind {
+            TypeKind::Unit => {}
+            TypeKind::Name(n) => {
+                if type_params.iter().all(|(v, _)| v != n) {
+                    if let Some(id) = self.lookup_type(n) {
+                        self.out.type_names.insert(t.span, id);
+                    }
+                }
+            }
+            TypeKind::Path(p) => {
+                let ns = self.namespaces.iter().find(|ns| ns.name == p.namespace);
+                let found = ns.and_then(|ns| ns.types.iter().find(|(n, _)| *n == p.name));
+                if let Some((_, id)) = found {
+                    self.out.type_names.insert(t.span, *id);
+                }
+            }
+            TypeKind::Generic(_, ts) | TypeKind::Tuple(ts) => {
+                ts.iter().for_each(|t| self.bind_type(t, type_params));
+            }
+            TypeKind::Union(a, b) | TypeKind::Result(a, b) => {
+                self.bind_type(a, type_params);
+                self.bind_type(b, type_params);
+            }
+            TypeKind::Fn(params, ret) => {
+                params.iter().for_each(|t| self.bind_type(t, type_params));
+                self.bind_type(ret, type_params);
+            }
+        }
+    }
+
+    /// The type made by `def` that `name` means in this file.
+    fn lookup_type(&self, name: &str) -> Option<TypeId> {
+        let own = self.own_types.iter().find(|(n, _)| n == name);
+        own.map(|(_, id)| *id).or_else(|| {
+            let imported = self.imported_types.iter().find(|i| i.name == name);
+            imported.map(|i| i.id)
+        })
+    }
+
+    /// Add the `overload fn`s of a module to their families, and check each
+    /// family.
+    fn declare_families(&mut self, m: &Module) {
+        let fns = || {
+            m.program.items.iter().filter_map(|i| match i {
+                Item::Fn(d) => Some(d),
+                _ => None,
+            })
+        };
+        let mut families: Vec<(GlobalId, Vec<&FnDef>)> = Vec::new();
+        for d in fns().filter(|d| d.overload.is_some()) {
+            let first = fns().find(|f| f.name == d.name && f.overload.is_none());
+            let Some(first) = first.filter(|f| f.span.start < d.span.start) else {
+                self.no_first_member(m, d, first);
+                continue;
+            };
+            let Some(Some(Res::Global(g))) = self.out.lets.get(&first.id).copied() else {
+                continue;
+            };
+            self.out.lets.insert(d.id, Some(Res::Global(g)));
+            // The editor can jump from a member to the first one.
+            self.out.uses.push(Use {
+                span: d.name_span,
+                name: d.name.clone(),
+                res: Res::Global(g),
+            });
+            match families.iter_mut().find(|(f, _)| *f == g) {
+                Some((_, members)) => members.push(d),
+                None => families.push((g, vec![first, d])),
+            }
+        }
+        for (g, members) in families {
+            self.family(g, &members);
+        }
+    }
+
+    /// E0603: an `overload fn` that no `fn` above it starts a family for.
+    fn no_first_member(&mut self, m: &Module, d: &FnDef, later: Option<&FnDef>) {
+        let name = &d.name;
+        let mut e = Diagnostic::new(
+            "E0603",
+            format!("`overload fn {name}` has no first member"),
+            d.name_span,
+        );
+        let imports = |i: &Import| match &i.what {
+            ImportWhat::Names(names) => names.iter().any(|n| n.local().0 == name),
+            ImportWhat::Module { .. } => false,
+        };
+        let local_let = self.all_lets.iter().find(|(n, _, _)| n == name);
+        e = if let Some(f) = later {
+            e.label("comes before the family")
+                .with(f.name_span, "first member")
+                .help("move the plain `fn` above its overloads")
+        } else if let Some((_, span, _)) = local_let {
+            e.label("no `fn` of this name")
+                .with(*span, "this is a `let`")
+        } else if m.program.imports.iter().any(imports) {
+            e.label("this name is imported").help(
+                "a family belongs to one file; define the overload in the module, or use another name",
+            )
+        } else if self.prelude.iter().any(|(n, _)| n == name) {
+            e.label("this is a built-in function")
+                .help("built-in functions cannot be overloaded; use another name")
+        } else {
+            e.label("no top-level `fn` of this name")
+                .help("the first member of a family is written without `overload`")
+        };
+        self.diags.push(e);
+    }
+
+    /// Check the members of one family (E0601, E0602), and record how to
+    /// dispatch and its signature.
+    fn family(&mut self, g: GlobalId, members: &[&FnDef]) {
+        let first = members[0];
+        let shape = |d: &FnDef| -> Vec<(String, bool)> {
+            let param = |p: &Param| (p.name.clone(), p.default.is_some());
+            d.params.iter().map(param).collect()
+        };
+        let mut ok = true;
+        for d in &members[1..] {
+            if shape(d) != shape(first) {
+                ok = false;
+                self.different_params(first, d);
+            }
+        }
+        if !ok {
+            return;
+        }
+        let kinds: Vec<Vec<Kinds>> = members
+            .iter()
+            .map(|d| {
+                let required = d.params.iter().filter(|p| p.default.is_none());
+                required
+                    .map(|p| {
+                        let types = self.out.types();
+                        let ty = p.ann.as_ref().map_or(Type::Any, |t| types.lower(t));
+                        Kinds::of(&ty, types.table)
+                    })
+                    .collect()
+            })
+            .collect();
+        // A misspelled type (E0402, reported later) says nothing about overlaps.
+        let unknown = |d: &FnDef| {
+            let anns = d.params.iter().filter_map(|p| p.ann.as_ref());
+            anns.into_iter()
+                .any(|t| self.has_unknown_type(t, &d.type_params))
+        };
+        let mut pairs = Vec::new();
+        for (j, d) in members.iter().enumerate() {
+            for (i, other) in members[..j].iter().enumerate() {
+                if unknown(d) || unknown(other) {
+                    continue;
+                }
+                let relation = relation(&kinds[i], &kinds[j], &self.out.types);
+                pairs.push((*other, *d, relation));
+            }
+        }
+        for (a, b, relation) in pairs {
+            self.check_pair(a, b, &relation);
+        }
+        self.out.families.insert(
+            first.id,
+            Family {
+                members: members.iter().map(|d| d.id).collect(),
+                order: dispatch_order(&kinds),
+            },
+        );
+        let mut sig = Sig::of_fn(first);
+        for d in members {
+            self.out.sigs.push(Sig::of_fn(d));
+            sig.overloads.push(self.out.sigs.len() - 1);
+        }
+        // E0401 needs a literal that fits no member.
+        for d in &members[1..] {
+            for (p, other) in sig.params.iter_mut().zip(&d.params) {
+                p.ann = match (p.ann.take(), &other.ann) {
+                    (Some(a), Some(b)) => Some(TypeExpr {
+                        span: a.span,
+                        kind: TypeKind::Union(Box::new(a), Box::new(b.clone())),
+                    }),
+                    _ => None,
+                };
+            }
+        }
+        self.add_sig(SigKey::Global(g), sig);
+    }
+
+    /// E0601 for member `d`.
+    fn different_params(&mut self, first: &FnDef, d: &FnDef) {
+        let list = |d: &FnDef| {
+            let param = |p: &Param| match p.default {
+                Some(_) => format!("{}=…", p.name),
+                None => p.name.clone(),
+            };
+            d.params.iter().map(param).collect::<Vec<_>>().join(", ")
+        };
+        self.diags.push(
+            Diagnostic::new(
+                "E0601",
+                format!("members of `{}` must have the same parameters", d.name),
+                d.name_span,
+            )
+            .label(format!("these are ({})", list(d)))
+            .with(
+                first.name_span,
+                format!("the first member has ({})", list(first)),
+            )
+            .help("only the types and the values of defaults may differ; give the function another name"),
+        );
+    }
+
+    /// E0602 unless dispatch can always choose between two members.
+    fn check_pair(&mut self, a: &FnDef, b: &FnDef, relation: &Relation) {
+        let d = match relation {
+            Relation::Disjoint | Relation::Ordered => return,
+            Relation::Same => Diagnostic::new(
+                "E0602",
+                format!("two members of `{}` accept the same arguments", b.name),
+                b.name_span,
+            )
+            .label("second member")
+            .with(a.name_span, "first member")
+            .help("members are chosen by the outer types of the parameters without a default: `list[int]` and `list[str]` are both lists, all tuples are alike, all functions too, and `any` is like a type variable"),
+            Relation::Crossing(kinds) => Diagnostic::new(
+                "E0602",
+                format!(
+                    "two members of `{}` both accept ({}), and neither is more specific",
+                    b.name,
+                    kinds.join(", ")
+                ),
+                b.name_span,
+            )
+            .label("second member")
+            .with(a.name_span, "first member")
+            .help("change the types so that the two never overlap, or one accepts only part of what the other does"),
+        };
+        self.diags.push(d);
+    }
+
+    /// What the module just resolved sees.
+    fn scope_of_module(&self) -> ModuleScope {
+        let lets = self.all_lets.iter().rev().map(|(n, _, g)| (n, *g));
+        let others = self.items.iter().map(|(n, g)| (n, *g));
+        let imported = self.imported.iter().map(|i| (&i.name, i.global));
+        let prelude = self.prelude.iter().map(|(n, g)| (n, *g));
+        let names = lets.chain(others).chain(imported).chain(prelude);
+        let paths = self.namespaces.iter().flat_map(|ns| {
+            let path = |(n, g): &(String, GlobalId)| (format!("{}::{n}", ns.name), *g);
+            ns.members.iter().map(path)
+        });
+        let imported = self.imported_types.iter().map(|i| (i.name.clone(), i.id));
+        let types = self.own_types.iter().cloned().chain(imported);
+        let type_paths = self.namespaces.iter().flat_map(|ns| {
+            let path = |(n, id): &(String, TypeId)| (format!("{}::{n}", ns.name), *id);
+            ns.types.iter().map(path)
+        });
+        ModuleScope {
+            names: names.map(|(n, g)| (n.clone(), g)).collect(),
+            paths: paths.collect(),
+            types: types.chain(type_paths).collect(),
+        }
+    }
+
+    /// The `pub` and other top-level names of the module just resolved. Of
+    /// several `pub` definitions of one name the last counts, as it would
+    /// below them in the module itself; a `let` comes before a `fn`.
+    fn exports_of(&self, m: &Module) -> Exports {
+        let public = |name: &str, want: Span| {
+            m.program.items.iter().any(|i| match i {
+                Item::Let(b) => b.public && b.name == name && b.name_span == want,
+                Item::Fn(d) => d.public && d.name == name && d.name_span == want,
+                Item::Def(d) => d.public && d.name == name && d.name_span == want,
+                Item::Expr(_) => false,
+            })
+        };
+        let mut out = Exports {
+            name: m.name.clone().unwrap_or_default(),
+            ..Exports::default()
+        };
+        let lets = self.all_lets.iter().rev().map(|(n, s, g)| (n, *s, *g));
+        let fns = self
+            .items
+            .iter()
+            .map(|(n, g)| (n, self.out.globals[g.0 as usize].span, *g));
+        for (name, span, g) in lets.chain(fns) {
+            let native = matches!(self.out.globals[g.0 as usize].slot, GlobalSlot::Native(_));
+            if !native && !public(name, span) {
+                out.private.push((name.clone(), span));
+            } else if !out.public.iter().any(|(n, _)| n == name) {
+                out.public.push((name.clone(), g));
+            }
+        }
+        for (name, id) in &self.own_types {
+            let span = self.out.type_defs[id.0 as usize].span;
+            if public(name, span) {
+                out.types.push((name.clone(), *id));
+            } else if !out.private.iter().any(|(_, s)| *s == span) {
+                out.private.push((name.clone(), span));
+            }
+        }
+        out
+    }
+
+    /// Make visible what one import line names (S26).
+    fn import(&mut self, import: &Import, target: Target) {
+        let exports = match target {
+            Target::File(i) => self.exports[i].clone(),
+            Target::Native(n) => self
+                .natives
+                .iter()
+                .find(|m| m.name == n)
+                .expect("`native_modules` lists it")
+                .clone(),
+        };
+        match &import.what {
+            ImportWhat::Module { alias } => {
+                let (name, span) = match alias {
+                    Some((a, s)) => (a.as_str(), *s),
+                    None => (exports.name.as_str(), import.path.span),
+                };
+                self.import_module(import, name, span, &exports);
+            }
+            ImportWhat::Names(names) => {
+                for n in names {
+                    self.import_name(import, n, &exports);
+                }
+            }
+        }
+    }
+
+    /// `import path (as name)?`: the namespace `name`, and the short form if
+    /// the module exports its own name.
+    fn import_module(&mut self, import: &Import, name: &str, span: Span, exports: &Exports) {
+        let rename = format!(
+            "give this one another name: `import {} as …`",
+            import.path.text
+        );
+        if is_builtin_type(name) {
+            self.diags.push(
+                Diagnostic::new("E0504", format!("a module cannot be called `{name}`"), span)
+                    .label("this is the name of a built-in type")
+                    .help(rename),
+            );
+            return;
+        }
+        let other = self
+            .namespaces
+            .iter()
+            .find(|ns| ns.name == name)
+            .and_then(|ns| ns.import);
+        if let Some(first) = other {
+            self.diags.push(
+                Diagnostic::new("E0504", format!("two modules are called `{name}`"), span)
+                    .label("second import")
+                    .with(first, "first imported here")
+                    .help(rename),
+            );
+            return;
+        }
+        self.namespaces.push(Namespace {
+            name: name.to_string(),
+            members: exports.public.clone(),
+            types: exports.types.clone(),
+            private: exports.private.clone(),
+            import: Some(span),
+        });
+        if let Some((_, g)) = exports.public.iter().find(|(n, _)| *n == exports.name) {
+            let short = Imported {
+                name: name.to_string(),
+                global: *g,
+                span,
+                short: true,
+            };
+            if !self.add_imported(short, &rename) {
+                return;
+            }
+        }
+        if let Some((_, id)) = exports.types.iter().find(|(n, _)| *n == exports.name) {
+            let short = ImportedType {
+                name: name.to_string(),
+                id: *id,
+                span,
+                short: true,
+            };
+            self.add_imported_type(short, &rename);
+        }
+    }
+
+    /// One name of `from path import …`.
+    fn import_name(&mut self, import: &Import, n: &ImportName, exports: &Exports) {
+        let value = exports.public.iter().find(|(m, _)| *m == n.name);
+        let ty = exports.types.iter().find(|(m, _)| *m == n.name);
+        if value.is_none() && ty.is_none() {
+            let d = not_exported(&import.path.text, "", &n.name, n.span, exports);
+            self.diags.push(d);
+            return;
+        }
+        let (name, span) = n.local();
+        let rename = format!(
+            "import it under another name: `from {} import {} as …`",
+            import.path.text, n.name
+        );
+        // The editor can jump from the import to the definition.
+        if let Some((_, g)) = value {
+            self.out.uses.push(Use {
+                span: n.span,
+                name: n.name.clone(),
+                res: Res::Global(*g),
+            });
+            let imported = Imported {
+                name: name.to_string(),
+                global: *g,
+                span,
+                short: false,
+            };
+            if !self.add_imported(imported, &rename) {
+                return;
+            }
+        }
+        if let Some((_, id)) = ty {
+            self.out.type_names.insert(n.span, *id);
+            let imported = ImportedType {
+                name: name.to_string(),
+                id: *id,
+                span,
+                short: false,
+            };
+            self.add_imported_type(imported, &rename);
+        }
+    }
+
+    /// Add an imported type unless it collides (E0504) with a type of this
+    /// file, a built-in type or another import.
+    fn add_imported_type(&mut self, new: ImportedType, rename: &str) {
+        let name = new.name.as_str();
+        let mut d = Diagnostic::new(
+            "E0504",
+            format!("the imported type `{name}` is already taken"),
+            new.span,
+        );
+        if let Some(first) = self.imported_types.iter().find(|i| i.name == name) {
+            if first.id == new.id && first.short != new.short {
+                return;
+            }
+            d = d
+                .label("second import")
+                .with(first.span, "first imported here");
+        } else if let Some((_, id)) = self.own_types.iter().find(|(n, _)| n == name) {
+            let def = self.out.type_defs[id.0 as usize].span;
+            d = d.label("imported here").with(def, "a type of this file");
+        } else if is_builtin_type(name) {
+            d = d.label("this is the name of a built-in type");
+        } else {
+            self.imported_types.push(new);
+            return;
+        }
+        if new.short {
+            d = d.help(format!(
+                "the module exports a type of its own name, so importing it also defines the type `{name}`"
+            ));
+        }
+        self.diags.push(d.help(rename));
+    }
+
+    /// Add an imported name unless it collides (E0504) with the prelude, a
+    /// fn of this file or another import. Returns whether it is usable.
+    fn add_imported(&mut self, new: Imported, rename: &str) -> bool {
+        let name = new.name.as_str();
+        let mut d = Diagnostic::new(
+            "E0504",
+            format!("the imported name `{name}` is already taken"),
+            new.span,
+        );
+        if let Some(first) = self.imported.iter().find(|i| i.name == name) {
+            // `import json` and `from json import json` mean the same thing.
+            if first.global == new.global && first.short != new.short {
+                return true;
+            }
+            d = d
+                .label("second import")
+                .with(first.span, "first imported here");
+        } else if let Some((_, g)) = self.items.iter().find(|(n, _)| n == name) {
+            let def = self.out.globals[g.0 as usize].span;
+            let what = match self.record_of(*g) {
+                Some(_) => "a type of this file",
+                None => "a fn of this file",
+            };
+            d = d.label("imported here").with(def, what);
+        } else if self.prelude.iter().any(|(n, _)| n == name) {
+            d = d.label("this is the name of a built-in function");
+        } else {
+            self.imported.push(new);
+            return true;
+        }
+        if new.short {
+            d = d.help(format!(
+                "the module exports its own name, so importing it also defines `{name}`"
+            ));
+        }
+        self.diags.push(d.help(rename));
+        false
+    }
+
+    /// The type whose constructor is in slot `g`.
+    fn record_of(&self, g: GlobalId) -> Option<TypeId> {
+        self.out.sig(Res::Global(g)).and_then(|s| s.makes)
+    }
+
+    /// A fn or constructor, defined by node `id`. `shown`: the name in
+    /// traces, `json::new`.
+    fn declare_fn(&mut self, id: NodeId, shown: &str, sig: Sig) {
+        let name_span = sig.def.unwrap_or_default();
+        let first = self.items.iter().find(|(n, _)| *n == sig.name);
+        if let Some((_, first)) = first {
+            let first_span = self.out.globals[first.0 as usize].span;
+            let mut d = Diagnostic::new("E0207", "", name_span)
+                .label("second definition")
+                .with(first_span, "first defined here");
+            if sig.makes.is_some() || self.record_of(*first).is_some() {
+                d.message = format!("`{}` is both a fn and a type", sig.name);
+                self.diags.push(d.help(
+                    "this type also defines a function, its constructor; rename one of them",
+                ));
+                return;
+            }
+            d.message = format!("fn `{}` is defined twice", sig.name);
+            self.diags.push(
+                d.help("top-level fns are visible in the whole file, so each name can be defined only once; rename one of them, or add it to a family with `overload fn`"),
+            );
+            return;
+        }
+        let g = self.new_global(shown, name_span, GlobalSlot::Fn);
+        self.out.lets.insert(id, Some(Res::Global(g)));
+        self.items.push((sig.name.clone(), g));
+        self.add_sig(SigKey::Global(g), sig);
     }
 
     fn new_global(&mut self, name: &str, span: Span, slot: GlobalSlot) -> GlobalId {
         self.out.globals.push(GlobalInfo {
             name: name.to_string(),
             span,
+            ann: None,
             slot,
         });
         GlobalId(self.out.globals.len() as u32 - 1)
     }
 
     fn add_sig(&mut self, key: SigKey, sig: Sig) {
-        self.sigs.push(sig);
-        self.known.insert(key, self.sigs.len() - 1);
+        self.out.sigs.push(sig);
+        self.out.known.insert(key, self.out.sigs.len() - 1);
     }
 
     /// The function being resolved.
@@ -452,10 +1602,18 @@ impl Resolver {
         self.func().scopes.last_mut().expect("a block has a scope")
     }
 
-    fn new_local(&mut self, name: &str, span: Span) -> BindingId {
+    fn new_local(
+        &mut self,
+        name: &str,
+        span: Span,
+        ann: Option<&TypeExpr>,
+        param: bool,
+    ) -> BindingId {
         self.out.locals.push(DefInfo {
             name: name.to_string(),
             span,
+            ann: ann.map(|t| t.span),
+            param,
         });
         BindingId(self.out.locals.len() as u32 - 1)
     }
@@ -469,16 +1627,17 @@ impl Resolver {
             Item::Fn(d) => {
                 // A local fn (S21): bound in the block from here on, before
                 // its body is resolved, so the body can call itself.
-                let id = self.new_local(&d.name, d.name_span);
+                let id = self.new_local(&d.name, d.name_span, None, false);
                 let scope = self.scope();
                 if let Some(i) = scope.later_fns.iter().position(|(n, _)| *n == d.name) {
                     scope.later_fns.remove(i);
                 }
                 scope.names.push((d.name.clone(), id));
                 self.out.lets.insert(d.id, Some(Res::Local(id)));
-                self.add_sig(SigKey::Binding(id), fn_sig(d));
+                self.add_sig(SigKey::Binding(id), Sig::of_fn(d));
                 self.fn_def(d, Some(id));
             }
+            Item::Def(d) => self.type_def(d),
         }
     }
 
@@ -492,6 +1651,10 @@ impl Resolver {
         // `let g = f` gives `g` the signature of `f`; `let g = x => …` and
         // `let g = f(1, _)` the lambda's.
         let sig = self.sig_of(&b.init, b);
+        let ty = match &b.ann {
+            Some(t) => Some(self.out.types().lower(t)),
+            None => self.type_of(&b.init).cloned(),
+        };
         if b.name == "_" {
             self.out.lets.insert(b.id, None);
             return;
@@ -499,15 +1662,22 @@ impl Resolver {
         let res = if top_level {
             let (_, _, g) = self.all_lets[self.lets_done];
             self.lets_done += 1;
+            if let Some(t) = ty.filter(|t| !t.accepts_all()) {
+                self.global_types.insert(g, t);
+            }
             Res::Global(g)
         } else {
-            let id = self.new_local(&b.name, b.name_span);
+            let id = self.new_local(&b.name, b.name_span, b.ann.as_ref(), false);
+            self.local_is(id, ty);
+            if let (true, Some(v)) = (b.name.starts_with('$'), literal_value(&b.init)) {
+                self.literals.insert(id, (v, b.init.span));
+            }
             self.scope().names.push((b.name.clone(), id));
             Res::Local(id)
         };
         self.out.lets.insert(b.id, Some(res));
         if let Some(i) = sig {
-            self.known.insert(sig_key(res), i);
+            self.out.known.insert(sig_key(res), i);
         }
     }
 
@@ -516,20 +1686,18 @@ impl Resolver {
     /// partial after desugaring).
     fn sig_of(&mut self, init: &Expr, b: &Binding) -> Option<usize> {
         match &init.kind {
-            ExprKind::Name(_) => self
+            ExprKind::Name(_) | ExprKind::Path(_) => self
                 .out
                 .names
                 .get(&init.id)
-                .and_then(|r| self.known.get(&sig_key(*r)))
+                .and_then(|r| self.out.known.get(&sig_key(*r)))
                 .copied(),
             ExprKind::Lambda(l) => {
-                self.sigs.push(Sig {
-                    name: b.name.clone(),
-                    params: l.params.iter().map(|p| (p.name.clone(), false)).collect(),
-                    positional: l.params.len(),
+                self.out.sigs.push(Sig {
                     def: Some(b.name_span),
+                    ..Sig::new(&b.name, &l.params)
                 });
-                Some(self.sigs.len() - 1)
+                Some(self.out.sigs.len() - 1)
             }
             ExprKind::Block(items) => match items.last() {
                 Some(Item::Expr(e)) => self.sig_of(e, b),
@@ -573,7 +1741,7 @@ impl Resolver {
         // Parameters are added one by one, so a default sees only the
         // parameters before it (S19).
         self.func().scopes.push(Scope::default());
-        self.params(&d.params, &d.name);
+        self.params(&d.params, "parameter", &d.name);
         if let Some(t) = &d.ret {
             self.check_type(t);
         }
@@ -592,9 +1760,35 @@ impl Resolver {
         self.fn_ctx = saved_ctx;
     }
 
-    /// Declare parameters (of a fn or lambda) in the current scope, in
-    /// order; resolve their annotations and defaults. `_` binds nothing.
-    fn params(&mut self, params: &[Param], fn_name: &str) {
+    /// The fields of a record, or what a class wraps: its constructor is a fn
+    /// with these parameters. Then the methods. (Aliases are done:
+    /// `define_types`.)
+    fn type_def(&mut self, d: &TypeDef) {
+        let Some(params) = d.body.params() else {
+            return;
+        };
+        let what = match d.body {
+            DefBody::Record(_) => "field",
+            _ => "parameter",
+        };
+        let saved_ctx = self.fn_ctx.replace(FnCtx {
+            top_len: self.visible_lets(),
+            type_params: Vec::new(),
+        });
+        self.funcs.push(FnScope::default());
+        self.func().scopes.push(Scope::default());
+        self.params(params, what, &d.name);
+        self.funcs.pop();
+        self.fn_ctx = saved_ctx;
+        for m in &d.methods {
+            self.fn_def(m, None);
+        }
+    }
+
+    /// Declare parameters (of a fn, lambda or constructor; `what`: parameter
+    /// or field) in the current scope, in order; resolve their annotations
+    /// and defaults. `_` binds nothing.
+    fn params(&mut self, params: &[Param], what: &str, fn_name: &str) {
         for p in params {
             if let Some(t) = &p.ann {
                 self.check_type(t);
@@ -617,16 +1811,290 @@ impl Resolver {
                 self.diags.push(
                     Diagnostic::new(
                         "E0207",
-                        format!("parameter `{}` is defined twice in {fn_name}", p.name),
+                        format!("{what} `{}` is defined twice in {fn_name}", p.name),
                         p.span,
                     )
                     .label("second definition")
                     .with(first_span, "first defined here"),
                 );
             }
-            let id = self.new_local(&p.name, p.span);
+            let id = self.new_local(&p.name, p.span, p.ann.as_ref(), true);
             self.out.lets.insert(p.id, Some(Res::Local(id)));
             self.scope().names.push((p.name.clone(), id));
+            let ty = p.ann.as_ref().map(|t| self.out.types().lower(t));
+            self.local_is(id, ty);
+        }
+    }
+
+    /// Remember the type of a local, if it says anything.
+    fn local_is(&mut self, id: BindingId, ty: Option<Type>) {
+        if let Some(t) = ty.filter(|t| !t.accepts_all()) {
+            self.local_types.insert(id, t);
+        }
+    }
+
+    /// What an expression that was resolved is known to be.
+    fn type_of(&self, e: &Expr) -> Option<&Type> {
+        self.expr_types.get(&e.id)
+    }
+
+    /// The type of the result of a call.
+    fn result_type(&self, sig: &Sig) -> Option<Type> {
+        if let Some(id) = sig.makes {
+            return Some(self.out.types().named(id));
+        }
+        if !sig.overloads.is_empty() {
+            let mut all = sig
+                .overloads
+                .iter()
+                .map(|&i| self.result_type(&self.out.sigs[i]));
+            let first = all.next()??;
+            return all.all(|t| t.as_ref() == Some(&first)).then_some(first);
+        }
+        let types = match sig.native {
+            Some(_) => Types::BUILTIN,
+            None => self.out.types(),
+        };
+        sig.ret_ann.as_ref().map(|t| types.lower(t))
+    }
+
+    /// What `e` is known to be; its children are resolved. Forward only: no
+    /// inference from how a value is used.
+    fn infer(&self, e: &Expr) -> Option<Type> {
+        let table = &self.out.types[..];
+        // The type that all of several expressions have.
+        let same = |es: &mut dyn Iterator<Item = &Expr>| -> Option<Type> {
+            let first = self.type_of(es.next()?)?;
+            for x in es {
+                if self.type_of(x) != Some(first) {
+                    return None;
+                }
+            }
+            Some(first.clone())
+        };
+        let or_any = |t: Option<Type>| Box::new(t.unwrap_or(Type::Any));
+        let of = |x: &Expr| self.type_of(x).map(|t| head(t, table));
+        Some(match &e.kind {
+            ExprKind::Int(_) => Type::Int,
+            ExprKind::Float(_) => Type::Float,
+            ExprKind::Bool(_) | ExprKind::Not(_) | ExprKind::Compare { .. } => Type::Bool,
+            ExprKind::Str(_) | ExprKind::Interp(_) => Type::Str,
+            ExprKind::None => Type::None,
+            ExprKind::Unit | ExprKind::Assert(_) => Type::Unit,
+            ExprKind::List(items) => Type::List(or_any(same(&mut items.iter()))),
+            ExprKind::Tuple(items) => {
+                let item = |x| self.type_of(x).cloned().unwrap_or(Type::Any);
+                Type::Tuple(items.iter().map(item).collect())
+            }
+            ExprKind::Dict(entries) => Type::Dict(
+                or_any(same(&mut entries.iter().map(|(k, _)| k))),
+                or_any(same(&mut entries.iter().map(|(_, v)| v))),
+            ),
+            ExprKind::Name(_) | ExprKind::Path(_) => match self.out.names.get(&e.id)? {
+                Res::Global(g) => self.global_types.get(g)?.clone(),
+                other => self.local_types.get(&other.binding()?)?.clone(),
+            },
+            ExprKind::Unary { operand, .. } => match of(operand)? {
+                t @ (Type::Int | Type::Float) => t.clone(),
+                _ => return None,
+            },
+            ExprKind::Binary { op, lhs, rhs, .. } => match of(lhs)? {
+                // An operator method (C3).
+                Type::Named(id, _) => {
+                    let slot = table[id.0 as usize].body.own()?.method(op.as_str())?;
+                    self.result_type(self.out.sig(Res::Global(GlobalId(slot)))?)?
+                }
+                t => binary_type(*op, t, of(rhs)?)?,
+            },
+            // The value is that of an operand; only the first must be a bool.
+            ExprKind::Logic { rhs, .. } => match of(rhs)? {
+                Type::Bool => Type::Bool,
+                _ => return None,
+            },
+            ExprKind::If {
+                then_br, else_br, ..
+            } => same(&mut [&**then_br, &**else_br].into_iter())?,
+            ExprKind::Match(m) => same(&mut m.arms.iter().map(|a| &a.body))?,
+            ExprKind::Block(items) => match items.last()? {
+                Item::Expr(x) => self.type_of(x)?.clone(),
+                _ => return None,
+            },
+            ExprKind::Call { callee, .. } => {
+                let res = match callee.kind {
+                    ExprKind::Builtin(i) => Res::Global(GlobalId(u32::from(i))),
+                    _ => *self.out.names.get(&callee.id)?,
+                };
+                self.result_type(self.out.sig(res)?)?
+            }
+            ExprKind::Try(x) => match of(x)? {
+                Type::Result(t, _) => (**t).clone(),
+                _ => return None,
+            },
+            ExprKind::Index { base, index } => index_type(self.type_of(base)?, index, table)?,
+            ExprKind::Field { base, name, .. } => match self.field_of(self.type_of(base)?, name) {
+                Member::Found(t, _) => t,
+                _ => return None,
+            },
+            // (`method_call` records the type itself.)
+            _ => return None,
+        })
+    }
+
+    /// The type of `.name` of a value of type `t`.
+    fn field_of(&self, t: &Type, name: &str) -> Member<Type> {
+        let field = |id| {
+            let fields = self.fields.get(&id)?;
+            let found = fields.iter().find(|(n, _)| n == name);
+            found.map(|(_, t)| t.clone())
+        };
+        member(t, &self.out.types, field, |t| match t {
+            Type::Dict(_, v) => Member::Found((**v).clone(), 0),
+            _ => Member::Missing,
+        })
+    }
+
+    /// The slot of `->name()` of a value of type `t`.
+    fn method_of(&self, t: &Type, name: &str) -> Member<GlobalId> {
+        let method = |id: TypeId| {
+            let ty = self.out.types[id.0 as usize].body.own()?;
+            ty.method(name).map(GlobalId)
+        };
+        member(t, &self.out.types, method, |t| {
+            let found = builtin_name(t).and_then(|ty| native_method(ty, name));
+            match found {
+                Some(id) => Member::Found(GlobalId(u32::from(id.0)), 0),
+                None => Member::Missing,
+            }
+        })
+    }
+
+    /// Whether `t` has a method `name` made by a `def`, not by a built-in type.
+    fn has_own_method(&self, t: &Type, name: &str) -> bool {
+        match self.method_of(t, name) {
+            Member::Found(g, _) => {
+                let slot = self.out.globals[g.0 as usize].slot;
+                !matches!(slot, GlobalSlot::Native(_))
+            }
+            _ => false,
+        }
+    }
+
+    /// The members of `t` and of what it wraps: fields or methods.
+    fn member_names(&self, t: &Type, methods: bool) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut at = head(t, &self.out.types);
+        while let Type::Named(id, _) = at {
+            let Some(ty) = self.out.types[id.0 as usize].body.own() else {
+                break;
+            };
+            match methods {
+                true => out.extend(ty.method_names().map(str::to_string)),
+                false => out.extend(ty.fields.iter().map(|n| n.to_string())),
+            }
+            match &self.out.types[id.0 as usize].body {
+                TypeBody::Class { base, .. } => at = head(base, &self.out.types),
+                _ => break,
+            }
+        }
+        if let Some(ty) = builtin_name(at).filter(|_| methods) {
+            out.extend(native_methods(ty).into_iter().map(str::to_string));
+        }
+        out
+    }
+
+    /// E0703: values of type `t` have no field or method `name`.
+    fn no_member(&mut self, t: &Type, name: &str, span: Span, method: bool) {
+        let what = if method { "method" } else { "field" };
+        let names = self.member_names(t, method);
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let other = self.member_names(t, !method);
+        let mut d = Diagnostic::new("E0703", format!("{t} has no {what} `{name}`"), span)
+            .label(format!("unknown {what}"));
+        if let Type::Result(..) = head(t, &self.out.types) {
+            d = d.help("this is a result; take its value with `?`");
+        } else if other.iter().any(|n| n == name) {
+            d = d.help(match method {
+                true => format!("`{name}` is a field: write `.{name}`"),
+                false => format!("`{name}` is a method: write `->{name}(…)`"),
+            });
+        } else if let Some(s) = suggest(name, &names) {
+            d = d.help(format!("did you mean `{s}`?"));
+        } else if self.prelude.iter().any(|(n, _)| n == name) {
+            d = d.help(format!("to call the function, write `{name}(…)`"));
+        } else if !names.is_empty() {
+            d = d.help(format!("the {what}s are: {}", names.join(", ")));
+        }
+        self.diags.push(d);
+    }
+
+    /// `recv->name(args)` (C2). If the type of the receiver is known, so is
+    /// the method: its arguments are checked like those of a fn. Otherwise it
+    /// is found when the call runs, and takes no keyword arguments.
+    fn method_call(&mut self, e: &Expr, recv: &Expr, name: &str, name_span: Span, args: &[Arg]) {
+        self.expr(recv);
+        self.args(args);
+        let found = match self.type_of(recv) {
+            Some(t) => self.method_of(t, name),
+            None => Member::Unknown,
+        };
+        match found {
+            Member::Found(g, depth) => {
+                self.out.uses.push(Use {
+                    span: name_span,
+                    name: name.to_string(),
+                    res: Res::Global(g),
+                });
+                let Some(sig) = self.out.sig(Res::Global(g)).cloned() else {
+                    return;
+                };
+                if let Some(t) = self.result_type(&sig).filter(|t| !t.accepts_all()) {
+                    self.expr_types.insert(e.id, t);
+                }
+                if let Some(plan) = self.plan_call(e, sig, args) {
+                    self.out.calls.insert(e.id, plan);
+                }
+                // A method of a wrapped value needs that value as `self`:
+                // found when the call runs.
+                if depth == 0 {
+                    self.out.methods.insert(e.id, g);
+                }
+            }
+            Member::Missing => {
+                if let Some(t) = self.type_of(recv).cloned() {
+                    self.no_member(&t, name, name_span, true);
+                }
+            }
+            Member::Unknown => {
+                self.no_spread(args);
+                for a in args {
+                    if let Arg::Keyword { name_span, .. } = a {
+                        self.diags.push(
+                            Diagnostic::new(
+                                "E0422",
+                                "keyword arguments need a method known at compile time",
+                                *name_span,
+                            )
+                            .label("the type before `->` is not known here")
+                            .help(
+                                "give the value a type: `let x: … = …`, or an annotated parameter",
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Resolve the arguments of a call.
+    fn args(&mut self, args: &[Arg]) {
+        for a in args {
+            match a {
+                Arg::Positional(x)
+                | Arg::Keyword { value: x, .. }
+                | Arg::Spread { value: x, .. } => self.expr(x),
+                // `desugar.rs` has turned every `_` into a lambda parameter.
+                Arg::Placeholder(_) => unreachable!("placeholders are removed by desugar.rs"),
+            }
         }
     }
 
@@ -647,7 +2115,7 @@ impl Resolver {
             ..FnScope::default()
         });
         self.func().scopes.push(Scope::default());
-        self.params(&l.params, "lambda");
+        self.params(&l.params, "parameter", "lambda");
         self.expr(&l.body);
         let f = self.funcs.pop().expect("pushed above");
         self.out.captures.insert(
@@ -666,11 +2134,26 @@ impl Resolver {
         self.fn_ctx.as_ref().map_or(self.lets_done, |c| c.top_len)
     }
 
-    /// EXTEND: every new `ExprKind` with children recurses here.
+    /// Resolve an expression, and find out what it is known to be.
     fn expr(&mut self, e: &Expr) {
+        self.expr_kind(e);
+        if let Some(t) = self.infer(e).filter(|t| !t.accepts_all()) {
+            self.expr_types.insert(e.id, t);
+        }
+    }
+
+    /// EXTEND: every new `ExprKind` with children recurses here.
+    fn expr_kind(&mut self, e: &Expr) {
         match &e.kind {
             ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Bool(_) | ExprKind::Unit => {}
-            ExprKind::Name(name) => self.name(e, name),
+            ExprKind::Name(name) => {
+                self.name(e, name);
+                self.no_constructor_value(e, name);
+            }
+            ExprKind::Path(p) => {
+                self.path(e, p);
+                self.no_constructor_value(e, &p.to_string());
+            }
             ExprKind::Unary { operand, .. }
             | ExprKind::Not(operand)
             | ExprKind::Assert(operand) => self.expr(operand),
@@ -693,6 +2176,7 @@ impl Resolver {
                 self.expr(then_br);
                 self.expr(else_br);
             }
+            ExprKind::Match(m) => self.match_expr(m),
             ExprKind::Block(items) => {
                 let later_fns = items
                     .iter()
@@ -711,6 +2195,13 @@ impl Resolver {
                 self.func().scopes.pop();
             }
             ExprKind::Call { callee, args, .. } => self.call(e, callee, args),
+            ExprKind::MethodCall {
+                recv,
+                name,
+                name_span,
+                args,
+                ..
+            } => self.method_call(e, recv, name, *name_span, args),
             ExprKind::Lambda(l) => self.lambda(e, l),
             ExprKind::Str(_) | ExprKind::None => {}
             ExprKind::Try(x) => {
@@ -735,9 +2226,27 @@ impl Resolver {
                     }
                 }
             }
-            ExprKind::List(items) => {
+            ExprKind::List(items) | ExprKind::Tuple(items) => {
                 for x in items {
                     self.expr(x);
+                }
+            }
+            ExprKind::Dict(entries) => {
+                for (k, v) in entries {
+                    self.expr(k);
+                    self.expr(v);
+                }
+            }
+            ExprKind::Field {
+                base,
+                name,
+                name_span,
+            } => {
+                self.expr(base);
+                if let Some(t) = self.type_of(base).cloned() {
+                    if self.field_of(&t, name) == Member::Missing {
+                        self.no_member(&t, name, *name_span, false);
+                    }
                 }
             }
             ExprKind::Index { base, index } => {
@@ -752,35 +2261,146 @@ impl Resolver {
         }
     }
 
+    /// A `match`: each arm is a scope that holds the names its patterns bind.
+    fn match_expr(&mut self, m: &Match) {
+        for s in &m.subjects {
+            self.expr(s);
+        }
+        // After a misspelled type, coverage means nothing.
+        let mut bad_type = false;
+        for (i, arm) in m.arms.iter().enumerate() {
+            self.func().scopes.push(Scope::default());
+            let errors = self.diags.len();
+            for (p, s) in arm.patterns.iter().zip(&m.subjects) {
+                let ty = self.type_of(s).cloned();
+                self.pattern(p, ty);
+            }
+            bad_type |= self.diags.len() > errors;
+            if !bad_type {
+                if let Some(first) = covered_by(&m.arms, i, self.out.types()) {
+                    let what = if m.clauses { "clause" } else { "arm" };
+                    self.unreachable_arm(what, arm.span(), first);
+                }
+            }
+            if let Some(g) = &arm.guard {
+                self.expr(g);
+            }
+            self.expr(&arm.body);
+            self.func().scopes.pop();
+        }
+    }
+
+    /// Declare the name a pattern binds, if any. `ty`: what the matched value
+    /// is known to be.
+    fn pattern(&mut self, p: &Pattern, ty: Option<Type>) {
+        let (name, span, ann) = match &p.kind {
+            PatternKind::Wild | PatternKind::Literal(_) => return,
+            PatternKind::Err(inner) => return self.pattern(inner, None),
+            PatternKind::Ok(inner) => {
+                let ty = ty.and_then(|t| match head(&t, &self.out.types) {
+                    Type::Result(t, _) => Some((**t).clone()),
+                    _ => None,
+                });
+                return self.pattern(inner, ty);
+            }
+            PatternKind::Bind(n) => (Some(n), p.span, None),
+            PatternKind::Type {
+                name,
+                name_span,
+                ty,
+            } => {
+                self.check_type(ty);
+                (name.as_ref(), *name_span, Some(ty))
+            }
+        };
+        let Some(name) = name else { return };
+        let names = &self.scope().names;
+        let first = names.iter().find(|(n, _)| n == name).map(|(_, b)| *b);
+        if let Some(first) = first {
+            let first_span = self.out.locals[first.0 as usize].span;
+            self.diags.push(
+                Diagnostic::new("E0207", format!("`{name}` is bound twice in one arm"), span)
+                    .label("second time")
+                    .with(first_span, "first time"),
+            );
+        }
+        let id = self.new_local(name, span, ann, false);
+        let ty = match ann {
+            Some(t) => Some(self.out.types().lower(t)),
+            None => ty,
+        };
+        self.local_is(id, ty);
+        self.out.lets.insert(p.id, Some(Res::Local(id)));
+        self.scope().names.push((name.clone(), id));
+    }
+
+    /// E0604: every value the arm at `span` matches is taken by `first`.
+    fn unreachable_arm(&mut self, what: &str, span: Span, first: &Arm) {
+        let mut d = Diagnostic::new("E0604", format!("this {what} can never be reached"), span)
+            .label("unreachable")
+            .with(
+                first.span(),
+                format!("this {what} already takes these values"),
+            );
+        // `limit ~> …` meant as a comparison with an existing name.
+        if let [
+            Pattern {
+                kind: PatternKind::Bind(n),
+                ..
+            },
+        ] = &first.patterns[..]
+        {
+            let known = self.lookup(n, first.span()).is_some();
+            if known {
+                d = d.help(format!(
+                    "`{n}` here is a new name for the matched value; to compare with the existing `{n}`, use a guard: `x if x == {n} ~> …`"
+                ));
+            }
+        }
+        self.diags.push(d);
+    }
+
     /// A call: resolve callee and arguments. When the callee has a known
     /// signature, check the arguments against it and record how they map
     /// onto the parameters (`Resolved::calls`); otherwise only positional
     /// arguments are allowed (E0422).
     fn call(&mut self, e: &Expr, callee: &Expr, args: &[Arg]) {
-        self.expr(callee);
-        for a in args {
-            match a {
-                Arg::Positional(x) | Arg::Keyword { value: x, .. } => self.expr(x),
-                // `desugar.rs` has turned every `_` into a lambda parameter.
-                Arg::Placeholder(_) => unreachable!("placeholders are removed by desugar.rs"),
-            }
+        match &callee.kind {
+            // Not `self.expr`: a constructor is no value otherwise.
+            ExprKind::Name(n) => self.name(callee, n),
+            ExprKind::Path(p) => self.path(callee, p),
+            _ => self.expr(callee),
         }
+        self.args(args);
         let sig = match callee.kind {
-            ExprKind::Name(_) => self
+            ExprKind::Name(_) | ExprKind::Path(_) => self
                 .out
                 .names
                 .get(&callee.id)
-                .and_then(|r| self.known.get(&sig_key(*r)))
+                .and_then(|r| self.out.known.get(&sig_key(*r)))
                 .copied(),
             _ => None,
         };
         match sig {
             Some(i) => {
-                if let Some(plan) = self.plan_call(e, i, args) {
+                // Name the callee as this file does: `json::new`, or an
+                // imported name.
+                let mut sig = self.out.sigs[i].clone();
+                match &callee.kind {
+                    ExprKind::Path(p) => sig.name = p.to_string(),
+                    ExprKind::Name(n) if self.is_imported(n, callee.id) => sig.name = n.clone(),
+                    _ => {}
+                }
+                let plan = match sig.record {
+                    Some(id) => self.plan_record(e, &sig, id, args),
+                    None => self.plan_call(e, sig, args),
+                };
+                if let Some(plan) = plan {
                     self.out.calls.insert(e.id, plan);
                 }
             }
             None => {
+                self.no_spread(args);
                 for a in args {
                     if let Arg::Keyword { name_span, .. } = a {
                         self.diags.push(
@@ -798,12 +2418,211 @@ impl Resolver {
         }
     }
 
-    /// Match `args` against signature `sigs[i]` (S19): positional arguments
+    /// E0009: `**` in a call of something else than a constructor.
+    fn no_spread(&mut self, args: &[Arg]) -> bool {
+        let spread = args.iter().find_map(|a| match a {
+            Arg::Spread { span, .. } => Some(*span),
+            _ => None,
+        });
+        if let Some(span) = spread {
+            self.diags.push(
+                Diagnostic::new("E0009", "`**` is not supported here yet", span)
+                    .label("only the constructor of a record takes `**`"),
+            );
+        }
+        spread.is_none()
+    }
+
+    /// Match the arguments of a constructor call against the fields (S17):
+    /// an optional `**d` first, then fields by name. Reports E0704, E0425;
+    /// `None` on error.
+    fn plan_record(&mut self, e: &Expr, sig: &Sig, id: TypeId, args: &[Arg]) -> Option<CallPlan> {
+        let errors = self.diags.len();
+        let mut slots: Vec<Option<usize>> = vec![None; sig.params.len()];
+        let mut spread = None;
+        let mut positional = false;
+        let required: Vec<&str> = sig
+            .params
+            .iter()
+            .filter(|p| !p.has_default)
+            .map(|p| p.name.as_str())
+            .collect();
+        for (j, a) in args.iter().enumerate() {
+            match a {
+                Arg::Positional(_) if positional => {}
+                Arg::Positional(x) => {
+                    positional = true;
+                    let shown = match &required[..] {
+                        [] => "name=…".to_string(),
+                        names => names
+                            .iter()
+                            .map(|n| format!("{n}=…"))
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    };
+                    self.diags.push(
+                        Diagnostic::new(
+                            "E0704",
+                            format!("the fields of `{}` are passed by name", sig.name),
+                            x.span,
+                        )
+                        .label("passed by position")
+                        .help(format!("write `{}({shown})`", sig.name)),
+                    );
+                }
+                Arg::Keyword {
+                    name, name_span, ..
+                } => match sig.params.iter().position(|p| p.name == *name) {
+                    None => self.no_such_field(sig, name, *name_span),
+                    Some(k) => match slots[k] {
+                        Some(first) => {
+                            self.diags.push(
+                                Diagnostic::new(
+                                    "E0425",
+                                    format!("field `{name}` is given twice"),
+                                    *name_span,
+                                )
+                                .label("second time")
+                                .with(arg_span(&args[first]), "first time"),
+                            );
+                        }
+                        None => slots[k] = Some(j),
+                    },
+                },
+                Arg::Spread { span, .. } => {
+                    let d = match spread {
+                        Some(_) => Diagnostic::new("E0704", "only one `**` is allowed", *span)
+                            .label("second one"),
+                        None if j > 0 => Diagnostic::new("E0704", "`**` comes first", *span)
+                            .label("after other fields")
+                            .help("the fields after `**` replace those of the record"),
+                        None => {
+                            spread = Some((j, id));
+                            self.spread_fits(sig, id, a);
+                            continue;
+                        }
+                    };
+                    self.diags.push(d);
+                    spread = spread.or(Some((j, id)));
+                }
+                Arg::Placeholder(_) => unreachable!("placeholders are removed by desugar.rs"),
+            }
+        }
+        let missing: Vec<String> = sig
+            .params
+            .iter()
+            .zip(&slots)
+            .filter(|(p, slot)| !p.has_default && slot.is_none())
+            .map(|(p, _)| format!("`{}`", p.name))
+            .collect();
+        if spread.is_none() && !positional && !missing.is_empty() {
+            let s = if missing.len() == 1 { "" } else { "s" };
+            let mut d = Diagnostic::new(
+                "E0704",
+                format!("`{}` needs the field{s} {}", sig.name, missing.join(", ")),
+                e.span,
+            )
+            .label(format!("missing {}", missing.join(", ")));
+            if let Some(def) = sig.def {
+                d = d.with(def, "defined here");
+            }
+            self.diags.push(d);
+        }
+        if self.diags.len() > errors {
+            return None;
+        }
+        self.check_args(sig, &slots, args);
+        let slot = |s: Option<usize>| match (s, spread) {
+            (Some(i), _) => Slot::Arg(i),
+            (None, Some(_)) => Slot::Spread,
+            (None, None) => Slot::Missing,
+        };
+        Some(CallPlan {
+            slots: slots.into_iter().map(slot).collect(),
+            spread,
+        })
+    }
+
+    /// E0404: `**d`, and `d` is never of type `id`.
+    fn spread_fits(&mut self, sig: &Sig, id: TypeId, spread: &Arg) {
+        let Arg::Spread { span, value } = spread else {
+            return;
+        };
+        let Some(t) = self.type_of(value) else { return };
+        let table = &self.out.types[..];
+        let want = self.out.types().named(id);
+        if Kinds::of(&want, table).disjoint(&Kinds::of(t, table)) {
+            let d = Diagnostic::new(
+                "E0404",
+                format!("`**` in {}(…): expected {want}, got {t}", sig.name),
+                *span,
+            )
+            .label(format!("this is {t}"));
+            self.diags.push(d);
+        }
+    }
+
+    /// E0704: an unknown field in a constructor call.
+    fn no_such_field(&mut self, sig: &Sig, name: &str, span: Span) {
+        let names: Vec<&str> = sig.params.iter().map(|p| p.name.as_str()).collect();
+        let mut d = Diagnostic::new(
+            "E0704",
+            format!("`{}` has no field `{name}`", sig.name),
+            span,
+        )
+        .label("unknown field");
+        if let Some(def) = sig.def {
+            d = d.with(def, "defined here");
+        }
+        self.diags.push(match suggest(name, &names) {
+            Some(s) => d.help(format!("did you mean `{s}`?")),
+            None => d.help(format!("the fields are: {}", names.join(", "))),
+        });
+    }
+
+    /// E0704: a constructor that is not called. Its arguments have names, so
+    /// nothing could call it as a value.
+    fn no_constructor_value(&mut self, e: &Expr, name: &str) {
+        let Some(Res::Global(g)) = self.out.names.get(&e.id).copied() else {
+            return;
+        };
+        if self
+            .out
+            .sig(Res::Global(g))
+            .is_none_or(|s| s.record.is_none())
+        {
+            return;
+        }
+        let field = self
+            .out
+            .sig(Res::Global(g))
+            .and_then(|s| s.params.first())
+            .map_or("", |p| &p.name)
+            .to_string();
+        self.diags.push(
+            Diagnostic::new("E0704", format!("`{name}` is a type, not a value"), e.span)
+                .label("a constructor can only be called")
+                .help(format!(
+                    "name its fields: `{name}({field}=…)`, or as a function `x => {name}({field}=x)`"
+                )),
+        );
+    }
+
+    /// Whether the name at node `id` refers to the import `name`.
+    fn is_imported(&self, name: &str, id: NodeId) -> bool {
+        self.imported
+            .iter()
+            .any(|i| i.name == name && self.out.names.get(&id) == Some(&Res::Global(i.global)))
+    }
+
+    /// Match `args` against a signature (S19): positional arguments
     /// fill the required parameters in order, keyword arguments name the
     /// defaulted ones. Reports E0205, E0421, E0424, E0425; `None` on error.
-    fn plan_call(&mut self, e: &Expr, i: usize, args: &[Arg]) -> Option<CallPlan> {
-        let sig = self.sigs[i].clone();
-        let required = sig.params.iter().filter(|(_, d)| !d).count();
+    fn plan_call(&mut self, e: &Expr, sig: Sig, args: &[Arg]) -> Option<CallPlan> {
+        if !self.no_spread(args) {
+            return None;
+        }
+        let required = sig.params.iter().filter(|p| !p.has_default).count();
         let mut slots: Vec<Option<usize>> = vec![None; sig.params.len()];
         let mut positional = 0;
         // Required parameters wrongly passed by name (E0424) still count as
@@ -816,7 +2635,7 @@ impl Resolver {
                     positional += 1;
                     let k = positional - 1;
                     if k >= sig.positional && k < sig.params.len() {
-                        let name = &sig.params[k].0;
+                        let name = &sig.params[k].name;
                         self.diags.push(
                             Diagnostic::new(
                                 "E0421",
@@ -835,13 +2654,13 @@ impl Resolver {
                 }
                 Arg::Keyword {
                     name, name_span, ..
-                } => match sig.params.iter().position(|(p, _)| p == name) {
+                } => match sig.params.iter().position(|p| p.name == *name) {
                     None => {
                         let names: Vec<&str> = sig
                             .params
                             .iter()
-                            .filter(|(_, d)| *d)
-                            .map(|(p, _)| p.as_str())
+                            .filter(|p| p.has_default)
+                            .map(|p| p.name.as_str())
                             .collect();
                         let mut d = Diagnostic::new(
                             "E0424",
@@ -893,7 +2712,9 @@ impl Resolver {
                     }
                     Some(k) => slots[k] = Some(j),
                 },
-                Arg::Placeholder(_) => unreachable!("placeholders are removed by desugar.rs"),
+                Arg::Placeholder(_) | Arg::Spread { .. } => {
+                    unreachable!("removed by desugar.rs, or checked above")
+                }
             }
         }
         let supplied = positional + named_required;
@@ -904,6 +2725,7 @@ impl Resolver {
         if !ok {
             return None;
         }
+        self.check_args(&sig, &slots, args);
         // Trailing omitted parameters are padded by the VM.
         while slots.last() == Some(&None) {
             slots.pop();
@@ -913,7 +2735,92 @@ impl Resolver {
                 .into_iter()
                 .map(|s| s.map_or(Slot::Missing, Slot::Arg))
                 .collect(),
+            spread: None,
         })
+    }
+
+    /// E0401: literal arguments that do not match their parameter's type.
+    /// The run-time check stays, for all other values.
+    fn check_args(&mut self, sig: &Sig, slots: &[Option<usize>], args: &[Arg]) {
+        for (p, slot) in sig.params.iter().zip(slots) {
+            let (Some(ann), Some(i)) = (&p.ann, slot) else {
+                continue;
+            };
+            let (Arg::Positional(x) | Arg::Keyword { value: x, .. }) = &args[*i] else {
+                continue;
+            };
+            // `f(1, _)` passes the 1 through a hidden binding.
+            let bound = self.out.names.get(&x.id).and_then(|r| r.binding());
+            let Some((v, span)) = literal_value(x)
+                .map(|v| (v, x.span))
+                .or_else(|| self.literals.get(&bound?).cloned())
+            else {
+                self.never_fits(sig, p, ann, x);
+                continue;
+            };
+            let noun = if sig.record.is_some() {
+                "field"
+            } else {
+                "parameter"
+            };
+            let what = format!("{noun} {} of {}", p.name, sig.name);
+            let types = match sig.native {
+                Some(_) => Types::BUILTIN,
+                None => self.out.types(),
+            };
+            if let Some(d) = literal_mismatch(&v, span, ann, &what, types) {
+                // A built-in's annotation is not in any source file.
+                self.diags.push(match sig.native {
+                    Some(_) => d,
+                    None => d.with(ann.span, "annotation"),
+                });
+            }
+        }
+    }
+
+    /// E0404: an argument whose type is known, and has no value in common with
+    /// the type of the parameter.
+    fn never_fits(&mut self, sig: &Sig, p: &SigParam, ann: &TypeExpr, x: &Expr) {
+        let Some(t) = self.type_of(x) else { return };
+        // `len(x)` calls a method `len` (C3).
+        if sig
+            .native
+            .is_some_and(|i| NATIVES[i as usize].name == "len")
+            && self.has_own_method(t, "len")
+        {
+            return;
+        }
+        let table = &self.out.types[..];
+        let (want, got) = match sig.native {
+            // A built-in takes a class for what it wraps.
+            Some(_) => (Types::BUILTIN.lower(ann), unwrapped(t, table)),
+            None => (self.out.types().lower(ann), t.clone()),
+        };
+        if !Kinds::of(&want, table).disjoint(&Kinds::of(&got, table)) {
+            return;
+        }
+        let noun = if sig.record.is_some() {
+            "field"
+        } else {
+            "parameter"
+        };
+        let mut d = Diagnostic::new(
+            "E0404",
+            format!(
+                "{noun} {} of {}: expected {want}, got {t}",
+                p.name, sig.name
+            ),
+            x.span,
+        )
+        .label(format!("this is {t}"));
+        if sig.native.is_none() {
+            d = d.with(ann.span, "annotation");
+        }
+        self.diags.push(match (&want, head(&got, &self.out.types)) {
+            (Type::Float, Type::Int) => d.help("annotations never convert; use float(x)"),
+            (_, Type::Result(..)) => d.help("this is a result; handle it with `?`"),
+            _ => d,
+        });
     }
 
     /// E0205: wrong number of positional arguments to a known callee.
@@ -947,7 +2854,7 @@ impl Resolver {
             let shown: Vec<&str> = sig.params[..want]
                 .iter()
                 .enumerate()
-                .map(|(j, (p, _))| if j < given { p.as_str() } else { "_" })
+                .map(|(j, p)| if j < given { p.name.as_str() } else { "_" })
                 .collect();
             d = d.help(format!(
                 "to fix only some arguments, use a partial: `{}({})`",
@@ -979,8 +2886,89 @@ impl Resolver {
                     });
                 }
             }
+            None if name == SELF => self.diags.push(
+                Diagnostic::new("E0702", "`self` outside of a method", e.span)
+                    .label("there is no receiver here")
+                    .help("`self` is the value before `->`, inside a `fn` of a `def` block"),
+            ),
             None => self.undefined(e.span, name),
         }
+    }
+
+    /// `namespace::name` as a value (S26).
+    fn path(&mut self, e: &Expr, p: &Path) {
+        let Some(ns) = self.namespace(p) else { return };
+        let Some((_, g)) = ns.members.iter().find(|(n, _)| *n == p.name) else {
+            let prefix = format!("{}::", p.namespace);
+            if ns.types.iter().any(|(n, _)| *n == p.name) {
+                self.diags.push(
+                    Diagnostic::new("E0503", format!("`{p}` is a type, not a value"), e.span)
+                        .label("used as a value"),
+                );
+                return;
+            }
+            let exports = Exports {
+                name: ns.name,
+                public: ns.members,
+                types: ns.types,
+                private: ns.private,
+            };
+            let d = match ns.import {
+                None if native_method(&p.namespace, &p.name).is_some() => Diagnostic::new(
+                    "E0503",
+                    format!("`{}` has no `{}`", p.namespace, p.name),
+                    p.name_span,
+                )
+                .label("not found")
+                .help(format!("`{0}` is a method: write `x->{0}(…)`", p.name)),
+                None if exports.public.is_empty() => Diagnostic::new(
+                    "E0503",
+                    format!("`{}` has no `{}`", p.namespace, p.name),
+                    p.name_span,
+                )
+                .label("not found")
+                .help(format!("nothing is defined under `{prefix}` yet")),
+                _ => not_exported(&p.namespace, &prefix, &p.name, p.name_span, &exports),
+            };
+            self.diags.push(d);
+            return;
+        };
+        let res = Res::Global(*g);
+        self.out.names.insert(e.id, res);
+        self.out.uses.push(Use {
+            span: e.span,
+            name: p.to_string(),
+            res,
+        });
+    }
+
+    /// The namespace a path names; E0507 if there is none.
+    fn namespace(&mut self, p: &Path) -> Option<Namespace> {
+        if let Some(ns) = self.namespaces.iter().find(|ns| ns.name == p.namespace) {
+            return Some(ns.clone());
+        }
+        let names: Vec<&str> = self.namespaces.iter().map(|ns| ns.name.as_str()).collect();
+        let mut d = Diagnostic::new(
+            "E0507",
+            format!("`{}` is not a module or a built-in type", p.namespace),
+            p.namespace_span,
+        )
+        .label("not found");
+        if native_modules().contains(&p.namespace.as_str()) {
+            d = d.help(format!(
+                "add `import {}` at the top of the file",
+                p.namespace
+            ));
+        } else if let Some(s) = suggest(&p.namespace, &names) {
+            d = d.help(format!("did you mean `{s}::{}`?", p.name));
+        } else if self.lookup(&p.namespace, p.namespace_span).is_some() {
+            d = d.help(format!(
+                "`{}` is a value; only modules and types can stand before `::`",
+                p.namespace
+            ));
+        }
+        self.diags.push(d);
+        None
     }
 
     /// Find what `name` refers to here (order: see the module docs). `span`
@@ -996,6 +2984,10 @@ impl Resolver {
             .find(|(n, _, _)| n == name)
             .map(|(_, _, g)| *g)
             .or_else(|| self.items.iter().find(|(n, _)| n == name).map(|(_, g)| *g))
+            .or_else(|| {
+                let import = self.imported.iter().find(|i| i.name == name);
+                import.map(|i| i.global)
+            })
             .or_else(|| {
                 self.prelude
                     .iter()
@@ -1117,12 +3109,35 @@ impl Resolver {
             );
             return;
         }
+        let module = self.namespaces.iter().find(|ns| ns.name == name);
+        if let Some(ns) = module.filter(|ns| ns.import.is_some()) {
+            let mut d =
+                Diagnostic::new("E0505", format!("`{name}` is a module, not a value"), span)
+                    .label("a module cannot be used as a value");
+            d = match ns.members.first() {
+                Some((first, _)) => d.help(format!("write e.g. `{name}::{first}`")),
+                None if !ns.types.is_empty() => d.help(format!("`{name}` exports only types")),
+                None => d.help(format!(
+                    "`{name}` exports nothing (`pub fn`, `pub def`, `pub let`)"
+                )),
+            };
+            self.diags.push(d);
+            return;
+        }
+        if self.lookup_type(name).is_some() {
+            self.diags.push(
+                Diagnostic::new("E0201", format!("`{name}` is a type, not a value"), span)
+                    .label("used as a value"),
+            );
+            return;
+        }
         let visible_lets = self.fn_ctx.as_ref().map_or(self.lets_done, |c| c.top_len);
         let visible: Vec<&str> = self
             .prelude
             .iter()
             .chain(&self.items)
             .map(|(n, _)| n.as_str())
+            .chain(self.imported.iter().map(|i| i.name.as_str()))
             .chain(
                 self.all_lets[..visible_lets]
                     .iter()
@@ -1138,7 +3153,22 @@ impl Resolver {
             .collect();
         let mut d = Diagnostic::new("E0201", format!("undefined name `{name}`"), span)
             .label("not found in this scope");
-        if let Some(s) = suggest(name, &visible) {
+        if let Some(new) = renamed_value(name) {
+            d = d.help(match new.split_once("::") {
+                Some((m, _)) if !is_builtin_type(m) => {
+                    format!("`{name}` is now written `{new}`; it needs `import {m}`")
+                }
+                _ => format!("`{name}` is now written `{new}`"),
+            });
+        } else if let Some((ty, _)) = NATIVES
+            .iter()
+            .filter_map(|n| n.method())
+            .find(|(_, m)| *m == name)
+        {
+            d = d.help(format!(
+                "`{name}` is a method of {ty}: write `x->{name}(…)`, or `x => x->{name}(…)` for a function"
+            ));
+        } else if let Some(s) = suggest(name, &visible) {
             d = d.help(format!("did you mean `{s}`?"));
         }
         self.diags.push(d);
@@ -1151,6 +3181,10 @@ impl Resolver {
             TypeKind::Unit => {}
             TypeKind::Name(n) => {
                 if SCALAR_TYPES.contains(&n.as_str()) || self.is_type_var(n) {
+                    return;
+                }
+                if let Some(id) = self.lookup_type(n) {
+                    self.out.type_names.insert(t.span, id);
                     return;
                 }
                 if let Some((_, count)) = GENERIC_TYPES.iter().find(|(g, _)| g == n) {
@@ -1171,17 +3205,33 @@ impl Resolver {
                 }
                 self.unknown_type(t.span, n);
             }
-            // Tuples and dicts are values of M8b; their annotations
-            // cannot be checked before they exist (user decision, M10).
-            TypeKind::Generic(n, _) if n == "dict" || n == "tuple" => {
-                self.diags.push(
-                    Diagnostic::new(
-                        "E0009",
-                        format!("`{n}` types are not supported yet"),
-                        t.span,
+            TypeKind::Path(p) => {
+                let Some(ns) = self.namespace(p) else { return };
+                if let Some((_, id)) = ns.types.iter().find(|(n, _)| *n == p.name) {
+                    self.out.type_names.insert(t.span, *id);
+                    return;
+                }
+                let shown = &p.namespace;
+                let d = if ns.private.iter().any(|(n, _)| *n == p.name) {
+                    let exports = Exports {
+                        private: ns.private,
+                        ..Exports::default()
+                    };
+                    not_exported(shown, "", &p.name, p.name_span, &exports)
+                } else {
+                    let d = Diagnostic::new(
+                        "E0503",
+                        format!("`{shown}` has no type `{}`", p.name),
+                        p.name_span,
                     )
-                    .label("tuples and dicts come in a later version"),
-                );
+                    .label("not a type");
+                    let names: Vec<&str> = ns.types.iter().map(|(n, _)| n.as_str()).collect();
+                    match suggest(&p.name, &names) {
+                        Some(s) => d.help(format!("did you mean `{shown}::{s}`?")),
+                        None => d,
+                    }
+                };
+                self.diags.push(d);
             }
             TypeKind::Generic(n, args) => {
                 match GENERIC_TYPES.iter().find(|(g, _)| g == n) {
@@ -1200,7 +3250,10 @@ impl Resolver {
                         );
                     }
                     Some(_) => {}
-                    None if SCALAR_TYPES.contains(&n.as_str()) || self.is_type_var(n) => {
+                    None if SCALAR_TYPES.contains(&n.as_str())
+                        || self.is_type_var(n)
+                        || self.lookup_type(n).is_some() =>
+                    {
                         self.diags.push(
                             Diagnostic::new(
                                 "E0403",
@@ -1216,11 +3269,10 @@ impl Resolver {
                     self.check_type(a);
                 }
             }
-            TypeKind::Tuple(_) => {
-                self.diags.push(
-                    Diagnostic::new("E0009", "tuple types are not supported yet", t.span)
-                        .label("tuples come in a later version"),
-                );
+            TypeKind::Tuple(ts) => {
+                for x in ts {
+                    self.check_type(x);
+                }
             }
             TypeKind::Union(a, b) | TypeKind::Result(a, b) => {
                 self.check_type(a);
@@ -1247,14 +3299,28 @@ impl Resolver {
             .iter()
             .copied()
             .chain(GENERIC_TYPES.iter().map(|(g, _)| *g))
+            .chain(self.own_types.iter().map(|(n, _)| n.as_str()))
+            .chain(self.imported_types.iter().map(|i| i.name.as_str()))
             .collect();
         if let Some(c) = &self.fn_ctx {
             candidates.extend(c.type_params.iter().map(String::as_str));
         }
         let mut d =
             Diagnostic::new("E0402", format!("unknown type `{name}`"), span).label("not a type");
+        if self.namespaces.iter().any(|ns| ns.name == name) {
+            d = d.help(format!(
+                "`{name}` is a module, and it exports no type `{name}`"
+            ));
+            self.diags.push(d);
+            return;
+        }
         let capitalised = name.starts_with(|c: char| c.is_uppercase());
         match suggest(name, &candidates) {
+            _ if name == "error" => d = d.help("`error` is now written `err`"),
+            // `json` for `json::json`.
+            _ if headers::module_text(name).is_some() => {
+                d = d.help(format!("add `import {name}` at the top of the file"));
+            }
             Some(s) => d = d.help(format!("did you mean `{s}`?")),
             None if capitalised && self.fn_ctx.is_some() => {
                 d = d.help(format!(
@@ -1263,11 +3329,77 @@ impl Resolver {
             }
             None => {
                 d = d.help(
-                    "the types are int, float, bool, str, none, any, error, list[T], dict[K, V], tuple[…]",
+                    "the types are int, float, bool, str, none, any, err, list[T], dict[K, V], tuple[…]",
                 );
             }
         }
         self.diags.push(d);
+    }
+
+    /// Whether the outer part of an annotation names a type that does not
+    /// exist.
+    fn has_unknown_type(&self, t: &TypeExpr, type_params: &[(String, Span)]) -> bool {
+        match &t.kind {
+            TypeKind::Name(n) => {
+                !is_builtin_type(n)
+                    && type_params.iter().all(|(v, _)| v != n)
+                    && !self.out.type_names.contains_key(&t.span)
+            }
+            TypeKind::Path(_) => !self.out.type_names.contains_key(&t.span),
+            TypeKind::Generic(n, _) => !is_builtin_type(n),
+            TypeKind::Union(a, b) => {
+                self.has_unknown_type(a, type_params) || self.has_unknown_type(b, type_params)
+            }
+            _ => false,
+        }
+    }
+}
+
+/// The current spelling of a built-in that was renamed (I0, I2).
+fn renamed_value(name: &str) -> Option<&'static str> {
+    match name {
+        "Ok" => Some("ok"),
+        "Err" => Some("err"),
+        "parse_int" => Some("int::parse"),
+        "parse_float" => Some("float::parse"),
+        "read_file" => Some("fs::read"),
+        "write_file" => Some("fs::write"),
+        "read_line" => Some("io::read_line"),
+        "str_len" => Some("len"),
+        _ => None,
+    }
+}
+
+/// E0503: `name` is private in a module, or not there at all. `shown` is the
+/// module as written; `prefix` (`json::`) goes before a suggested name.
+fn not_exported(
+    shown: &str,
+    prefix: &str,
+    name: &str,
+    span: Span,
+    exports: &Exports,
+) -> Diagnostic {
+    if let Some((_, def)) = exports.private.iter().find(|(n, _)| n == name) {
+        return Diagnostic::new("E0503", format!("`{name}` is private in `{shown}`"), span)
+            .label("not exported")
+            .with(*def, "defined here without `pub`")
+            .help(format!(
+                "write `pub` before the definition to export `{name}`"
+            ));
+    }
+    let mut names: Vec<&str> = exports.public.iter().map(|(n, _)| n.as_str()).collect();
+    for (n, _) in &exports.types {
+        if !names.contains(&n.as_str()) {
+            names.push(n);
+        }
+    }
+    let d = Diagnostic::new("E0503", format!("`{shown}` has no `{name}`"), span).label("not found");
+    match suggest(name, &names) {
+        Some(s) => d.help(format!("did you mean `{prefix}{s}`?")),
+        None if names.is_empty() => d.help(format!(
+            "`{shown}` exports nothing (`pub fn`, `pub def`, `pub let`)"
+        )),
+        None => d.help(format!("`{shown}` has: {}", names.join(", "))),
     }
 }
 
@@ -1275,64 +3407,7 @@ impl Resolver {
 fn arg_span(a: &Arg) -> Span {
     match a {
         Arg::Positional(x) | Arg::Keyword { value: x, .. } => x.span,
-        Arg::Placeholder(s) => *s,
-    }
-}
-
-/// The candidate closest to `name` by edit distance, if close enough
-/// (at most `max(1, len / 3)` edits). Used for "did you mean" hints.
-pub fn suggest<'a>(name: &str, candidates: &[&'a str]) -> Option<&'a str> {
-    let limit = (name.chars().count() / 3).max(1);
-    candidates
-        .iter()
-        .rev()
-        .map(|c| (edit_distance(name, c), *c))
-        .filter(|(d, _)| *d <= limit)
-        // Smallest distance; ties go to the most recently defined name.
-        .min_by_key(|(d, _)| *d)
-        .map(|(_, c)| c)
-}
-
-/// Edit distance counting insert, delete, substitute and swapping two
-/// neighbouring characters as one edit each ("optimal string alignment"), so
-/// the typo `cuont` is one edit away from `count`.
-fn edit_distance(a: &str, b: &str) -> usize {
-    let a: Vec<char> = a.chars().collect();
-    let b: Vec<char> = b.chars().collect();
-    // d[i][j] = distance between the first i chars of a and first j of b.
-    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
-    for (i, row) in d.iter_mut().enumerate() {
-        row[0] = i;
-    }
-    for (j, cell) in d[0].iter_mut().enumerate() {
-        *cell = j;
-    }
-    for i in 1..=a.len() {
-        for j in 1..=b.len() {
-            let cost = usize::from(a[i - 1] != b[j - 1]);
-            let mut best = (d[i - 1][j] + 1)
-                .min(d[i][j - 1] + 1)
-                .min(d[i - 1][j - 1] + cost);
-            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
-                best = best.min(d[i - 2][j - 2] + 1);
-            }
-            d[i][j] = best;
-        }
-    }
-    d[a.len()][b.len()]
-}
-
-/// The signature of a fn definition.
-fn fn_sig(d: &FnDef) -> Sig {
-    Sig {
-        name: d.name.clone(),
-        params: d
-            .params
-            .iter()
-            .map(|p| (p.name.clone(), p.default.is_some()))
-            .collect(),
-        positional: d.params.iter().filter(|p| p.default.is_none()).count(),
-        def: Some(d.name_span),
+        Arg::Placeholder(s) | Arg::Spread { span: s, .. } => *s,
     }
 }
 
@@ -1382,6 +3457,13 @@ pub fn dump(r: &Resolved, sm: &SourceMap) -> String {
             } else {
                 let _ = writeln!(out, "  global#{i:<3} {:<12} {pos}", g.name);
             }
+        }
+    }
+    if !r.types.is_empty() {
+        out.push_str("types:\n");
+        for (i, (t, info)) in r.types.iter().zip(&r.type_defs).enumerate() {
+            let (l, c) = sm.line_col(info.span.start);
+            let _ = writeln!(out, "  type#{i:<3} {:<12} {l}:{c}", t.name);
         }
     }
     if r.locals.is_empty() {
@@ -1437,12 +3519,12 @@ pub fn dump(r: &Resolved, sm: &SourceMap) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parse_source;
+    use crate::modules::NoLoader;
 
     fn resolve_src(src: &str) -> Result<String, Vec<&'static str>> {
         let sm = SourceMap::new("t.vl", src);
-        let p = crate::desugar::desugar(parse_source(&sm).expect("parses"));
-        resolve(&p)
+        let modules = crate::modules::load(&mut sm.clone(), "", &NoLoader).expect("parses");
+        resolve(&modules)
             .map(|r| dump(&r, &sm))
             .map_err(|ds| ds.iter().map(|d| d.code).collect())
     }
@@ -1495,7 +3577,7 @@ mod tests {
             3
         );
         let codes = |src: &str| resolve_src(src).err().unwrap_or_default();
-        let pre = "fn f(x: int) -> int ! error = Ok(x)\nlet xs = [1]\n";
+        let pre = "fn f(x: int) -> int ! err = ok(x)\nlet xs = [1]\n";
         assert_eq!(codes(&format!("{pre}[f(x)? for x in xs]")), ["E0208"]);
         assert_eq!(
             codes(&format!("{pre}[x for x in xs if f(x)? > 0]")),
@@ -1507,22 +3589,13 @@ mod tests {
         );
         // The first list is evaluated outside the comprehension; a lambda
         // written inside one has its own `?`.
-        assert!(codes(&format!("{pre}[x for x in Ok(xs)?]")).is_empty());
+        assert!(codes(&format!("{pre}[x for x in ok(xs)?]")).is_empty());
         assert!(codes(&format!("{pre}[(y => f(y)?) for x in xs]")).is_empty());
         // Loop variables are visible in later clauses and the element only.
         assert_eq!(codes("[x for x in [1]]\nx"), ["E0201"]);
         assert!(codes("[x + y for x in [1] for y in [x] if y > x]").is_empty());
         // A user `map` does not change what a comprehension calls.
         assert!(codes("let map = 1\n[x for x in [1]]").is_empty());
-    }
-
-    #[test]
-    fn suggestions() {
-        assert_eq!(suggest("cuont", &["count", "x"]), Some("count"));
-        assert_eq!(suggest("x", &["y"]), Some("y"));
-        assert_eq!(suggest("total", &["x", "y"]), None);
-        assert_eq!(edit_distance("kitten", "sitting"), 3);
-        assert_eq!(edit_distance("ab", "ba"), 1);
     }
 
     // Snapshot: src/snapshots/valo_compiler__resolve__tests__functions_and_globals.snap
@@ -1546,7 +3619,7 @@ mod tests {
     fn fn_bodies_see_globals_as_at_definition() {
         let src = "let x = 1\nfn f() -> int = x\nlet x = 2\nf()";
         let d = resolve_src(src).unwrap();
-        assert!(d.contains("2:17    x -> global#32"), "{d}");
+        assert!(d.contains("2:17    x -> global#53"), "{d}");
     }
 
     // Snapshot: src/snapshots/valo_compiler__resolve__tests__capture_chain.snap
@@ -1557,7 +3630,7 @@ mod tests {
         // `mid`'s own closure.
         insta::assert_snapshot!(
             resolve_src(
-                "fn outer(a: int) -> int:\n    fn mid(b: int) -> int:\n        \
+                "fn outer(a: int) -> int\n    fn mid(b: int) -> int\n        \
                  let f = c => a + b + c + mid(0)\n        f(1)\n    mid(10)"
             )
             .unwrap()
@@ -1568,9 +3641,8 @@ mod tests {
     fn local_fns_and_lambdas() {
         let ok = |s: &str| resolve_src(s).unwrap();
         // A local fn calling itself is `self`, not a capture.
-        let d = ok(
-            "fn f() -> int:\n    fn g(n: int) -> int = if n == 0 then 0 else g(n - 1)\n    g(3)",
-        );
+        let d =
+            ok("fn f() -> int\n    fn g(n: int) -> int = if n == 0 then 0 else g(n - 1)\n    g(3)");
         assert!(d.contains("g -> self (local#0)"), "{d}");
         // Globals are never captured.
         let d = ok("let k = 1\nlet f = x => x + k");
@@ -1578,7 +3650,7 @@ mod tests {
         // Keyword arguments to a local fn with defaults.
         assert!(
             resolve_src(
-                "fn f() -> int:\n    fn g(a: int, b: int = 2) -> int = a + b\n    g(1, b=3)"
+                "fn f() -> int\n    fn g(a: int, b: int = 2) -> int = a + b\n    g(1, b=3)"
             )
             .is_ok()
         );
@@ -1629,9 +3701,72 @@ mod tests {
         );
         assert_eq!(codes("let x: list = 1"), ["E0403"]);
         assert_eq!(codes("let x: int[str] = 1"), ["E0403"]);
-        // dict/tuple annotations wait for M8b values (M10).
-        assert_eq!(codes("let x: dict[str, int] = 1"), ["E0009"]);
-        assert_eq!(codes("let x: (int, str) = 1"), ["E0009"]);
+        assert_eq!(codes("let x: dict[str] = {}"), ["E0403"]);
+        assert_eq!(codes("let x: (int, strr) = (1, \"a\")"), ["E0402"]);
+        // Types (C1): visible in the whole file, apart from values.
+        assert!(resolve_src("let x: a = 1\ndef a as list[a] | int\nlet a = 2").is_ok());
+        assert!(resolve_src("def a as int\nfn f[a](x: a) -> a = x\nf(\"s\")").is_ok());
+        assert!(resolve_src("fn f(x: a) -> int = 1\ndef a as\n    x: a | none").is_ok());
+        assert_eq!(
+            codes("fn g() -> int = f(1)\nfn f(x: a) -> int = 1\ndef a as str"),
+            ["E0401"]
+        );
+        assert_eq!(codes("def a as b\ndef b as c\ndef c as a | int"), ["E0701"]);
+        assert!(resolve_src("def a as (a, int) | (a -> a) | dict[str, a] | a ! err").is_ok());
+        assert_eq!(codes("def a as int\nlet x: a[int] = 1"), ["E0403"]);
+        assert_eq!(codes("def a as\n    x: int\nlet a = 1\na(x=1)"), ["E0422"]);
+        // Known types (C2): forward, and never from how a value is used.
+        let pre = "def d as\n    x: int\n    fn m(n: int, k: int = 0) -> d ! err = ok(self)\n\
+                   def w as list[d]\n    fn m2() -> int = 1\n\
+                   fn any_of(x: any) -> any = x\nfn id[T](x: T) -> T = x\n";
+        let with = |src: &str| {
+            let all = format!("{pre}{src}");
+            resolve_src(&all).err().unwrap_or_default()
+        };
+        for (src, code) in [
+            ("d(x=1)->no()", "E0703"),
+            ("let v = d(x=1)\nfn f() -> int = v->no()", "E0703"),
+            ("fn f(v: list[(int, d)]) -> int = v[0][1]->no()", "E0703"),
+            ("fn f(v: dict[str, d]) -> int = v.a->no()", "E0703"),
+            ("let v = d(x=1)->m(1)?\nv->no()", "E0703"),
+            ("let v = if true then d(x=1) else d(x=2)\nv.y", "E0703"),
+            ("w([])[0]->no()", "E0703"),
+            ("w([])->m(1)", "E0703"),
+            (
+                "fn f(v: any) -> int\n    match v:\n        a: d ~> a->no()\n        _ ~> 1",
+                "E0703",
+            ),
+            (
+                "fn f(v: d ! err) -> int\n    match v:\n        ok(a) ~> a->no()\n        _ ~> 1",
+                "E0703",
+            ),
+            ("let f = (v: d) => v->no()", "E0703"),
+            ("d(x=1)->m(\"a\")", "E0401"),
+            ("d(x=1)->m([1])", "E0404"),
+            ("d(x=1)->m(1, k=1.0 + 1.0)", "E0404"),
+            ("[d(x=1)] |> map(v => v->m(1, k=2))", "E0422"),
+            ("any_of(1)->m(1, k=2)", "E0422"),
+            ("id(d(x=1))->m(1, k=2)", "E0422"),
+            ("fn f(v: d | w) -> any = v->m(1, k=2)", "E0422"),
+            ("len(w([]) + [1])", ""),
+            ("len(w([]))\nmap(w([]), v => v)\nd(x=1) |> any_of", ""),
+            ("any_of(1)->no()\nid(d(x=1))->no()", ""),
+            ("fn f(v: d | w) -> any = v->no()", ""),
+            ("let v: any = d(x=1)\nv->no()", ""),
+            ("fn f(v: any) -> int = later->no()\nlet later = d(x=1)", ""),
+            (
+                "fn f(v: any) -> int = later->no()\nlet later: d = d(x=1)",
+                "E0703",
+            ),
+            (
+                "let v = true and 5\nid(v)\nfn f(b: bool) -> int = 1\nf(v)",
+                "",
+            ),
+            ("let v = d(x=1)\nlet v = any_of(v)\nv->no()", ""),
+        ] {
+            let want: Vec<&str> = (!code.is_empty()).then_some(code).into_iter().collect();
+            assert_eq!(with(src), want, "{src}");
+        }
         // Local fns (M6): visible from their line on; no mutual recursion.
         assert!(resolve_src("let v = if true:\n    fn g() -> int = 1\n    g()\nelse: 0").is_ok());
         assert_eq!(
@@ -1639,7 +3774,7 @@ mod tests {
             ["E0201"]
         );
         assert_eq!(
-            codes("fn f() -> int:\n    fn g() -> int = h()\n    fn h() -> int = 1\n    g()"),
+            codes("fn f() -> int\n    fn g() -> int = h()\n    fn h() -> int = 1\n    g()"),
             ["E0204"]
         );
         // `_` partials (M6) get the lambda's signature.
@@ -1658,10 +3793,10 @@ mod tests {
         assert!(
             resolve_src("fn f(x: int) -> int = x\nlet h = if true then f else f\nh(1, 2)").is_ok()
         );
-        assert!(resolve_src("fn f[T](x: T, d: list[list[T]]) -> T | any ! error = x").is_ok());
-        assert_eq!(
-            codes("fn f[T](x: T, d: dict[str, list[T]]) -> (T, any) ! error = x"),
-            ["E0009", "E0009"]
+        assert!(resolve_src("fn f[T](x: T, d: list[list[T]]) -> T | any ! err = x").is_ok());
+        assert!(
+            resolve_src("fn f[T](x: T, d: dict[str, list[T]]) -> (T, any) ! err = ok((x, d))")
+                .is_ok()
         );
     }
 }

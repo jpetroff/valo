@@ -1,0 +1,18 @@
+fn same(x: int) -> int = x
+overload fn same(x: int) -> float = 1.0
+fn outer(x: list[int]) -> int = 1
+overload fn outer(x: list[str]) -> int = 2
+fn cross(a: int, b: any) -> int = 1
+overload fn cross(a: any, b: int) -> int = 2
+fn unions(x: int | str) -> int = 1
+overload fn unions(x: str | float) -> int = 2
+fn fns(f: int -> int) -> int = 1
+overload fn fns(f: (int, int) -> int) -> int = 2
+fn vars[T](x: T) -> int = 1
+overload fn vars(x: any) -> int = 2
+fn nothing() -> int = 1
+overload fn nothing() -> int = 2
+fn only_default(k: int = 1) -> int = 1
+overload fn only_default(k: str = "a") -> int = 2
+fn fine(x: int | none) -> int = 1
+overload fn fine(x: none) -> int = 2

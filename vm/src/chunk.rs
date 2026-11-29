@@ -37,10 +37,11 @@ use std::rc::Rc;
 
 use crate::opcode::Instr;
 
-/// Half-open byte range `[start, end)` into the program's source text.
+/// Half-open range `[start, end)` of source positions, within one file.
 ///
 /// The VM-side twin of `compiler::span::Span` (conversions live in
-/// `compiler/src/span.rs`). Byte offsets, not line/column: line and column are
+/// `compiler/src/span.rs`). Positions are byte offsets, shifted by the
+/// file's base (`FileDesc`), not line/column: line and column are
 /// computed only when an error is printed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct SrcSpan {
@@ -118,6 +119,14 @@ pub struct Proto {
     /// Declared return type (M10); `RETURN` checks the result against it,
     /// also after tail calls (`Frame::ret_checks`).
     pub ret_type: Option<Type>,
+    /// For the dispatcher of an overload family (O1): its members as shown
+    /// in R0209 (`add(a: int, b: int) -> int`). Empty for every other
+    /// function. A dispatcher only tests its arguments (`ISTYPE`) and tail
+    /// calls a member, so debuggers and traces pass over it.
+    pub overloads: Vec<Rc<str>>,
+    /// A method (C2): the first parameter is `self`, which messages about the
+    /// number of arguments do not count.
+    pub is_method: bool,
 }
 
 /// A type annotation as the VM checks it (M10, plan D13).
@@ -132,7 +141,7 @@ pub enum Type {
     /// `any`.
     Any,
     /// A type variable of a generic fn (`T` in `fn first[T](…)`), or the
-    /// unchecked error type `error` of `T ! error`: accepts every value.
+    /// unchecked error type `err` of `T ! err`: accepts every value.
     Var(Rc<str>),
     /// `()`.
     Unit,
@@ -148,15 +157,70 @@ pub enum Type {
     None,
     /// `list[T]`: every element is checked (plan Q9).
     List(Box<Type>),
+    /// `tuple[A, B]`: exactly that many elements, each checked (C0). No
+    /// types (`tuple`) = any number of elements, for headers of built-ins.
+    Tuple(Vec<Type>),
+    /// `dict[K, V]`: every key and value is checked (C0).
+    Dict(Box<Type>, Box<Type>),
     /// `A | B | …` (flattened; `T | none` is the optional type, S9).
     Union(Vec<Type>),
-    /// `T ! E`: an `Err` is accepted as it is, `Ok(v)` needs `v: T`.
+    /// A type made by `def` (C1), with its name for messages. Looked up in
+    /// `Program::types`, so that a type can refer to itself.
+    Named(TypeId, Rc<str>),
+    /// `T ! E`: an `err` is accepted as it is, `ok(v)` needs `v: T`.
     Result(Box<Type>, Box<Type>),
     /// `(A, B) -> C`: a function that accepts that many arguments.
     Fn(Vec<Type>, Box<Type>),
 }
 
 impl Type {
+    /// What overload dispatch looks at (O1): the type without the types
+    /// inside it (`list[int]` → `list[any]`, `T ! E` → `any ! any`). An alias
+    /// is replaced by what it stands for; a record stays.
+    pub fn outer(&self, types: &[TypeDesc]) -> Type {
+        match self {
+            Type::Named(..) => match self.alias(types) {
+                Some(t) => t.outer(types),
+                None => self.clone(),
+            },
+            Type::List(_) => Type::List(Box::new(Type::Any)),
+            Type::Tuple(ts) => Type::Tuple(vec![Type::Any; ts.len()]),
+            Type::Dict(..) => Type::Dict(Box::new(Type::Any), Box::new(Type::Any)),
+            Type::Result(..) => Type::Result(Box::new(Type::Any), Box::new(Type::Any)),
+            Type::Fn(params, _) => Type::Fn(vec![Type::Any; params.len()], Box::new(Type::Any)),
+            Type::Union(ts) => {
+                let mut out: Vec<Type> = Vec::new();
+                for t in ts.iter().map(|t| t.outer(types)) {
+                    let members = match t {
+                        Type::Union(ts) => ts,
+                        t => vec![t],
+                    };
+                    for t in members {
+                        if !out.contains(&t) {
+                            out.push(t);
+                        }
+                    }
+                }
+                if out.iter().any(Type::accepts_all) {
+                    return Type::Any;
+                }
+                Type::Union(out)
+            }
+            other => other.clone(),
+        }
+    }
+
+    /// What an alias stands for; `None` for every other type.
+    pub fn alias<'t>(&self, types: &'t [TypeDesc]) -> Option<&'t Type> {
+        let Type::Named(id, _) = self else {
+            return None;
+        };
+        match types.get(id.0 as usize).map(|d| &d.body) {
+            Some(TypeBody::Alias(t)) => Some(t),
+            _ => None,
+        }
+    }
+
     /// Whether the check accepts every value (so `list[T]` need not visit
     /// its elements).
     pub fn accepts_all(&self) -> bool {
@@ -187,10 +251,30 @@ impl Type {
             Type::Float => write!(f, "float"),
             Type::Bool => write!(f, "bool"),
             Type::Str => write!(f, "str"),
+            Type::Named(_, n) => write!(f, "{n}"),
             Type::None => write!(f, "none"),
             Type::List(t) => {
                 write!(f, "list[")?;
                 t.fmt_at(f, 0)?;
+                write!(f, "]")
+            }
+            Type::Tuple(ts) if ts.is_empty() => write!(f, "tuple"),
+            // Never `(A, B)`: before `->` that is a list of parameters.
+            Type::Tuple(ts) => {
+                write!(f, "tuple[")?;
+                for (i, t) in ts.iter().enumerate() {
+                    if i > 0 {
+                        write!(f, ", ")?;
+                    }
+                    t.fmt_at(f, 0)?;
+                }
+                write!(f, "]")
+            }
+            Type::Dict(k, v) => {
+                write!(f, "dict[")?;
+                k.fmt_at(f, 0)?;
+                write!(f, ", ")?;
+                v.fmt_at(f, 0)?;
                 write!(f, "]")
             }
             Type::Union(ts) => {
@@ -228,11 +312,80 @@ impl Type {
     }
 }
 
-/// User spelling (syntax.md S4): `list[int]`, `int | none`, `int ! error`,
+/// User spelling (syntax.md S4): `list[int]`, `int | none`, `int ! err`,
 /// `(int, int) -> int`.
 impl std::fmt::Display for Type {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.fmt_at(f, 0)
+    }
+}
+
+/// Index of a type in `Program::types`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TypeId(pub u32);
+
+/// A type made by `def` (C1).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeDesc {
+    /// Its name in messages: `disk`, `json::value`.
+    pub name: Rc<str>,
+    /// What it is.
+    pub body: TypeBody,
+}
+
+/// What a `def` defines.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TypeBody {
+    /// Another name for a type. It may refer to itself, inside a list, dict,
+    /// tuple, result, function or record (E0701).
+    Alias(Type),
+    /// A type of its own, with fields.
+    Record(Rc<RecordType>),
+    /// A type of its own that wraps a value of type `base` (C2).
+    Class {
+        /// The type.
+        ty: Rc<RecordType>,
+        /// What it wraps.
+        base: Type,
+    },
+}
+
+impl TypeBody {
+    /// The type of its own; `None` for an alias.
+    pub fn own(&self) -> Option<&Rc<RecordType>> {
+        match self {
+            TypeBody::Alias(_) => None,
+            TypeBody::Record(ty) | TypeBody::Class { ty, .. } => Some(ty),
+        }
+    }
+}
+
+/// A record or class; every value of it (`value::Obj`) points here.
+#[derive(Debug, PartialEq, Eq)]
+pub struct RecordType {
+    /// Its index: two record types are the same if their ids are.
+    pub id: TypeId,
+    /// Its name, as in `disk(host="nas")`.
+    pub name: Rc<str>,
+    /// Names of the fields, in order.
+    pub fields: Vec<Rc<str>>,
+    /// A class: no fields, but one wrapped value (C2).
+    pub wraps: bool,
+    /// Its methods, and the global slots that hold them (C2).
+    pub methods: Vec<(Rc<str>, u32)>,
+}
+
+impl RecordType {
+    /// The global slot of a method.
+    pub fn method(&self, name: &str) -> Option<u32> {
+        let found = self.methods.iter().find(|(n, _)| &**n == name);
+        found.map(|(_, slot)| *slot)
+    }
+
+    /// The names of the methods that can be called with `->`: not operators.
+    pub fn method_names(&self) -> impl Iterator<Item = &str> {
+        let names = self.methods.iter().map(|(n, _)| &**n);
+        names.filter(|n| n.starts_with(|c: char| c.is_alphabetic() || c == '_'))
     }
 }
 
@@ -327,29 +480,60 @@ pub struct GlobalDesc {
 /// A complete compiled program.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Program {
-    /// Top-level code.
+    /// Top-level code of the imported modules (`<module json>`), in the order
+    /// in which they run: each after the modules it imports, all before
+    /// `main`. They are separate from `main` because each must run as the
+    /// only frame: a top-level `?` then ends the program (`TRY`).
+    pub inits: Vec<Rc<Proto>>,
+    /// Top-level code of the main file.
     pub main: Rc<Proto>,
     /// Global slots, indexed by `GETGLOBAL`/`SETGLOBAL` operand `Bx`.
     pub globals: Vec<GlobalDesc>,
-    /// Source file name, for messages.
-    pub source_name: Rc<str>,
-    /// Byte offset at which each source line starts (line 1 at index 0).
+    /// The types made by `def`, indexed by `TypeId` (C1).
+    pub types: Vec<TypeDesc>,
+    /// The source files, in order of `base`; never empty, main file first.
+    pub files: Vec<FileDesc>,
+}
+
+/// One source file of a program: enough to turn a position into
+/// `name:line:column` without the text.
+///
+/// The files of a program share one range of positions (the compiler's
+/// `SourceMap`): a `SrcSpan` in this file is `base` + the byte offset.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileDesc {
+    /// Name, for messages.
+    pub name: Rc<str>,
+    /// Position of the file's first byte.
+    pub base: u32,
+    /// Part of valo itself: the debugger does not stop there.
+    pub std: bool,
+    /// Byte offset within the file at which each line starts (line 1 at
+    /// index 0).
     pub line_starts: Vec<u32>,
 }
 
 impl Program {
-    /// 1-based line and byte-based column of a byte offset. Use the compiler's
+    /// Index in `files` of the file that contains a position.
+    pub fn file_at(&self, pos: u32) -> usize {
+        // The last file that starts at or before `pos`; file 0 starts at 0.
+        self.files.partition_point(|f| f.base <= pos) - 1
+    }
+
+    /// 1-based line and byte-based column of a position, within its file. Use the compiler's
     /// source map instead when the source text is available (it counts
     /// columns in characters).
-    pub fn line_col(&self, offset: u32) -> (u32, u32) {
+    pub fn line_col(&self, pos: u32) -> (u32, u32) {
+        let file = &self.files[self.file_at(pos)];
+        let offset = pos - file.base;
         // `binary_search` finds `offset` in the sorted line-start table:
         // `Ok(i)`  = offset is exactly the start of line i;
         // `Err(i)` = offset would be inserted at i, so it lies on line i - 1.
-        let line = match self.line_starts.binary_search(&offset) {
+        let line = match file.line_starts.binary_search(&offset) {
             Ok(i) => i,
             Err(i) => i - 1,
         };
-        (line as u32 + 1, offset - self.line_starts[line] + 1)
+        (line as u32 + 1, offset - file.line_starts[line] + 1)
     }
 }
 
@@ -401,6 +585,8 @@ impl ProtoBuilder {
                 upvals: Vec::new(),
                 checks: Vec::new(),
                 ret_type: None,
+                overloads: Vec::new(),
+                is_method: false,
             },
             globals: Vec::new(),
         }
@@ -505,10 +691,16 @@ impl ProtoBuilder {
     /// Wrap the prototype as the `main` of a program.
     pub fn program(self) -> Program {
         Program {
+            inits: Vec::new(),
             main: Rc::new(self.proto),
             globals: self.globals,
-            source_name: "<test>".into(),
-            line_starts: vec![0],
+            types: Vec::new(),
+            files: vec![FileDesc {
+                name: "<test>".into(),
+                base: 0,
+                std: false,
+                line_starts: vec![0],
+            }],
         }
     }
 }
@@ -522,14 +714,32 @@ mod tests {
         let ls = line_starts("ab\ncd\n\nx");
         assert_eq!(ls, vec![0, 3, 6, 7]);
         let p = Program {
+            inits: Vec::new(),
             main: Rc::new(ProtoBuilder::new("<main>", 1).build()),
             globals: Vec::new(),
-            source_name: "t".into(),
-            line_starts: ls,
+            types: Vec::new(),
+            files: vec![
+                FileDesc {
+                    name: "t".into(),
+                    base: 0,
+                    std: false,
+                    line_starts: ls,
+                },
+                FileDesc {
+                    name: "u".into(),
+                    base: 9,
+                    std: false,
+                    line_starts: vec![0, 2],
+                },
+            ],
         };
         assert_eq!(p.line_col(0), (1, 1));
         assert_eq!(p.line_col(4), (2, 2));
         assert_eq!(p.line_col(6), (3, 1));
         assert_eq!(p.line_col(7), (4, 1));
+        // The EOF position of `t` (8) is still `t`; 9 starts `u`.
+        assert_eq!((p.file_at(8), p.line_col(8)), (0, (4, 2)));
+        assert_eq!((p.file_at(9), p.line_col(9)), (1, (1, 1)));
+        assert_eq!((p.file_at(12), p.line_col(12)), (1, (2, 2)));
     }
 }

@@ -1,0 +1,11 @@
+error[R0211]: str has no method `trimm`
+   ╭─[ no_method.vl:1:23 ]
+   │
+ 1 │ fn f(x: any) -> any = x->trimm()
+   │                       ─────┬────  
+   │                            ╰────── no such method
+───╯
+  help: did you mean `trim`?
+stack trace (most recent call first):
+  0: f      at no_method.vl:1:23
+  1: <main> at no_method.vl:2:7

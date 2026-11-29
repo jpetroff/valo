@@ -15,12 +15,13 @@
 //!                      let $a1 = b                once, in source order,
 //!                      ($p0) => f($a0, $p0, k=$a1)   when the partial is built
 //!
-//! x in xs        →   contains(xs, x)    x evaluated first; `not in` → not(…)
+//! x in xs        →   list->contains(xs, x)   x evaluated first; `not in` → not(…)
 //! [e for x in xs if c]  →  map(filter(xs, x => c), x => e)
 //! [e for x in xs for y in ys]  →  flat_map(xs, x => map(ys, y => e))
+//! {k: v for x in xs}     →  dict(map(xs, x => (k, v)))
 //! ```
 //!
-//! `contains`, `map`, `filter` and `flat_map` are referenced as built-ins by
+//! `contains`, `map`, `filter`, `flat_map` and `dict` are referenced as built-ins by
 //! id (`ExprKind::Builtin`), not by name, so a user `let map = …` cannot
 //! change what a comprehension does.
 //!
@@ -58,8 +59,8 @@
 use valo_vm::builtins::native_id;
 
 use crate::ast::{
-    Arg, Binding, Clause, Expr, ExprKind, Item, Lambda, LambdaOrigin, NodeId, Param, Program,
-    StrPart,
+    Arg, Binding, Clause, DefBody, Expr, ExprKind, FnDef, Item, Lambda, LambdaOrigin, NodeId,
+    Param, Program, StrPart,
 };
 use crate::span::Span;
 
@@ -86,6 +87,22 @@ fn has_placeholder(args: &[Arg]) -> bool {
     args.iter().any(|a| matches!(a, Arg::Placeholder(_)))
 }
 
+/// Put a piped value into the first `_`, or before all arguments; returns
+/// where.
+fn fill(args: &mut Vec<Arg>, value: Expr) -> usize {
+    let slot = args.iter().position(|a| matches!(a, Arg::Placeholder(_)));
+    match slot {
+        Some(k) => {
+            args[k] = Arg::Positional(value);
+            k
+        }
+        None => {
+            args.insert(0, Arg::Positional(value));
+            0
+        }
+    }
+}
+
 impl Desugar {
     /// A fresh node with `span`.
     fn node(&mut self, span: Span, kind: ExprKind) -> Expr {
@@ -105,15 +122,27 @@ impl Desugar {
         match item {
             Item::Expr(e) => self.expr(e),
             Item::Let(b) => self.expr(&mut b.init),
-            Item::Fn(d) => {
-                for p in &mut d.params {
-                    if let Some(e) = &mut p.default {
+            Item::Fn(d) => self.fn_def(d),
+            Item::Def(d) => {
+                if let DefBody::Record(fields) = &mut d.body {
+                    for e in fields.iter_mut().filter_map(|p| p.default.as_mut()) {
                         self.expr(e);
                     }
                 }
-                self.expr(&mut d.body);
+                for m in &mut d.methods {
+                    self.fn_def(m);
+                }
             }
         }
+    }
+
+    fn fn_def(&mut self, d: &mut FnDef) {
+        for p in &mut d.params {
+            if let Some(e) = &mut p.default {
+                self.expr(e);
+            }
+        }
+        self.expr(&mut d.body);
     }
 
     /// Rewrite `e`: children first (so `a |> f |> g` works from the inside
@@ -125,7 +154,11 @@ impl Desugar {
         }
         self.children(e);
         match &e.kind {
-            ExprKind::Call { args, .. } if has_placeholder(args) => self.partial(e),
+            ExprKind::Call { args, .. } | ExprKind::MethodCall { args, .. }
+                if has_placeholder(args) =>
+            {
+                self.partial(e)
+            }
             ExprKind::In { .. } => self.membership(e),
             ExprKind::Comprehension { .. } => self.comprehension(e),
             _ => {}
@@ -148,8 +181,9 @@ impl Desugar {
         }
     }
 
-    /// `x in xs` → `contains(xs, x)`, with `x` evaluated first (Python
-    /// order; the `piped` mechanism of Q17); `not in` → `not contains(…)`.
+    /// `x in xs` → `xs->contains(x)`, with `x` evaluated first (Python
+    /// order; the `piped` mechanism of Q17); `not in` → `not …`. The native of
+    /// lists takes every collection.
     fn membership(&mut self, e: &mut Expr) {
         let ExprKind::In {
             item,
@@ -160,7 +194,7 @@ impl Desugar {
         else {
             unreachable!("checked by the caller");
         };
-        let call = self.builtin_call(e.span, "contains", vec![*coll, *item], Some(1));
+        let call = self.builtin_call(e.span, "list->contains", vec![*coll, *item], Some(1));
         e.kind = if negated {
             ExprKind::Not(Box::new(self.node(e.span, call)))
         } else {
@@ -168,19 +202,20 @@ impl Desugar {
         };
     }
 
-    /// A list comprehension (S15, D27), built from the innermost clause out:
+    /// A comprehension (S15, D27), built from the innermost clause out:
     ///
     /// ```text
     /// [e for x in xs]                 →  map(xs, x => e)
     /// [e for x in xs if c]            →  map(filter(xs, x => c), x => e)
     /// [e for x in xs for y in ys]     →  flat_map(xs, x => map(ys, y => e))
+    /// {k: v for x in xs}              →  dict(map(xs, x => (k, v)))
     /// ```
     ///
     /// Every loop variable is a lambda parameter (a fresh binding per
     /// element); the lambdas are named `<comprehension@l:c>`.
     fn comprehension(&mut self, e: &mut Expr) {
         let span = e.span;
-        let ExprKind::Comprehension { elem, clauses } =
+        let ExprKind::Comprehension { key, elem, clauses } =
             std::mem::replace(&mut e.kind, ExprKind::Unit)
         else {
             unreachable!("checked by the caller");
@@ -200,7 +235,14 @@ impl Desugar {
                 },
             }
         }
-        let mut body = *elem;
+        let is_dict = key.is_some();
+        let mut body = match key {
+            Some(k) => {
+                let at = k.span.to(elem.span);
+                self.node(at, ExprKind::Tuple(vec![*k, *elem]))
+            }
+            None => *elem,
+        };
         let last = groups.len().saturating_sub(1);
         for (i, (var, var_span, iter, conds)) in groups.into_iter().enumerate().rev() {
             let mut list = iter;
@@ -214,7 +256,11 @@ impl Desugar {
             let kind = self.builtin_call(span, name, vec![list, f], None);
             body = self.node(span, kind);
         }
-        e.kind = body.kind;
+        e.kind = if is_dict {
+            self.builtin_call(span, "dict", vec![body], None)
+        } else {
+            body.kind
+        };
     }
 
     /// `var => body`, a comprehension step.
@@ -276,17 +322,7 @@ impl Desugar {
                 for a in &mut args {
                     self.arg(a);
                 }
-                let slot = args.iter().position(|a| matches!(a, Arg::Placeholder(_)));
-                let piped = match slot {
-                    Some(k) => {
-                        args[k] = Arg::Positional(*lhs);
-                        k
-                    }
-                    None => {
-                        args.insert(0, Arg::Positional(*lhs));
-                        0
-                    }
-                };
+                let piped = fill(&mut args, *lhs);
                 e.kind = ExprKind::Call {
                     callee,
                     args,
@@ -297,6 +333,31 @@ impl Desugar {
                     if has_placeholder(args) {
                         self.partial(e);
                     }
+                }
+            }
+            // `x |> d->get()` → `d->get(x)`.
+            ExprKind::MethodCall {
+                mut recv,
+                name,
+                name_span,
+                mut args,
+                piped: None,
+            } => {
+                self.expr(&mut recv);
+                for a in &mut args {
+                    self.arg(a);
+                }
+                let piped = fill(&mut args, *lhs);
+                let more = has_placeholder(&args);
+                e.kind = ExprKind::MethodCall {
+                    recv,
+                    name,
+                    name_span,
+                    args,
+                    piped: Some(piped),
+                };
+                if more {
+                    self.partial(e);
                 }
             }
             // `x |> f` → `f(x)`. A computed function (`x |> (y |> f)`) is
@@ -316,13 +377,21 @@ impl Desugar {
     /// fixed arguments to temporaries and ends with a lambda (D6).
     fn partial(&mut self, e: &mut Expr) {
         let span = e.span;
-        let ExprKind::Call {
-            callee,
-            args,
-            piped,
-        } = std::mem::replace(&mut e.kind, ExprKind::Unit)
-        else {
-            unreachable!("checked by the caller");
+        // `method`: the method called on `callee`, the receiver.
+        let (callee, method, args, piped) = match std::mem::replace(&mut e.kind, ExprKind::Unit) {
+            ExprKind::Call {
+                callee,
+                args,
+                piped,
+            } => (callee, None, args, piped),
+            ExprKind::MethodCall {
+                recv,
+                name,
+                name_span,
+                args,
+                piped,
+            } => (recv, Some((name, name_span)), args, piped),
+            _ => unreachable!("checked by the caller"),
         };
         let mut lets: Vec<Item> = Vec::new();
         let mut params: Vec<Param> = Vec::new();
@@ -348,6 +417,14 @@ impl Desugar {
                     fixed.push((i, name.clone(), v));
                     new_args.push(Arg::Positional(self.node(span, ExprKind::Name(name))));
                 }
+                Arg::Spread { span: at, value } => {
+                    let name = format!("$a{}", fixed.len());
+                    fixed.push((i, name.clone(), value));
+                    new_args.push(Arg::Spread {
+                        span: at,
+                        value: self.node(span, ExprKind::Name(name)),
+                    });
+                }
                 Arg::Keyword {
                     name: kw,
                     name_span,
@@ -370,6 +447,7 @@ impl Desugar {
                 name_span: span,
                 ann: None,
                 init,
+                public: false,
             })
         };
         // The piped value is evaluated first (Q17).
@@ -379,9 +457,13 @@ impl Desugar {
                 lets.push(bind(self, name, v));
             }
         }
-        let (callee, partial_of) = match &callee.kind {
+        let (callee, mut partial_of) = match &callee.kind {
             ExprKind::Name(n) => {
                 let n = n.clone();
+                (*callee, n)
+            }
+            ExprKind::Path(p) => {
+                let n = p.to_string();
                 (*callee, n)
             }
             _ => {
@@ -393,14 +475,24 @@ impl Desugar {
         for (_, name, v) in fixed {
             lets.push(bind(self, name, v));
         }
-        let call = self.node(
-            span,
-            ExprKind::Call {
+        let call = match method {
+            None => ExprKind::Call {
                 callee: Box::new(callee),
                 args: new_args,
                 piped: None,
             },
-        );
+            Some((name, name_span)) => {
+                partial_of = format!("{partial_of}->{name}");
+                ExprKind::MethodCall {
+                    recv: Box::new(callee),
+                    name,
+                    name_span,
+                    args: new_args,
+                    piped: None,
+                }
+            }
+        };
+        let call = self.node(span, call);
         let lambda = ExprKind::Lambda(Box::new(Lambda {
             params,
             body: call,
@@ -416,7 +508,9 @@ impl Desugar {
 
     fn arg(&mut self, a: &mut Arg) {
         match a {
-            Arg::Positional(x) | Arg::Keyword { value: x, .. } => self.expr(x),
+            Arg::Positional(x) | Arg::Keyword { value: x, .. } | Arg::Spread { value: x, .. } => {
+                self.expr(x);
+            }
             Arg::Placeholder(_) => {}
         }
     }
@@ -429,7 +523,8 @@ impl Desugar {
             | ExprKind::Float(_)
             | ExprKind::Bool(_)
             | ExprKind::Unit
-            | ExprKind::Name(_) => {}
+            | ExprKind::Name(_)
+            | ExprKind::Path(_) => {}
             ExprKind::Not(x) | ExprKind::Assert(x) | ExprKind::Unary { operand: x, .. } => {
                 self.expr(x)
             }
@@ -454,6 +549,17 @@ impl Desugar {
                 self.expr(then_br);
                 self.expr(else_br);
             }
+            ExprKind::Match(m) => {
+                for s in &mut m.subjects {
+                    self.expr(s);
+                }
+                for a in &mut m.arms {
+                    if let Some(g) = &mut a.guard {
+                        self.expr(g);
+                    }
+                    self.expr(&mut a.body);
+                }
+            }
             ExprKind::Block(items) => {
                 for i in items {
                     self.item(i);
@@ -465,14 +571,27 @@ impl Desugar {
                     self.arg(a);
                 }
             }
+            ExprKind::MethodCall { recv, args, .. } => {
+                self.expr(recv);
+                for a in args {
+                    self.arg(a);
+                }
+            }
             ExprKind::Lambda(l) => self.expr(&mut l.body),
             ExprKind::Str(_) | ExprKind::None => {}
             ExprKind::Try(x) => self.expr(x),
-            ExprKind::List(items) => {
+            ExprKind::List(items) | ExprKind::Tuple(items) => {
                 for x in items {
                     self.expr(x);
                 }
             }
+            ExprKind::Dict(entries) => {
+                for (k, v) in entries {
+                    self.expr(k);
+                    self.expr(v);
+                }
+            }
+            ExprKind::Field { base, .. } => self.expr(base),
             ExprKind::Index { base, index } => {
                 self.expr(base);
                 self.expr(index);
@@ -481,7 +600,10 @@ impl Desugar {
                 self.expr(item);
                 self.expr(coll);
             }
-            ExprKind::Comprehension { elem, clauses } => {
+            ExprKind::Comprehension { key, elem, clauses } => {
+                if let Some(k) = key {
+                    self.expr(k);
+                }
                 self.expr(elem);
                 for c in clauses {
                     match c {
@@ -552,11 +674,11 @@ mod tests {
         // `x` is evaluated first (the piped slot), as in Python.
         assert_eq!(
             desugared("x in xs"),
-            "(expr (pcall (builtin contains) xs x))\n"
+            "(expr (pcall (builtin list->contains) xs x))\n"
         );
         assert_eq!(
             desugared("x not in xs"),
-            "(expr (not (pcall (builtin contains) xs x)))\n"
+            "(expr (not (pcall (builtin list->contains) xs x)))\n"
         );
         assert_eq!(
             desugared("[x * 2 for x in xs if x > 0]"),
@@ -567,6 +689,11 @@ mod tests {
             desugared("[x + y for x in a for y in b if y != x]"),
             "(expr (call (builtin flat_map) a (lambda comp ((x)) (call (builtin map) \
              (call (builtin filter) b (lambda comp ((y)) (!= y x))) (lambda comp ((y)) (+ x y))))))\n"
+        );
+        assert_eq!(
+            desugared("{x: y for x in a for y in b}"),
+            "(expr (call (builtin dict) (call (builtin flat_map) a (lambda comp ((x)) \
+             (call (builtin map) b (lambda comp ((y)) (tuple x y)))))))\n"
         );
         // Pipes inside are rewritten too.
         assert_eq!(
@@ -583,6 +710,21 @@ mod tests {
         assert_eq!(
             desugared("x |> f? |> g(1)??"),
             "(expr (? (? (pcall g (? (pcall f x)) 1))))\n"
+        );
+        // Methods: the receiver is no argument, and is evaluated once.
+        assert_eq!(desugared("x |> d->get(1)"), "(expr (p-> d get x 1))\n");
+        assert_eq!(
+            desugared("x |> d->get(1, _)?"),
+            "(expr (? (p-> d get 1 x)))\n"
+        );
+        assert_eq!(
+            desugared("d->get(_)"),
+            "(expr (lambda partial:d->get (($p0)) (-> d get $p0)))\n"
+        );
+        assert_eq!(
+            desugared("f()->get(_, k=2)"),
+            "(expr (block (let $c (call f)) (let $a0 2) \
+             (expr (lambda partial:<expr>->get (($p0)) (-> $c get $p0 k=$a0)))))\n"
         );
         // A second `_`: a partial with the piped value fixed, evaluated first.
         assert_eq!(

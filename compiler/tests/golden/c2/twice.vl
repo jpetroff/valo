@@ -1,0 +1,4 @@
+def b as
+    n: int
+    fn g() -> int = 1
+    fn g() -> int = 2

@@ -1,0 +1,9 @@
+[true, false, false, false]
+[true, false]
+[true, false]
+[true, false]
+[true, false, true]
+[1, 2, 3]
+[true, true]
+[true, false]
+<native list::is/1>

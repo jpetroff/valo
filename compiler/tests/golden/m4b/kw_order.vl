@@ -1,5 +1,5 @@
 # Keyword arguments are evaluated in the order they are written.
-fn show(x: int) -> int:
+fn show(x: int) -> int
     print(x)
     x
 

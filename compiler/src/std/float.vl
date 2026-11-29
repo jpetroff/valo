@@ -1,0 +1,7 @@
+# Functions of the built-in type `float`.
+
+## The float written in `s` (whitespace around it is ignored), or `none`.
+pub fn parse(s: str) -> float | none
+
+## Whether `x` is a float.
+pub fn is(x: any) -> bool

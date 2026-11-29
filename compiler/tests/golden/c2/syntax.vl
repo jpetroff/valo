@@ -1,0 +1,15 @@
+def a as int
+    x: int
+def b as
+    n: int
+    pub fn f() -> int = 1
+    overload fn f() -> int = 1
+    fn g() -> int = 1
+    fn g() -> int = 2
+    let z = 1
+def c as int
+    fn f() -> int =
+def e as int
+    fn f() = 1
+let q = 1->f
+let r = 1->2()

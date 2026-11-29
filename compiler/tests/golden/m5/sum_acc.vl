@@ -1,4 +1,4 @@
-fn sum_to(n: int, acc: int = 0) -> int:
+fn sum_to(n: int, acc: int = 0) -> int
     if n == 0: acc
     else:
         let next = acc + n

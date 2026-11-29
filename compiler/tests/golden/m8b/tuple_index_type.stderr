@@ -1,0 +1,9 @@
+error[R0201]: tuple index must be an int, not str ("a")
+   ╭─[ tuple_index_type.vl:1:7 ]
+   │
+ 1 │ print((1, 2)["a"])
+   │       ─────┬─────  
+   │            ╰─────── wrong operand type
+───╯
+stack trace (most recent call first):
+  0: <main> at tuple_index_type.vl:1:7

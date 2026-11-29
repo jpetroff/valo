@@ -1,0 +1,15 @@
+# `int::parse` and `float::parse` in every place a function can stand.
+print(int::parse("42"))
+print(float::parse("2.5"))
+print(int::parse("x"))
+print("7" |> int::parse)
+print("7" |> int::parse())
+print(map(["1", "b", "3"], int::parse))
+let p = int::parse
+print(p("8"))
+let q = int::parse(_)
+print(q("9"))
+print("{int :: parse("10")}")
+fn total(xs: list[str]) -> int = reduce(xs, 0, (acc, s) => acc + or_else(int::parse(s), 0))
+print(total(["1", "two", "3"]))
+print(int::parse)

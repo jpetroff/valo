@@ -7,7 +7,7 @@ locals in registers), bools, floats, comparisons, `and`/`or`/`not`, `if` and
 calls with frames, built-ins and the pipe (a desugaring pass); M4b keyword
 arguments and defaults; M5 proper tail calls; M6 lambdas, local fns,
 closures that capture by value and `_` partials; M7 strings with
-interpolation, `none`, `Ok`/`Err` with `?` and `context`, and stdin/file
+interpolation, `none`, `ok`/`err` with `?` and `context`, and stdin/file
 built-ins; M8 lists, indexing, comprehensions, `in`, and higher-order
 built-ins (`map`, `filter`, `reduce`, …) that call back into the VM. Every later
 milestone widens the same pipeline; no stage is replaced. This chapter maps each planned milestone onto the files you have
@@ -22,14 +22,23 @@ now read. The authoritative plan is `.memory/plan-mvp.md`; syntax is in
 | ~~M4b~~ (done) | keyword and default arguments | — | `name=value` arguments | normalise to positional | `LOADMISSING`, `JMPIFSET` | missing-argument sentinel |
 | ~~M5~~ (done) | recursion without stack growth | — | — | tail position | `TAILCALL` | frame reuse, stack limits |
 | ~~M6~~ (done) | lambdas `x => …`, closures, local `fn`s, `f(a, _)` | — | `ExprKind::Lambda`, `paren_lambda_ahead` | function stack, captures (`Res::Upvalue`), `_` rewriting in `desugar.rs` | `compile_function`, `FuncState::closure`, `GETUPVAL`, `GETSELF` | `CLOSURE` copies captures (`Proto::upvals`) |
-| ~~M7~~ (done) | strings `"…{x}…"`, file/stdin I/O, `none`, `Ok/Err`, `?` | string scanner with a mode stack | `Str`/`Interp`, `None`, postfix `Try` | pipe + `?` rewriting | `CONCAT`, `LOADNONE`, `TRY` (lenient after top-level lines) | `Value::{Str, None, Ok, Err}`, `Host` gains stdin/files, R0601 with the `Err`'s history |
+| ~~M7~~ (done) | strings `"…{x}…"`, file/stdin I/O, `none`, `ok/err`, `?` | string scanner with a mode stack | `Str`/`Interp`, `None`, postfix `Try` | pipe + `?` rewriting | `CONCAT`, `LOADNONE`, `TRY` (lenient after top-level lines) | `Value::{Str, None, ok, err}`, `Host` gains stdin/files, R0601 with the `err`'s history |
 | ~~M8~~ (done) | lists, indexing, `map/filter/reduce`, comprehensions, `in` | — | `List`, postfix `Index`, `Comprehension`, `In` | comprehension and `in` rewriting to built-ins by id (`ExprKind::Builtin`), E0208 | `NEWLIST`, `INDEX` | `Value::List`, `Vm::call_value` (nested loop, `<native map>` in traces), R0401 |
-| **M8b** | tuples, dicts, `.key` | — | dict/tuple literals | — | `NEWTUPLE`, `NEWDICT`, `GETFIELD` | `Value::Dict` |
 | ~~M9~~ (done) | diagnostics quality | — | per-line recovery, 20-error cap | did-you-mean | — | `error[CODE]:` header and source box for runtime errors too, messages in `error.rs` constructors, `--color` |
-| ~~M10~~ (done) | runtime type checks for annotations | — | — | E0009 for dict/tuple types | `lower_type`, `CHECKTYPE` per param/`let`, `Proto::ret_type`, E0401 for literals | `chunk::Type`, `find_mismatch` (deep `list[T]` paths), return checks kept through tail calls, R0204 |
+| ~~M10~~ (done) | runtime type checks for annotations | — | — | — | `lower_type`, `CHECKTYPE` per param/`let`, `Proto::ret_type`, E0401 for literals | `chunk::Type`, `find_mismatch` (deep `list[T]` paths), return checks kept through tail calls, R0204 |
+| ~~I0–I3~~ (done) | lowercase `ok`/`err`, `::` paths, modules and `import` (`.memory/plan-post-mvp.md`) | `::` | `Import`, `modules.rs` | exports, short form, privacy, E0501–E0507 | one proto per file | `Program::inits` |
+| ~~I4~~ (done) | headers of the built-ins, `int::is` …, E0401 for literal arguments | — | `parse_header` | `Sig` with types, `headers.rs` | — | type-test natives |
+| ~~O1~~ (done) | `overload fn` | `overload` | `FnDef::overload` | families, `overload.rs`, E0601–E0603 | `compile_family` (dispatcher) | `ISTYPE`, `NOMATCH`, R0209 |
+| ~~O2~~ (done) | core `match` | — | `Match`, `Arm`, `Pattern` | arm scopes, `pattern.rs`, E0604 | `match_expr` | `UNPACK`, R0210 |
+| ~~O3~~ (done) | clauses `\| pat, pat ~> expr` | — | `Parser::clauses` (a `Match`) | — | — | R0210 for clauses |
+| ~~C0~~ (done; was M8b) | tuples, dicts, `.key`, dict comprehensions | — | `Tuple`, `Dict`, `Field` | dict comprehension rewriting; dict and tuple types | `NEWTUPLE`, `NEWDICT`, `GETFIELD` | `Value::{Tuple, Dict}`, `Key`, `dict`, `keys`, `values` (methods since C3) |
+| ~~C1~~ (done) | `def`: aliases and records | — | `TypeDef`, `Arg::Spread` | types per module, constructors, `types.rs`, E0701, E0704 | `compile_constructor`, `Slot::Spread` | `Program::types`, `Type::Named`, `Value::Obj`, `NEWOBJ` |
+| ~~C2~~ (done) | methods, `self`, `->`, classes | `self` | `MethodCall`, `DefBody::Class`, `TypeDef::methods` | known types (`infer`), E0404, E0702, E0703 | `Callee::Method` | `METHOD`, `Value::unwrapped`, R0211 |
+| ~~C3~~ (done) | methods of built-in types, hooks `str` and `len`, operators | — | `operator_name`, `Parser::builtin_type` (headers) | `method_of` for built-in types | — | `native_method`, `Vm::{display, hook, operator}`, `Value::show` |
+| ~~C4~~ (done) | std module `json` | — | `parse_std`, `FnDef::native` | std modules with valo code: `headers::module_text`, `Walk::std_module` | — | `vm/src/json.rs`, `json::parse`, `json::encode` |
 
-After the MVP: bytecode files (`valo build`, `valo-vm`, M11), `match` (M12),
-records and unions (M13), commands and the OS layer (M14), regex (M15), test
+After the MVP: bytecode files (`valo build`, `valo-vm`, M11), the rest of `match` (M12),
+tagged unions and `validate` (M13), commands and the OS layer (M14), regex (M15), test
 files (M16), and the effect handler (`--dry-run`, `--record`, `--replay`) built
 on `host.rs`.
 

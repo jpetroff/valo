@@ -1,0 +1,2 @@
+pub fn json(n: int) -> str = "json {n}"
+pub fn new(n: int) -> str = json(n + 1)

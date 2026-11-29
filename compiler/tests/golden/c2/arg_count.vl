@@ -1,0 +1,5 @@
+def cat as
+    name: str
+    fn say(to: str, times: int) -> str = "meow {to}"
+fn f(x: any) -> any = x->say("you")
+print(f(cat(name="a")))

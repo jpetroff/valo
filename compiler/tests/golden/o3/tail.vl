@@ -1,0 +1,9 @@
+# A clause's body is in tail position.
+fn gcd(a: int, b: int) -> int
+    | a, 0 ~> a
+    | a, b ~> gcd(b, a % b)
+print(gcd(1071, 462))
+fn count(n: int, acc: int) -> int
+    | 0, acc ~> acc
+    | n, acc ~> count(n - 1, acc + 1)
+print(count(1000000, 0))

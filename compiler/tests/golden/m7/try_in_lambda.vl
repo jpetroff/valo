@@ -1,10 +1,10 @@
 # `?` inside a lambda returns from the lambda, not from the enclosing fn.
-fn run() -> str:
-    let double = (s: str) => Ok(unwrap(parse_int(s)) * 2)
+fn run() -> str
+    let double = (s: str) => ok(unwrap(int::parse(s)) * 2)
     let attempt = (s: str) =>
-        let n = parse_int(s)
-        let r = if n == none then Err("bad: {s}") else double(s)
+        let n = int::parse(s)
+        let r = if n == none then err("bad: {s}") else double(s)
         let v = r?
-        Ok(v + 1)
+        ok(v + 1)
     "{attempt("4")} {attempt("x")}"
 print(run())

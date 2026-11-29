@@ -1,0 +1,23 @@
+# Operators inside methods, callbacks and `str`; errors leave through `?`.
+def money as
+    cents: int
+    fn +(other: money) -> money = money(cents=self.cents + other.cents)
+    fn *(k: int) -> money = money(cents=self.cents * k)
+    fn <(other: money) -> bool = self.cents < other.cents
+    fn str() -> str = "{self.cents // 100}.{self.cents % 100}"
+def cart as list[money]
+    fn total() -> money = reduce(self, money(cents=0), (a, m) => a + m)
+    fn str() -> str = "cart of {self->total()}"
+let c = cart([money(cents=150), money(cents=225) * 2])
+print(c)
+print({"cart": c})
+fn max(a: money, b: money) -> money = if b < a then a else b
+print(reduce(c, money(cents=0), max))
+fn pay(m: money) -> money ! err = if m < money(cents=100) then err("too little: {m}") else ok(m)
+print(pay(c->total())?)
+print(pay(money(cents=1)))
+# `==` compares the fields; the result of `str` has no part in it.
+print(money(cents=1) == money(cents=1))
+# 10^5 steps with an operator in each.
+fn sum(m: money, n: int) -> money = if n == 0 then m else sum(m + money(cents=1), n - 1)
+print(sum(money(cents=0), 100000))

@@ -140,13 +140,15 @@ valo/
 ├── Cargo.toml              workspace: lists the two crates and shared dependency versions
 ├── compiler/               crate valo-compiler (library valo_compiler + binary `valo`)
 │   ├── src/
-│   │   ├── lib.rs          pipeline functions parse_source, compile_source
+│   │   ├── lib.rs          pipeline functions parse_source, compile_program
 │   │   ├── main.rs         the `valo` command-line tool
 │   │   ├── span.rs         Span, SourceMap                        (ch. 2)
 │   │   ├── token.rs        TokenKind, Keyword                     (ch. 3)
 │   │   ├── lexer.rs        lex()                                  (ch. 3)
 │   │   ├── ast.rs          Program, Item, Expr, ExprKind          (ch. 4)
 │   │   ├── parser.rs       parse()                                (ch. 4)
+│   │   ├── modules.rs      load(): imported files                 (ch. 4)
+│   │   ├── headers.rs      std/*.vl: built-ins, std modules          (ch. 7)
 │   │   ├── resolve.rs      name resolution: globals, locals, scopes
 │   │   ├── codegen.rs      compile()                              (ch. 6)
 │   │   ├── diagnostic.rs   Diagnostic, render, render_runtime     (ch. 8)

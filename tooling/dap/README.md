@@ -51,11 +51,11 @@ same (`lua_sethook` with `LUA_MASKLINE`, `ldebug.c`).
 pub trait DebugHook {
     /// Before the first instruction of a source line runs. Blocking here
     /// *is* pausing; `Resume::Abort` ends the run with R0801.
-    fn on_line(&mut self, vm: &VmView<'_>, line: u32) -> Resume;
+    fn on_line(&mut self, vm: &VmView<'_>, at: LinePos) -> Resume;   // file + line
 }
 pub struct VmView<'a> { /* frames, registers, globals of the paused VM */ }
 impl VmView<'_> { pub fn depth(&self) -> usize; pub fn frame(&self, i: usize) -> Option<FrameInfo>; }
-pub struct LineTable { /* per Proto: line started at each pc */ }
+pub struct LineTable { /* per Proto: its file, and the line started at each pc */ }
 ```
 
 - `Vm::set_hook(&mut hook)`; `Vm::run` then builds a `LineTable`, and
@@ -155,9 +155,9 @@ pub struct Proto { /* … */ pub locals: Vec<LocalInfo> }
 - **Hover and Watch** (`evaluate`): a bare name is looked up in the frame's
   locals, then the globals (`Command::Evaluate`). Anything else is an error
   until D5. VS Code sends the word under the mouse as `expression`.
-- No children yet (`variablesReference: 0` for every value): lists and
-  dicts (M8) will get references so the UI can expand them; references
-  are only valid while stopped, so they can be handed out per stop.
+- Non-empty lists (M8), tuples and dicts (C0) get a `variablesReference`, so the
+  UI can expand them; references are only valid while stopped, so they are
+  handed out per stop.
 
 ### D4: how stopping at errors is built
 
@@ -193,16 +193,18 @@ Every milestone checks this table.
 | Milestone | Debugger work |
 |-----------|---------------|
 | ~~M6~~ lambdas, closures, `f(a, _)` | **done**: a **Closure** scope listing captured values (`VmView::captures`, names from `Proto::upvals`; only for frames that captured something; hover finds them too); frames are named `<lambda@l:c>` / `<partial f@l:c>`; stepping into a partial enters the partial's frame, then the callee |
-| ~~M7~~ strings, `none`, `Ok/Err`, `?`, I/O | **done**: quoted strings in Variables and hover (`Value::repr`); R0601 exception text lists the `Err`'s context and origin; `DapHost` reads/writes files, `read_line` returns `none` (no stdin yet). Still open: stdin → D6 `runInTerminal`; logpoint text `"x = {x}"` reuses interpolation (D5); `?` early return shows as a step out (works through the ordinary depth rule, untested) |
+| ~~M7~~ strings, `none`, `ok/err`, `?`, I/O | **done**: quoted strings in Variables and hover (`Value::repr`); R0601 exception text lists the `err`'s context and origin; `DapHost` reads/writes files, `io::read_line` returns `none` (no stdin yet). Still open: stdin → D6 `runInTerminal`; logpoint text `"x = {x}"` reuses interpolation (D5); `?` early return shows as a step out (works through the ordinary depth rule, untested) |
 | M8 lists, `map/filter/reduce`, comprehensions | expandable lists (`indexedVariables`, paged); `<native map>` frames between callbacks; stepping into a lambda passed to `map`; evaluate can call functions (re-entry) |
-| M8b tuples, dicts | `namedVariables` for dict keys / `.field` |
+| ~~C0 tuples, dicts~~ | **done**: expandable, dict entries named `["key"]` |
+| ~~C2 methods~~ | **done**: `self` in Locals, classes expand, methods hidden from Globals |
+| ~~C1 records~~ | **done**: expandable; stepping into a constructor shows its fields as locals |
 | M9 diagnostics quality | source snippets in `exceptionInfo.details` |
 | M10 runtime type checks | `type` field of each variable from annotations |
 | M11 bytecode files | debug info section in `.vlc`; `Source.checksums` to detect stale sources; debug `valo-vm` runs |
-| M12 `match` | breakpoints on arms (each arm starts a line) |
+| ~~O2 `match`~~ | **done**: breakpoints on arms (each arm starts a line), pattern names in Locals |
 | M13 records, unions | record fields as children; variant name as `value` |
 | M14 commands, OS layer | child-process output → Debug Console; `--dry-run` as a launch option |
-| S16 imports | a file id in `SrcSpan`; one `Source` per frame; breakpoints per file; `loadedSources` |
+| ~~S26 imports~~ (I3) | **done**: one `Source` per frame, breakpoints per file, stop on entry in the main file, module globals in hover (`json::limit`). Still open: `loadedSources` |
 | S25 test files | "Debug test" code lens above `test "…":` (from valo-lsp, launches valo-dap) |
 | effect handler (`--record` / `--replay`) | D7 reverse debugging |
 

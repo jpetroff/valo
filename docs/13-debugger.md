@@ -231,7 +231,7 @@ numbers and frames existed for error messages; the hook was added for D1
 
 | Need | What it is | valo today |
 |------|------------|------------|
-| **line table** | instruction → source position, to know which line runs and to place breakpoints | **have it**: `Proto::spans` (one span per instruction) + `Program::line_starts` (chapter 5) — the same data that prints stack traces |
+| **line table** | instruction → source position, to know which line runs and to place breakpoints | **have it**: `Proto::spans` (one span per instruction) + `Program::files` (chapter 5) — the same data that prints stack traces |
 | **frame inspection** | list the active calls with their current position | `VmView::depth`, `VmView::frame(i)`: a read-only window on `Vm::frames` (D1) |
 | **a hook** | a call from the interpreter loop to the debugger at each new line, where the debugger may block (= pause) | `DebugHook::on_line`, called from `Vm::execute` via `Vm::debug_line` (D1) |
 | **variable names** | register → name, valid for a range of instructions | `Proto::locals`, recorded by the compiler (D3); read through `VmView::locals` |
@@ -287,16 +287,20 @@ sends `evaluate`, which looks it up the same way (locals, then captures,
 then globals).
 
 Values are shown as they would appear inside other values: strings quoted
-(`"a\tb"`, `Value::repr`), results as `Ok(1)` / `Err("x")`. When a run
-stops at an unhandled `Err` (R0601), the exception text adds the `Err`'s
+(`"a\tb"`, `Value::repr`), results as `ok(1)` / `err("x")`. When a run
+stops at an unhandled `err` (R0601), the exception text adds the `err`'s
 context messages and origin.
 
-Lists (M8) can be expanded: a non-empty list gets a `variablesReference`
+Lists (M8), tuples, dicts (C0) and records (C1) can be expanded: a non-empty one gets a `variablesReference`
 of its own (`LIST_REF_BASE + k`, valid until the program resumes), whose
-children are its elements `[0]`, `[1]`, …. When a callback of `map` (or
+children are its elements `[0]`, `[1]`, … (`["key"]`, … for a dict, the fields of a record, `value` for a class). Methods are not listed as globals;
+`self` is a local of a method. When a callback of `map` (or
 another built-in) is running, the Call Stack shows a grey `<native map>`
 label between the callback and its caller (`VmView::natives_called_by`),
 like the `<native map>` line of a `valo run` stack trace.
+
+The code of a standard module (`<std>/json.vl`, C4) has frames, but no line starts
+(`LineTable::new`): stepping passes over it, and stops in a callback that it calls.
 
 *Closure* (M6) lists what a lambda or local fn captured: the values in
 `Closure::captures`, named by `Proto::upvals` (the compiler stores each
@@ -327,6 +331,10 @@ Consequences worth knowing:
 - Tail calls (M5) replace the frame without changing the depth, so stepping
   over a tail call lands in the callee: the caller really is gone, and the
   Call Stack shows `… 1 tail call elided …` in its place.
+- Imported modules run before the main file (chapter 7). Breakpoints and
+  steps work in them; *stop on entry* waits for the first line of the main
+  file. In a module's frame a name means the module's own global
+  (`DapHook::global_name`); the Globals view shows it as `json::limit`.
 - Codegen puts the implicit end of `<main>` on the line after the last one.
   The debugger skips that line (`program::last_code_line`), so stepping past
   the last statement ends the program instead of stopping on an empty line.

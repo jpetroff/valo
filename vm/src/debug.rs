@@ -60,6 +60,15 @@ use crate::opcode::OpCode;
 use crate::value::Value;
 use crate::vm::Frame;
 
+/// A source line of a program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LinePos {
+    /// Index in `Program::files`.
+    pub file: usize,
+    /// 1-based line within the file.
+    pub line: u32,
+}
+
 /// What the program does after the hook returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Resume {
@@ -74,9 +83,9 @@ pub enum Resume {
 /// The hook runs on the VM's thread, inside `Vm::execute`. Blocking in it
 /// pauses the program; the `VmView` stays valid while it blocks.
 pub trait DebugHook {
-    /// Before the first instruction of a source line (1-based `line`) runs.
-    /// `vm.frame(0)` is the frame about to run it.
-    fn on_line(&mut self, vm: &VmView<'_>, line: u32) -> Resume;
+    /// Before the first instruction of a source line runs. `vm.frame(0)` is
+    /// the frame about to run it.
+    fn on_line(&mut self, vm: &VmView<'_>, at: LinePos) -> Resume;
 
     /// A runtime error, *before* the call stack is unwound: frames,
     /// registers and globals are as they were when the failing instruction
@@ -239,7 +248,7 @@ impl VmView<'_> {
             .iter()
             .zip(self.global_names)
             .zip(self.global_builtin)
-            .filter(|(_, builtin)| !**builtin)
+            .filter(|((_, name), builtin)| !**builtin && !name.contains("->"))
             .filter_map(|((value, name), _)| Some((name, value.as_ref()?)))
             .collect();
         set.iter()
@@ -256,61 +265,75 @@ impl VmView<'_> {
 /// For every function of a program: which instructions start a source line.
 #[derive(Debug, Default)]
 pub struct LineTable {
-    /// Per prototype (by address): line number at each pc, `0` if that pc
-    /// does not start a line.
-    starts: HashMap<*const Proto, Vec<u32>>,
-    /// Every line that has a line start somewhere.
-    lines: BTreeSet<u32>,
+    /// Per prototype (by address): the file it is in, and the line number at
+    /// each pc, `0` if that pc does not start a line.
+    starts: HashMap<*const Proto, (usize, Vec<u32>)>,
+    /// Every line that has a line start somewhere, per file.
+    lines: Vec<BTreeSet<u32>>,
 }
 
 impl LineTable {
-    /// Walk `main` and every nested function.
+    /// Walk the top-level code of every file and every nested function.
     pub fn new(program: &Program) -> LineTable {
-        let mut table = LineTable::default();
-        let mut todo: Vec<&Rc<Proto>> = vec![&program.main];
+        let mut table = LineTable {
+            starts: HashMap::new(),
+            lines: vec![BTreeSet::new(); program.files.len()],
+        };
+        let mut todo: Vec<&Rc<Proto>> = program.inits.iter().chain([&program.main]).collect();
         while let Some(proto) = todo.pop() {
             let mut seen = BTreeSet::new();
+            // All code of a function is in the file that defines it.
+            let file = program.file_at(proto.def_span.start);
+            // No places to stop in the standard modules.
+            if program.files[file].std {
+                todo.extend(proto.protos.iter());
+                continue;
+            }
             // A parameter check (`CHECKTYPE` in the prologue, M10) carries
             // the span of the `fn` header; it is not a place to stop, so
             // stepping into a function still lands on its first body line.
+            // Stepping into an overloaded call passes over the dispatcher.
             let starts = proto
                 .spans
                 .iter()
                 .zip(&proto.code)
                 .map(|(span, instr)| {
-                    if instr.op() == Ok(OpCode::CHECKTYPE) {
+                    if instr.op() == Ok(OpCode::CHECKTYPE) || !proto.overloads.is_empty() {
                         return 0;
                     }
                     let (line, _) = program.line_col(span.start);
                     if seen.insert(line) {
-                        table.lines.insert(line);
+                        table.lines[file].insert(line);
                         line
                     } else {
                         0
                     }
                 })
                 .collect();
-            table.starts.insert(Rc::as_ptr(proto), starts);
+            table.starts.insert(Rc::as_ptr(proto), (file, starts));
             todo.extend(proto.protos.iter());
         }
         table
     }
 
     /// The line that instruction `pc` of `proto` starts, if any.
-    pub fn line_start(&self, proto: &Proto, pc: usize) -> Option<u32> {
-        let line = *self.starts.get(&(proto as *const Proto))?.get(pc)?;
-        (line != 0).then_some(line)
+    pub fn line_start(&self, proto: &Proto, pc: usize) -> Option<LinePos> {
+        let (file, lines) = self.starts.get(&(proto as *const Proto))?;
+        let line = *lines.get(pc)?;
+        (line != 0).then_some(LinePos { file: *file, line })
     }
 
-    /// All lines with code, in order.
-    pub fn lines(&self) -> &BTreeSet<u32> {
-        &self.lines
+    /// All lines of a file with code, in order.
+    pub fn lines(&self, file: usize) -> &BTreeSet<u32> {
+        &self.lines[file]
     }
 
-    /// Where a breakpoint requested on `line` goes: that line if it has
-    /// code, else the next line that has (`None` past the last one).
-    pub fn resolve(&self, line: u32) -> Option<u32> {
-        self.lines.range(line..).next().copied()
+    /// Where a breakpoint requested at `at` goes: that line if it has code,
+    /// else the next line of the file that has (`None` past the last one).
+    pub fn resolve(&self, at: LinePos) -> Option<LinePos> {
+        let lines = self.lines.get(at.file)?;
+        let line = lines.range(at.line..).next().copied()?;
+        Some(LinePos { line, ..at })
     }
 }
 
@@ -339,7 +362,7 @@ mod tests {
             .iter()
             .map(|l| SrcSpan::new(ls[*l as usize - 1], ls[*l as usize - 1] + 1))
             .collect();
-        p.line_starts = ls;
+        p.files[0].line_starts = ls;
         p
     }
 
@@ -347,9 +370,11 @@ mod tests {
     fn first_instruction_of_each_line_starts_it() {
         let p = program_on_lines(&[1, 1, 3, 4, 3, 5]);
         let t = LineTable::new(&p);
-        let starts: Vec<Option<u32>> = (0..6).map(|pc| t.line_start(&p.main, pc)).collect();
+        let starts: Vec<Option<u32>> = (0..6)
+            .map(|pc| t.line_start(&p.main, pc).map(|at| at.line))
+            .collect();
         assert_eq!(starts, [Some(1), None, Some(3), Some(4), None, Some(5)]);
-        assert_eq!(t.lines().iter().copied().collect::<Vec<_>>(), [1, 3, 4, 5]);
+        assert_eq!(t.lines(0).iter().copied().collect::<Vec<_>>(), [1, 3, 4, 5]);
     }
 
     /// Records every line it is called on; aborts on `abort_at`.
@@ -359,10 +384,10 @@ mod tests {
     }
 
     impl DebugHook for Recorder {
-        fn on_line(&mut self, vm: &VmView<'_>, line: u32) -> Resume {
+        fn on_line(&mut self, vm: &VmView<'_>, at: LinePos) -> Resume {
             let top = vm.frame(0).expect("a frame");
-            self.lines.push((line, vm.depth(), top.name));
-            if self.abort_at == Some(line) {
+            self.lines.push((at.line, vm.depth(), top.name));
+            if self.abort_at == Some(at.line) {
                 Resume::Abort
             } else {
                 Resume::Continue
@@ -410,7 +435,7 @@ mod tests {
     }
 
     impl DebugHook for ErrorWatcher {
-        fn on_line(&mut self, _vm: &VmView<'_>, _line: u32) -> Resume {
+        fn on_line(&mut self, _vm: &VmView<'_>, _at: LinePos) -> Resume {
             Resume::Continue
         }
         fn on_error(&mut self, vm: &VmView<'_>, err: &crate::error::RuntimeError) {
@@ -462,9 +487,41 @@ mod tests {
     #[test]
     fn breakpoints_move_to_the_next_line_with_code() {
         let t = LineTable::new(&program_on_lines(&[1, 3, 7]));
-        assert_eq!(t.resolve(1), Some(1));
-        assert_eq!(t.resolve(2), Some(3));
-        assert_eq!(t.resolve(4), Some(7));
-        assert_eq!(t.resolve(8), None);
+        let resolve = |line| t.resolve(LinePos { file: 0, line }).map(|at| at.line);
+        assert_eq!(resolve(1), Some(1));
+        assert_eq!(resolve(2), Some(3));
+        assert_eq!(resolve(4), Some(7));
+        assert_eq!(resolve(8), None);
+    }
+
+    /// `<main>` in file 0 and a nested function in file 1, both with code on
+    /// line 2: the table keeps the two lines apart.
+    #[test]
+    fn lines_belong_to_their_file() {
+        let mut p = program_on_lines(&[2, 3]);
+        p.files.push(crate::chunk::FileDesc {
+            name: "lib".into(),
+            base: 100,
+            std: false,
+            line_starts: vec![0, 10],
+        });
+        let mut child = ProtoBuilder::new("f", 1)
+            .op(Instr::abc(OpCode::RETURN, 0, 0, 0))
+            .build();
+        child.def_span = SrcSpan::new(100, 101);
+        child.spans = vec![SrcSpan::new(110, 111)];
+        Rc::get_mut(&mut p.main)
+            .unwrap()
+            .protos
+            .push(Rc::new(child));
+        let t = LineTable::new(&p);
+        assert_eq!(
+            t.line_start(&p.main.protos[0], 0),
+            Some(LinePos { file: 1, line: 2 })
+        );
+        assert_eq!(t.lines(0).iter().copied().collect::<Vec<_>>(), [2, 3]);
+        assert_eq!(t.lines(1).iter().copied().collect::<Vec<_>>(), [2]);
+        assert_eq!(t.resolve(LinePos { file: 1, line: 3 }), None);
+        assert_eq!(t.resolve(LinePos { file: 2, line: 1 }), None);
     }
 }

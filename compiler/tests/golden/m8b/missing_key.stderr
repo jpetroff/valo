@@ -1,0 +1,11 @@
+error[R0401]: c.server.prot: missing key "prot"
+   ╭─[ missing_key.vl:2:26 ]
+   │
+ 2 │ fn port(c: any) -> any = c.server.prot
+   │                          ──────┬──────  
+   │                                ╰──────── no such key
+───╯
+  help: did you mean `port`?
+stack trace (most recent call first):
+  0: port   at missing_key.vl:2:26
+  1: <main> at missing_key.vl:3:7

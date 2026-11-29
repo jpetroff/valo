@@ -1,0 +1,91 @@
+error[E0205]: `str->trim` takes 0 arguments but 1 was given
+   ╭─[ method_errors.vl:3:1 ]
+   │
+ 3 │ s->trim(1)
+   │ ─────┬────  
+   │      ╰────── called with 1 argument
+───╯
+error[E0401]: parameter sep of str->split: expected str, got int (1)
+   ╭─[ method_errors.vl:4:10 ]
+   │
+ 4 │ s->split(1)
+   │          ┬  
+   │          ╰── this is int
+───╯
+error[E0205]: `str->split` takes 1 argument but 0 were given
+   ╭─[ method_errors.vl:5:1 ]
+   │
+ 5 │ s->split()
+   │ ─────┬────  
+   │      ╰────── called with 0 arguments
+   │ 
+   │ Help: to fix only some arguments, use a partial: `str->split(_)`
+───╯
+error[E0424]: `sep` is a required parameter of `str->split`
+   ╭─[ method_errors.vl:6:10 ]
+   │
+ 6 │ s->split(sep=",")
+   │          ─┬─  
+   │           ╰─── passed by name
+   │ 
+   │ Help: pass `sep` by position; only parameters with a default are passed by name
+───╯
+error[E0703]: str has no method `spilt`
+   ╭─[ method_errors.vl:7:4 ]
+   │
+ 7 │ s->spilt(",")
+   │    ──┬──  
+   │      ╰──── unknown method
+   │ 
+   │ Help: did you mean `split`?
+───╯
+error[E0703]: str has no field `trim`
+   ╭─[ method_errors.vl:8:3 ]
+   │
+ 8 │ s.trim
+   │   ──┬─  
+   │     ╰─── unknown field
+   │ 
+   │ Help: `trim` is a method: write `->trim(…)`
+───╯
+error[E0703]: list[int] has no method `map`
+   ╭─[ method_errors.vl:9:5 ]
+   │
+ 9 │ xs->map(str)
+   │     ─┬─  
+   │      ╰─── unknown method
+   │ 
+   │ Help: to call the function, write `map(…)`
+───╯
+error[E0703]: list[int] has no method `keys`
+    ╭─[ method_errors.vl:10:5 ]
+    │
+ 10 │ xs->keys()
+    │     ──┬─  
+    │       ╰─── unknown method
+    │ 
+    │ Help: the methods are: contains, append, reverse, join, len, get
+────╯
+error[E0404]: parameter sep of list->join: expected str, got int
+    ╭─[ method_errors.vl:11:10 ]
+    │
+ 11 │ xs->join(len(xs))
+    │          ───┬───  
+    │             ╰───── this is int
+────╯
+error[E0703]: int has no method `trim`
+    ╭─[ method_errors.vl:12:4 ]
+    │
+ 12 │ 5->trim()
+    │    ──┬─  
+    │      ╰─── unknown method
+────╯
+error[E0503]: `str` has no `trim`
+    ╭─[ method_errors.vl:14:6 ]
+    │
+ 14 │ str::trim(s)
+    │      ──┬─  
+    │        ╰─── not found
+    │ 
+    │ Help: `trim` is a method: write `x->trim(…)`
+────╯

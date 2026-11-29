@@ -1,0 +1,9 @@
+import ./shapes
+from ./shapes import area as a
+
+print(shapes::area(2, 3))
+print(shapes::area(2.0, 3.0))
+print(a(1.0, 1.0))
+print(map([1, 2], shapes::area(_, 2)))
+print(shapes::both(4))
+print(shapes::area)

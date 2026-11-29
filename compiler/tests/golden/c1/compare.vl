@@ -1,0 +1,6 @@
+def a as
+    x: int
+def b as
+    x: int
+print(a(x=1) == none)
+print(a(x=1) == b(x=1))
