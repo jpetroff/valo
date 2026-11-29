@@ -4,6 +4,11 @@ Status: CONSIDERATION 2026-11-29. Nothing here is decided or implemented. All ne
 Consumed by AI agents. Decided syntax goes to `decisions-syntax.md`; references S/D/M/E/R-codes are to the files in `.memory/`.
 Facts about valo were checked on branch `i0-c4` (3b518ee plus the uncommitted single-quote string change, S12). Sources are in §10; `(unverified)` = primary page not read; table cells and remarks without a number are general knowledge.
 
+Revision 2 (2026-11-29, user's questions): sinks and loops until an end condition §6.1, memory and speed §8.1. Caching is no longer a
+language question (§5.1). Measurements: 329d7cc, release build, so before
+`@acc`/`@tail` (A0–A4); A3 changes loop and append costs, repeat them before deciding on speed.
+Revision 3 (2026-11-29, user's `while` proposal): §7.1. If accepted it replaces §7's `live`/`use`/`jobs`/`step` surface; §4 and §6 still apply.
+
 Two readings of the request, to be corrected by the user if wrong:
 - "actions that log one of the app state machines" = an action advances one of several independent state machines
   (file scan, upload, connection); the screen is drawn from all of them.
@@ -137,6 +142,8 @@ Operation
 - (b) PREFERRED. A reactive function is a cached node. Callers read it with `use f(s)` and so depend on its result. If
   `f` re-runs and gives an equal value, the caller does not re-run.
 - (c) Only functions returning `()` may contain `use`. Easy, but their only point is effects (breaks R4).
+- Revision 2: because reactive functions are pure (R4, R7), (a) and (b) give the same output. `use` only PERMITS skipping work; how much
+  is cached is the interpreter's choice and may change later (§8.1). `use f(s)` is needed for (b) only; under (a) a plain call would do.
 - With (b), the runtime needs starting points: the functions given to `tui::run` (§7). Plain call `f(s)` of a reactive
   function is an error with help "write `let x = use f(s)`".
 
@@ -177,7 +184,8 @@ Paths are fields and fixed keys only. `use state` alone is allowed and means "on
 - `==`, printing and JSON of a record with a `live` field: `live` prints `<live app>`, equal only to itself, not encodable.
 
 ### 5.7 Lifetime and memory
-Nodes not used in a pass are dropped after it. So there is no disposer for users to forget (MobX's leak). Job end is the only cleanup (R16).
+Nodes not used in a pass are dropped after it (sizes: §8.1). A recorded value keeps its old version of the state part alive until the next
+check, at most one pass. So there is no disposer for users to forget (MobX's leak). Job end is the only cleanup (R16).
 
 ### 5.8 Errors
 - `err` result: an ordinary cached value; the reader handles it. An `err` from a root ends the program, like an unhandled top-level `err`.
@@ -220,6 +228,65 @@ Network rules
   a non-repeatable POST needs a server-side idempotency key. The language cannot solve that; the docs must say so.
 - Delay and backoff = a timer job in a `waiting` state. Timeout = a field of the job. No hidden retries.
 - Replay feeds recorded `job_done` events and starts no jobs; `--dry-run` prints actions and jobs instead of running them.
+
+### 6.1 Sinks: where reactive output goes, and how it ends
+
+A view answers "what should the output be now". That fits only some outputs:
+
+| Sink | Example | Written bytes | Reactive view fits? | Slow reader | Ends when |
+|---|---|---|---|---|---|
+| Replace | terminal screen | can be overwritten | yes: send the difference | skip passes; only the newest matters | state, Ctrl-C, terminal closed |
+| Snapshot stream | server-sent events, websocket, with the whole value per message | final, but the newest message replaces the meaning | yes: one message per changed value | skip passes | state, client gone |
+| Append | `stdout` to a pipe, log, HTTP chunked body | final | NO: a re-run cannot take lines back, and batches skip states (§5.9) | bounded queue, then stop reading events | state, reader gone |
+| Reply | HTTP response, exit status | once | only the last value | – | after the one value |
+
+- So `stdout` is two sinks: a screen on a terminal, append when piped. A reactive view on a pipe needs a rule: PREFERRED print only the final
+  view (plus actions as they happen). Re-printing every pass floods a log file.
+- Append output comes from transitions (`step.actions`), which see every event exactly once.
+- `http_connection` as a replace sink needs a client that can patch. Phoenix LiveView does this (process per view, diffs over a
+  socket, fields tracked) [20]; plain HTTP cannot, so valo would offer snapshot stream, append, and reply.
+- Newest-only delivery is what `StateFlow` does: conflated, equality-checked [21]. SSE gives ids and reconnect; a server ends a
+  reconnecting client with status 204 [22].
+- The sink, not the node, decides "equal, do not send". It keeps the last screen (needed for the difference) or just a hash (whole messages).
+- The other side can end it too. A closed pipe, dropped client or Ctrl-C must be an event, or cancel the loop; never only an `err` at the next write.
+
+How does the loop end?
+
+| Form | Example | For | Against |
+|---|---|---|---|
+| Condition on state | `until=s => s.quit` | pure, replayable, one place | a separate argument |
+| Transition says stop | `step(state=s, stop=true)` | GenServer does this: `{:stop, reason, state}` [23] | one more field |
+| **Return from a tail-recursive fn** | below | nothing new: ending = returning a value | blocks: one loop per VM (below) |
+| Hidden `self->end()` | in a reactive method | short | an effect in a function that may be skipped or run twice (R4, R7); the header does not show it; `self` is immutable |
+| Never, killed from outside | `forever` | daemons | cleanup must not depend on it: GenServer's `terminate` is not guaranteed [23] |
+
+- PREFERRED: end condition in the state, reached by a transition. `self->end()` (spelled with `->`, since `.` is data) is acceptable only outside
+  reactive functions. If wanted, let it mean "emit the event `ended`", so the transition still decides.
+- Haskell has no `with X do` loop. It has two separate things, both worth taking: a scope (`withFile … $ \h -> do`, `bracket`: release
+  always runs [24]) and repetition (`forever`, recursion). Keep them separate in valo as well.
+
+Scope = a native that takes a function; loop = tail recursion. No new syntax, and checked today (stand-in `map([0], …)` as the scope):
+```
+fn session(out: tui::screen, s: app) -> app          # `tui` PROVISIONAL
+    out->show(view(s))
+    if s.quit: s                                     # end condition: return the result
+    else: session(out, apply(s, out->next()).state)
+
+let last = tui::with_screen(out => session(out, app()))   # restores the terminal on return, err or fault
+```
+- 1 000 000 rounds of this shape inside a native callback: 0.26 s, memory as for an empty program. A fault 3 rounds in reaches the
+  native as a Rust `Err` (trace shows `<native map>`), so it can restore the terminal before passing it on (R17).
+- `@tail` and `@acc` (`plan-stage-3.md`, on main since PR 6, after these measurements) let the compiler check the tail call and hide `s`. Not required.
+- Anonymous block bodies cannot be call arguments (M6), so the body is a named fn or one-line lambda. A `with … as x` block is sugar for later.
+- Cleanup order: cancel jobs → flush append → restore screen → return. Nested scopes unwind inside out. Release must not run valo code after a fault.
+- A handle used after its scope (stored in state) must be a runtime error, the known hole of `withFile`-style scopes.
+
+Blocking loop or declarative `run`?
+- The loop waits inside `out->next()`. Right for one session: script, terminal tool. Two such loops in one VM would need suspended
+  stacks: `Vm.stack` and `Vm.frames` can be swapped per loop, but natives hold Rust frames, so a loop inside a `map` callback cannot be
+  suspended (Lua's "yield across a C-call boundary").
+- Many connections: `http::serve(init, apply, view)`. Each is a state value, no stack; the Host picks the next event of any of them.
+- Both run the same `apply` and `view`. `tui::run(init, apply, view)` is the loop above, written once in std.
 
 ## 7. Recommended shape (key example)
 
@@ -339,6 +406,108 @@ Check of the example against §4: R1–R15 hold by construction, if the guard (�
 R18 holds for `apply` today. R9/R4 also apply to transitions (§5.10). Known weak points: a duplicate path in `queue` is sent once, `job_done` is accepted by state and not
 compared with `id` (the runtime drops late results, R16), and `sync_text` is not checked for exhaustiveness.
 
+### 7.1 Alternative: a `while` loop over stateful objects (user's proposal, PREFERRED direction)
+
+User's form: `while http and screen do` with `http->on_request(f)`, `screen->render(header(), …)`, `screen->on_keypress(g)`. The loop runs on
+every change and ends when the objects are closed. Nested loops pause the outer one. Precedents: immediate-mode UI (the program owns its
+state and describes everything each round; it "does not need a continuous loop", and the library may retain state [25]); Go `select`
+(blocks until one case can proceed, page summary [26]); truth hooks (`__bool__` [27]).
+
+**Verdict: simpler.** One visible loop replaces `tui::run`, `jobs`, event unions, `step.actions`, and with the change below also `live` and `use`.
+
+Changes proposed to the user's form:
+```
+fn press(s: app, k: key) -> app                      # handler: (state, event) -> state, may have effects
+fn handle(s: app, r: request) -> app
+fn header(n: int) -> view                            # cached: returns `view`, pure
+
+let last = while http or screen with s = app() do
+    http->on_request(handle)
+    screen->render(header(s.files_updated), body(s.sync), footer())
+    screen->on_key(press)
+```
+1. *The example has no place for state.* `header()` takes nothing and valo has no mutation, so a handler cannot change what `header()` shows.
+   PREFERRED: the loop owns it (`with s = app()`); handlers return the next one; the loop's value is the last one. A shared cell with
+   `update(s => …)` also works, but brings back identity, hidden reads (so `use`) and many writers (§5.5).
+2. *`and` ends when EITHER closes.* "Until both are closed" is `or`. Both are useful. The header reads as the end condition (R8).
+3. *Truth of objects.* `and`/`or` accept only bool (R0203 today, S11). Options: `screen->open()` in the condition, or a hook `fn bool()` like
+   `str`/`len` (C3), used only in `while`. PREFERRED the hook, not for `if`. It must return bool, without effects. The condition sees `s`: `while screen and not s.quit`.
+4. *`on_…` declares, it does not call.* A pass has fixed phases (R10, R11, R14):
+   a. body, no effects: handlers and view are collected → b. screen difference → c. wait for ONE event of the objects in the header →
+   d. its handler runs, effects allowed → e. its result is the new `s` → condition → next pass.
+   If `on_key` called the function at once, a handler below `render` would change state already drawn in the same pass.
+   Handlers are replaced every pass: no unsubscribe, no leak, no stale capture (a pass follows every change). `if st == 'edit': screen->on_key(edit)` works.
+5. Two handlers for one event in one pass = error. No handler: keys are dropped, a request gets an automatic 503. `resize` and `close` are always handled.
+6. Work started by state (§6 jobs) is declared in the body as well: `http->request(id='a#1', …, on_done=f)` starts when first seen and is
+   cancelled when absent. No separate `jobs` function.
+7. Effects live in handlers, so they run once per event (log, reply, save). Cost: handlers are no longer pure, so replay (R19) must record at the Host
+   (S22 plans that), and unit tests need the mock Host or a pure helper the handler calls.
+8. One event per pass (no batches): no state is skipped, §5.9 disappears. Bursts cost a pass each; drawing may be limited to 60 per second.
+
+**Nested loops.** A `while` inside a handler runs to its end before the handler returns: the outer loop is paused by the ordinary call stack, no
+coroutine. `let yes = while dialog with a = draft() do …` gives a value back. Only one loop waits at any time. Rules:
+- Not in a body (phase a): the outer view would be half built from an old `s`. Only in handlers (and in functions they call).
+- The header lists what the inner loop waits for. Events of other objects queue (bounded); when full, requests are refused and keys dropped.
+  So an open dialog stalls `http`, unless the inner header names `http` too. This is the price of "only one loop".
+- The inner loop needs its own object (`screen->dialog()`), or closing it would close the outer screen. On return the outer view is drawn in full.
+- The loop must be bytecode, not a native: through `call_value` nesting would count against `MAX_REENTRY` (200).
+- Objects are released by their scope (§6.1), not by the loop: an inner loop must not close what the outer one uses.
+
+**Function parameters typed by signature.** Exists today: `def on_key as (app, key) -> app`, used as a parameter type; functions, lambdas and
+`a->m(_)` can be passed. Reproduced gaps: only the number of parameters is checked when passed. A handler with wrong types is accepted and
+fails at the first event (R0204), or never; a wrong lambda result type is not noticed at all (`-> str` returned a list). Needed:
+- compile-time check when the argument is a known fn (its annotations are required, S13), part of E0404;
+- run-time check of declared types when a closure is passed (`Proto` lacks parameter types today);
+- the result of a handler checked against the state type at phase e.
+
+**Cached call stack.** It is not a stack (stacks are gone when calls return) but a tree of finished calls.
+- *With state passed as arguments there is nothing to look up.* Values are immutable and view functions pure, so equal arguments mean an equal
+  result, for the function AND all its children. Same arguments → reuse the result, skip the subtree without visiting it.
+  "Do the children have changed subscriptions?" never arises. Dependencies are visible at the call: `header(s.files_updated)`.
+- *With `use` inside functions* the child question is real. Each record then stores a 64-bit mask of the paths read in its subtree; a pass computes the mask of
+  changed paths; `mask & changed == 0` and equal arguments → skip. Collisions only re-run too much. A changed child can be re-run directly from
+  its stored arguments, without its parent's frame; only if its result differs does the parent re-run (else cutoff). A record needs its OWN mask
+  too: if the parent itself is changed, it goes first, because the child's arguments may be old.
+- Compose does not skip functions with a return value [28]: the return value problem of §5.1 again. Pure functions and stored results solve it here.
+- Which functions: only those declared `-> view`. Visible in the header, no marker, no cost for small helpers (46 ns a call, cheaper than a record).
+- Arguments that are functions: React's `memo` fails for closures made during render [29]. valo captures by value, so two closures are equal if
+  code and captures are equal. Needs the total equality of §8.1 (`==` on functions is R0205 today).
+
+Memory layout: a slab `Vec<Record>`, children linked by `u32` indices (`first`, `next`), one argument `Vec` per function call or a shared pool. A
+re-run walks its old children with a cursor and matches by call site, then by order (Compose: call site, then execution order [28]). Match → keep the
+subtree in place, O(1). No match → new record. Not reached → freed. No hash lookup. Inserting at the front of a list shifts all
+later items (arguments differ, all re-run); a key argument can come later.
+
+Prototype (Rust, flat pre-order `Vec`, walk only, functions not executed, 2 arguments per call; lower bound): 104 B per call
+(56 record + 2 × 24 arguments; the links add 8).
+
+| Calls | Shape | Memory | Nothing changed | 1 path changed (mask) | re-run / checked |
+|---|---|---|---|---|---|
+| 101 | 1 × 100 | 10 KB | < 0.01 µs | 0.3 µs | 3 / 101 |
+| 1111 | 10 × 10 × 10 | 113 KB | < 0.01 µs | 1.1 µs | 43 / 271 |
+| 1001 | 1 × 1000 | 102 KB | < 0.01 µs | 2.9 µs | 17 / 1001 |
+| 11111 | 10⁴ | 1.1 MB | < 0.01 µs | 13 µs | 425 / 2681 |
+
+Ideal re-runs are the depth (2, 4, 2, 5); the rest are mask collisions (more than 64 paths). Wide lists, not depth, cost time. All of it is below one re-run of 100 rows
+(16 µs, §8.1), so v1 needs no cache at all (L0) and the semantics do not change when it is added.
+
+Desugaring: a tail-recursive function (body → wait → one handler → itself), the shape tested in §6.1. Simulated in plain valo with two handler
+types, two event kinds and a nested loop in a handler: works.
+
+| | §7 (`live`, `use`, `tui::run`) | User's form as written | §7.1 as changed |
+|---|---|---|---|
+| New syntax | `live`, `use` | `while`, `do`, `use` | `while … with … do` |
+| New kinds of value | `live` | objects, state cell | objects, `view` |
+| Dependencies visible at | `use` lines | `use` lines | arguments |
+| Cache needs | recorded paths | masks + arguments | arguments |
+| Effects | data, run by Host | in callbacks | in handlers |
+| Pure transitions, easy replay | yes | no | handlers may be pure, not enforced |
+| Many concurrent sessions | yes (`serve`) | no | no; needs §6.1's declarative form |
+| Passing values down | `live` once | nothing | every value (or whole records) |
+
+Left open: `do` against `:` (blocks use `:` everywhere else; PREFERRED `:`), S15 says "no `while` statements" (must be revised: this one is an
+expression), and several sessions: a web server with a view per client does not fit one loop with one `s`.
+
 ## 8. Implementation notes, prerequisites, order
 
 Rejected: implicit tracking, setters, `on change` handlers, hook order rules, resuming at the `use` line (needs continuations and replays
@@ -358,15 +527,85 @@ Path reads compile to one opcode: record (live id, path, value) in the running n
 | 6 | Jobs: timer, keys, watch; then process (M14), HTTP (`ureq` in a thread, data only) | 2, 3 | |
 | 7 | Record/replay, "why re-run" trace, S18 variants with exhaustiveness | 5, 6 | |
 
+Revision 2: interpreter items 1 and 2 of §8.1 come first; step 5 starts at level L0/L1, nodes only when a measurement asks for them.
 Step 3 before 5 is deliberate: it tests whether `use` is needed. For a small screen, re-running the whole view per batch is cheap
 enough; `use` pays off for readability (visible dependencies) first, for speed second.
+
+### 8.1 Memory and speed
+
+Measured on one machine (release, best of 5, loop and setup subtracted, about ±10 %; repeat before relying on single numbers):
+
+| Operation | Time |
+|---|---|
+| fn call with a checked `int` · field read · match on two record types | 46 · 26 · 66 ns |
+| small view (2 reads + interpolation) · method call with construction | 153 · 103 ns |
+| native → valo callback (`call_value`) | 75 ns |
+| view of 10 / 100 / 1000 rows joined to text | 1.6 / 16 / 155 µs |
+| copy-update of a record, 3 scalar fields | 0.19 µs |
+| same with a `list[str]` field of 10 / 1000 / 10 000, untouched | 0.2 / 2.5 / **24 µs** |
+| same, field typed `any` | 0.16–0.18 µs at every size |
+| `q + [x]` on 10 / 1000 / 10 000 | 0.1 / 5 / **47 µs** |
+| `==` of two equal lists of 10 000 str · of a list with ITSELF | 34 µs · **17 µs** |
+| passing 1000 strings to a `list[str]` parameter · `any` parameter (whole round) | 2.8 · 0.3 µs |
+
+Sizes: `Value` 24 bytes, instruction 4, `Frame` 56 (computed from its fields).
+Node-table prototype (Rust, outside the VM: hash lookup + compare 3 recorded values; a lower bound, real keys and paths cost more):
+
+| Nodes | Memory, 3 deps each | Full check, 1 value changed | Reverse index (path → readers) |
+|---|---|---|---|
+| 10 | 2.4 KB | 0.08 µs | + about 200–260 B per node, |
+| 1000 | 245 KB | 9 µs | 7–22 ns per lookup |
+| 100 000 | 23 MB | 1.6 ms | |
+
+About 240 B per node (80 node + 3 × 32 deps + arguments + index), without its result text.
+
+**What this says**
+1. *For a screen, caching hardly matters.* Re-running 100 rows costs 16 µs, 0.1 % of a 60 Hz frame. A small reactive fn takes 150 ns; checking it
+   costs at least 10 ns, more likely 30–60. Caching saves about 0.1 µs per function for 240 B. It pays above roughly 1 µs of work.
+2. *State updates are the real cost.* One changed int next to a 10 000-element `list[str]` costs 24 µs because a copy checks every field again (C1).
+   An append costs 47 µs: the old state still holds the list, so `make_mut` must copy. Both exceed a whole 100-row view.
+3. *The change check must be new code.* `==` walks even a list that is the same object. Pointer-first makes "unchanged" constant time.
+4. *There is no expensive context switch.* Re-running from the first line keeps no registers: a context is (fn, arguments, deps). Resuming at
+   the `use` line would keep a stack per context: for 3 frames of 10 registers 3 × (56 + 240) ≈ 0.9 KB, plus the yield-across-native problem.
+
+**Lookup: check on demand or subscriber lists?**
+- On demand (Salsa): walk the last pass's nodes, compare recorded values. O(nodes) per pass, no reverse links, nothing to unsubscribe.
+- Subscriber lists (signals): O(readers of the changed path) per event, roughly doubles memory, must be maintained when branches change dependencies.
+- Below about 10 000 nodes on-demand is under 0.1 ms. PREFERRED on demand. Skip the walk when the pointer of the whole state is unchanged.
+
+**Three levels, same language semantics (§5.1)**
+
+| Level | Keeps | Memory | Per batch | When |
+|---|---|---|---|---|
+| L0 | nothing; view re-runs | 0 | whole view | v1; terminal tools |
+| L1 | deps of each root | 32 B per distinct path | compare paths, then whole view or nothing | idle screens, many connections, snapshot streams |
+| L2 | node per `use f(…)` | 240 B + result | walk nodes, re-run changed ones | expensive parts, measured |
+
+Estimate for 10 000 connections (4 state fields, 10 paths, 10 nodes each): state 1.4 MB; L1 + 3.2 MB; L2 + 24 MB and results; suspended loops
+instead 9 MB; last text at 1 KB each 10 MB, as a hash 0.08 MB. So: L1 and hashes, no stacks.
+L2 could be chosen per function: `@memo` (named in `plan-stage-3.md` §4) is the natural spelling. Bound: nodes of the last pass only.
+
+**Interpreter work, by value**
+
+| # | Change | Gain | Useful without reactivity |
+|---|---|---|---|
+| 1 | Do not re-check spread fields in `t(**x, f=…)` when `x` is a `t` (immutable, already checked) | 24 µs → about 0.2 µs | yes |
+| 2 | Pointer-first total equality | 17 µs → ns | yes |
+| 3 | Persistent lists and dicts (`imbl`, already planned) | append O(n) → O(log n), but slower small lists and reads: measure | yes |
+| 4 | A `USE` opcode that pushes an ordinary frame with a "store result in node" mark | hit: no frame; no `MAX_REENTRY` limit (200 nested `use`) as with `call_value` | – |
+| 5 | Field index known from the record type (`Resolved` types, else a small per-site cache) | part of 26 ns | yes |
+| 6 | Interned paths; node id cached per call site, hash only as fallback | part of the hit cost | – |
+| 7 | One effect-guard flag, tested only when an `effect` native is called | no cost elsewhere | – |
+
+Not worth it now: per-expression nodes, parallel re-runs (`Rc`), resumable functions. GC: `Rc` frees at once; state is a tree without back links,
+so no cycles, but dropping a large old state is O(size) at that moment.
 
 ## 9. Open questions (defaults apply)
 
 | Q | Question | Options | Default |
 |---|---|---|---|
 | 1 | Header form | `live T` parameter / `reactive fn` / inferred | `live T` |
-| 2 | Return value of a re-run | cached node + `use f()` / nearest root / `()` only | cached node |
+| 2 | Caching (not a language rule any more) | L0 / L1 / L2 (§8.1) | L0 first, then L1; L2 per function when measured |
 | 3 | Screen output | return a `frame` / captured `print` per function | return |
 | 4 | Writing | event + transition / setters / both | event + transition |
 | 5 | `use` position | only `let x = use …` / any expression | only `let` |
@@ -376,6 +615,14 @@ enough; `use` pays off for readability (visible dependencies) first, for speed s
 | 9 | Non-terminal use (daemon, server) | same loop without `view` / separate module | same loop; name `tui` then too narrow |
 | 10 | Action in the transition's result | `step` record / tuple `(state, actions)` | record |
 | 11 | Job result typing | `str ! err` / generic `job[T]` | `str ! err` until generic `def` exists |
+| 12 | View on a pipe (`stdout` not a terminal) | final view only / every pass / error | final view only |
+| 13 | End of a loop | state condition / `stop` in `step` / `self->end()` | state condition; `self->end()` only as an event, if at all |
+| 14 | Loop form | tail-recursive fn in a scope native / declarative `run` / `while … with s = …` (§7.1) | `while` as sugar over the first |
+| 15 | Where state lives | loop variable / shared cell / `live` parameter | loop variable (§7.1) |
+| 16 | `on_…` in a body | declare, run after the body / call at once | declare |
+| 17 | Object in a condition | `bool` hook, `while` only / explicit `->open()` | hook |
+| 18 | Which functions are cached | `-> view` only / all called in a body / `@memo` | `-> view` |
+| 19 | Events of the outer loop during an inner one | queue, then refuse / run their handlers / error | queue, then refuse |
 
 ## 10. Sources
 
@@ -389,5 +636,10 @@ enough; `use` pays off for readability (visible dependencies) first, for speed s
 13 https://textual.textualize.io/guide/reactivity/ (first half read in full) · 14 https://guide.elm-lang.org/effects/http · 15 https://guide.elm-lang.org/effects/time
 16 https://ratatui.rs/concepts/application-patterns/the-elm-architecture/ · 17 https://day8.github.io/re-frame/a-loop/, https://day8.github.io/re-frame/EffectfulHandlers/
 18 https://stately.ai/docs/invoke · 19 https://salsa-rs.github.io/salsa/reference/algorithm.html
+20 https://phoenix-live-view.hexdocs.pm/Phoenix.LiveView.html, https://phoenix-live-view.hexdocs.pm/assigns-eex.html
+21 https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/-state-flow/ · 22 https://html.spec.whatwg.org/multipage/server-sent-events.html
+23 https://elixir.hexdocs.pm/GenServer.html · 24 https://hackage-content.haskell.org/package/base-4.22.0.0/docs/Control-Exception.html (release guarantee: page summary only)
+25 https://github.com/ocornut/imgui/wiki/About-the-IMGUI-paradigm (draft page) · 26 https://go.dev/ref/spec#Select_statements · 27 https://docs.python.org/3/library/stdtypes.html#truth-value-testing
+28 https://developer.android.com/develop/ui/compose/lifecycle (the slot-table article was blocked) · 29 https://react.dev/reference/react/memo
 Also: https://github.com/JakeWharton/mosaic · https://github.com/janestreet/bonsai_term · https://en.wikipedia.org/wiki/Reactive_programming (glitches)
 Not read, no claim rests on them alone: Elm "A Farewell to FRP" (empty page), Electric Clojure semantics, Brick guide (503), Bonsai API, Verse `when`.
