@@ -20,7 +20,7 @@ e.g. "(*Pattern matching*)".
   declares them once under `[workspace.dependencies]` in the root
   `Cargo.toml`, and each crate opts in with `name.workspace = true`.
   Used today: `thiserror` (error types), `ariadne` (error rendering), `clap`
-  (command line); for tests `insta`, `proptest`, `pretty_assertions`.
+  (command line), `indexmap` (dicts), `serde` and `serde_json` (JSON); for tests `insta`, `proptest`, `pretty_assertions`.
 - A crate can contain a library (`src/lib.rs`) and binaries (`src/main.rs`,
   `src/bin/*.rs`). The compiler crate has both: the library `valo_compiler`
   and the binary `valo`. Note: package names use `-`, Rust code uses `_`

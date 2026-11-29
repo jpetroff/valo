@@ -1,0 +1,2 @@
+pub fn later(x: int) -> int
+print(1)

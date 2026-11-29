@@ -1,0 +1,27 @@
+error[E0402]: unknown type `intt`
+   ╭─[ unknown_types.vl:1:9 ]
+   │
+ 1 │ fn f(x: intt) -> int = 1
+   │         ──┬─  
+   │           ╰─── not a type
+   │ 
+   │ Help: did you mean `int`?
+───╯
+error[E0402]: unknown type `strr`
+   ╭─[ unknown_types.vl:2:18 ]
+   │
+ 2 │ overload fn f(x: strr) -> int = y
+   │                  ──┬─  
+   │                    ╰─── not a type
+   │ 
+   │ Help: did you mean `str`?
+───╯
+error[E0201]: undefined name `y`
+   ╭─[ unknown_types.vl:2:33 ]
+   │
+ 2 │ overload fn f(x: strr) -> int = y
+   │                                 ┬  
+   │                                 ╰── not found in this scope
+   │ 
+   │ Help: did you mean `x`?
+───╯

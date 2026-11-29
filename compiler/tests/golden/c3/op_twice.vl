@@ -1,0 +1,4 @@
+def vec as
+    x: int
+    fn +(other: vec) -> vec = self
+    fn +(other: int) -> vec = self

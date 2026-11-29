@@ -1,0 +1,8 @@
+# The operators of a wrapped class are not those of the class around it.
+def inner as int
+    fn +(other: any) -> int = 1
+def outer as inner
+    fn id() -> outer = self
+fn any_of(x: any) -> any = x
+print(any_of(inner(1)) + 1)
+print(any_of(outer(inner(1))) + 1)

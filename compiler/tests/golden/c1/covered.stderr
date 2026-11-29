@@ -1,0 +1,28 @@
+error[E0602]: two members of `f` both accept (circle), and neither is more specific
+    ╭─[ covered.vl:10:13 ]
+    │
+ 10 │ overload fn f(s: circle | str) -> int = 2
+    │             ┬  
+    │             ╰── second member
+    │
+    ├─[ covered.vl:10:13 ]
+    │
+  9 │ fn f(s: shape) -> int = 1
+    │    ┬  
+    │    ╰── first member
+    │ 
+    │ Help: change the types so that the two never overlap, or one accepts only part of what the other does
+────╯
+error[E0604]: this arm can never be reached
+   ╭─[ covered.vl:7:5 ]
+   │
+ 7 │     _: circle ~> 2
+   │     ────┬────  
+   │         ╰────── unreachable
+   │
+   ├─[ covered.vl:7:5 ]
+   │
+ 6 │     _: shape ~> 1
+   │     ────┬───  
+   │         ╰───── this arm already takes these values
+───╯

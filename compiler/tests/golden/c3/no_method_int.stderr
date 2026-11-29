@@ -1,0 +1,10 @@
+error[R0211]: int has no method `trim`
+   ╭─[ no_method_int.vl:1:23 ]
+   │
+ 1 │ fn f(x: any) -> any = x->trim()
+   │                       ────┬────  
+   │                           ╰────── no such method
+───╯
+stack trace (most recent call first):
+  0: f      at no_method_int.vl:1:23
+  1: <main> at no_method_int.vl:3:7

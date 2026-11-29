@@ -1,0 +1,5 @@
+def vec as
+    x: int
+    fn +(other: vec) -> vec = vec(x=self.x + other.x)
+let v = vec(x=1)
+print(v - v)

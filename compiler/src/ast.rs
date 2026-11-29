@@ -13,25 +13,32 @@
 //! ## Structure (M8)
 //!
 //! ```text
-//! Program { items: Vec<Item> }
+//! Program { imports: Vec<Import>, items: Vec<Item> }
+//! Import { path: ImportPath, what }      `import ./a/b as c`, `from a import x as y` (I3)
 //! Item::Expr(Expr)                       an expression line
 //!     ::Let(Binding)                     `let name (: type)? = init`
-//!     ::Fn(FnDef)                        `fn name[T](p: type, …) -> type: body`
-//! Binding { id, name, name_span, ann: Option<TypeExpr>, init: Expr }
-//! FnDef { id, name, type_params, params: Vec<Param>, ret, body: Expr, span }
+//!     ::Fn(FnDef)                        `fn name[T](p: type, …) -> type` + `= expr` or indented body
+//! Binding { id, name, name_span, ann: Option<TypeExpr>, init: Expr, public }
+//!     ::Def(TypeDef)                     `def name as type`, or indented fields (C1)
+//! TypeDef { id, name, body: DefBody::{Alias(TypeExpr), Record(Vec<Param>), Class(Param)},
+//!           methods: Vec<FnDef>, span, public }
+//! FnDef { id, name, type_params, params: Vec<Param>, ret, body: Expr, span, public }
 //! Param { id, name, span, ann: Option<TypeExpr>, default: Option<Expr> }
 //! Expr { id: NodeId, span: Span, kind: ExprKind }
 //! ExprKind::Int(i64) | Float(f64) | Bool(bool) | Unit
 //!         ::Name(String)                 a reference to a binding
+//!         ::Path(Path)                   `namespace::name` (I2)
 //!         ::Unary  { op: UnaryOp, operand }          `-x`
 //!         ::Not(operand)                             `not x`
 //!         ::Binary { op: BinOp, op_span, lhs, rhs }  arithmetic
 //!         ::Logic  { op: LogicOp, op_span, lhs, rhs } `and` / `or`
 //!         ::Compare { first, rest: Vec<CmpLink> }    `a < b <= c` (one node per chain)
 //!         ::If { cond, then_br, else_br }            both forms; `elif` = nested If
+//!         ::Match(Match { subjects, arms })          `match x:` + arms `pattern ~> body` (O2)
 //!         ::Block(Vec<Item>)                         indented block; last item is an Expr
 //!         ::Assert(expr)                             `assert e`, value `()`
 //!         ::Call { callee, args: Vec<Arg>, piped }   `f(a, k=b)`
+//!         ::MethodCall { recv, name, args, piped }   `x->f(a)` (C2)
 //!         ::Pipe { lhs, rhs }                        `x |> f(a)`; rewritten to a
 //!                                                    `Call` by `desugar.rs`
 //!         ::Lambda(Lambda{params, body, origin})     `x => e`, `(a, b) => e` (M6)
@@ -40,9 +47,11 @@
 //!         ::None | Try(expr)                         `none`, postfix `e?` (M7)
 //!         ::List(Vec<Expr>) | Index { base, index }  `[a, b]`, `xs[i]` (M8)
 //!         ::In { item, coll, negated }               `x in xs`, `x not in xs` (M8)
-//!         ::Comprehension { elem, clauses }          `[e for x in xs if c]` (M8)
+//!         ::Comprehension { key, elem, clauses }     `[e for x in xs if c]` (M8), `{k: e for …}` (C0)
+//!         ::Tuple(Vec<Expr>) | Dict(Vec<(Expr, Expr)>)  `(a, b)`, `{k: v}` (C0)
+//!         ::Field { base, name, name_span }          `d.key` (C0)
 //!         ::Builtin(id)                              a built-in by id (desugar only)
-//! Arg::Positional(Expr) | Keyword { name, value } | Placeholder (`_`, M6)
+//! Arg::Positional(Expr) | Keyword { name, value } | Placeholder (`_`, M6) | Spread (`**e`, C1)
 //! TypeExpr { span, kind: TypeKind }      annotations (checked from M10)
 //! ```
 //!
@@ -77,6 +86,8 @@ pub struct NodeId(pub u32);
 /// A whole source file.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Program {
+    /// Imports in source order (they come first in the file, S26).
+    pub imports: Vec<Import>,
     /// Top-level items in source order.
     pub items: Vec<Item>,
     /// The next unused `NodeId` (every id in the tree is smaller), so
@@ -94,9 +105,145 @@ pub enum Item {
     Let(Binding),
     /// A named function definition (syntax.md S2).
     Fn(FnDef),
+    /// A type definition (syntax.md S8, C1).
+    Def(TypeDef),
 }
 
-/// `fn name[T, …](params) -> ret` followed by `: body` or `= expr`.
+/// `def name as …` (S8): only at the top level of a file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeDef {
+    /// Node id; the resolver records the constructor's global slot under it.
+    pub id: NodeId,
+    /// Type name.
+    pub name: String,
+    /// Span of the name.
+    pub name_span: Span,
+    /// What it is.
+    pub body: DefBody,
+    /// From `def` to the end.
+    pub span: Span,
+    /// Its methods (C2, S30).
+    pub methods: Vec<FnDef>,
+    /// Exported from its module (`pub def`, S26).
+    pub public: bool,
+}
+
+/// What a `def` defines.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DefBody {
+    /// `def ids as list[int]`: another name for a type.
+    Alias(TypeExpr),
+    /// Indented fields `name: type (= default)?`: a record. A field's `ann` is
+    /// `None` only after E0410 was reported.
+    Record(Vec<Param>),
+    /// `def json as dict[str, any]` with methods below it (S30, C2): a type of
+    /// its own that wraps a value. The parameter of its constructor.
+    Class(Param),
+}
+
+impl DefBody {
+    /// The parameters of the constructor; `None` for an alias.
+    pub fn params(&self) -> Option<&[Param]> {
+        match self {
+            DefBody::Alias(_) => None,
+            DefBody::Record(fields) => Some(fields),
+            DefBody::Class(p) => Some(std::slice::from_ref(p)),
+        }
+    }
+}
+
+/// `import path (as name)?` or `from path import a, b as c` (S26, I3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Import {
+    /// The whole line.
+    pub span: Span,
+    /// Which module.
+    pub path: ImportPath,
+    /// What the line makes visible.
+    pub what: ImportWhat,
+}
+
+/// The module an import names.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImportPath {
+    /// As written: `./lib/json` (a file, relative to the importing one) or
+    /// `fs` (a standard module).
+    pub text: String,
+    /// Source range.
+    pub span: Span,
+}
+
+impl ImportPath {
+    /// Names a file (`./a`, `../a`), not a standard module.
+    pub fn is_file(&self) -> bool {
+        self.text.starts_with('.')
+    }
+
+    /// The module's own name: the last part of the path.
+    pub fn module_name(&self) -> &str {
+        self.text.rsplit('/').next().unwrap_or(&self.text)
+    }
+}
+
+/// What an import makes visible.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ImportWhat {
+    /// `import path (as alias)?`: the module, for `name::member`.
+    Module {
+        /// The name after `as`.
+        alias: Option<(String, Span)>,
+    },
+    /// `from path import …`: some of its names.
+    Names(Vec<ImportName>),
+}
+
+/// One name of a `from … import` line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImportName {
+    /// Name in the module.
+    pub name: String,
+    /// Its span.
+    pub span: Span,
+    /// The name after `as`.
+    pub alias: Option<(String, Span)>,
+}
+
+impl ImportName {
+    /// The name this file uses, and where it is written.
+    pub fn local(&self) -> (&str, Span) {
+        match &self.alias {
+            Some((a, s)) => (a, *s),
+            None => (&self.name, self.span),
+        }
+    }
+}
+
+impl fmt::Display for Import {
+    /// `(import ./lib/json as j)`, `(from fs import read (write as w))`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.what {
+            ImportWhat::Module { alias: None } => write!(f, "(import {})", self.path.text),
+            ImportWhat::Module {
+                alias: Some((a, _)),
+            } => {
+                write!(f, "(import {} as {a})", self.path.text)
+            }
+            ImportWhat::Names(names) => {
+                write!(f, "(from {} import", self.path.text)?;
+                for n in names {
+                    match &n.alias {
+                        Some((a, _)) => write!(f, " ({} as {a})", n.name)?,
+                        None => write!(f, " {}", n.name)?,
+                    }
+                }
+                write!(f, ")")
+            }
+        }
+    }
+}
+
+/// `fn name[T, …](params) -> ret` followed by `= expr` or an indented block
+/// on the next lines (no `:`, syntax.md S2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct FnDef {
     /// Node id; the resolver records the function's global slot under it.
@@ -115,7 +262,27 @@ pub struct FnDef {
     pub body: Expr,
     /// From `fn` to the end of the body.
     pub span: Span,
+    /// Exported from its module (`pub fn`, S26).
+    pub public: bool,
+    /// Span of `overload` (O1, S29): a further member of the family of the
+    /// `fn` of this name.
+    pub overload: Option<Span>,
+    /// Without a body (only in the files of `std/`): declares a function
+    /// written in Rust. `body` is a placeholder.
+    pub native: bool,
 }
+
+impl FnDef {
+    /// Whether this is a method of a `def` (C2). Its first parameter is the
+    /// hidden `self`, added by the parser.
+    pub fn is_method(&self) -> bool {
+        self.params.first().is_some_and(|p| p.name == SELF)
+    }
+}
+
+/// Name of the hidden parameter of a method. A keyword, so that nothing else
+/// has this name.
+pub const SELF: &str = "self";
 
 /// One function parameter `name: type (= default)?`.
 #[derive(Debug, Clone, PartialEq)]
@@ -148,6 +315,13 @@ pub enum Arg {
     },
     /// `f(_)`: placeholder for partial application (S1; M6).
     Placeholder(Span),
+    /// `disk(**d)`: the fields of a record (S17; C1).
+    Spread {
+        /// From `**` to the end.
+        span: Span,
+        /// The record.
+        value: Expr,
+    },
 }
 
 /// An anonymous function (S3). The enclosing `Expr`'s id keys the
@@ -204,6 +378,8 @@ pub struct Binding {
     pub ann: Option<TypeExpr>,
     /// Initialiser.
     pub init: Expr,
+    /// Exported from its module (`pub let`, S26).
+    pub public: bool,
 }
 
 /// A type annotation (syntax.md S4, S9, S10, S20).
@@ -220,6 +396,8 @@ pub struct TypeExpr {
 pub enum TypeKind {
     /// `int`, `str`, `none`, a type variable `T`, …
     Name(String),
+    /// `json::value`: a type of a module (S26).
+    Path(Path),
     /// `list[int]`, `dict[str, int]`.
     Generic(String, Vec<TypeExpr>),
     /// `()`.
@@ -232,6 +410,140 @@ pub enum TypeKind {
     Result(Box<TypeExpr>, Box<TypeExpr>),
     /// `A -> B`, `(A, B) -> C`, `() -> C`.
     Fn(Vec<TypeExpr>, Box<TypeExpr>),
+}
+
+/// `namespace::name` (S26): a name of a module or of a built-in type. Looked
+/// up apart from values, so no `let` can hide it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Path {
+    /// The part before `::`.
+    pub namespace: String,
+    /// Span of the part before `::`.
+    pub namespace_span: Span,
+    /// The part after `::`.
+    pub name: String,
+    /// Span of the part after `::`.
+    pub name_span: Span,
+}
+
+impl Path {
+    /// From the first to the last character.
+    pub fn span(&self) -> Span {
+        self.namespace_span.to(self.name_span)
+    }
+}
+
+impl fmt::Display for Path {
+    /// As in the source.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}::{}", self.namespace, self.name)
+    }
+}
+
+/// `match x:` and its arms, or the clauses of a fn. The first arm whose patterns fit and whose guard
+/// is true is taken; R0210 if there is none.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Match {
+    /// The values matched: one in a `match`, the required parameters (as
+    /// names) in a fn with clauses.
+    pub subjects: Vec<Expr>,
+    /// The arms in source order.
+    pub arms: Vec<Arm>,
+    /// The body of a fn written as clauses (`| pattern, … ~> body`, O3), not a
+    /// `match` expression. Only R0210 says so.
+    pub clauses: bool,
+}
+
+/// `pattern (if guard)? ~> body`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Arm {
+    /// One pattern per subject.
+    pub patterns: Vec<Pattern>,
+    /// Must be a bool at run time.
+    pub guard: Option<Expr>,
+    /// Value of the match if the arm is taken.
+    pub body: Expr,
+}
+
+impl Arm {
+    /// From the first to the last pattern.
+    pub fn span(&self) -> Span {
+        let spans = self.patterns.iter().map(|p| p.span);
+        spans.reduce(Span::to).unwrap_or(self.body.span)
+    }
+}
+
+/// A pattern (S7, S29).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pattern {
+    /// Node id; the resolver records the local that the pattern binds.
+    pub id: NodeId,
+    /// Source range.
+    pub span: Span,
+    /// Which form.
+    pub kind: PatternKind,
+}
+
+/// Pattern forms.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PatternKind {
+    /// `_`: any value.
+    Wild,
+    /// `n`: any value, bound to a new name (never compared with an old one).
+    Bind(String),
+    /// A value of the same type that is equal: `1`, `-2.5`, `"a"`, `true`,
+    /// `none`, `()`.
+    Literal(Expr),
+    /// `n: int`, `_: int | none`: a value of that type.
+    Type {
+        /// The name it is bound to (`None`: `_`).
+        name: Option<String>,
+        /// Span of the name or `_`.
+        name_span: Span,
+        /// The type.
+        ty: TypeExpr,
+    },
+    /// `ok(p)`: an ok whose value fits `p`.
+    Ok(Box<Pattern>),
+    /// `err(p)`: an err whose payload fits `p`.
+    Err(Box<Pattern>),
+}
+
+impl fmt::Display for Pattern {
+    /// `_`, `n`, `1`, `(n : int)`, `(ok n)`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.kind {
+            PatternKind::Wild => f.write_str("_"),
+            PatternKind::Bind(n) => f.write_str(n),
+            PatternKind::Literal(e) => write!(f, "{e}"),
+            PatternKind::Type { name, ty, .. } => {
+                write!(f, "({} : {ty})", name.as_deref().unwrap_or("_"))
+            }
+            PatternKind::Ok(p) => write!(f, "(ok {p})"),
+            PatternKind::Err(p) => write!(f, "(err {p})"),
+        }
+    }
+}
+
+impl fmt::Display for Match {
+    /// `(match x (arm 1 "one") (arm n (if (> n 1)) "more"))`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if self.clauses { "(clauses" } else { "(match" })?;
+        for s in &self.subjects {
+            write!(f, " {s}")?;
+        }
+        for a in &self.arms {
+            f.write_str(" (arm")?;
+            for p in &a.patterns {
+                write!(f, " {p}")?;
+            }
+            if let Some(g) = &a.guard {
+                write!(f, " (if {g})")?;
+            }
+            write!(f, " {})", a.body)?;
+        }
+        f.write_str(")")
+    }
 }
 
 /// An expression node.
@@ -258,6 +570,8 @@ pub enum ExprKind {
     Unit,
     /// A name reference (resolved by `resolve.rs`).
     Name(String),
+    /// `int::parse` (S26).
+    Path(Path),
     /// `not x` (bool only).
     Not(Box<Expr>),
     /// Short-circuit `and` / `or` (bool operands only, syntax.md S11).
@@ -289,6 +603,8 @@ pub enum ExprKind {
         /// Value when false.
         else_br: Box<Expr>,
     },
+    /// `match x:` and its arms (S7, O2).
+    Match(Box<Match>),
     /// An indented block: bindings and expressions; its value is the last
     /// item, which the parser guarantees is an `Item::Expr` (E0104).
     Block(Vec<Item>),
@@ -305,14 +621,28 @@ pub enum ExprKind {
         /// Built from `lhs |> …`: index of the piped argument.
         piped: Option<usize>,
     },
+    /// `recv->name(args)` (S30, C2): a method, found through the type of
+    /// `recv`. `piped` as in `Call`; it is evaluated before `recv`.
+    MethodCall {
+        /// The receiver: `self` in the method.
+        recv: Box<Expr>,
+        /// Method name.
+        name: String,
+        /// Span of the name.
+        name_span: Span,
+        /// Arguments in source order, without the receiver.
+        args: Vec<Arg>,
+        /// Index of the piped argument.
+        piped: Option<usize>,
+    },
     /// A lambda `x => e`, `(a, b: int) => e`, `() => e` (syntax.md S3; M6).
     Lambda(Box<Lambda>),
     /// A string literal without interpolation (escapes decoded; M7).
     Str(String),
     /// The empty value `none` (S9, M7).
     None,
-    /// Postfix `e?` (S10, M7): the value inside an `Ok`, or return the
-    /// `Err` from the enclosing fn or lambda.
+    /// Postfix `e?` (S10, M7): the value inside an `ok`, or return the
+    /// `err` from the enclosing fn or lambda.
     Try(Box<Expr>),
     /// An interpolated string `"a {x} b"` (S12, M7): text and expressions
     /// in order; each expression is converted to text when it runs.
@@ -336,6 +666,19 @@ pub enum ExprKind {
         /// The index.
         index: Box<Expr>,
     },
+    /// A tuple literal `(a, b)`, `(a,)`: at least one element (S14, C0).
+    Tuple(Vec<Expr>),
+    /// A dict literal `{k: v, …}` (S14, C0).
+    Dict(Vec<(Expr, Expr)>),
+    /// `base.name` (S14, C0): data only, never a method.
+    Field {
+        /// The dict.
+        base: Box<Expr>,
+        /// The key.
+        name: String,
+        /// Span of the key.
+        name_span: Span,
+    },
     /// `item in coll` / `item not in coll` (S14, M8); `desugar.rs` turns it
     /// into a call of the `contains` built-in.
     In {
@@ -343,15 +686,18 @@ pub enum ExprKind {
         op_span: Span,
         /// The value looked for (evaluated first).
         item: Box<Expr>,
-        /// The list or str searched.
+        /// The list, tuple, dict or str searched.
         coll: Box<Expr>,
         /// `not in`.
         negated: bool,
     },
-    /// `[elem for x in xs if c …]` (S15, M8); `desugar.rs` turns it into
-    /// `map`/`filter`/`flat_map` calls. The first clause is a `For`.
+    /// `[elem for x in xs if c …]` (S15, M8) or `{key: elem for …}` (C0);
+    /// `desugar.rs` turns it into `map`/`filter`/`flat_map` calls. The first
+    /// clause is a `For`.
     Comprehension {
-        /// The element expression.
+        /// The key expression of a dict comprehension.
+        key: Option<Box<Expr>>,
+        /// The element (or value) expression.
         elem: Box<Expr>,
         /// Clauses in source order.
         clauses: Vec<Clause>,
@@ -490,6 +836,7 @@ impl fmt::Display for Expr {
             ExprKind::Bool(b) => write!(f, "{b}"),
             ExprKind::Unit => f.write_str("()"),
             ExprKind::Name(n) => f.write_str(n),
+            ExprKind::Path(p) => write!(f, "{p}"),
             ExprKind::Call {
                 callee,
                 args,
@@ -499,6 +846,23 @@ impl fmt::Display for Expr {
                     f,
                     "({} {callee}",
                     if piped.is_some() { "pcall" } else { "call" }
+                )?;
+                for a in args {
+                    write!(f, " {a}")?;
+                }
+                f.write_str(")")
+            }
+            ExprKind::MethodCall {
+                recv,
+                name,
+                args,
+                piped,
+                ..
+            } => {
+                write!(
+                    f,
+                    "({} {recv} {name}",
+                    if piped.is_some() { "p->" } else { "->" }
                 )?;
                 for a in args {
                     write!(f, " {a}")?;
@@ -560,6 +924,7 @@ impl fmt::Display for Expr {
                 then_br,
                 else_br,
             } => write!(f, "(if {cond} {then_br} {else_br})"),
+            ExprKind::Match(m) => write!(f, "{m}"),
             ExprKind::Block(items) => {
                 f.write_str("(block")?;
                 for i in items {
@@ -591,8 +956,26 @@ impl fmt::Display for Expr {
                 "({} {item} {coll})",
                 if *negated { "not-in" } else { "in" }
             ),
-            ExprKind::Comprehension { elem, clauses } => {
-                write!(f, "(comp {elem}")?;
+            ExprKind::Tuple(items) => {
+                f.write_str("(tuple")?;
+                for i in items {
+                    write!(f, " {i}")?;
+                }
+                f.write_str(")")
+            }
+            ExprKind::Dict(entries) => {
+                f.write_str("(dict")?;
+                for (k, v) in entries {
+                    write!(f, " {k}: {v}")?;
+                }
+                f.write_str(")")
+            }
+            ExprKind::Field { base, name, .. } => write!(f, "(. {base} {name})"),
+            ExprKind::Comprehension { key, elem, clauses } => {
+                match key {
+                    Some(k) => write!(f, "(dict-comp {k}: {elem}")?,
+                    None => write!(f, "(comp {elem}")?,
+                }
                 for c in clauses {
                     match c {
                         Clause::For { var, iter, .. } => write!(f, " (for {var} {iter})")?,
@@ -616,6 +999,7 @@ impl fmt::Display for TypeExpr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.kind {
             TypeKind::Name(n) => f.write_str(n),
+            TypeKind::Path(p) => write!(f, "{p}"),
             TypeKind::Generic(n, args) => {
                 write!(f, "({n}")?;
                 for a in args {
@@ -654,6 +1038,7 @@ impl fmt::Display for Arg {
             Arg::Positional(e) => write!(f, "{e}"),
             Arg::Keyword { name, value, .. } => write!(f, "{name}={value}"),
             Arg::Placeholder(_) => f.write_str("_"),
+            Arg::Spread { value, .. } => write!(f, "**{value}"),
         }
     }
 }
@@ -675,6 +1060,9 @@ impl fmt::Display for Param {
 impl fmt::Display for FnDef {
     /// `(fn name [T] ((x : int)) -> int body)`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.overload.is_some() {
+            f.write_str("(overload ")?;
+        }
         write!(f, "(fn {}", self.name)?;
         if !self.type_params.is_empty() {
             let names: Vec<&str> = self.type_params.iter().map(|(n, _)| n.as_str()).collect();
@@ -691,27 +1079,74 @@ impl fmt::Display for FnDef {
         if let Some(r) = &self.ret {
             write!(f, " -> {r}")?;
         }
-        write!(f, " {})", self.body)
+        write!(f, " {})", self.body)?;
+        if self.overload.is_some() {
+            f.write_str(")")?;
+        }
+        Ok(())
+    }
+}
+
+impl fmt::Display for TypeDef {
+    /// `(def ids (list int))`, `(def disk (record (host : str)))`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "(def {} ", self.name)?;
+        match &self.body {
+            DefBody::Alias(t) => write!(f, "{t}")?,
+            DefBody::Record(fields) => {
+                f.write_str("(record")?;
+                for p in fields {
+                    write!(f, " {p}")?;
+                }
+                f.write_str(")")?;
+            }
+            DefBody::Class(p) => match &p.ann {
+                Some(t) => write!(f, "(class {t})")?,
+                None => f.write_str("(class)")?,
+            },
+        }
+        for m in &self.methods {
+            write!(f, " {m}")?;
+        }
+        f.write_str(")")
     }
 }
 
 impl fmt::Display for Item {
-    /// `(expr …)`, `(let name : type init)` or `(fn …)`.
+    /// `(expr …)`, `(let name : type init)` or `(fn …)`; `(pub …)` around an
+    /// exported one.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let public = match self {
+            Item::Expr(_) => false,
+            Item::Fn(d) => d.public,
+            Item::Let(b) => b.public,
+            Item::Def(d) => d.public,
+        };
+        if public {
+            f.write_str("(pub ")?;
+        }
         match self {
-            Item::Expr(e) => write!(f, "(expr {e})"),
-            Item::Fn(d) => write!(f, "{d}"),
+            Item::Expr(e) => write!(f, "(expr {e})")?,
+            Item::Fn(d) => write!(f, "{d}")?,
+            Item::Def(d) => write!(f, "{d}")?,
             Item::Let(b) => match &b.ann {
-                Some(t) => write!(f, "(let {} : {t} {})", b.name, b.init),
-                None => write!(f, "(let {} {})", b.name, b.init),
+                Some(t) => write!(f, "(let {} : {t} {})", b.name, b.init)?,
+                None => write!(f, "(let {} {})", b.name, b.init)?,
             },
         }
+        if public {
+            f.write_str(")")?;
+        }
+        Ok(())
     }
 }
 
 /// One line per item, for `--dump ast`.
 pub fn dump(p: &Program) -> String {
     let mut out = String::new();
+    for import in &p.imports {
+        let _ = writeln!(out, "{import}");
+    }
     for item in &p.items {
         let _ = writeln!(out, "{item}");
     }

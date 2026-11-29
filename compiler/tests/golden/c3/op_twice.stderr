@@ -1,0 +1,13 @@
+error[E0207]: method `+` is defined twice in vec
+   ╭─[ op_twice.vl:4:8 ]
+   │
+ 4 │     fn +(other: int) -> vec = self
+   │        ┬  
+   │        ╰── second definition
+   │
+   ├─[ op_twice.vl:4:8 ]
+   │
+ 3 │     fn +(other: vec) -> vec = self
+   │        ┬  
+   │        ╰── first defined here
+───╯

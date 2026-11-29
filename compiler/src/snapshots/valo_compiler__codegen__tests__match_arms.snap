@@ -1,0 +1,69 @@
+---
+source: compiler/src/codegen.rs
+expression: "disasm(\"fn f(x: any) -> any\\n    match x:\\n        1 ~> f(2)\\n        true ~> 0\\n        \\\n             ok(n: int) if n > 0 ~> f(n)\\n        none ~> 1\\n        y ~> y\\n\\\n             match f(1):\\n    \\\"a\\\" ~> 1\\n    _: int ~> 2\")"
+---
+function <main> arity=0 regs=3 consts=1 protos=1   ; t.vl:1:1
+  0000  [1:4]   CLOSURE   0 0      ; <fn f/1>
+  0001  [1:4]   SETGLOBAL 0 53     ; f
+  0002  [8:7]   GETGLOBAL 1 53     ; f
+  0003  [8:9]   LOADI     2 1
+  0004  [8:7]   CALL      1 1
+  0005  [9:5]   ISTYPE    1 0      ; pattern: str
+  0006  [9:5]   JMP       6        ; to 13
+  0007  [9:5]   LOADK     2 0      ; "a"
+  0008  [9:5]   EQ        2 1 2
+  0009  [9:5]   TEST      2 0
+  0010  [9:5]   JMP       2        ; to 13
+  0011  [9:12]  LOADI     0 1
+  0012  [8:1]   JMP       5        ; to 18
+  0013  [10:5]  ISTYPE    1 1      ; pattern: int
+  0014  [10:5]  JMP       2        ; to 17
+  0015  [10:15] LOADI     0 2
+  0016  [8:1]   JMP       1        ; to 18
+  0017  [8:7]   NOMATCH   1 1 1
+  0018  [8:1]   TRY       0 0 1
+  0019  [10:16] LOADUNIT  0
+  0020  [10:16] RETURN    0
+constants:
+  0  str "a"
+  function f arity=1 regs=5 consts=0 protos=0   ; t.vl:1:4
+    0000  [3:9]   ISTYPE    0 0      ; pattern: int
+    0001  [3:9]   JMP       8        ; to 10
+    0002  [3:9]   LOADI     2 1
+    0003  [3:9]   EQ        2 0 2
+    0004  [3:9]   TEST      2 0
+    0005  [3:9]   JMP       4        ; to 10
+    0006  [3:14]  GETGLOBAL 1 53     ; f
+    0007  [3:16]  LOADI     2 2
+    0008  [3:14]  TAILCALL  1 1
+    0009  [2:5]   JMP       24       ; to 34
+    0010  [4:9]   ISTYPE    0 1      ; pattern: bool
+    0011  [4:9]   JMP       4        ; to 16
+    0012  [4:9]   TEST      0 0
+    0013  [4:9]   JMP       2        ; to 16
+    0014  [4:17]  LOADI     1 0
+    0015  [2:5]   JMP       18       ; to 34
+    0016  [5:9]   UNPACK    2 0 0
+    0017  [5:9]   JMP       11       ; to 29
+    0018  [5:12]  ISTYPE    2 2      ; pattern: int
+    0019  [5:12]  JMP       9        ; to 29
+    0020  [5:23]  MOVE      3 2
+    0021  [5:27]  LOADI     4 0
+    0022  [5:23]  LT        3 4 3
+    0023  [5:23]  TEST      3 0
+    0024  [5:23]  JMP       4        ; to 29
+    0025  [5:32]  GETGLOBAL 3 53     ; f
+    0026  [5:34]  MOVE      4 2
+    0027  [5:32]  TAILCALL  3 1
+    0028  [2:5]   JMP       5        ; to 34
+    0029  [6:9]   ISTYPE    0 3      ; pattern: none
+    0030  [6:9]   JMP       2        ; to 33
+    0031  [6:17]  LOADI     1 1
+    0032  [2:5]   JMP       1        ; to 34
+    0033  [7:14]  MOVE      1 0
+    0034  [2:5]   RETURN    1
+  constants: (none)
+  locals:
+    R0   x          pc 0000..0035
+    R2   n          pc 0020..0029
+    R0   y          pc 0033..0034

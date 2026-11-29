@@ -5,5 +5,5 @@ error[E0402]: unknown type `integer`
    │             ───┬───  
    │                ╰───── not a type
    │ 
-   │ Help: the types are int, float, bool, str, none, any, error, list[T], dict[K, V], tuple[…]
+   │ Help: the types are int, float, bool, str, none, any, err, list[T], dict[K, V], tuple[…]
 ───╯

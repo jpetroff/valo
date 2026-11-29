@@ -1,0 +1,29 @@
+# ok(p) and err(p), nested.
+fn show(r: any) -> str
+    match r:
+        ok(n: int) if n > 10 ~> "big {n}"
+        ok(0) ~> "zero"
+        ok(n: int) ~> "int {n}"
+        ok(ok(x)) ~> "nested {x}"
+        ok(none) ~> "ok none"
+        ok(_) ~> "ok"
+        err("x") ~> "x failed"
+        err(err(e)) ~> "err err {e}"
+        err(e) ~> "failed: {e}"
+        v ~> "plain {v}"
+
+each([ok(11), ok(0), ok(3), ok(ok("in")), ok(none), ok("s"), err("x"), err(err(1)), err("y"), 5], x => print(show(x)))
+
+fn parse(s: str) -> int ! err
+    match int::parse(s):
+        none ~> err("not a number: {s}")
+        n ~> ok(n)
+
+fn add(a: str, b: str) -> int ! err = ok(parse(a)? + parse(b)?)
+
+match add("1", "2"):
+    ok(n) ~> print(n)
+    err(e) ~> print(e)
+match add("1", "z"):
+    ok(n) ~> print(n)
+    err(e) ~> print(e)

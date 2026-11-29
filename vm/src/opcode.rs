@@ -191,12 +191,13 @@ opcodes! {
     NEWLIST = 32, ABC;
     /// `R[A] = R[B][R[C]]` (M8).
     INDEX = 33, ABC;
-    /// `R[A] = (R[B..B+C])` (M8b).
+    /// `R[A] = (R[B..B+C])` (C0).
     NEWTUPLE = 34, ABC;
-    /// Dict from C key/value pairs (M8b).
+    /// `R[A]` = dict of `C` key/value pairs at `R[B..B+2C]` (C0).
     NEWDICT = 35, ABC;
-    /// `R[A] = R[B].K[C]` (M8b).
-    GETFIELD = 36, ABC;
+    /// `R[A] = R[A].K[Bx]` (C0). In place, so that the name may be any of
+    /// the 65536 constants of a function.
+    GETFIELD = 36, ABx;
     /// `assert` (M3).
     ASSERT = 37, AB;
     /// `R[A] = Missing` (M4b).
@@ -205,6 +206,21 @@ opcodes! {
     JMPIFSET = 39, AsBx;
     /// Runtime type check (M10).
     CHECKTYPE = 40, ABx;
+    /// If `R[A]` matches `checks[Bx]` skip the next instruction (O1).
+    ISTYPE = 41, ABx;
+    /// No overload (`C = 0`, R0209), arm of a `match` (`C = 1`, R0210; O2) or
+    /// clause of the running fn (`C = 2`, R0210; O3) accepts `R[A..A+B]` (O1).
+    NOMATCH = 42, ABC;
+    /// If `R[B]` is an ok (`C = 0`) or err (`C = 1`): `R[A]` = its payload,
+    /// and skip the next instruction (O2).
+    UNPACK = 43, ABC;
+    /// `R[A]` = record of type `Bx` with the fields `R[0], R[1], …` (C1), or
+    /// class of type `Bx` around `R[0]` (C2). Only
+    /// in a constructor, whose parameters they are.
+    NEWOBJ = 44, ABx;
+    /// `R[A]` = method `K[Bx]` of the type of `R[A+1]`. If a wrapped value has
+    /// the method, `R[A+1]` becomes that value (C2).
+    METHOD = 45, ABx;
 }
 
 // RUST: implementing `fmt::Display` makes `OpCode` usable in `format!("{op}")`.

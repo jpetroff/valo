@@ -1,0 +1,36 @@
+error[E0507]: `flaot` is not a module or a built-in type
+   ╭─[ unknown_namespace.vl:2:7 ]
+   │
+ 2 │ print(flaot::parse("1"))
+   │       ──┬──  
+   │         ╰──── not found
+   │ 
+   │ Help: did you mean `float::parse`?
+───╯
+error[E0507]: `json` is not a module or a built-in type
+   ╭─[ unknown_namespace.vl:3:7 ]
+   │
+ 3 │ print(json::parse("1"))
+   │       ──┬─  
+   │         ╰─── not found
+   │ 
+   │ Help: add `import json` at the top of the file
+───╯
+error[E0507]: `n` is not a module or a built-in type
+   ╭─[ unknown_namespace.vl:4:7 ]
+   │
+ 4 │ print(n::parse("1"))
+   │       ┬  
+   │       ╰── not found
+   │ 
+   │ Help: `n` is a value; only modules and types can stand before `::`
+───╯
+error[E0507]: `json` is not a module or a built-in type
+   ╭─[ unknown_namespace.vl:5:9 ]
+   │
+ 5 │ fn f(x: json::value) -> int = 1
+   │         ──┬─  
+   │           ╰─── not found
+   │ 
+   │ Help: add `import json` at the top of the file
+───╯

@@ -1,0 +1,48 @@
+error[E0604]: this clause can never be reached
+   ╭─[ unreachable.vl:3:7 ]
+   │
+ 3 │     | 1, 2 ~> 2
+   │       ──┬─  
+   │         ╰─── unreachable
+   │
+   ├─[ unreachable.vl:3:7 ]
+   │
+ 2 │     | 1, _ ~> 1
+   │       ──┬─  
+   │         ╰─── this clause already takes these values
+───╯
+error[E0604]: this clause can never be reached
+   ╭─[ unreachable.vl:5:7 ]
+   │
+ 5 │     | 2, 3 ~> 4
+   │       ──┬─  
+   │         ╰─── unreachable
+   │
+   ├─[ unreachable.vl:5:7 ]
+   │
+ 4 │     | n: int, 3 ~> 3
+   │       ────┬────  
+   │           ╰────── this clause already takes these values
+───╯
+error[E0604]: this clause can never be reached
+   ╭─[ unreachable.vl:8:7 ]
+   │
+ 8 │     | a, b ~> 7
+   │       ──┬─  
+   │         ╰─── unreachable
+   │
+   ├─[ unreachable.vl:8:7 ]
+   │
+ 7 │     | _, _ ~> 6
+   │       ──┬─  
+   │         ╰─── this clause already takes these values
+───╯
+error[E0207]: `x` is bound twice in one arm
+    ╭─[ unreachable.vl:10:10 ]
+    │
+ 10 │     | x, x ~> 1
+    │       ┬  ┬  
+    │       ╰───── first time
+    │          │  
+    │          ╰── second time
+────╯

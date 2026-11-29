@@ -1,0 +1,13 @@
+import json
+json::parse(5)
+json::encode(1, 2)
+json::nope(1)
+json::decode("1")
+let j = json({"a": 1})
+j->prune()
+j->prun(1)
+j->str(2)
+json([1])
+json::json(1, 2)
+let x: json::valu = 1
+encode(1)

@@ -1,0 +1,14 @@
+def point as
+    x: int
+    y: int = 0
+point(1, 2)
+point(y=1)
+point(x=1, z=3)
+point(x=1, x=2)
+point(x="a")
+point(x=1, **point(x=2))
+point(**point(x=1), **point(x=2))
+let f = point
+[1] |> map(point)
+point(_, y=2)
+print(**point(x=1))

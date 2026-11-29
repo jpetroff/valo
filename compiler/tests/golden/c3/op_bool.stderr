@@ -1,0 +1,9 @@
+error[R0206]: method `<` of vec must return a bool, got int (-1)
+   ╭─[ op_bool.vl:4:1 ]
+   │
+ 4 │ vec(x=1) < vec(x=2)
+   │ ─────────┬─────────  
+   │          ╰─────────── calls this method
+───╯
+stack trace (most recent call first):
+  0: <main> at op_bool.vl:4:1

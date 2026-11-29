@@ -1,0 +1,23 @@
+# Functions and methods of the built-in type `list`.
+
+## Whether `x` is a list.
+pub fn is(x: any) -> bool
+
+pub def list[T]
+    ## The number of elements.
+    fn len() -> int
+
+    ## The element at index `i`, or `none` when `i` is out of range.
+    fn get(i: int) -> T | none
+
+    ## Whether an element is equal to `x`.
+    fn contains(x: T) -> bool
+
+    ## A list with `x` added at the end.
+    fn append(x: T) -> list[T]
+
+    ## The elements in reverse order.
+    fn reverse() -> list[T]
+
+    ## The elements, which must be strs, with `sep` between them.
+    fn join(sep: str) -> str

@@ -30,7 +30,7 @@
 //! | I want to…                               | Look at                                        |
 //! |------------------------------------------|------------------------------------------------|
 //! | a new thing to ask a paused program       | a `Command` variant + an arm in `DapHook::wait` |
-//! | how values look in the Variables view     | `DapHook::variable_json` (lists expand: `list_items`) |
+//! | how values look in the Variables view     | `DapHook::variable_json` (lists, tuples, dicts and records expand: `items`) |
 //! | a new reason to stop                      | `DapHook::on_line`, `DapHook::on_error`         |
 //! | what the exception widget says            | `DapHook::exception`                            |
 //! | how stepping decides where to stop        | `Step`, `DapHook::step_done`                    |
@@ -48,9 +48,10 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
+use valo_compiler::modules::Module;
 use valo_compiler::span::{SourceMap, Span};
-use valo_compiler::{CompileOptions, compile_source, diagnostic};
-use valo_vm::debug::{DebugHook, Resume, Variable, VmView};
+use valo_compiler::{CompileOptions, compile_modules, diagnostic};
+use valo_vm::debug::{DebugHook, LinePos, Resume, Variable, VmView};
 use valo_vm::error::{ErrorKind, RuntimeError};
 use valo_vm::host::Host;
 use valo_vm::value::Value as VmValue;
@@ -113,7 +114,7 @@ pub fn captures_ref(frame: usize) -> i64 {
     3 + 2 * frame as i64
 }
 
-/// First `variablesReference` of an expandable list (M8); far above the
+/// First `variablesReference` of an expandable value (M8); far above the
 /// scope references (`locals_ref` of frame 200 000 is about 400 000).
 pub const LIST_REF_BASE: i64 = 1 << 30;
 
@@ -155,9 +156,9 @@ pub fn last_code_line(text: &str) -> u32 {
 /// State the session changes while the program runs.
 #[derive(Debug, Default)]
 pub struct Shared {
-    /// Breakpoints of the program's file: line → breakpoint id.
-    pub breakpoints: Mutex<BTreeMap<u32, i64>>,
-    /// Stop at the next line start (`pause`, `stopOnEntry`).
+    /// Breakpoints: place → breakpoint id.
+    pub breakpoints: Mutex<BTreeMap<LinePos, i64>>,
+    /// Stop at the next line start (`pause`).
     pub pause: AtomicBool,
     /// End the program at the next line start (`terminate`, `disconnect`).
     pub abort: AtomicBool,
@@ -180,12 +181,13 @@ pub struct Exception {
 
 /// What to run, and how.
 pub struct Launch {
-    /// Path as given in `launch` (used in error messages).
-    pub name: String,
-    /// The DAP `Source` object for stack frames: `{name, path}`.
-    pub source: Value,
-    /// Source text.
-    pub text: String,
+    /// The program's source files; their names (the path as given in
+    /// `launch`) are used in error messages.
+    pub sm: SourceMap,
+    /// The parsed files, the main one last.
+    pub modules: Vec<Module>,
+    /// The DAP `Source` object of each file, for stack frames: `{name, path}`.
+    pub sources: Vec<Value>,
     /// `false` for Run Without Debugging: no hook, full speed.
     pub debug: bool,
     /// Pause before the first line (`stopOnEntry`).
@@ -205,23 +207,27 @@ pub fn run_program(
     tx: Sender<Input>,
     cmds: Receiver<Command>,
 ) -> i32 {
-    let sm = SourceMap::new(launch.name, launch.text);
-    let program = match compile_source(&sm, CompileOptions::default()) {
+    let sm = launch.sm;
+    let program = match compile_modules(&launch.modules, &sm, CompileOptions::default()) {
         Ok(p) => p,
         Err(diags) => {
             out.output("stderr", &diagnostic::render(&sm, &diags, false));
             return EXIT_COMPILE;
         }
     };
-    shared.pause.store(launch.stop_on_entry, Ordering::SeqCst);
+    let mut module_names = vec![None; sm.files().len()];
+    for m in launch.modules {
+        module_names[m.file] = m.name;
+    }
     let mut hook = DapHook {
         sm: &sm,
-        source: launch.source,
-        last_line: last_code_line(&sm.text),
+        sources: launch.sources,
+        module_names,
+        last_lines: sm.files().iter().map(|f| last_code_line(&f.text)).collect(),
         shared,
         tx,
         cmds,
-        first_line: true,
+        entry: launch.stop_on_entry,
         step: None,
         expandable: Vec::new(),
     };
@@ -246,32 +252,42 @@ pub fn run_program(
 struct DapHook<'a> {
     /// For character-based line/column of spans.
     sm: &'a SourceMap,
-    source: Value,
-    /// Lines after this one hold no code of the user (`last_code_line`).
-    last_line: u32,
+    /// The DAP `Source` of each file.
+    sources: Vec<Value>,
+    /// Name of the module in each file (`None`: the main file).
+    module_names: Vec<Option<String>>,
+    /// Per file: lines after this one hold no code of the user
+    /// (`last_code_line`).
+    last_lines: Vec<u32>,
     shared: &'a Shared,
     /// To the session: `Input::Stopped`.
     tx: Sender<Input>,
     /// From the session, while stopped.
     cmds: Receiver<Command>,
-    /// No line has run yet: a pause now is `stopOnEntry`.
-    first_line: bool,
+    /// `stopOnEntry`: stop at the first line of the main file. (Imported
+    /// modules run before it.)
+    entry: bool,
     /// The step in progress, if any.
     step: Option<Step>,
-    /// Lists shown in the Variables view during this stop (M8): list `k`
+    /// Lists, tuples, dicts and records shown in the Variables view during this stop
+    /// (M8, C0): value `k`
     /// has `variablesReference` `LIST_REF_BASE + k`. Cleared on resume.
     expandable: Vec<VmValue>,
 }
 
 impl DebugHook for DapHook<'_> {
-    fn on_line(&mut self, vm: &VmView<'_>, line: u32) -> Resume {
+    fn on_line(&mut self, vm: &VmView<'_>, at: LinePos) -> Resume {
         if self.shared.abort.load(Ordering::SeqCst) {
             return Resume::Abort;
         }
-        if line > self.last_line {
+        if at.line > self.last_lines[at.file] {
             return Resume::Continue; // the implicit end of `<main>`
         }
-        let entry = std::mem::replace(&mut self.first_line, false);
+        // Imported modules run first, and cannot call the main file.
+        let entry = self.entry && at.file == 0;
+        if entry {
+            self.entry = false;
+        }
         // Reasons in priority order. A breakpoint met while stepping over a
         // call wins, and any stop ends the step (as in every debugger).
         let breakpoint = self
@@ -279,10 +295,14 @@ impl DebugHook for DapHook<'_> {
             .breakpoints
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .get(&line)
+            .get(&at)
             .copied();
-        let (reason, hit) = if self.shared.pause.swap(false, Ordering::SeqCst) {
-            (if entry { "entry" } else { "pause" }, None)
+        // `swap` also clears a pause request that this stop answers.
+        let pause = self.shared.pause.swap(false, Ordering::SeqCst);
+        let (reason, hit) = if entry {
+            ("entry", None)
+        } else if pause {
+            ("pause", None)
         } else if let Some(id) = breakpoint {
             ("breakpoint", Some(id))
         } else if self.step_done(vm) {
@@ -335,13 +355,11 @@ impl DapHook<'_> {
         if err.kind == ErrorKind::AssertionFailed {
             if let Some(f) = vm.frame(0) {
                 let span = Span::new(f.span.start as usize, f.span.end as usize);
-                if span.end as usize <= self.sm.text.len() {
-                    description.push_str(": ");
-                    description.push_str(self.sm.slice(span));
-                }
+                description.push_str(": ");
+                description.push_str(self.sm.slice(span));
             }
         }
-        // R0601 (M7): the Err's context chain and where it came from.
+        // R0601 (M7): the err's context chain and where it came from.
         if let Some(trail) = &err.trail {
             for msg in trail.context.iter().rev() {
                 description.push_str(&format!("\ncontext: {msg}"));
@@ -406,7 +424,7 @@ impl DapHook<'_> {
                 Ok(Command::Variables { reference, reply }) => {
                     let vars = match usize::try_from(reference - locals_ref(0)) {
                         _ if reference == GLOBALS_REF => vm.globals(),
-                        _ if reference >= LIST_REF_BASE => self.list_items(reference),
+                        _ if reference >= LIST_REF_BASE => self.items(reference),
                         Ok(k) if k % 2 == 0 => vm.locals(k / 2),
                         Ok(k) => vm.captures(k / 2),
                         Err(_) => Vec::new(),
@@ -417,11 +435,12 @@ impl DapHook<'_> {
                 Ok(Command::Evaluate { frame, name, reply }) => {
                     let locals = frame.map(|i| vm.locals(i)).unwrap_or_default();
                     let captures = frame.map(|i| vm.captures(i)).unwrap_or_default();
+                    let global = self.global_name(vm, frame, &name);
                     let found = locals
                         .into_iter()
                         .chain(captures)
-                        .chain(vm.globals())
                         .find(|v| *v.name == *name)
+                        .or_else(|| vm.globals().into_iter().find(|v| *v.name == *global))
                         .map(|v| {
                             let j = self.variable_json(&v);
                             json!({ "result": j["value"], "type": j["type"], "variablesReference": j["variablesReference"] })
@@ -438,6 +457,18 @@ impl DapHook<'_> {
                 // `Err`: the session hung up.
                 Ok(Command::Abort) | Err(_) => return Resume::Abort,
             }
+        }
+    }
+
+    /// What the global slot of `name` is called, seen from a frame: a
+    /// module's own `limit` is `json::limit`.
+    fn global_name(&self, vm: &VmView<'_>, frame: Option<usize>, name: &str) -> String {
+        let file = frame
+            .and_then(|i| vm.frame(i))
+            .map_or(0, |f| self.sm.file_index(f.span.start));
+        match &self.module_names[file] {
+            Some(m) if !name.contains("::") => format!("{m}::{name}"),
+            _ => name.to_string(),
         }
     }
 
@@ -475,11 +506,12 @@ impl DapHook<'_> {
             if shown.len() >= want {
                 continue; // only counting now (deep recursion: 200 000 frames)
             }
-            let (line, column) = self.sm.line_col(f.span.start);
+            let file = self.sm.file_index(f.span.start);
+            let (line, column) = self.sm.files()[file].line_col(f.span.start);
             shown.push(json!({
                 "id": 2 * i,
                 "name": &*f.name,
-                "source": self.source,
+                "source": self.sources[file],
                 "line": line,
                 "column": column,
             }));
@@ -501,8 +533,8 @@ impl DapHook<'_> {
 
 impl DapHook<'_> {
     /// A DAP `Variable`: name, value as `print` shows it, type name. A
-    /// non-empty list gets a `variablesReference`, so the UI can expand it
-    /// into its elements (M8).
+    /// non-empty list, tuple, dict or record gets a `variablesReference`, so the UI can
+    /// expand it into its elements (M8, C0).
     fn variable_json(&mut self, v: &Variable) -> Value {
         let value = match &v.value {
             // An omitted parameter whose default the prologue has not computed.
@@ -510,12 +542,18 @@ impl DapHook<'_> {
             // Strings quoted (`"hi"`), as inside other values (M7).
             other => other.repr(),
         };
-        let reference = match &v.value {
-            VmValue::List(xs) if !xs.is_empty() => {
-                self.expandable.push(v.value.clone());
-                LIST_REF_BASE + self.expandable.len() as i64 - 1
-            }
-            _ => 0,
+        let expands = match &v.value {
+            VmValue::List(xs) => !xs.is_empty(),
+            VmValue::Tuple(_) => true,
+            VmValue::Dict(d) => !d.is_empty(),
+            VmValue::Obj(_) => true,
+            _ => false,
+        };
+        let reference = if expands {
+            self.expandable.push(v.value.clone());
+            LIST_REF_BASE + self.expandable.len() as i64 - 1
+        } else {
+            0
         };
         json!({
             "name": &*v.name,
@@ -525,18 +563,48 @@ impl DapHook<'_> {
         })
     }
 
-    /// The elements of an expandable list, named `[0]`, `[1]`, …
-    fn list_items(&self, reference: i64) -> Vec<Variable> {
-        let k = usize::try_from(reference - LIST_REF_BASE).unwrap_or(usize::MAX);
-        match self.expandable.get(k) {
-            Some(VmValue::List(xs)) => xs
-                .iter()
+    /// The elements of an expandable value, named `[0]`, `[1]`, …, or
+    /// `["key"]`, … for a dict; the fields of a record.
+    fn items(&self, reference: i64) -> Vec<Variable> {
+        let indexed = |xs: &[VmValue]| {
+            xs.iter()
                 .enumerate()
                 .map(|(i, x)| Variable {
                     name: format!("[{i}]").into(),
                     value: x.clone(),
                 })
+                .collect()
+        };
+        let k = usize::try_from(reference - LIST_REF_BASE).unwrap_or(usize::MAX);
+        match self.expandable.get(k) {
+            Some(VmValue::List(xs)) => indexed(xs),
+            Some(VmValue::Tuple(xs)) => indexed(xs),
+            Some(VmValue::Dict(d)) => d
+                .iter()
+                .map(|(k, v)| Variable {
+                    name: format!("[{}]", k.value().repr()).into(),
+                    value: v.clone(),
+                })
                 .collect(),
+            // What a class wraps.
+            Some(VmValue::Obj(o)) if o.ty.wraps => o
+                .base()
+                .map(|v| Variable {
+                    name: "value".into(),
+                    value: v.clone(),
+                })
+                .into_iter()
+                .collect(),
+            Some(VmValue::Obj(o)) => {
+                o.ty.fields
+                    .iter()
+                    .zip(o.fields.iter())
+                    .map(|(name, v)| Variable {
+                        name: std::rc::Rc::clone(name),
+                        value: v.clone(),
+                    })
+                    .collect()
+            }
             _ => Vec::new(),
         }
     }

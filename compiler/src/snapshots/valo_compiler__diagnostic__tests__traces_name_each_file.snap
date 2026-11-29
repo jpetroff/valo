@@ -1,0 +1,14 @@
+---
+source: compiler/src/diagnostic.rs
+expression: "render_runtime(&sm, &e, false)"
+---
+error[R0102]: division by zero: 1 // 0
+   ╭─[ lib.vl:1:17 ]
+   │
+ 1 │ fn f() -> int = 1 // 0
+   │                 ───┬──  
+   │                    ╰──── divisor is zero
+───╯
+stack trace (most recent call first):
+  0: f      at lib.vl:1:17
+  1: <main> at main.vl:2:1

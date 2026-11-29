@@ -1,7 +1,7 @@
 error[E0410]: fn grade needs a return type, e.g. -> int
    ╭─[ missing_ret.vl:1:4 ]
    │
- 1 │ fn grade(p: int):
+ 1 │ fn grade(p: int)
    │    ──────┬──────  
    │          ╰──────── add `-> type` after the parameters
    │ 

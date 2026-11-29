@@ -1,0 +1,13 @@
+error[E0207]: method `g` is defined twice in b
+   ╭─[ twice.vl:4:8 ]
+   │
+ 4 │     fn g() -> int = 2
+   │        ┬  
+   │        ╰── second definition
+   │
+   ├─[ twice.vl:4:8 ]
+   │
+ 3 │     fn g() -> int = 1
+   │        ┬  
+   │        ╰── first defined here
+───╯

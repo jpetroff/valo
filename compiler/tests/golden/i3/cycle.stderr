@@ -1,0 +1,17 @@
+error[E0502]: modules import each other
+   ╭─[ lib/b.vl:1:8 ]
+   │
+ 1 │ import ../a
+   │        ──┬─  
+   │          ╰─── this import closes the cycle
+   │
+   ├─[ a.vl:1:8 ]
+   │
+ 1 │ import ./lib/b
+   │        ───┬───  
+   │           ╰───── imported here
+   │ 
+   │ Help 1: the cycle is a.vl → lib/b.vl → a.vl
+   │ 
+   │ Help 2: move what both need into a third module
+───╯

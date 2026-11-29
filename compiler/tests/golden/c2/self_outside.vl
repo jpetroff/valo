@@ -1,0 +1,7 @@
+let x = self
+fn f() -> str = self.host
+def other as
+    n: int = self.n
+    fn ok() -> int
+        let f = () => self.n
+        f()

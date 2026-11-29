@@ -1,0 +1,10 @@
+error[R0201]: unsupported operand types for `*`: int (2) and vec(x=1)
+   ╭─[ op_left.vl:6:7 ]
+   │
+ 6 │ print(2 * vec(x=1))
+   │       ──────┬─────  
+   │             ╰─────── wrong operand type
+───╯
+  help: an operator is a method of its left operand: write `… * 2`, with the vec first
+stack trace (most recent call first):
+  0: <main> at op_left.vl:6:7

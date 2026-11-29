@@ -46,7 +46,9 @@ language needs in some form:
 - `comments.lineComment: "#"` — what **Ctrl+/** inserts;
 - `brackets`, `autoClosingPairs`, `surroundingPairs` — bracket matching,
   typing `(` inserts `)`, selecting text and typing `"` quotes it;
-- `onEnterRules` — after a line ending in `:` (or `=>`, `~>`, `as`), Enter
+- `onEnterRules` — after a line ending in `:` (or `=>`, `~>`, `=`, `as`),
+  and after a `fn` header line that ends with its return type
+  (`fn fact(n: int) -> int`, whose block body takes no `:`), Enter
   indents the next line. valo is indentation-based (chapter 3), so this
   matters more than in a brace language;
 - `folding.offSide: true` — fold by indentation, Python-style ("off-side
@@ -126,7 +128,7 @@ The life of a valo file in the editor:
    │ ◀── {capabilities: {textDocumentSync: 1}} ──────── │  server::capabilities
    │ ── initialized ──────────────────────────────────▶ │
    │ ── textDocument/didOpen {uri, version, text} ────▶ │  server::Server::handle_notification
-   │                                                    │  → compile_source (chapters 3–6)
+   │                                                    │  → compile_program (chapters 3–6)
    │ ◀── textDocument/publishDiagnostics {uri, […]} ─── │  convert::diagnostic
    │ ── textDocument/didChange {version: 2, text} ────▶ │  (on every edit, again)
    │ ◀── textDocument/publishDiagnostics ───────────── │
@@ -146,8 +148,10 @@ into `lib.rs` + `main.rs` in chapter 9.
 | File | Job |
 |------|-----|
 | `src/main.rs` | stdio transport (`lsp_server::Connection::stdio`), `initialize` handshake |
-| `src/server.rs` | main loop: dispatch messages, keep open documents in a `HashMap<Uri, Document>`, re-check on change |
+| `src/server.rs` | main loop: dispatch messages, keep open documents in a `HashMap` by URI, re-check them all on a change |
 | `src/convert.rs` | `valo_compiler::diagnostic::Diagnostic` → LSP `Diagnostic` |
+| `src/uri.rs` | file URIs ↔ paths |
+| `src/analysis.rs` | hover, go to definition, signature help |
 | `src/line_index.rs` | byte offsets ↔ LSP positions |
 | `tests/smoke.rs` | plays the editor against the real server loop, in memory |
 
@@ -161,11 +165,36 @@ mechanics visible.
 
 **Diagnostics are the compiler's diagnostics.** `server::check` builds a
 `SourceMap` (chapter 2) from the buffer text and calls the same
-`compile_source` that `valo check` uses (chapter 9). Every `E####` error, its
+`compile_program` that `valo check` uses (chapter 9). Every `E####` error, its
 label, its `help:` lines and secondary spans appear in the editor with no
 extra code. Improving compiler errors (M9) improves the editor for free.
 `check` wraps the compiler call in `catch_unwind`, so a compiler bug on
 half-typed code costs one round of diagnostics, not the whole server.
+
+**Imports.** An edit in one file may break the files that import it, so
+`Server::publish` checks every open document again, each as a main file, and
+collects the errors by the file they are in — which may be an imported file
+that is not open. It then sends the lists that differ from what the editor
+shows. `EditorLoader` is the compiler's `Loader` here: an open document wins
+over the file on disk, because it may have unsaved changes.
+
+**Hover, go to definition, signature help** (`analysis.rs`). A check also
+returns what the compiler knows: the parsed modules and
+`resolve::Resolved`. The server keeps it as the document's `Analysis`.
+
+1. The cursor position becomes a byte offset (`LineIndex::offset`), and
+   `word_at` finds the name or path there.
+2. `Resolved::uses` says what that name refers to (`Res`).
+3. `globals` / `locals` give the definition's span; `Resolved::sig` the
+   signature, printed by `Sig::label` from the source text, so types look as
+   they were written. `##` lines above a definition are its documentation.
+
+While the user types, the text usually does not parse. The analysis then
+belongs to an older text whose spans no longer fit, so names are looked up by
+spelling in `Resolved::scopes`. Signature help finds the call by walking over
+the *tokens* before the cursor (`open_call`), since there is no tree to look
+at. Errors in names do not get in the way: `resolve_all` returns what it could
+resolve along with the errors.
 
 ## 12.4 Positions: bytes, characters and UTF-16
 
@@ -182,7 +211,7 @@ as soon as a line contains non-ASCII text:
 
 `LineIndex` (`tooling/lsp/src/line_index.rs`) stores each line's start
 offset, finds a line by binary search, then walks the characters of that line
-adding `char::len_utf16`. It is a separate type from `SourceMap::line_col`
+adding `char::len_utf16`. It is a separate type from `SourceFile::line_col`
 because that one counts characters, 1-based, for humans. (LSP 3.17 lets
 client and server negotiate UTF-8 positions instead, but VS Code only
 speaks UTF-16.)
@@ -213,18 +242,15 @@ The roadmap in [`tooling/lsp/README.md`](../tooling/lsp/README.md) adds one
 capability at a time, each built on a part of the compiler that already
 exists:
 
-- **Navigation** (go to definition, find references, rename, hover, outline)
-  reads `resolve::Resolved`: `uses` lists every name with its span and its
-  target (`Res::Local`/`Res::Global`), `locals` and `globals` hold the
-  definition spans. A request carries a cursor position; `LineIndex::offset`
-  turns it into a byte offset, and the answer is the span of the `Use` that
-  contains it.
+- **More navigation** (find references, rename, outline) reads
+  `resolve::Resolved` like go to definition: `uses` lists every name with its
+  span and its target.
 - **Completion** needs to know which names are in scope *at the cursor*, in a
   file that is half-typed and usually broken — the reason parser error
   recovery (chapter 4) matters so much for tooling.
 - **Semantic tokens** let the server colour tokens with resolver knowledge
   (parameter vs global vs built-in), layered over the TextMate colours.
-- **Multiple files** (imports) bring incremental recomputation: re-checking
+- **Many open files** bring incremental recomputation: re-checking
   only what an edit affects. Libraries such as `salsa` (used by
   rust-analyzer) do this by memoising compiler queries.
 - **Debugging** uses a sibling protocol, the **Debug Adapter Protocol**

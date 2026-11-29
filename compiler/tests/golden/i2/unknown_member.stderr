@@ -1,0 +1,43 @@
+error[E0503]: `int` has no `prase`
+   ╭─[ unknown_member.vl:1:12 ]
+   │
+ 1 │ print(int::prase("1"))
+   │            ──┬──  
+   │              ╰──── not found
+   │ 
+   │ Help: did you mean `int::parse`?
+───╯
+error[E0503]: `int` has no `round`
+   ╭─[ unknown_member.vl:2:12 ]
+   │
+ 2 │ print(int::round(1.5))
+   │            ──┬──  
+   │              ╰──── not found
+   │ 
+   │ Help: `int` has: parse, is
+───╯
+error[E0503]: `list` has no `len`
+   ╭─[ unknown_member.vl:3:13 ]
+   │
+ 3 │ print(list::len([1]))
+   │             ─┬─  
+   │              ╰─── not found
+   │ 
+   │ Help: `len` is a method: write `x->len(…)`
+───╯
+error[E0503]: `err` has no `of`
+   ╭─[ unknown_member.vl:4:12 ]
+   │
+ 4 │ print(err::of(1))
+   │            ─┬  
+   │             ╰── not found
+   │ 
+   │ Help: nothing is defined under `err::` yet
+───╯
+error[E0503]: `int` has no type `value`
+   ╭─[ unknown_member.vl:5:13 ]
+   │
+ 5 │ let x: int::value = 1
+   │             ──┬──  
+   │               ╰──── not a type
+───╯

@@ -49,7 +49,7 @@
 //! | add an optimisation (constant folding…)     | `FuncState::expr` (see the `-<literal>` fold)    |
 //! | change register limits                      | `MAX_REGS`, `FuncState::alloc`                   |
 //! | change debug info for locals (debugger, D3)  | `FuncState::declare_local`, `close_locals`        |
-//! | change annotation checks (M10)              | `lower_type`, `FuncState::check_annotation` (`CHECKTYPE`, E0401), `Proto::ret_type` in `compile_function` |
+//! | change annotation checks (M10)              | `Types::lower`, `FuncState::check_annotation` (`CHECKTYPE`, E0401), `Proto::ret_type` in `compile_function` |
 //!
 //! ## Functions and calls (M4)
 //!
@@ -92,20 +92,23 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use valo_vm::chunk::{
-    Const, GlobalDesc, GlobalKind, LocalInfo, NativeId, Program, Proto, SrcSpan, Type, TypeCheck,
-    UpvalDesc, UpvalSrc,
+    Const, FileDesc, GlobalDesc, GlobalKind, LocalInfo, NativeId, Program, Proto, SrcSpan, Type,
+    TypeCheck, TypeId, UpvalDesc, UpvalSrc,
 };
 use valo_vm::opcode::{Instr, MAX_SJ, MIN_SJ, OpCode};
 use valo_vm::value::Value;
-use valo_vm::vm::find_mismatch;
 
 use crate::ast::{
-    self, Arg, BinOp, Binding, CmpLink, CmpOp, Expr, ExprKind, Item, Lambda, LambdaOrigin, LogicOp,
-    NodeId, Param, StrPart, TypeExpr, TypeKind, UnaryOp,
+    Arg, BinOp, Binding, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Item, Lambda,
+    LambdaOrigin, LogicOp, Match, NodeId, Param, Pattern, PatternKind, SELF, StrPart, TypeDef,
+    TypeExpr, UnaryOp,
 };
 use crate::diagnostic::Diagnostic;
-use crate::resolve::{BindingId, CaptureFrom, GlobalId, GlobalSlot, Res, Resolved, Slot};
+use crate::modules::Module;
+use crate::pattern::{always_taken, is_irrefutable};
+use crate::resolve::{BindingId, CaptureFrom, Family, GlobalId, GlobalSlot, Res, Resolved, Slot};
 use crate::span::{SourceMap, Span};
+use crate::types::{literal_mismatch, literal_value};
 
 /// Code generation options.
 #[derive(Debug, Clone, Copy, Default)]
@@ -114,93 +117,30 @@ pub struct Options {
     pub echo: bool,
 }
 
-/// Compile a parsed and resolved program into the `<main>` prototype.
-///
-/// `<main>` first creates every top-level fn (`CLOSURE` + `SETGLOBAL`,
-/// hoisting, plan D4). Then every top-level expression is evaluated into a
-/// temporary (and echoed with `--echo`); every top-level `let` stores its
-/// value into a global slot (`SETGLOBAL`). The program ends with `LOADUNIT`
-/// + `RETURN`.
+/// Compile a parsed and resolved program: one prototype per module
+/// (`compile_module`), in the same order.
 pub fn compile(
-    program: &ast::Program,
+    modules: &[Module],
     resolved: &Resolved,
     sm: &SourceMap,
     opts: Options,
 ) -> Result<Program, Vec<Diagnostic>> {
-    let mut fs = FuncState::new("<main>", Span::new(0, 0), resolved, sm);
+    let mut protos = Vec::new();
     let mut diags = Vec::new();
-    for item in &program.items {
-        let Item::Fn(d) = item else { continue };
-        let child = match compile_function(
-            &d.name,
-            d.name_span,
-            &d.params,
-            d.ret.as_ref(),
-            &d.body,
-            resolved,
-            sm,
-        ) {
-            Ok(p) => p,
-            Err(ds) => {
-                diags.extend(ds);
-                continue;
-            }
-        };
-        let Some(Some(Res::Global(g))) = resolved.lets.get(&d.id).copied() else {
-            // A duplicate fn (E0207) has no slot; resolution failed anyway.
-            continue;
-        };
-        let k = fs.child(child, d.name_span);
-        let r = fs.alloc(d.name_span);
-        fs.emit(Instr::abx(OpCode::CLOSURE, r, k), d.name_span);
-        let bx = fs.global_index(g, d.name_span);
-        fs.emit(Instr::abx(OpCode::SETGLOBAL, r, bx), d.name_span);
-        fs.free_to(r);
-    }
-    // EXTEND: new `Item` kinds (def, ...) get arms here.
-    for item in &program.items {
-        match item {
-            // Already created by the prologue above.
-            Item::Fn(_) => {}
-            Item::Expr(e) => {
-                let dst = fs.alloc(e.span);
-                fs.expr(e, dst);
-                if opts.echo {
-                    fs.emit(Instr::abc(OpCode::ECHO, dst, 0, 0), e.span);
-                }
-                // An `Err` must not be dropped silently at the top level
-                // (Q23): the lenient `TRY` (C=1) passes every other value.
-                fs.emit(Instr::abc(OpCode::TRY, dst, dst, 1), e.span);
-                fs.free_to(dst);
-            }
-            Item::Let(b) => {
-                let tmp = fs.alloc(b.init.span);
-                fs.let_init(b, tmp);
-                // `let _ = …` has no slot: the value is evaluated and
-                // discarded. (Top-level `let`s are never locals.)
-                if let Some(Res::Global(g)) = resolved.lets.get(&b.id).copied().flatten() {
-                    let bx = fs.global_index(g, b.name_span);
-                    fs.emit(Instr::abx(OpCode::SETGLOBAL, tmp, bx), b.name_span);
-                }
-                fs.free_to(tmp);
-            }
+    for m in modules {
+        match compile_module(m, resolved, sm, opts) {
+            Ok(p) => protos.push(Rc::new(p)),
+            Err(ds) => diags.extend(ds),
         }
     }
-    let end = Span::new(sm.text.len(), sm.text.len());
-    let r = fs.alloc(end);
-    fs.emit(Instr::abc(OpCode::LOADUNIT, r, 0, 0), end);
-    fs.emit(Instr::abc(OpCode::RETURN, r, 0, 0), end);
-    let main = fs.finish();
-    let main = match main {
-        Ok(m) if diags.is_empty() => m,
-        Ok(_) => return Err(diags),
-        Err(ds) => {
-            diags.extend(ds);
-            return Err(diags);
-        }
-    };
+    if !diags.is_empty() {
+        return Err(diags);
+    }
+    // The main file comes last.
+    let main = protos.pop().expect("a program has a main file");
     Ok(Program {
-        main: Rc::new(main),
+        inits: protos,
+        main,
         globals: resolved
             .globals
             .iter()
@@ -212,9 +152,243 @@ pub fn compile(
                 },
             })
             .collect(),
-        source_name: sm.name.as_str().into(),
-        line_starts: sm.line_starts.clone(),
+        types: resolved.types.clone(),
+        files: sm
+            .files()
+            .iter()
+            .map(|f| FileDesc {
+                name: f.name.as_str().into(),
+                base: f.base,
+                std: f.std,
+                line_starts: f.line_starts.clone(),
+            })
+            .collect(),
     })
+}
+
+/// Compile the top level of one file: `<main>`, or `<module json>` for an
+/// imported one.
+///
+/// It first creates every top-level fn and constructor (`CLOSURE` + `SETGLOBAL`, hoisting,
+/// plan D4). Then every top-level expression is evaluated into a temporary
+/// (and echoed with `--echo`); every top-level `let` stores its value into a
+/// global slot (`SETGLOBAL`). It ends with `LOADUNIT` + `RETURN`.
+fn compile_module(
+    m: &Module,
+    resolved: &Resolved,
+    sm: &SourceMap,
+    opts: Options,
+) -> Result<Proto, Vec<Diagnostic>> {
+    let file = &sm.files()[m.file];
+    let start = Span::new(file.base as usize, file.base as usize);
+    let name = match &m.name {
+        Some(n) => format!("<module {n}>"),
+        None => "<main>".to_string(),
+    };
+    let mut fs = FuncState::new(&name, start, resolved, sm);
+    let mut diags = Vec::new();
+    for item in &m.program.items {
+        if let Item::Def(d) = item {
+            if let Err(ds) = fs.constructor(d) {
+                diags.extend(ds);
+            }
+            for f in &d.methods {
+                if let Err(ds) = fs.top_level_fn(f) {
+                    diags.extend(ds);
+                }
+            }
+        }
+        let Item::Fn(d) = item else { continue };
+        if d.overload.is_some() {
+            continue; // compiled with the first member of its family
+        }
+        if let Some(family) = resolved.families.get(&d.id) {
+            let r = compile_family(m, d, family, &mut fs, resolved, sm);
+            if let Err(ds) = r {
+                diags.extend(ds);
+            }
+            continue;
+        }
+        if let Err(ds) = fs.top_level_fn(d) {
+            diags.extend(ds);
+        }
+    }
+    // EXTEND: new `Item` kinds get arms here.
+    for item in &m.program.items {
+        match item {
+            // Already created by the prologue above.
+            Item::Fn(_) | Item::Def(_) => {}
+            Item::Expr(e) => {
+                let dst = fs.alloc(e.span);
+                fs.expr(e, dst);
+                if opts.echo {
+                    fs.emit(Instr::abc(OpCode::ECHO, dst, 0, 0), e.span);
+                }
+                // An `err` must not be dropped silently at the top level
+                // (Q23): the lenient `TRY` (C=1) passes every other value.
+                fs.emit(Instr::abc(OpCode::TRY, dst, dst, 1), e.span);
+                fs.free_to(dst);
+            }
+            Item::Let(b) => {
+                let tmp = fs.alloc(b.init.span);
+                fs.let_init(b, &m.qualified(&b.name), tmp);
+                // `let _ = …` has no slot: the value is evaluated and
+                // discarded. (Top-level `let`s are never locals.)
+                if let Some(Res::Global(g)) = resolved.lets.get(&b.id).copied().flatten() {
+                    let bx = fs.global_index(g, b.name_span);
+                    fs.emit(Instr::abx(OpCode::SETGLOBAL, tmp, bx), b.name_span);
+                }
+                fs.free_to(tmp);
+            }
+        }
+    }
+    let end = Span::new(file.end() as usize, file.end() as usize);
+    let r = fs.alloc(end);
+    fs.emit(Instr::abc(OpCode::LOADUNIT, r, 0, 0), end);
+    fs.emit(Instr::abc(OpCode::RETURN, r, 0, 0), end);
+    match fs.finish() {
+        Ok(p) if diags.is_empty() => Ok(p),
+        Ok(_) => Err(diags),
+        Err(ds) => {
+            diags.extend(ds);
+            Err(diags)
+        }
+    }
+}
+
+/// Compile an overload family (O1): `CLOSURE` for every member, then for the
+/// dispatcher, which captures the members and goes into the family's global
+/// slot. (The members need no slots of their own.)
+///
+/// The dispatcher of `add(a: int, b: int)` / `add(a: float, b: float)`:
+///
+/// ```text
+///   ISTYPE   0 0     ; a: int?  then skip the jump
+///   JMP      to 7
+///   ISTYPE   1 1     ; b: int?
+///   JMP      to 7
+///   GETUPVAL 2 0     ; the first member
+///   MOVE …; TAILCALL 2 2
+///   …                ; pc 7: the same for float
+///   NOMATCH  0 2     ; R0209
+/// ```
+///
+/// Parameters the caller omitted hold `Missing`, which is passed on, so the
+/// member's own prologue computes its default.
+fn compile_family(
+    m: &Module,
+    first: &FnDef,
+    family: &Family,
+    fs: &mut FuncState,
+    resolved: &Resolved,
+    sm: &SourceMap,
+) -> Result<(), Vec<Diagnostic>> {
+    let name = m.qualified(&first.name);
+    let span = first.name_span;
+    let defs: Vec<&FnDef> = family
+        .members
+        .iter()
+        .filter_map(|id| {
+            m.program.items.iter().find_map(|i| match i {
+                Item::Fn(d) if d.id == *id => Some(d),
+                _ => None,
+            })
+        })
+        .collect();
+    let Some(Some(Res::Global(g))) = resolved.lets.get(&first.id).copied() else {
+        return Ok(());
+    };
+    let mut diags = Vec::new();
+    let mut regs = Vec::new();
+    for d in &defs {
+        match compile_function(
+            &name,
+            d.name_span,
+            &d.params,
+            d.ret.as_ref(),
+            &d.body,
+            resolved,
+            sm,
+        ) {
+            Ok(p) => {
+                let k = fs.child(p, d.name_span);
+                let r = fs.alloc(d.name_span);
+                fs.emit(Instr::abx(OpCode::CLOSURE, r, k), d.name_span);
+                regs.push(r);
+            }
+            Err(ds) => diags.extend(ds),
+        }
+    }
+    if !diags.is_empty() {
+        return Err(diags);
+    }
+    let mut ds = FuncState::new(&name, span, resolved, sm);
+    for p in &first.params {
+        ds.alloc(p.span);
+    }
+    let arity = first.params.len().min(255) as u8;
+    let required: Vec<usize> = (0..first.params.len())
+        .filter(|&i| first.params[i].default.is_none())
+        .collect();
+    ds.proto.arity = arity;
+    ds.proto.required = required.len().min(255) as u8;
+    ds.proto.overloads = resolved
+        .sig(Res::Global(g))
+        .map(|s| &s.overloads[..])
+        .unwrap_or_default()
+        .iter()
+        .map(|&i| resolved.sigs[i].label(&name, sm).0.into())
+        .collect();
+    ds.proto.upvals = regs
+        .iter()
+        .map(|&r| UpvalDesc {
+            src: UpvalSrc::Reg(r),
+            // Not a variable of the user: hidden in the debugger.
+            name: format!("${}", first.name).into(),
+        })
+        .collect();
+    for &c in &family.order {
+        let mut next = Vec::new();
+        for &i in &required {
+            let p = &defs[c].params[i];
+            let types = resolved.types();
+            let ty = p.ann.as_ref().map_or(Type::Any, |t| types.lower(t));
+            let ty = ty.outer(types.table);
+            if ty.accepts_all() {
+                continue;
+            }
+            let k = ds.check(ty, &p.name, span);
+            ds.emit(Instr::abx(OpCode::ISTYPE, i as u8, k), span);
+            next.push(ds.emit_jmp(span));
+        }
+        let base = ds.alloc(span);
+        let Ok(c) = u8::try_from(c) else {
+            return Err(vec![Diagnostic::new(
+                "E0301",
+                "too many members in an overload family (max 256)",
+                span,
+            )]);
+        };
+        ds.emit(Instr::abc(OpCode::GETUPVAL, base, c, 0), span);
+        for i in 0..arity {
+            let r = ds.alloc(span);
+            ds.emit(Instr::abc(OpCode::MOVE, r, i, 0), span);
+        }
+        ds.emit(Instr::abc(OpCode::TAILCALL, base, arity, 0), span);
+        ds.free_to(base);
+        for at in next {
+            ds.patch_here(at);
+        }
+    }
+    let n = ds.proto.required;
+    ds.emit(Instr::abc(OpCode::NOMATCH, 0, n, 0), span);
+    let k = fs.child(ds.finish()?, span);
+    let r = fs.alloc(span);
+    fs.emit(Instr::abx(OpCode::CLOSURE, r, k), span);
+    let bx = fs.global_index(g, span);
+    fs.emit(Instr::abx(OpCode::SETGLOBAL, r, bx), span);
+    fs.free_to(regs.first().copied().unwrap_or(r));
+    Ok(())
 }
 
 /// Compile one function (a `fn`, a local `fn` or a lambda) into its own
@@ -243,31 +417,10 @@ fn compile_function(
         .filter(|p| p.default.is_none())
         .count()
         .min(255) as u8;
-    // Prologue (M4b): a parameter the caller omitted holds `Missing`;
-    // compute its default into its own register. Defaults run in order, so
-    // each may use the parameters before it.
-    //     JMPIFSET p +n     ; passed: skip the default
-    //     <default → Rp>    ; n instructions
-    for (i, p) in params.iter().enumerate() {
-        let Some(default) = &p.default else { continue };
-        let at = fs.proto.code.len();
-        fs.emit(Instr::asbx(OpCode::JMPIFSET, i as u8, 0), p.span);
-        fs.expr(default, i as u8);
-        fs.patch_sbx(at);
-    }
-    // Annotation checks (M10), after the defaults so that those are checked
-    // too. In the callee, so calls through a value are covered as well.
-    for (i, p) in params.iter().enumerate() {
-        if let Some(ann) = &p.ann {
-            let what = format!("parameter {} of {name}", p.name);
-            let span = Span::new(p.span.start as usize, ann.span.end as usize);
-            // A literal default is checked now (E0401); the runtime check
-            // stays, for the values callers pass.
-            fs.check_literal(ann, &what, p.default.as_ref());
-            fs.check_annotation(ann, &what, i as u8, span);
-        }
-    }
-    fs.proto.ret_type = ret.map(lower_type).filter(|t| !t.accepts_all());
+    fs.prologue(params, "parameter", name);
+    fs.proto.ret_type = ret
+        .map(|t| resolved.types().lower(t))
+        .filter(|t| !t.accepts_all());
     let dst = fs.alloc(body.span);
     // The body is in tail position: a call there becomes TAILCALL (M5).
     fs.expr_at(body, dst, true);
@@ -275,9 +428,56 @@ fn compile_function(
     fs.finish()
 }
 
+/// The constructor of a record (C1): a function whose parameters are the
+/// fields, checked like the parameters of a fn. Calls always pass a value (or
+/// `Missing`) for every field, so all of them count as required. The
+/// constructor of a class (C2) has one parameter, the value it wraps.
+fn compile_constructor(
+    name: &str,
+    d: &TypeDef,
+    fields: &[Param],
+    id: TypeId,
+    resolved: &Resolved,
+    sm: &SourceMap,
+) -> Result<Proto, Vec<Diagnostic>> {
+    let mut fs = FuncState::new(name, d.name_span, resolved, sm);
+    for p in fields {
+        let r = fs.alloc(p.span);
+        if let Some(Some(Res::Local(b))) = resolved.lets.get(&p.id).copied() {
+            fs.declare_local(b, r);
+        }
+    }
+    fs.proto.arity = fields.len().min(255) as u8;
+    fs.proto.required = fs.proto.arity;
+    let what = match d.body {
+        DefBody::Record(_) => "field",
+        _ => "parameter",
+    };
+    fs.prologue(fields, what, name);
+    let Ok(bx) = u16::try_from(id.0) else {
+        return Err(vec![Diagnostic::new(
+            "E0301",
+            "too many types (max 65536)",
+            d.name_span,
+        )]);
+    };
+    let dst = fs.alloc(d.name_span);
+    fs.emit(Instr::abx(OpCode::NEWOBJ, dst, bx), d.name_span);
+    fs.emit(Instr::abc(OpCode::RETURN, dst, 0, 0), d.name_span);
+    fs.finish()
+}
+
+/// What a call calls.
+enum Callee<'e> {
+    /// A function value.
+    Value(&'e Expr),
+    /// A method of this receiver (C2).
+    Method(&'e Expr, &'e str),
+}
+
 /// Per-function compilation state (Lua `FuncState`). One per function being
 /// compiled (`compile` for `<main>`, `compile_function` for each fn and
-/// lambda).
+/// lambda, `compile_constructor` for each record).
 // RUST: `'r` ties the borrowed resolver output to the FuncState's lifetime.
 struct FuncState<'r> {
     /// Name resolution results (which slot each name refers to).
@@ -310,83 +510,43 @@ enum ConstKey {
 /// Registers are 8-bit operands.
 const MAX_REGS: u16 = 255;
 
-/// The checkable form of an annotation (M10). The resolver has already
-/// rejected unknown names (E0402), wrong type-argument counts (E0403) and
-/// dict/tuple types (E0009, until M8b), so every other name here is a type
-/// variable. `T | none | none` flattens to `T | none`; the error type of
-/// `T ! E` is not checked (MVP).
-fn lower_type(t: &TypeExpr) -> Type {
-    match &t.kind {
-        TypeKind::Unit => Type::Unit,
-        TypeKind::Name(n) => match n.as_str() {
-            "int" => Type::Int,
-            "float" => Type::Float,
-            "bool" => Type::Bool,
-            "str" => Type::Str,
-            "none" => Type::None,
-            "any" => Type::Any,
-            // The error type of `T ! error` is not checked in the MVP; a
-            // `Var` checks nothing and keeps the name for messages.
-            "error" => Type::Var("error".into()),
-            var => Type::Var(var.into()),
-        },
-        TypeKind::Generic(n, args) if n == "list" && args.len() == 1 => {
-            Type::List(Box::new(lower_type(&args[0])))
-        }
-        TypeKind::Generic(..) | TypeKind::Tuple(_) => Type::Any,
-        TypeKind::Union(a, b) => {
-            let mut members: Vec<Type> = Vec::new();
-            for side in [lower_type(a), lower_type(b)] {
-                let parts = match side {
-                    Type::Union(ts) => ts,
-                    t => vec![t],
-                };
-                for t in parts {
-                    if !members.contains(&t) {
-                        members.push(t);
-                    }
-                }
-            }
-            if members.iter().any(Type::accepts_all) {
-                Type::Any
-            } else {
-                Type::Union(members)
-            }
-        }
-        TypeKind::Result(a, b) => Type::Result(Box::new(lower_type(a)), Box::new(lower_type(b))),
-        TypeKind::Fn(params, ret) => Type::Fn(
-            params.iter().map(lower_type).collect(),
-            Box::new(lower_type(ret)),
-        ),
-    }
-}
-
-/// The value of a literal initialiser (`3`, `-2.5`, `"a"`, `none`, `()`,
-/// `true`), for the compile-time annotation check E0401.
-fn literal_value(e: &Expr) -> Option<Value> {
-    Some(match &e.kind {
-        ExprKind::Int(n) => Value::Int(*n),
-        ExprKind::Float(x) => Value::Float(*x),
-        ExprKind::Bool(b) => Value::Bool(*b),
-        ExprKind::Str(s) => Value::Str(s.as_str().into()),
-        ExprKind::None => Value::None,
-        ExprKind::Unit => Value::Unit,
-        ExprKind::Unary {
-            op: UnaryOp::Neg,
-            operand,
-        } => match &operand.kind {
-            ExprKind::Int(n) => Value::Int(n.checked_neg()?),
-            ExprKind::Float(x) => Value::Float(-x),
-            _ => return None,
-        },
-        _ => return None,
-    })
-}
-
 /// `LocalInfo::end_pc` of a local whose scope has not ended yet.
 const OPEN: u32 = u32::MAX;
 
 impl<'r> FuncState<'r> {
+    /// The code before the body (M4b): a parameter (`what`: or field) that the
+    /// caller omitted holds `Missing`; compute its default into its own
+    /// register. Defaults run in order, so each may use the parameters before
+    /// it.
+    ///
+    /// ```text
+    /// JMPIFSET p +n     ; passed: skip the default
+    /// <default → Rp>    ; n instructions
+    /// ```
+    ///
+    /// Then the annotation checks (M10), so that defaults are checked too. In
+    /// the callee, so calls through a value are covered as well.
+    fn prologue(&mut self, params: &[Param], what: &str, name: &str) {
+        for (i, p) in params.iter().enumerate() {
+            let Some(default) = &p.default else { continue };
+            let at = self.proto.code.len();
+            self.emit(Instr::asbx(OpCode::JMPIFSET, i as u8, 0), p.span);
+            self.expr(default, i as u8);
+            self.patch_sbx(at);
+        }
+        for (i, p) in params.iter().enumerate() {
+            // (`self` is of the right type: that is how the method was found.)
+            if let Some(ann) = p.ann.as_ref().filter(|_| p.name != SELF) {
+                let what = format!("{what} {} of {name}", p.name);
+                let span = Span::new(p.span.start as usize, ann.span.end as usize);
+                // A literal default is checked now (E0401); the runtime check
+                // stays, for the values callers pass.
+                self.check_literal(ann, &what, p.default.as_ref());
+                self.check_annotation(ann, &what, i as u8, span);
+            }
+        }
+    }
+
     fn new(name: &str, def_span: Span, resolved: &'r Resolved, sm: &'r SourceMap) -> FuncState<'r> {
         FuncState {
             resolved,
@@ -406,6 +566,8 @@ impl<'r> FuncState<'r> {
                 upvals: Vec::new(),
                 checks: Vec::new(),
                 ret_type: None,
+                overloads: Vec::new(),
+                is_method: false,
             },
             free_reg: 0,
             max_reg: 0,
@@ -648,12 +810,20 @@ impl<'r> FuncState<'r> {
                 callee,
                 args,
                 piped,
-            } => self.call(e, callee, args, *piped, dst, true),
+            } => self.call(e, &Callee::Value(callee), args, *piped, dst, true),
+            ExprKind::MethodCall {
+                recv,
+                name,
+                args,
+                piped,
+                ..
+            } => self.call(e, &Callee::Method(recv, name), args, *piped, dst, true),
             ExprKind::If {
                 cond,
                 then_br,
                 else_br,
             } => self.if_expr(e, cond, then_br, else_br, dst, true),
+            ExprKind::Match(m) => self.match_expr(e, m, dst, true),
             ExprKind::Block(items) => self.block(items, dst, true),
             _ => self.expr(e, dst),
         }
@@ -673,9 +843,16 @@ impl<'r> FuncState<'r> {
                 callee,
                 args,
                 piped,
-            } => self.call(e, callee, args, *piped, dst, false),
+            } => self.call(e, &Callee::Value(callee), args, *piped, dst, false),
+            ExprKind::MethodCall {
+                recv,
+                name,
+                args,
+                piped,
+                ..
+            } => self.call(e, &Callee::Method(recv, name), args, *piped, dst, false),
             ExprKind::Pipe { .. } => unreachable!("pipes are removed by desugar.rs"),
-            ExprKind::Name(_) => self.name(e, dst),
+            ExprKind::Name(_) | ExprKind::Path(_) => self.name(e, dst),
             ExprKind::Unary {
                 op: UnaryOp::Neg,
                 operand,
@@ -724,18 +901,42 @@ impl<'r> FuncState<'r> {
                 then_br,
                 else_br,
             } => self.if_expr(e, cond, then_br, else_br, dst, false),
+            ExprKind::Match(m) => self.match_expr(e, m, dst, false),
             ExprKind::Block(items) => self.block(items, dst, false),
             ExprKind::Assert(inner) => self.assert(inner, dst),
             ExprKind::Lambda(l) => self.lambda(e, l, None, dst),
             ExprKind::Str(text) => self.load_str(text, dst, e.span),
             ExprKind::None => self.emit(Instr::abc(OpCode::LOADNONE, dst, 0, 0), e.span),
-            // `e?` (D26): unwrap an Ok, or return the Err from this function.
+            // `e?` (D26): unwrap an ok, or return the err from this function.
             ExprKind::Try(inner) => {
                 self.expr(inner, dst);
                 self.emit(Instr::abc(OpCode::TRY, dst, dst, 0), e.span);
             }
             ExprKind::Interp(parts) => self.interp(parts, dst, e.span),
-            ExprKind::List(items) => self.list(items, dst, e.span),
+            ExprKind::List(items) => {
+                self.sequence(OpCode::NEWLIST, items.iter(), dst, e.span);
+            }
+            ExprKind::Tuple(items) => {
+                self.sequence(OpCode::NEWTUPLE, items.iter(), dst, e.span);
+            }
+            ExprKind::Dict(entries) => {
+                let items = entries.iter().flat_map(|(k, v)| [k, v]);
+                self.sequence(OpCode::NEWDICT, items, dst, e.span);
+            }
+            // `d.key` (C0). The span excludes parentheses around the whole:
+            // an error (R0401) shows its source text as the access path.
+            ExprKind::Field {
+                base,
+                name,
+                name_span,
+            } => {
+                self.expr(base, dst);
+                let k = self.constant(Const::Str(name.as_str().into()), *name_span);
+                self.emit(
+                    Instr::abx(OpCode::GETFIELD, dst, k),
+                    base.span.to(*name_span),
+                );
+            }
             // `xs[i]` (M8): the base into dst, the index into a temporary.
             // The span is the whole expression: an index error (R0401)
             // names the access path from its source text.
@@ -755,31 +956,48 @@ impl<'r> FuncState<'r> {
         }
     }
 
-    /// A list literal (M8): the elements into consecutive registers, then
-    /// one `NEWLIST dst base n` (at most 255 elements, E0301).
-    fn list(&mut self, items: &[Expr], dst: u8, span: Span) {
+    /// A list (M8), tuple or dict literal (C0): the values into consecutive
+    /// registers, then one `NEWLIST dst base n` (E0301 if they do not fit:
+    /// at most 255 values; a dict entry is two).
+    fn sequence<'e>(
+        &mut self,
+        op: OpCode,
+        items: impl Iterator<Item = &'e Expr>,
+        dst: u8,
+        span: Span,
+    ) {
+        let items: Vec<&Expr> = items.collect();
+        // Values per element: a dict's are a key and a value.
+        let per = if op == OpCode::NEWDICT { 2 } else { 1 };
         if items.len() > MAX_REGS as usize {
             if !self.diags.iter().any(|d| d.code == "E0301") {
+                let (what, help) = match op {
+                    OpCode::NEWLIST => ("list", "join several shorter lists with `+`"),
+                    OpCode::NEWTUPLE => ("tuple", "use a list, or tuples inside a tuple"),
+                    _ => (
+                        "dict",
+                        "build it from a list of pairs: dict([(key, value), …] + […])",
+                    ),
+                };
+                let max = MAX_REGS as usize / per;
                 self.diags.push(
                     Diagnostic::new(
                         "E0301",
-                        "list literal has too many elements (max 255)",
+                        format!("{what} literal has too many elements (max {max})"),
                         span,
                     )
-                    .help("join several shorter lists with `+`"),
+                    .help(help),
                 );
             }
             return;
         }
         let base = self.free_reg as u8;
+        let n = (items.len() / per) as u8;
         for x in items {
             let r = self.alloc(x.span);
             self.expr(x, r);
         }
-        self.emit(
-            Instr::abc(OpCode::NEWLIST, dst, base, items.len() as u8),
-            span,
-        );
+        self.emit(Instr::abc(op, dst, base, n), span);
         self.free_to(base);
     }
 
@@ -823,15 +1041,16 @@ impl<'r> FuncState<'r> {
 
     /// The initialiser of `let b`: a lambda written there is named after
     /// the binding (plan D23).
-    fn let_init(&mut self, b: &Binding, dst: u8) {
+    /// `shown`: the binding's name in traces (`json::limit`).
+    fn let_init(&mut self, b: &Binding, shown: &str, dst: u8) {
         match &b.init.kind {
             ExprKind::Lambda(l) if l.origin == LambdaOrigin::Source => {
-                self.lambda(&b.init, l, Some(&b.name), dst)
+                self.lambda(&b.init, l, Some(shown), dst)
             }
             _ => self.expr(&b.init, dst),
         }
         if let Some(ann) = &b.ann {
-            let what = format!("binding {}", b.name);
+            let what = format!("binding {shown}");
             // A literal is fully checked at compile time.
             if !self.check_literal(ann, &what, Some(&b.init)) {
                 self.check_annotation(ann, &what, dst, b.init.span);
@@ -845,20 +1064,8 @@ impl<'r> FuncState<'r> {
         let Some((e, v)) = init.and_then(|e| Some((e, literal_value(e)?))) else {
             return false;
         };
-        let ty = lower_type(ann);
-        let mut path = Vec::new();
-        if let Some(bad) = find_mismatch(&v, &ty, &mut path) {
-            let d = Diagnostic::new(
-                "E0401",
-                format!("{what}: expected {ty}, got {}", bad.describe()),
-                e.span,
-            )
-            .label(format!("this is {}", bad.type_name()))
-            .with(ann.span, "annotation");
-            self.diags.push(match (&ty, &v) {
-                (Type::Float, Value::Int(n)) => d.help(format!("write it as a float: {n}.0")),
-                _ => d,
-            });
+        if let Some(d) = literal_mismatch(&v, e.span, ann, what, self.resolved.types()) {
+            self.diags.push(d.with(ann.span, "annotation"));
         }
         true
     }
@@ -866,23 +1073,29 @@ impl<'r> FuncState<'r> {
     /// Check register `r` against annotation `ann` at run time (M10):
     /// `CHECKTYPE r k`, or nothing for `any` / a type variable.
     fn check_annotation(&mut self, ann: &TypeExpr, what: &str, r: u8, span: Span) {
-        let ty = lower_type(ann);
+        let ty = self.resolved.types().lower(ann);
         if ty.accepts_all() {
             return;
         }
+        let k = self.check(ty, what, span);
+        self.emit(Instr::abx(OpCode::CHECKTYPE, r, k), span);
+    }
+
+    /// Add an entry to the type checks (`CHECKTYPE` / `ISTYPE` operand).
+    fn check(&mut self, ty: Type, what: &str, span: Span) -> u16 {
         let Ok(k) = u16::try_from(self.proto.checks.len()) else {
             self.diags.push(Diagnostic::new(
                 "E0301",
                 "too many type checks in one function",
                 span,
             ));
-            return;
+            return 0;
         };
         self.proto.checks.push(TypeCheck {
             ty,
             what: what.into(),
         });
-        self.emit(Instr::abx(OpCode::CHECKTYPE, r, k), span);
+        k
     }
 
     /// A lambda: compile its body as a function, then `CLOSURE` into `dst`.
@@ -943,21 +1156,33 @@ impl<'r> FuncState<'r> {
     fn call(
         &mut self,
         e: &Expr,
-        callee: &Expr,
+        callee: &Callee<'_>,
         args: &[Arg],
         piped: Option<usize>,
         dst: u8,
         tail: bool,
     ) {
+        let callee_span = match callee {
+            Callee::Value(x) | Callee::Method(x, _) => x.span,
+        };
         // Reuse dst as the window base when it is the topmost register.
         let base = if u16::from(dst) + 1 == self.free_reg {
             dst
         } else {
-            self.alloc(callee.span)
+            self.alloc(callee_span)
+        };
+        // A method: its `self` is the first argument.
+        let receiver = match callee {
+            Callee::Method(x, _) => Some(self.alloc(x.span)),
+            Callee::Value(_) => None,
         };
         // reg_of[i] = register of args[i]; `missing` = slots with no argument.
         let mut reg_of: Vec<Option<u8>> = vec![None; args.len()];
         let mut missing = Vec::new();
+        // Fields taken from a spread `**d`: their index and register.
+        let mut from_spread = Vec::new();
+        let mut from_spread_field = 0;
+        let mut spread = None;
         let nslots = match self.resolved.calls.get(&e.id) {
             Some(plan) => {
                 for slot in &plan.slots {
@@ -965,8 +1190,11 @@ impl<'r> FuncState<'r> {
                     match *slot {
                         Slot::Arg(i) => reg_of[i] = Some(r),
                         Slot::Missing => missing.push(r),
+                        Slot::Spread => from_spread.push((from_spread_field, r)),
                     }
+                    from_spread_field += 1;
                 }
+                spread = plan.spread;
                 plan.slots.len()
             }
             None => {
@@ -976,19 +1204,55 @@ impl<'r> FuncState<'r> {
                 args.len()
             }
         };
+        // The spread record itself, above the window.
+        if let Some((i, _)) = spread {
+            reg_of[i] = Some(self.alloc(arg_span(&args[i])));
+        }
         let piped = piped.filter(|&k| k < args.len());
         if let Some(k) = piped {
             if let (Some(x), Some(r)) = (arg_value(&args[k]), reg_of[k]) {
                 self.expr(x, r);
             }
         }
-        self.expr(callee, base);
+        match callee {
+            Callee::Value(x) => self.expr(x, base),
+            Callee::Method(recv, name) => {
+                let r = receiver.unwrap_or(base);
+                self.expr(recv, r);
+                match self.resolved.methods.get(&e.id) {
+                    Some(g) => {
+                        let bx = self.global_index(*g, e.span);
+                        self.emit(Instr::abx(OpCode::GETGLOBAL, base, bx), e.span);
+                    }
+                    None => {
+                        let k = self.constant(Const::Str((*name).into()), e.span);
+                        self.emit(Instr::abx(OpCode::METHOD, base, k), e.span);
+                    }
+                }
+            }
+        }
+        let nslots = nslots + usize::from(receiver.is_some());
         for (i, (a, r)) in args.iter().zip(&reg_of).enumerate() {
             if Some(i) == piped {
                 continue;
             }
             if let (Some(x), Some(r)) = (arg_value(a), *r) {
                 self.expr(x, r);
+            }
+            if let (Some((s, id)), Some(r)) = (spread, *r) {
+                if s == i {
+                    self.check_spread(id, r, arg_span(a));
+                }
+            }
+        }
+        if let Some((s, id)) = spread {
+            let own = self.resolved.types[id.0 as usize].body.own();
+            let names = Rc::clone(own.expect("the constructor of a record"));
+            let (record, span) = (reg_of[s].unwrap_or(0), arg_span(&args[s]));
+            for (field, r) in from_spread {
+                let k = self.constant(Const::Str(Rc::clone(&names.fields[field])), span);
+                self.emit(Instr::abc(OpCode::MOVE, r, record, 0), span);
+                self.emit(Instr::abx(OpCode::GETFIELD, r, k), span);
             }
         }
         for r in missing {
@@ -1009,6 +1273,61 @@ impl<'r> FuncState<'r> {
         }
     }
 
+    /// Register `r`, the argument of `**`, must be a record of type `id`.
+    fn check_spread(&mut self, id: TypeId, r: u8, span: Span) {
+        let ty = self.resolved.types().named(id);
+        let what = format!("`**` in {ty}(…)");
+        let k = self.check(ty, &what, span);
+        self.emit(Instr::abx(OpCode::CHECKTYPE, r, k), span);
+    }
+
+    /// Create a top-level fn or a method, and store it in its global slot.
+    fn top_level_fn(&mut self, d: &FnDef) -> Result<(), Vec<Diagnostic>> {
+        let Some(Some(Res::Global(g))) = self.resolved.lets.get(&d.id).copied() else {
+            return Ok(()); // defined twice (E0207): resolution failed anyway
+        };
+        let resolved = self.resolved;
+        let mut proto = compile_function(
+            &resolved.globals[g.0 as usize].name,
+            d.name_span,
+            &d.params,
+            d.ret.as_ref(),
+            &d.body,
+            resolved,
+            self.sm,
+        )?;
+        proto.is_method = d.is_method();
+        self.global_fn(proto, g, d.name_span);
+        Ok(())
+    }
+
+    /// `CLOSURE` + `SETGLOBAL`.
+    fn global_fn(&mut self, proto: Proto, g: GlobalId, span: Span) {
+        let k = self.child(proto, span);
+        let r = self.alloc(span);
+        self.emit(Instr::abx(OpCode::CLOSURE, r, k), span);
+        let bx = self.global_index(g, span);
+        self.emit(Instr::abx(OpCode::SETGLOBAL, r, bx), span);
+        self.free_to(r);
+    }
+
+    /// Create the constructor of a type, and store it in its global slot.
+    fn constructor(&mut self, d: &TypeDef) -> Result<(), Vec<Diagnostic>> {
+        let Some(params) = d.body.params() else {
+            return Ok(());
+        };
+        let Some(Some(Res::Global(g))) = self.resolved.lets.get(&d.id).copied() else {
+            return Ok(()); // defined twice: an error already
+        };
+        let Some(id) = self.resolved.sig(Res::Global(g)).and_then(|s| s.makes) else {
+            return Ok(());
+        };
+        let name = self.resolved.globals[g.0 as usize].name.as_str();
+        let proto = compile_constructor(name, d, params, id, self.resolved, self.sm)?;
+        self.global_fn(proto, g, d.name_span);
+        Ok(())
+    }
+
     /// Indented block: each `let` gets the next free register for the rest
     /// of the block; the last expression goes into `dst`; then every
     /// register the block allocated is released, so the next block reuses
@@ -1025,6 +1344,7 @@ impl<'r> FuncState<'r> {
                     self.expr(e, tmp);
                     self.free_to(tmp);
                 }
+                Item::Def(_) => unreachable!("only at the top level"),
                 // A local fn (S21): a closure in the next register, bound
                 // like a `let` for the rest of the block.
                 Item::Fn(d) => {
@@ -1048,7 +1368,7 @@ impl<'r> FuncState<'r> {
                 }
                 Item::Let(b) => {
                     let r = self.alloc(b.init.span);
-                    self.let_init(b, r);
+                    self.let_init(b, &b.name, r);
                     match self.resolved.lets.get(&b.id).copied().flatten() {
                         Some(Res::Local(id)) => self.declare_local(id, r),
                         // `let _ = …`: evaluated, then dropped.
@@ -1089,6 +1409,159 @@ impl<'r> FuncState<'r> {
         self.patch_here(to_else);
         self.expr_at(else_br, dst, tail);
         self.patch_here(to_end);
+    }
+
+    /// A `match` (O2): the subjects into registers, then one arm after the
+    /// other. Every test of an arm is followed by a jump to the next arm,
+    /// which the test skips if it succeeds.
+    ///
+    /// ```text
+    /// match r:                r → R1
+    ///     ok(n: int) ~> n     UNPACK R2 R1 0; JMP next     R2 = the payload
+    ///                         ISTYPE R2 int;  JMP next     n is R2
+    ///                         MOVE dst R2;    JMP end
+    ///     x if x == 0 ~> …    (x is R1) guard → tmp; TEST tmp 0; JMP next
+    ///                         …
+    ///                         NOMATCH R1 1 1               R0210
+    /// end:
+    /// ```
+    ///
+    /// A name needs no code: it is another name for the register that holds
+    /// the matched value or payload.
+    fn match_expr(&mut self, e: &Expr, m: &Match, dst: u8, tail: bool) {
+        let mark = self.free_reg;
+        let regs: Vec<u8> = m.subjects.iter().map(|s| self.subject(s)).collect();
+        let mut to_end = Vec::new();
+        // Nothing follows a last arm that takes every value.
+        let types = self.resolved.types();
+        let total = m.arms.last().is_some_and(|a| always_taken(a, types));
+        for (i, arm) in m.arms.iter().enumerate() {
+            let arm_mark = self.free_reg;
+            let first_local = self.proto.locals.len();
+            let mut next = Vec::new();
+            for (p, &r) in arm.patterns.iter().zip(&regs) {
+                self.pattern(p, r, &mut next);
+            }
+            if let Some(g) = &arm.guard {
+                let tmp = self.alloc(g.span);
+                self.expr(g, tmp);
+                self.emit(Instr::abc(OpCode::TEST, tmp, 0, 0), g.span);
+                next.push(self.emit_jmp(g.span));
+                self.free_to(tmp);
+            }
+            self.expr_at(&arm.body, dst, tail);
+            if !(total && i + 1 == m.arms.len()) {
+                to_end.push(self.emit_jmp(e.span));
+            }
+            self.close_locals(first_local);
+            self.free_to(arm_mark as u8);
+            for at in next {
+                self.patch_here(at);
+            }
+        }
+        if !total {
+            // `NOMATCH` reports a run of registers: a single subject, or the
+            // parameters of a fn, are one.
+            let run = regs.windows(2).all(|w| w[1] == w[0].wrapping_add(1));
+            let base = match regs.first() {
+                Some(&first) if run => first,
+                _ => {
+                    let base = self.free_reg as u8;
+                    for &r in &regs {
+                        let copy = self.alloc(e.span);
+                        self.emit(Instr::abc(OpCode::MOVE, copy, r, 0), e.span);
+                    }
+                    base
+                }
+            };
+            // The error is about the subjects.
+            let spans = m.subjects.iter().map(|s| s.span);
+            let span = spans.reduce(Span::to).unwrap_or(e.span);
+            let n = regs.len().min(255) as u8;
+            let what = if m.clauses { 2 } else { 1 };
+            self.emit(Instr::abc(OpCode::NOMATCH, base, n, what), span);
+        }
+        for at in to_end {
+            self.patch_here(at);
+        }
+        self.free_to(mark as u8);
+    }
+
+    /// The register of a matched value: a local's own register, else a new
+    /// one. (Locals never change, so no copy is needed.)
+    fn subject(&mut self, s: &Expr) -> u8 {
+        if let (ExprKind::Name(_), Some(Res::Local(b))) =
+            (&s.kind, self.resolved.names.get(&s.id).copied())
+        {
+            if let Some(&r) = self.locals.get(&b) {
+                return r;
+            }
+        }
+        let r = self.alloc(s.span);
+        self.expr(s, r);
+        r
+    }
+
+    /// Test the value in register `r` against a pattern and bind its names;
+    /// `next` collects the jumps taken when it does not fit.
+    fn pattern(&mut self, p: &Pattern, r: u8, next: &mut Vec<usize>) {
+        match &p.kind {
+            PatternKind::Wild | PatternKind::Bind(_) => {}
+            PatternKind::Type { ty, .. } => {
+                if !is_irrefutable(p, self.resolved.types()) {
+                    self.type_test(self.resolved.types().lower(ty), r, p.span, next);
+                }
+            }
+            PatternKind::Literal(lit) => self.literal_test(lit, r, next),
+            PatternKind::Ok(inner) | PatternKind::Err(inner) => {
+                let payload = self.alloc(inner.span);
+                let is_err = u8::from(matches!(p.kind, PatternKind::Err(_)));
+                self.emit(Instr::abc(OpCode::UNPACK, payload, r, is_err), p.span);
+                next.push(self.emit_jmp(p.span));
+                self.pattern(inner, payload, next);
+            }
+        }
+        if let Some(Some(Res::Local(b))) = self.resolved.lets.get(&p.id).copied() {
+            self.declare_local(b, r);
+        }
+    }
+
+    /// `ISTYPE`, and the jump it skips on success.
+    fn type_test(&mut self, ty: Type, r: u8, span: Span, next: &mut Vec<usize>) {
+        let k = self.check(ty, "pattern", span);
+        self.emit(Instr::abx(OpCode::ISTYPE, r, k), span);
+        next.push(self.emit_jmp(span));
+    }
+
+    /// Whether `R[r]` equals a literal. The type is tested first, because
+    /// `EQ` of two different types is an error (R0201).
+    fn literal_test(&mut self, lit: &Expr, r: u8, next: &mut Vec<usize>) {
+        let ty = match literal_value(lit) {
+            Some(Value::Int(_)) => Type::Int,
+            Some(Value::Float(_)) => Type::Float,
+            Some(Value::Bool(_)) => Type::Bool,
+            Some(Value::Str(_)) => Type::Str,
+            Some(Value::None) => Type::None,
+            _ => Type::Unit,
+        };
+        self.type_test(ty, r, lit.span, next);
+        match &lit.kind {
+            // The only value of its type.
+            ExprKind::None | ExprKind::Unit => {}
+            // `TEST r B` skips the jump if `R[r]` is not `B`.
+            ExprKind::Bool(b) => {
+                self.emit(Instr::abc(OpCode::TEST, r, u8::from(!b), 0), lit.span);
+                next.push(self.emit_jmp(lit.span));
+            }
+            _ => {
+                let tmp = self.alloc(lit.span);
+                self.expr(lit, tmp);
+                self.emit(Instr::abc(OpCode::EQ, tmp, r, tmp), lit.span);
+                self.emit(Instr::abc(OpCode::TEST, tmp, 0, 0), lit.span);
+                next.push(self.emit_jmp(lit.span));
+                self.free_to(tmp);
+            }
+        }
     }
 
     /// Short circuit: `a and b` = if a then b else false; `a or b` = if a
@@ -1203,6 +1676,7 @@ impl<'r> FuncState<'r> {
 fn arg_value(a: &Arg) -> Option<&Expr> {
     match a {
         Arg::Positional(x) | Arg::Keyword { value: x, .. } => Some(x),
+        Arg::Spread { value, .. } => Some(value),
         Arg::Placeholder(_) => None,
     }
 }
@@ -1211,7 +1685,7 @@ fn arg_value(a: &Arg) -> Option<&Expr> {
 fn arg_span(a: &Arg) -> Span {
     match a {
         Arg::Positional(x) | Arg::Keyword { value: x, .. } => x.span,
-        Arg::Placeholder(s) => *s,
+        Arg::Placeholder(s) | Arg::Spread { span: s, .. } => *s,
     }
 }
 
@@ -1263,6 +1737,29 @@ mod tests {
     fn chain_logic_assert() {
         insta::assert_snapshot!(disasm(
             "let x = 3\n0 < x <= 10\nx > 1 and x\nx > 1 or false\nassert x * 2 == 6\nassert not false"
+        ));
+    }
+
+    // Snapshot: src/snapshots/valo_compiler__codegen__tests__overload_dispatcher.snap
+    #[test]
+    fn overload_dispatcher() {
+        // The more specific member (int) is tried first; `any` needs no test;
+        // the omitted `k` is passed on.
+        insta::assert_snapshot!(disasm(
+            "fn f(x: any, k: int = 1) -> int = k\n\
+             overload fn f(x: int | none, k: int = 2) -> int = k\nf(3)"
+        ));
+    }
+
+    // Snapshot: src/snapshots/valo_compiler__codegen__tests__match_arms.snap
+    #[test]
+    fn match_arms() {
+        // `x` is matched in its own register; `n` is the payload's; the last
+        // arm of `f` needs no NOMATCH; both calls are tail calls.
+        insta::assert_snapshot!(disasm(
+            "fn f(x: any) -> any\n    match x:\n        1 ~> f(2)\n        true ~> 0\n        \
+             ok(n: int) if n > 0 ~> f(n)\n        none ~> 1\n        y ~> y\n\
+             match f(1):\n    \"a\" ~> 1\n    _: int ~> 2"
         ));
     }
 
@@ -1327,7 +1824,7 @@ mod tests {
     fn two_functions() {
         insta::assert_snapshot!(disasm(
             "print(sq(3) + add(1, sq(2)))\nfn sq(x: int) -> int = x * x\n\
-             fn add(a: int, b: int) -> int:\n    let s = a + b\n    s\n\
+             fn add(a: int, b: int) -> int\n    let s = a + b\n    s\n\
              let r = 5 |> add(1)\nr |> print"
         ));
     }
@@ -1349,7 +1846,7 @@ mod tests {
         // `mid` captures `a` from a register of `outer`; the lambda captures
         // `a` from `mid`'s captures, `b` from a register and `mid` itself.
         insta::assert_snapshot!(disasm(
-            "fn outer(a: int) -> int:\n    fn mid(b: int) -> int:\n        \
+            "fn outer(a: int) -> int\n    fn mid(b: int) -> int\n        \
              let f = c => a + b + c + mid(0)\n        f(1)\n    mid(10)"
         ));
     }
@@ -1385,13 +1882,43 @@ mod tests {
         ));
     }
 
+    // Snapshot: src/snapshots/valo_compiler__codegen__tests__dicts.snap
+    #[test]
+    fn dicts() {
+        insta::assert_snapshot!(disasm(
+            "let cfg: any = {\"port\": 22}\ncfg.port\n(1, {}, cfg[\"a\"].b)"
+        ));
+    }
+
+    // Snapshot: src/snapshots/valo_compiler__codegen__tests__records.snap
+    #[test]
+    fn records() {
+        // A default, a check per field; a copy reads the other fields.
+        insta::assert_snapshot!(disasm(
+            "def disk as\n    host: str\n    mount: any = \"/\"\n    used: size\ndef size as int\n\
+             let d = disk(used=1, host=\"nas\")\ndisk(**d, used=2)"
+        ));
+    }
+
+    // Snapshot: src/snapshots/valo_compiler__codegen__tests__methods.snap
+    #[test]
+    fn methods() {
+        // A known receiver: GETGLOBAL, no check of `self`. A wrapped one or an
+        // unknown one: METHOD. Both in tail position too.
+        insta::assert_snapshot!(disasm(
+            "def a as\n    x: int\n    fn f(n: int, k: int = 1) -> int = self->f(n + self.x)\n\
+             def b as a\n    fn g() -> int = self->f(2, k=3)\n\
+             fn h(y: any) -> any = y->f(1)\nlet p = 5 |> a(x=1)->f(_)"
+        ));
+    }
+
     // Snapshot: src/snapshots/valo_compiler__codegen__tests__tail_calls.snap
     #[test]
     fn tail_calls() {
         // Tail calls in both branches and at the end of a block; the call in
         // `1 + loop(...)` and the calls in <main> are not tail calls.
         insta::assert_snapshot!(disasm(
-            "fn loop(n: int, acc: int) -> int:\n    if n == 0: acc\n    elif n < 0: loop(-n, acc)\n    \
+            "fn loop(n: int, acc: int) -> int\n    if n == 0: acc\n    elif n < 0: loop(-n, acc)\n    \
              else:\n        let m = n - 1\n        loop(m, acc + 1)\n\
              fn g(n: int) -> int = 1 + loop(n, 0)\nprint(g(3))"
         ));

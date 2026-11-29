@@ -1,0 +1,33 @@
+# A method `str` without required parameters says how a value is shown.
+def vec as
+    x: int
+    y: int
+    fn str(sep: str = " ") -> str = "<{self.x}{sep}{self.y}>"
+def shape as
+    at: vec
+    name: str
+def tag as str
+    fn str() -> str = "#{self->trim()}"
+def tags as list[tag]
+    fn first() -> tag = self[0]
+let v = vec(x=1, y=2)
+print(v)
+print(v->str(sep=","))
+print("v = {v}, {v}")
+print(str(v) + "!")
+# Also inside other values.
+print([v, v])
+print((v,))
+print({"k": v})
+print([ok(v), err(v)])
+print(shape(at=v, name="a"))
+print(tags([tag("x")]))
+print(map([v], str))
+print([tag("x"), "y"])
+print(str([v])->len())
+# No hook: `str` needs an argument.
+def money as
+    n: int
+    fn str(unit: str) -> str = "{self.n}{unit}"
+print(money(n=3))
+print(money(n=3)->str("$"))

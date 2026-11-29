@@ -1,0 +1,10 @@
+error[R0206]: str->split() expects a str, got int (1)
+   ╭─[ method_args.vl:1:33 ]
+   │
+ 1 │ fn f(x: any, sep: any) -> any = x->split(sep)
+   │                                 ──────┬──────  
+   │                                       ╰──────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: f      at method_args.vl:1:33
+  1: <main> at method_args.vl:3:7

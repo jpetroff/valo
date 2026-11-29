@@ -68,7 +68,7 @@ main
  └─ run(path, echo, trace_exec, dump)
      ├─ load(path)            unreadable → "error: cannot read …", exit 64
      ├─ dump_text(...)        optional, to stderr
-     ├─ compile_source(...)   Err(diags) → report(): render to stderr, exit 2
+     ├─ compile_program(...)  Err(diags) → report(): render to stderr, exit 2
      └─ Vm::new(&mut StdHost, ..).run(&program)
                               Err(e) → render_runtime to stderr, exit 1
                               Ok     → exit 0
@@ -80,15 +80,23 @@ exit code for usage errors is 2, which valo reserves for compile errors.
 ## 9.4 The library/binary split
 
 `main.rs` is thin on purpose. The real work is in the library
-(`valo_compiler::compile_source`, `parse_source`, `lexer::lex`, …), which
+(`valo_compiler::compile_program`, `parse_source`, `lexer::lex`, …), which
 tests and future tools (a REPL, a language server, `valo-vm`) can call
 directly.
 
 ```rust
 // compiler/src/lib.rs
-pub fn parse_source(sm: &SourceMap) -> Result<ast::Program, Vec<Diagnostic>>
-pub fn compile_source(sm: &SourceMap, opts: CompileOptions) -> Result<Program, Vec<Diagnostic>>
+pub fn parse_source(sm: &SourceMap) -> Result<ast::Program, Vec<Diagnostic>>   // the main file
+pub fn compile_program(sm: &mut SourceMap, main_key: &str, loader: &dyn Loader,
+                       opts: CompileOptions) -> Result<Program, Vec<Diagnostic>>   // + imports
+pub fn compile_modules(modules: &[Module], sm: &SourceMap,
+                       opts: CompileOptions) -> Result<Program, Vec<Diagnostic>>   // already loaded
+pub fn compile_source(sm: &SourceMap, opts: CompileOptions) -> Result<Program, Vec<Diagnostic>> // one file
 ```
+
+`main.rs` reads the main file itself (unreadable: exit 64); the compiler reads
+the imported ones (unreadable: E0501, exit 2). `--dump tokens` and `ast` show
+the main file, `resolved` and `bytecode` the whole program.
 
 ## 9.5 valo-vm
 

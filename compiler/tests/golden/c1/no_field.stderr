@@ -1,0 +1,10 @@
+error[R0401]: d.hots: disk has no field `hots`
+   ╭─[ no_field.vl:5:7 ]
+   │
+ 5 │ print(d.hots)
+   │       ───┬──  
+   │          ╰──── no such field
+───╯
+  help: did you mean `host`?
+stack trace (most recent call first):
+  0: <main> at no_field.vl:5:7

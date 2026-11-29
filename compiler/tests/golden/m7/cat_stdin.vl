@@ -1,6 +1,8 @@
-# Number the lines of standard input until read_line() returns none.
-fn loop(n: int) -> ():
-    let line = read_line()
+# Number the lines of standard input until io::read_line() returns none.
+import io
+
+fn loop(n: int) -> ()
+    let line = io::read_line()
     if line == none: ()
     else:
         print("{n}: {line}")

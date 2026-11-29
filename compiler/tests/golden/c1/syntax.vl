@@ -1,0 +1,20 @@
+def a
+def b as
+def c as int | float
+    fn m() -> int = 1
+def d as
+    | up(host: str)
+    | down
+def e as circle(r: float) | none
+def f[T] as list[T]
+def g as
+    x: int
+    y
+def h as
+    fn m() -> int = 1
+def i as
+    x = 1
+fn f() -> int
+    def inner as int
+    1
+pub 1

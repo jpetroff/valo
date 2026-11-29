@@ -70,7 +70,7 @@ pub struct Program { pub items: Vec<Item>, pub next_id: u32 }  // the whole file
 pub enum Item {
     Expr(Expr),                                     // an expression line
     Let(Binding),                                   // let name (: type)? = init
-    Fn(FnDef),                                      // fn name(params) -> type: body
+    Fn(FnDef),                                      // fn name(params) -> type = body / block
 }
 pub struct Binding { pub id: NodeId, pub name: String, pub name_span: Span,
                      pub ann: Option<TypeExpr>, pub init: Expr }
@@ -98,14 +98,25 @@ pub enum ExprKind {
     None, Try(Box<Expr>),                                             // none, e? (M7)
     List(Vec<Expr>), Index { base: Box<Expr>, index: Box<Expr> },     // [a, b], xs[i] (M8)
     In { op_span: Span, item: Box<Expr>, coll: Box<Expr>, negated: bool }, // x (not) in xs
-    Comprehension { elem: Box<Expr>, clauses: Vec<Clause> },          // [e for x in xs if c]
+    Comprehension { key: Option<Box<Expr>>, elem: Box<Expr>, clauses: Vec<Clause> }, // [e for x in xs if c]
+    Tuple(Vec<Expr>), Dict(Vec<(Expr, Expr)>),                        // (a, b), {k: v} (C0)
+    Field { base: Box<Expr>, name: String, name_span: Span },         // d.key (C0)
     Builtin(u16),                                                     // made by desugar.rs only
 }
 pub struct CmpLink { pub op: CmpOp, pub op_span: Span, pub rhs: Expr }
 ```
 
+A `def` (C1) is an `Item::Def(TypeDef)`, only at the top level: an alias holds a
+`TypeExpr`, a record its fields as `Param`s, because its constructor is a function
+with these parameters. A class (C2) has one, the value it wraps. Methods are
+`FnDef`s whose first parameter is `self`, put there by the parser; because `self`
+is a keyword, no other parameter can have this name. The name of a method may be
+an operator (C3, `operator_name`). `x->f(a)` is
+`ExprKind::MethodCall`; `desugar.rs` treats it like a call in pipes and partials.
+`Arg::Spread` is the `**d` of a constructor call.
+
 Type annotations have their own small tree, `TypeExpr` (`int`, `list[int]`,
-`int | none`, `T ! error`, `(int, int) -> int`, tuples, `()`); it is printed
+`int | none`, `T ! err`, `(int, int) -> int`, tuples, `()`); it is printed
 as S-expressions too (`(list int)`, `(! (| int none) error)`).
 
 - Children are `Box<Expr>`: a heap pointer, needed because `Expr` contains
@@ -147,7 +158,8 @@ program := ( NEWLINE | DEDENT | item )* EOF                    Parser::program
 item    := ( let_binding | fn_def | expr ) ( NEWLINE | EOF )   Parser::item
 let_binding := 'let' NAME ( ':' type )? '=' expr               Parser::let_binding
 fn_def  := 'fn' NAME ( '[' NAME, … ']' )? '(' params ')' ( '->' type )?
-           ( ':' branch | '=' expr | '=' NEWLINE INDENT expr DEDENT )   Parser::fn_def
+           ( '=' expr | '=' NEWLINE INDENT expr DEDENT | NEWLINE INDENT block )
+                                                               Parser::fn_def
 param   := NAME ( ':' type )? ( '=' expr )?                    Parser::params
 ```
 
@@ -158,7 +170,14 @@ Every parameter and the return type need an annotation (syntax.md S13). A
 missing one is reported as E0410 but parsing goes on, so one run lists all of
 them. Trailing commas are allowed in parameter and argument lists.
 
-An `INDENT` that no `:` opened is an error: "E0101 unexpected indentation".
+A `fn` block body has no `:`: the header line ends and the indented block
+follows. A `:` after the header is E0101 ("`fn` bodies do not use `:`"; the
+`:` is reserved for a future meaning), reported and then skipped so the body
+below is still parsed. A header with no body at all is E0101 ("expected `=`
+or an indented body").
+
+An `INDENT` that nothing opened (no `:`, `=>`, `=` or `fn` header before it)
+is an error: "E0101 unexpected indentation".
 
 Type annotations use one function per precedence level, the
 recursive-descent version of the Pratt table: `type_expr` (`->`,
@@ -208,9 +227,10 @@ source, so they never clash with yours.
 built-ins: `[e for x in xs if c]` → `map(filter(xs, x => c), x => e)`, and
 every further `for` nests the chain inside `flat_map`
 (`[e for x in a for y in b]` → `flat_map(a, x => map(b, y => e))`), so a
-later clause sees the earlier variables. `x in xs` → `contains(xs, x)`
-(with `x` evaluated first, like a piped value), `x not in xs` →
-`not contains(xs, x)`. The built-ins are referenced as
+later clause sees the earlier variables. `{k: v for …}` → `dict` of the list
+of tuples `(k, v)` (C0). `x in xs` → a call of the native
+`list->contains` (with `x` evaluated first, like a piped value), which takes every
+collection; `x not in xs` → `not` of it. The built-ins are referenced as
 `ExprKind::Builtin(id)` — a slot number, not a name — so `let map = …` in
 your program cannot change what a comprehension does. The generated lambdas
 are named `<comprehension@line:col>` in stack traces; a `?` directly inside
@@ -219,7 +239,8 @@ one would only leave that hidden lambda, so the resolver rejects it (E0208).
 `Parser::prefix` handles what can *start* an expression: a literal (`Int`,
 `Float`, `true`, `false`, `()`), a name, prefix `-` (parses its operand with
 `expr(30)`), `not` (with `expr(7)`), `(` (parses an expression with `expr(0)`
-and expects `)`), `if`, `assert` and lambdas.
+and expects `)`; a `,` instead makes it a tuple), `[`, `{`, `if`, `assert` and
+lambdas.
 
 **Lambdas** (S3, M6) need a little lookahead. `x =>` is a name followed by
 `=>`. For `(`, `paren_lambda_ahead` scans the tokens to the matching `)`
@@ -261,9 +282,18 @@ table at comparison level (`x + 1 in xs` is `(x + 1) in xs`; `not x in xs` is
 `not (x in xs)`), but unlike Python they do not chain: `a < b in c` and
 `a in b == c` are E0101 asking for parentheses.
 
+**Tuples, dicts and `.key`** (C0). `(` starts a lambda, a group or a tuple:
+the lambda is found by the scan above, and a group whose expression is followed
+by `,` is a tuple (`Parser::tuple`), so `(1,)` is one and `(1)` is not. `{` starts
+a dict (`Parser::dict`): entries `key: value`; a `for` after the first entry makes
+it a comprehension. `.name` is a postfix row like `[`; the name may be a keyword
+(`Parser::field_name`), because nothing else can follow a `.`.
+
 ```text
 [x * 2 for x in xs if x > 0]   →   (comp (* x 2) (for x xs) (if (> x 0)))
 rows[i][j + 1]                 →   (index (index rows i) (+ j 1))
+cfg.server.port                →   (. (. cfg server) port)
+{"a": 1, k: (2,)}              →   (dict "a": 1 k: (tuple 2))
 ```
 
 **Comparison chains.** When the loop meets a comparison operator it calls
@@ -349,10 +379,38 @@ pass overflow the stack.
 ### Constructs of later milestones
 
 The parser recognises tokens that are valid valo but not implemented yet —
-`.`, `{`, `match`, `def`, `import` — and reports
+`.`, `{`, `def` — and reports
 `E0009 … is not supported yet` instead of a confusing "unexpected token".
 These checks are in `Parser::prefix` (things that start an expression) and in
 the operator table of `Parser::expr` (things that follow one).
+
+### Modules
+
+File: [`compiler/src/modules.rs`](../compiler/src/modules.rs)
+
+`import` lines come first in a file and are kept apart from the items
+(`ast::Program::imports`). The lexer has no token for `./lib/json`;
+`Parser::import_path` joins `.` `/` `lib` `/` `json` if they touch.
+
+`modules::load` starts at the main file and follows the imports depth first:
+
+```text
+visit(file):  parse + desugar
+              mark it Active, push it on the stack
+              for each import:  Done → reuse   Active → E0502 (a cycle)
+                                new  → load the text, add it to the SourceMap, visit
+              pop, append to the list, mark it Done
+```
+
+Appending *after* the imports gives **dependency order** (a topological sort):
+every module comes after the ones it imports, the main file last. The later
+stages just go through the list. All files number their `NodeId`s from one
+counter, so one `Resolved` serves the whole program.
+
+A file's identity is its canonical path (`Located::key`), so `./a` and
+`../lib/a` can be one module; `Located::name` is what messages show. Where
+text comes from is behind the trait `Loader`: `DiskLoader` for the command
+line and the debugger, the editor's unsaved buffers in the language server.
 
 ## 4.4 Error recovery
 
@@ -385,7 +443,7 @@ the next line.
 | E0105 | expression nested too deeply | 150 nested parentheses |
 | E0410 | missing parameter or return annotation | `fn f(x) -> int = x` |
 | E0423 | required parameter after a defaulted one | `fn f(a: int = 1, b: int) -> int = b` |
-| E0009 | valid syntax, not supported yet | `[1, 2]`, `x.y` |
+| E0009 | valid syntax, not supported yet | `[x for (x, y) in ps]`, `def disk as …` |
 
 ## 4.5 Where to change things
 
@@ -395,9 +453,10 @@ the next line.
 | change precedence | the numbers in `Parser::expr` / `PREFIX_NEG_BP` |
 | new expression start (lambdas, strings) | new `ExprKind` variant + arm in `Parser::prefix` |
 | postfix forms (`.field`, `?`) | a row in the `Parser::expr` table with a high `l_bp`, like calls (`Infix::Call`, `call_args`) |
+| import syntax | `Parser::import`, `import_path`; what an import finds: `modules.rs` |
 | new statements (`def`) | `Parser::item`: dispatch on the first token, as for `let` and `fn` |
 | type annotation syntax | `type_expr` → `type_result` → `type_union` → `type_primary` (one function per precedence level) |
-| a construct with an indented body | after its `:`, call `branch` (or `block` directly), as `fn_def` does |
+| a construct with an indented body | after its `:`, call `branch` (as `if_block_rest` does), or check for `NEWLINE INDENT` and call `block` directly (as `fn_def` does) |
 | a new rewrite of syntax into simpler syntax | `desugar.rs` |
 
 ## 4.6 Exercises

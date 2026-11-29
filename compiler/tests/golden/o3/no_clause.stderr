@@ -1,0 +1,12 @@
+error[R0210]: no clause of sign accepts (int (-1))
+   ╭─[ no_clause.vl:1:9 ]
+   │
+ 1 │ fn sign(n: int, why: str = "w") -> str
+   │         ┬  
+   │         ╰── no pattern matches
+───╯
+  help: add a clause for it, or one with `_` for every other value
+stack trace (most recent call first):
+  0: sign   at no_clause.vl:1:9
+  1: go     at no_clause.vl:5:13
+  2: <main> at no_clause.vl:8:7

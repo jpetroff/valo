@@ -1,0 +1,14 @@
+error[R0209]: no overload of add accepts (float (1.5), int (2))
+   ╭─[ no_match.vl:1:4 ]
+   │
+ 1 │ fn add(a: int, b: int) -> int = a + b
+   │    ─┬─  
+   │     ╰─── no overload matches
+───╯
+  candidates:
+    add(a: int, b: int) -> int
+    add(a: float, b: float) -> float
+stack trace (most recent call first):
+  0: add    at no_match.vl:1:4
+  1: sum3   at no_match.vl:5:13
+  2: <main> at no_match.vl:8:7

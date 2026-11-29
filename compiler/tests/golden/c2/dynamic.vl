@@ -1,0 +1,15 @@
+# Found through the value when the type is not known.
+def cat as
+    name: str
+    fn say(loud: bool = false) -> str = if loud then "MEOW" else "meow"
+def dog as
+    name: str
+    fn say(loud: bool = false) -> str = "woof"
+fn sound(x: cat | dog) -> str = x->say()
+print([sound(cat(name="a")), sound(dog(name="b"))])
+print(map([cat(name="a"), dog(name="b")], x => x->say()))
+fn loop(x: any, n: int) -> str = if n == 0 then x->say() else loop(x, n - 1)
+print(loop(dog(name="z"), 100000))
+fn try_say(x: any) -> str ! err = ok(x->say())
+print(try_say(cat(name="q"))?)
+print(map([cat(name="a"), 5], x => x->say()))

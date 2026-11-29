@@ -1,0 +1,10 @@
+error[R0207]: `cat->say` takes 2 arguments but 1 was given
+   ╭─[ arg_count.vl:4:23 ]
+   │
+ 4 │ fn f(x: any) -> any = x->say("you")
+   │                       ──────┬──────  
+   │                             ╰──────── wrong number of arguments
+───╯
+stack trace (most recent call first):
+  0: f      at arg_count.vl:4:23
+  1: <main> at arg_count.vl:5:7

@@ -1,0 +1,6 @@
+fn f(x: int) -> int = x
+overload fn f(x: str) -> int
+    let y: any = x
+    y
+print(f(1))
+print(f("a"))

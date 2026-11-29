@@ -1,0 +1,6 @@
+def vec as
+    x: int
+    fn <(other: vec) -> bool = self.x < other.x
+fn gt(a: any, b: any) -> bool = a > b
+print(gt(vec(x=2), vec(x=1)))
+print(gt(vec(x=2), 1))

@@ -1,0 +1,4 @@
+def p as
+    x: int
+    fn len(unit: str) -> int = 1
+len(p(x=1))

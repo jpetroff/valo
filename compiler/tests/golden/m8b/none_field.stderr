@@ -1,0 +1,9 @@
+error[R0201]: `.port` needs a record or a dict, found none
+   ╭─[ none_field.vl:2:7 ]
+   │
+ 2 │ print(cfg.server.port)
+   │       ───────┬───────  
+   │              ╰───────── not a record or a dict
+───╯
+stack trace (most recent call first):
+  0: <main> at none_field.vl:2:7

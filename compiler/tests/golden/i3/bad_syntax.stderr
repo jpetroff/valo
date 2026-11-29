@@ -1,0 +1,131 @@
+error[E0101]: expected a module, found end of line
+   ╭─[ bad_syntax.vl:1:7 ]
+   │
+ 1 │ import
+   │ ───┬──┬  
+   │    ╰───── import starts here
+   │       │  
+   │       ╰── expected a module here
+   │ 
+   │ Help: write `./lib/json` for a file (relative to this one, without `.vl`), or the name of a standard module
+───╯
+error[E0101]: a module path has no file extension
+   ╭─[ bad_syntax.vl:2:11 ]
+   │
+ 2 │ import ./a.vl
+   │           ┬  
+   │           ╰── unexpected here
+   │ 
+   │ Help: write `./a`; `.vl` is added
+───╯
+error[E0101]: expected end of line, found `/`
+   ╭─[ bad_syntax.vl:3:11 ]
+   │
+ 3 │ import lib/a
+   │           ┬  
+   │           ╰── unexpected here
+   │ 
+   │ Help: the path of a file starts with `./` or `../`
+───╯
+error[E0101]: a module path is not a string
+   ╭─[ bad_syntax.vl:4:8 ]
+   │
+ 4 │ import "a"
+   │ ───┬── ┬  
+   │    ╰────── import starts here
+   │        │  
+   │        ╰── expected a module here
+   │ 
+   │ Help: write `./lib/json` for a file (relative to this one, without `.vl`), or the name of a standard module
+───╯
+error[E0101]: expected a name after `as`, found name `_`
+   ╭─[ bad_syntax.vl:5:15 ]
+   │
+ 5 │ import ./a as _
+   │               ┬  
+   │               ╰── expected a name here
+───╯
+error[E0101]: expected end of line, found `/`
+   ╭─[ bad_syntax.vl:6:14 ]
+   │
+ 6 │ import ./lib / a
+   │              ┬  
+   │              ╰── unexpected here
+───╯
+error[E0101]: `test` is a keyword and cannot name a module
+   ╭─[ bad_syntax.vl:7:8 ]
+   │
+ 7 │ import ./lib/test
+   │        ─────┬────  
+   │             ╰────── needs another name
+   │ 
+   │ Help: write `import ./lib/test as …`
+───╯
+error[E0101]: expected a module, found end of line
+   ╭─[ bad_syntax.vl:8:10 ]
+   │
+ 8 │ import ./
+   │ ───┬──   ┬  
+   │    ╰──────── import starts here
+   │          │  
+   │          ╰── expected a module here
+   │ 
+   │ Help: write `./lib/json` for a file (relative to this one, without `.vl`), or the name of a standard module
+───╯
+error[E0101]: expected a name to import, found `*`
+   ╭─[ bad_syntax.vl:9:17 ]
+   │
+ 9 │ from ./a import *
+   │                 ┬  
+   │                 ╰── expected a name here
+   │ 
+   │ Help: name each import; there is no `import *`
+───╯
+error[E0101]: expected a name to import, found end of line
+    ╭─[ bad_syntax.vl:10:16 ]
+    │
+ 10 │ from ./a import
+    │                ┬  
+    │                ╰── expected a name here
+────╯
+error[E0101]: expected `import`, found end of line
+    ╭─[ bad_syntax.vl:11:9 ]
+    │
+ 11 │ from ./a
+    │         ┬  
+    │         ╰── expected `import` here
+────╯
+error[E0101]: imports come first in the file
+    ╭─[ bad_syntax.vl:13:1 ]
+    │
+ 13 │ import ./late
+    │ ──────┬──────  
+    │       ╰──────── import after other code
+    │ 
+    │ Help: move this line to the top of the file
+────╯
+error[E0101]: imports come first in the file
+    ╭─[ bad_syntax.vl:15:5 ]
+    │
+ 15 │     import ./inner
+    │     ───────┬──────  
+    │            ╰──────── import after other code
+    │ 
+    │ Help: move this line to the top of the file
+────╯
+error[E0101]: expected an expression, found keyword `import`
+    ╭─[ bad_syntax.vl:17:9 ]
+    │
+ 17 │ let x = import
+    │         ───┬──  
+    │            ╰──── expected an expression here
+────╯
+error[E0101]: expected `fn`, `def` or `let` after `pub`, found keyword `import`
+    ╭─[ bad_syntax.vl:18:5 ]
+    │
+ 18 │ pub import ./a
+    │ ─┬─ ───┬──  
+    │  ╰────────── `pub` exports a named item
+    │        │    
+    │        ╰──── expected `fn`, `def` or `let` here
+────╯

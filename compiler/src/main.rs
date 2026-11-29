@@ -48,10 +48,9 @@ use std::process::ExitCode;
 use clap::error::ErrorKind as ClapErrorKind;
 use clap::{Parser, Subcommand, ValueEnum};
 use valo_compiler::diagnostic::{self, ColorChoice, Diagnostic};
+use valo_compiler::modules::{self, DiskLoader};
 use valo_compiler::span::SourceMap;
-use valo_compiler::{
-    CompileOptions, ast, compile_source, lexer, parse_source, resolve, resolve_source,
-};
+use valo_compiler::{CompileOptions, ast, compile_program, lexer, parse_source, resolve};
 use valo_vm::host::{Host, StdHost};
 use valo_vm::vm::{Options as VmOptions, Vm};
 
@@ -186,10 +185,14 @@ fn command(cli: Cli) -> ExitCode {
     }
 }
 
-/// Read the source file; on failure print an error and return exit code 64.
-fn load(path: &Path) -> Result<SourceMap, ExitCode> {
+/// Read the main file and identify it (`Located::key`); on failure print an
+/// error and return exit code 64. Imported files are read by the compiler.
+fn load(path: &Path) -> Result<(SourceMap, String), ExitCode> {
     match std::fs::read_to_string(path) {
-        Ok(text) => Ok(SourceMap::new(path.display().to_string(), text)),
+        Ok(text) => {
+            let at = DiskLoader::locate(path);
+            Ok((SourceMap::new(at.name, text), at.key))
+        }
         Err(e) => {
             eprintln!("error: cannot read {}: {e}", path.display());
             Err(ExitCode::from(EXIT_USAGE))
@@ -203,36 +206,52 @@ fn report(sm: &SourceMap, diags: &[Diagnostic], color: bool) -> ExitCode {
     ExitCode::from(EXIT_COMPILE)
 }
 
-/// Render a dump; `Err` carries the exit code for compile errors.
-fn dump_text(sm: &SourceMap, dump: Dump, echo: bool, color: bool) -> Result<String, ExitCode> {
-    match dump {
+/// Render a dump; `Err` carries the exit code for compile errors. `tokens`
+/// and `ast` show the main file, the others the whole program.
+fn dump_text(
+    sm: &mut SourceMap,
+    key: &str,
+    dump: Dump,
+    echo: bool,
+    color: bool,
+) -> Result<String, ExitCode> {
+    let result = match dump {
         Dump::Tokens => {
-            let lexed = lexer::lex(&sm.text);
-            if !lexed.diags.is_empty() {
-                return Err(report(sm, &lexed.diags, color));
+            let lexed = lexer::lex_file(sm.main());
+            if lexed.diags.is_empty() {
+                Ok(lexer::dump(&lexed.tokens))
+            } else {
+                Err(lexed.diags)
             }
-            Ok(lexer::dump(&lexed.tokens))
         }
-        Dump::Ast => parse_source(sm)
-            .map(|p| ast::dump(&p))
-            .map_err(|d| report(sm, &d, color)),
-        Dump::Resolved => resolve_source(sm)
-            .map(|(_, r)| resolve::dump(&r, sm))
-            .map_err(|d| report(sm, &d, color)),
-        Dump::Bytecode => compile_source(sm, CompileOptions { echo })
-            .map(|p| valo_vm::disasm::disassemble(&p))
-            .map_err(|d| report(sm, &d, color)),
-    }
+        Dump::Ast => parse_source(sm).map(|p| ast::dump(&p)),
+        Dump::Resolved => modules::load(sm, key, &DiskLoader)
+            .and_then(|m| resolve::resolve(&m))
+            .map(|r| resolve::dump(&r, sm)),
+        Dump::Bytecode => {
+            compile(sm, key, CompileOptions { echo }).map(|p| valo_vm::disasm::disassemble(&p))
+        }
+    };
+    result.map_err(|d| report(sm, &d, color))
+}
+
+/// The whole program at `key`: the main file of `sm` and what it imports.
+fn compile(
+    sm: &mut SourceMap,
+    key: &str,
+    opts: CompileOptions,
+) -> Result<valo_vm::chunk::Program, Vec<Diagnostic>> {
+    compile_program(sm, key, &DiskLoader, opts)
 }
 
 /// `valo check`: compile only (or print a dump to stdout).
 fn check(path: &Path, dump: Option<Dump>, color: bool) -> ExitCode {
-    let sm = match load(path) {
-        Ok(sm) => sm,
+    let (mut sm, key) = match load(path) {
+        Ok(loaded) => loaded,
         Err(code) => return code,
     };
     if let Some(d) = dump {
-        return match dump_text(&sm, d, false, color) {
+        return match dump_text(&mut sm, &key, d, false, color) {
             Ok(text) => {
                 print!("{text}");
                 ExitCode::SUCCESS
@@ -240,7 +259,7 @@ fn check(path: &Path, dump: Option<Dump>, color: bool) -> ExitCode {
             Err(code) => code,
         };
     }
-    match compile_source(&sm, CompileOptions::default()) {
+    match compile(&mut sm, &key, CompileOptions::default()) {
         Ok(_) => ExitCode::SUCCESS,
         Err(diags) => report(&sm, &diags, color),
     }
@@ -249,17 +268,18 @@ fn check(path: &Path, dump: Option<Dump>, color: bool) -> ExitCode {
 /// `valo run`: compile, then execute on the VM. Dumps go to stderr so that
 /// stdout contains only the program's own output.
 fn run(path: &Path, echo: bool, trace_exec: bool, dump: Option<Dump>, color: bool) -> ExitCode {
-    let sm = match load(path) {
-        Ok(sm) => sm,
+    let (mut sm, key) = match load(path) {
+        Ok(loaded) => loaded,
         Err(code) => return code,
     };
     if let Some(d) = dump {
-        match dump_text(&sm, d, echo, color) {
+        // A copy: compiling below adds the imported files again.
+        match dump_text(&mut sm.clone(), &key, d, echo, color) {
             Ok(text) => eprint!("{text}"),
             Err(code) => return code,
         }
     }
-    let program = match compile_source(&sm, CompileOptions { echo }) {
+    let program = match compile(&mut sm, &key, CompileOptions { echo }) {
         Ok(p) => p,
         Err(diags) => return report(&sm, &diags, color),
     };

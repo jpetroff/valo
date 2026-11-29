@@ -100,7 +100,7 @@ isJ  |                 sJ (i24, 2's complement)      |    opcode     |
 | INDEX A B C | ABC | R[A] = R[B][R[C]]: List×Int (negative or ≥ len → R0401; no negative indexing in MVP), Dict×key (missing → R0401), Tuple×Int; message carries index/key + len | M8 (Dict/Tuple: M8b) |
 | NEWTUPLE A B C | ABC | R[A] = Tuple(R[B..B+C]) | M8b |
 | NEWDICT A B C | ABC | R[A] = Dict from C key/value pairs at R[B..B+2C] (later duplicate key wins) | M8b |
-| GETFIELD A B C | ABC | R[A] = R[B].K[C] (K[C] = Str field name); type-directed: Dict → key lookup (missing → R0401); later Record → field, Module → export (shared op, S14) | M8b |
+| GETFIELD A Bx | ABx | R[A] = R[A].K[Bx] (Str field name; in place, C0); type-directed: Dict → key lookup (missing → R0401); later Record → field, Module → export (shared op, S14) | M8b |
 | ASSERT A B | ABC | R[A] must be Bool (R0203); if false → R0701; B=1: R[A+1], R[A+2] hold lhs/rhs of a top-level comparison for the message | M3 |
 | LOADMISSING A | ABC | R[A] = Missing (internal sentinel: omitted defaulted arg) | M4b |
 | JMPIFSET A sBx | AsBx | if R[A] != Missing then pc += sBx (skips the param's default-expr code in the callee prologue) | M4b |
@@ -596,7 +596,7 @@ Format per milestone: Goal · Blocks · Tasks (by module) · Opcodes · Data · 
 - Exit: goldens pass.
 - Out of scope: persistent lists (imbl), list patterns, slicing, negative indices, lazy streams, tuples/dicts (M8b), records.
 
-### M8b — Tuples, dicts, `.key` access (stretch; may slip post-MVP)
+### M8b — Tuples, dicts, `.key` access — DONE 2026-11-28 as C0 (notes in `plan-post-mvp.md`)
 
 - Goal: Python-style tuple and dict values for JSON-shaped data; one field-access opcode shared with future records/modules.
 - Blocks: tuple literal (incl. 1-tuple form per S14; lambda/tuple disambiguation by S3 lookahead), dict literal (expression keys, empty dict), index on dict/tuple, `.key` on dicts (identifier-shaped keys), dict comprehension.
@@ -680,6 +680,8 @@ Format per milestone: Goal · Blocks · Tasks (by module) · Opcodes · Data · 
 | M1 before syntax.md is final | partial | VM/codegen via `ProtoBuilder` tests can land; parser waits |
 
 ### Post-MVP (not planned here; listed to keep MVP boundaries sharp)
+
+> CONTINUED in `plan-post-mvp.md` (approved 2026-11-28): imports I0–I4, overloads and core match O1–O3, classes and records C0–C4. It replaces the "Modules/imports (S16)" entry below, takes core `match` from M12 (O2/O3) and records from M13 (C1/C2). M11, M14–M16 and the rest of M12/M13 stay as listed here. Where they differ, `plan-post-mvp.md` wins (e.g. `::` not GETFIELD for modules, `ok`/`err`).
 
 - M11 bytecode files: `postcard` serialization of `Program` with magic+version+source hash, `valo build`, `valo-vm file.vlc`, load-time verifier (jump targets, register < num_regs, const/proto indices) (Q11).
 

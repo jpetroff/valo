@@ -1,0 +1,9 @@
+error[R0201]: cannot compare a(x=1) and b(x=1)
+   ╭─[ compare.vl:6:7 ]
+   │
+ 6 │ print(a(x=1) == b(x=1))
+   │       ────────┬───────  
+   │               ╰───────── wrong operand type
+───╯
+stack trace (most recent call first):
+  0: <main> at compare.vl:6:7

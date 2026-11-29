@@ -12,8 +12,11 @@
 //!                   └──────────── errors: diagnostic.rs (Diagnostic, E#### codes) ───────────┘
 //! ```
 //!
+//! `modules.rs` runs the stages up to desugar for every file of the program;
+//! resolve and codegen see all files at once.
+//!
 //! Each stage returns *all* the errors it found; the pipeline stops after the
-//! first stage that reported any (see `parse_source` and `compile_source`
+//! first stage that reported any (see `parse_source` and `compile_modules`
 //! below), because later stages would only produce confusing follow-up errors.
 //!
 //! ## Map of the crate
@@ -25,8 +28,12 @@
 //! | [`lexer`]         | text → tokens, indentation → INDENT/DEDENT                    | 03-lexical-analysis |
 //! | [`ast`]           | syntax tree (`Program`, `Item`, `Expr`, `BinOp`)              | 04-syntax-analysis |
 //! | [`parser`]        | tokens → AST (recursive descent + Pratt)                     | 04-syntax-analysis |
+//! | [`modules`]       | finds and parses every imported file, dependency order       | 04-syntax-analysis |
 //! | [`desugar`]       | rewrites pipes into calls                                    | 04-syntax-analysis |
 //! | [`resolve`]       | names and scopes: which binding a name refers to             | 11-roadmap |
+//! | [`headers`]       | types and docs of the built-ins (`std/*.vl`)                 | 07-virtual-machine |
+//! | [`overload`]      | compares the members of an overload family                   | 06-code-generation |
+//! | [`pattern`]       | which arms of a `match` are covered by earlier ones          | 06-code-generation |
 //! | [`codegen`]       | AST → register bytecode                                      | 06-code-generation |
 //! | [`diagnostic`]    | error type and pretty printing                               | 08-errors-and-diagnostics |
 //! | `main.rs`         | the `valo` CLI: `run`, `check`, `build`                      | 09-driver-and-cli |
@@ -39,15 +46,21 @@ pub mod ast;
 pub mod codegen;
 pub mod desugar;
 pub mod diagnostic;
+pub mod headers;
 pub mod lexer;
+pub mod modules;
+pub mod overload;
 pub mod parser;
+pub mod pattern;
 pub mod resolve;
 pub mod span;
 pub mod token;
+pub mod types;
 
 // RUST: `use` brings names into scope so we can write `Diagnostic` instead of
 // `diagnostic::Diagnostic`.
 use diagnostic::Diagnostic;
+use modules::{Loader, Module, NoLoader};
 use span::SourceMap;
 use valo_vm::chunk::Program;
 
@@ -62,12 +75,12 @@ pub struct CompileOptions {
     pub echo: bool,
 }
 
-/// Lex and parse; stops at the first stage with errors.
+/// Lex and parse the main file; stops at the first stage with errors.
 ///
 /// RUST: the return type `Result<A, B>` means "either `Ok(A)` or `Err(B)`".
 /// Here: the syntax tree, or the list of errors.
 pub fn parse_source(sm: &SourceMap) -> Result<ast::Program, Vec<Diagnostic>> {
-    let lexed = lexer::lex(&sm.text);
+    let lexed = lexer::lex_file(sm.main());
     if !lexed.diags.is_empty() {
         return Err(lexed.diags);
     }
@@ -78,26 +91,70 @@ pub fn parse_source(sm: &SourceMap) -> Result<ast::Program, Vec<Diagnostic>> {
     Ok(program)
 }
 
-/// Lex, parse, desugar and resolve names (used by `--dump resolved`).
-pub fn resolve_source(
-    sm: &SourceMap,
-) -> Result<(ast::Program, resolve::Resolved), Vec<Diagnostic>> {
-    let program = desugar::desugar(parse_source(sm)?);
-    let resolved = resolve::resolve(&program)?;
-    Ok((program, resolved))
-}
-
-/// Full pipeline: source to bytecode.
+/// Compile the parsed files of a program (`modules::load`).
 ///
 /// EXTEND: a new compiler pass (e.g. type checking, M10) is one more line
 /// between `resolve` and `codegen`.
-pub fn compile_source(sm: &SourceMap, opts: CompileOptions) -> Result<Program, Vec<Diagnostic>> {
+pub fn compile_modules(
+    modules: &[Module],
+    sm: &SourceMap,
+    opts: CompileOptions,
+) -> Result<Program, Vec<Diagnostic>> {
     // RUST: `?` returns early with the `Err` if a stage failed.
-    let (program, resolved) = resolve_source(sm)?;
-    codegen::compile(
-        &program,
-        &resolved,
-        sm,
-        codegen::Options { echo: opts.echo },
-    )
+    let resolved = resolve::resolve(modules)?;
+    codegen::compile(modules, &resolved, sm, codegen::Options { echo: opts.echo })
+}
+
+/// What a check of a program found, errors or not (for the language server).
+#[derive(Debug)]
+pub struct Checked {
+    /// The parsed files and what their names refer to; `None` after syntax
+    /// or import errors.
+    pub resolved: Option<(Vec<Module>, resolve::Resolved)>,
+    /// All errors.
+    pub diags: Vec<Diagnostic>,
+}
+
+/// Check a program like [`compile_program`], and keep what is known about
+/// it.
+pub fn check_program(sm: &mut SourceMap, main_key: &str, loader: &dyn Loader) -> Checked {
+    let modules = match modules::load(sm, main_key, loader) {
+        Ok(modules) => modules,
+        Err(diags) => {
+            return Checked {
+                resolved: None,
+                diags,
+            };
+        }
+    };
+    let (resolved, mut diags) = resolve::resolve_all(&modules);
+    if diags.is_empty() {
+        if let Err(d) = codegen::compile(&modules, &resolved, sm, codegen::Options::default()) {
+            diags = d;
+        }
+    }
+    Checked {
+        resolved: Some((modules, resolved)),
+        diags,
+    }
+}
+
+/// Full pipeline: the main file of `sm`, and the files it imports, to
+/// bytecode. The imported files are added to `sm`, which is complete (for
+/// printing the errors) whatever the result.
+///
+/// `main_key` is the main file's identity (`modules::Located::key`).
+pub fn compile_program(
+    sm: &mut SourceMap,
+    main_key: &str,
+    loader: &dyn Loader,
+    opts: CompileOptions,
+) -> Result<Program, Vec<Diagnostic>> {
+    let modules = modules::load(sm, main_key, loader)?;
+    compile_modules(&modules, sm, opts)
+}
+
+/// Full pipeline for a program in one file: `import ./file` is E0501.
+pub fn compile_source(sm: &SourceMap, opts: CompileOptions) -> Result<Program, Vec<Diagnostic>> {
+    compile_program(&mut sm.clone(), &sm.main().name, &NoLoader, opts)
 }

@@ -1,0 +1,9 @@
+# An arm's body is in tail position.
+fn count(n: int, acc: int) -> int
+    match n:
+        0 ~> acc
+        k if k % 2 == 0 ~> count(k - 1, acc + 1)
+        k ~>
+            let next = k - 1
+            count(next, acc + 1)
+print(count(1000000, 0))

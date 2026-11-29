@@ -1,0 +1,16 @@
+int 1
+number 2.5
+none
+list [1]
+result ok(1)
+result err("e")
+fn 7
+any s
+any true
+any ()
+T T
+int any
+int str
+str? str
+str? str
+T T

@@ -56,7 +56,7 @@ shows a string as its text; inside other values and in messages
 wrapper, S9); `Ok(Rc<Value>)` and `Err(Rc<ErrVal>)` are results (S10).
 `ErrVal` holds the payload plus its history — context messages, the
 origin `Site` (function + span) and one `Site` per `?` that passed it on —
-which only grows by `Rc::make_mut`, so passing an unshared `Err` up the
+which only grows by `Rc::make_mut`, so passing an unshared `err` up the
 stack never copies it. Any value may be compared with `none` (`x == none`
 is how an optional is tested); results compare by content.
 Functions are values: `Closure` (compiled code plus captured values,
@@ -64,7 +64,16 @@ M6) and `Native` (a built-in), both of type
 `function`, printed `<fn fact/1>` / `<native print/1>`.
 `List(Rc<Vec<Value>>)` (M8) is printed `[1, "a"]` (elements in `repr`
 form); `+` joins two lists into a new one, `==` compares element by
-element. Heap values are shared with
+element. `Tuple(Rc<[Value]>)` (C0) is printed `(1, "a")`, `(1,)`.
+`Dict(Rc<Dict>)` (C0) is an `IndexMap` (a hash map that keeps the order of
+insertion), printed `{"k": 1}`; its `==` ignores the order. A dict key is a
+`Key`: a wrapper around a `Value` that can only be made from a str, int, bool or
+tuple of these (`Key::new`), so `Hash` and `Eq` are safe to implement for it.
+`Obj(Rc<Obj>)` (C1) is a record: its `RecordType` and its fields in order,
+printed `disk(host="nas")`. A class (C2) is an `Obj` too, with the wrapped value as
+its only field, printed `json({"a": 1})`. `Value::unwrapped` is what index, `.key`
+and the built-ins look at.
+Heap values are shared with
 `Rc` — safe because valo values are immutable, and enough for memory
 management because immutable values in a strict language cannot form cycles
 (plan D3, feasibility report "reference counting, not a tracing GC").
@@ -94,9 +103,16 @@ struct Frame { proto: Rc<Proto>, base: usize, pc: usize }
 
 ### Vm::run
 
-1. Clear state; size the stack to `1 + main.num_regs`, all `Unit`.
-2. Push the `<main>` frame with `base = 1`, `pc = 0`.
-3. Call `execute()`. On error, `unwind()` attaches the stack trace (7.5).
+For each prototype in `Program::inits`, then for `main` (`run_top_level`):
+
+1. Clear the stack and size it to `1 + num_regs`, all `Unit`.
+2. Push its frame with `base = 1`, `pc = 0`.
+3. Call `execute()`. On error, `unwind()` attaches the stack trace (7.5) and
+   the program ends.
+
+The globals are shared, so a module's `SETGLOBAL`s are visible to the files
+after it. Modules are *not* called from `<main>`: each must be the only frame,
+because that is how `TRY` knows it is at the top level (R0601).
 
 ### Vm::execute — the loop
 
@@ -272,7 +288,7 @@ RETURN X (in g):  stack[base'-1] = R'[X]   → the caller finds the result in R[
 **Type annotations** (M10). `CHECKTYPE A Bx` checks `R[A]` against
 `proto.checks[Bx]` with `find_mismatch`: scalars by tag (strictly: an
 `int` is not a `float`), `list[T]` element by element (the error names the
-path, `element [2][2]`), `T | none`, `T ! E` (any `Err`; `Ok(v)` needs
+path, `element [2][2]`), `T | none`, `T ! E` (any `err`; `ok(v)` needs
 `v: T`), function types by arity; type variables and `any` accept
 everything. Return types work differently, because of tail calls: a frame
 keeps `ret_checks`, the annotated functions it replaced by `TAILCALL`
@@ -303,21 +319,43 @@ form either: a closure never captures itself (`GETSELF` instead), and a
 lambda that captures its enclosing local fn (`Current`) points *to* it,
 never back.
 
-**`TRY A B C`** (postfix `?`, M7): for `Ok(v)` in `R[B]`, `R[A] = v`.
-For an `Err` it appends the current position to the `Err`'s `propagated`
-list and returns the `Err` from the running frame (the same `do_return`
-as `RETURN`); in `<main>` there is nowhere to return to, so it is R0601
-with the `Err`'s history in `RuntimeError::trail`. Any other value is
+**`TRY A B C`** (postfix `?`, M7): for `ok(v)` in `R[B]`, `R[A] = v`.
+For an `err` it appends the current position to the `err`'s `propagated`
+list and returns the `err` from the running frame (the same `do_return`
+as `RETURN`); in top-level code there is nowhere to return to, so it is R0601
+with the `err`'s history in `RuntimeError::trail`. Any other value is
 R0208, unless `C = 1` (the lenient form after a top-level line), which
-lets it through. The `Err` built-in takes its origin from
+lets it through. The `err` built-in takes its origin from
 `Vm::current_site` — natives have no frame, so the innermost frame is the
-one that called `Err(…)`.
+one that called `err(…)`.
 
 **`NEWLIST A B C`** (M8) moves `R[B..B+C]` into a new list in `R[A]`;
-**`INDEX A B C`** reads `R[B][R[C]]` — a list and an int in `0..len`
-(no negative indices). Out of range is R0401, and the error carries the
-index and length in `RuntimeError::access` so the CLI can print
-`rows[1][3]: index out of range (len 2)`.
+**`INDEX A B C`** reads `R[B][R[C]]` — a list or tuple and an int in `0..len`
+(no negative indices), or a dict and a key. Out of range and a missing key are
+R0401, and the error carries the index and the problem in
+`RuntimeError::access` so the CLI can print
+`rows[1][3]: index out of range (len 2)`. **`NEWTUPLE A B C`** and
+**`NEWDICT A B C`** (C0) are like `NEWLIST`; a value that cannot be a key is
+R0206. **`GETFIELD A Bx`** (C0) replaces `R[A]` with its field `K[Bx]`:
+`vm::field` is the one place that decides what fields a value has: the keys of a
+dict, or the fields of a record. **`NEWOBJ A Bx`** (C1) makes a record of type
+`Bx` from `R[0], R[1], …`. **`METHOD A Bx`** (C2, Lua's `SELF`) puts the method
+`K[Bx]` of the type of `R[A+1]` into `R[A]`; if only a wrapped value has it, that
+value becomes `R[A+1]`. A value that is no `Obj` has the methods of its built-in type
+(C3): natives called `str->trim`, found by `builtins::native_method`. The `self` of a
+method is not counted in messages about
+arguments (`Proto::is_method`). `find_mismatch` looks a `Type::Named` up in the
+program's types: an alias is checked like the type it stands for, a record by
+its `TypeId`. If a value does not fit a union, but one member fits from the
+outside, the message names the part inside it that is wrong.
+
+**Hooks and operators** (C3). `Display` cannot call valo code, so `print`, `str`,
+`CONCAT` and `ECHO` use `Vm::display`: `Value::show` writes the text, and asks
+`Vm::hook` for that of every record and class on the way. Messages and the debugger
+keep `Display`, which is `show` without a hook. When `arith` or `less` does not know
+its operands, `Vm::operator` looks for a method called like the operator. Both use
+`call_value` (below), so they nest at most `MAX_REENTRY` deep. Built-in values do not
+pay for any of this.
 
 **Built-ins that call back into valo** (M8, plan D7). `map(xs, f)` must
 run `f`, a closure, from inside Rust code. `Vm::call_value(f, args)` puts
@@ -332,6 +370,21 @@ nesting level is a Rust recursion, so it is capped at `MAX_REENTRY` (200)
 → R0301, and the CLI and the debugger run the VM on a thread with a 64 MiB
 stack (`VM_STACK_BYTES`). Arguments are owned: a list nothing else holds
 is consumed in place (`append` pushes onto it without copying).
+
+The VM's table knows names and parameters. Types and documentation are in the
+compiler, as valo **headers**: `compiler/src/std/fs.vl` declares
+`pub fn read(path: str) -> str ! err` without a body, which only a header may
+do. `headers.rs` embeds and parses these files; a test keeps them in step with
+`NATIVES`. The compiler uses them for E0401, the language server for hover and
+signature help. At run time a native still checks its own arguments (R0206).
+
+A standard module may also have valo code (C4): `std/json.vl` defines `json::value`,
+`json` and its methods, and declares the natives `json::parse` and `json::encode`,
+which its code calls. `modules.rs` loads it like an imported file
+(`Walk::std_module`, `SourceFile::std`); the debugger shows its frames but does not
+stop in it. The natives are in `vm/src/json.rs`: `serde_json` reads the text, and a
+`Visitor` builds the values directly, because its own object type does not keep the
+order of the keys.
 
 Globals start empty except the built-in slots: `run` fills them with
 `Value::Native(id)` from `GlobalDesc::kind` before `<main>` starts.
@@ -383,7 +436,7 @@ crash.
 | what `==` / `<` accept | `values_equal`, `less` |
 | how calls work | `Vm::call` (CALL), `Vm::tail_call` (TAILCALL), `Vm::do_return` (RETURN), `Frame` |
 | what an annotation accepts | `find_mismatch` (`vm.rs`), `chunk::Type` |
-| add a built-in | `builtins.rs`: a function + an entry appended to `NATIVES` |
+| add a built-in | `builtins.rs`: a function + an entry appended to `NATIVES` (a name like `int::parse` puts it into the namespace of a built-in type, `fs::read` into a standard module); then declare its types and documentation in `compiler/src/std/` |
 | recursion limits | `MAX_FRAMES`, `MAX_STACK` |
 | a new effect | method on `Host` + both implementations |
 | change number formatting | `impl Display for Value` |

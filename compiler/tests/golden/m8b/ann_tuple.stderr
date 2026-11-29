@@ -1,0 +1,10 @@
+error[R0204]: parameter p of first: expected tuple[int, str], got tuple ((1, "a", 2))
+   ╭─[ ann_tuple.vl:1:10 ]
+   │
+ 1 │ fn first(p: (int, str)) -> int = p[0]
+   │          ──────┬──────  
+   │                ╰──────── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: first  at ann_tuple.vl:1:10
+  1: <main> at ann_tuple.vl:4:7

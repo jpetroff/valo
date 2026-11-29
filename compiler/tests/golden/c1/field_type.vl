@@ -1,0 +1,6 @@
+def point as
+    x: int
+    y: int | none = none
+fn twice(n: int) -> any = str(n * 2)
+print(point(x=1, y=3))
+print(point(x=twice(2)))

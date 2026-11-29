@@ -1,0 +1,7 @@
+error[E0009]: tuple patterns are not supported yet
+   ╭─[ tuple_pattern.vl:3:5 ]
+   │
+ 3 │     (a, b) ~> a
+   │     ┬  
+   │     ╰── not implemented in this version of valo
+───╯

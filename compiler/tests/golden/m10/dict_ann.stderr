@@ -1,7 +1,10 @@
-error[E0009]: `dict` types are not supported yet
-   ╭─[ dict_ann.vl:1:23 ]
+error[R0204]: return value of load: expected dict[str, int], got none
+   ╭─[ dict_ann.vl:1:40 ]
    │
  1 │ fn load(path: str) -> dict[str, int] = none
-   │                       ───────┬──────  
-   │                              ╰──────── tuples and dicts come in a later version
+   │                                        ──┬─  
+   │                                          ╰─── does not match the annotation
 ───╯
+stack trace (most recent call first):
+  0: load   at dict_ann.vl:1:40
+  1: <main> at dict_ann.vl:2:1

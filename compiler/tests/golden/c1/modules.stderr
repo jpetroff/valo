@@ -1,0 +1,10 @@
+error[R0204]: parameter x of scale: expected shape::rect, got circle(r=1.5)
+    ╭─[ modules.vl:11:10 ]
+    │
+ 11 │ fn scale(x: shape::rect) -> box = box(**x, w=9.0)
+    │          ───────┬──────  
+    │                 ╰──────── does not match the annotation
+────╯
+stack trace (most recent call first):
+  0: scale  at modules.vl:11:10
+  1: <main> at modules.vl:13:7

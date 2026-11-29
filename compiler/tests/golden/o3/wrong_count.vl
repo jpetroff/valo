@@ -1,0 +1,10 @@
+fn f(a: int, b: int, k: int = 1) -> int
+    | 0 ~> 1
+    | a, b, k ~> 2
+    | a, b ~> 3
+fn g(a: int) -> int
+    | a, b ~> 1
+fn h(k: int = 1) -> int
+    | 0 ~> 1
+fn i() -> int
+    | _ ~> 1

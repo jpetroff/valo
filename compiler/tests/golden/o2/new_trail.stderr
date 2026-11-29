@@ -1,0 +1,12 @@
+error[R0601]: unhandled err: "outer: inner"
+   ╭─[ new_trail.vl:7:1 ]
+   │
+ 7 │ outer()
+   │ ───┬───  
+   │    ╰───── err not handled
+───╯
+  origin: outer at new_trail.vl:6:19
+  propagated by `?` in:
+    <main> at new_trail.vl:7:1
+stack trace (most recent call first):
+  0: <main> at new_trail.vl:7:1

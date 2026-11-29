@@ -66,7 +66,7 @@
 //! - `Option<Span>` and `.take()` (*Option and Result*).
 
 use crate::diagnostic::Diagnostic;
-use crate::span::Span;
+use crate::span::{SourceFile, Span};
 use crate::token::{Keyword, Token, TokenKind};
 
 /// Lexer output. Tokens always end with `EOF`, even when there are errors.
@@ -78,7 +78,25 @@ pub struct Lexed {
     pub diags: Vec<Diagnostic>,
 }
 
-/// Tokenize a whole source text. This is the only public entry point.
+/// Tokenize one file of a program: like [`lex`], with every span moved to the
+/// file's place in the program's positions (`SourceFile::base`).
+pub fn lex_file(file: &SourceFile) -> Lexed {
+    let mut lexed = lex(&file.text);
+    if file.base > 0 {
+        for t in &mut lexed.tokens {
+            t.span = t.span.shifted(file.base);
+        }
+        for d in &mut lexed.diags {
+            d.primary = d.primary.shifted(file.base);
+            for (span, _) in &mut d.secondary {
+                *span = span.shifted(file.base);
+            }
+        }
+    }
+    lexed
+}
+
+/// Tokenize a source text; spans are byte offsets into it.
 pub fn lex(src: &str) -> Lexed {
     let mut lx = Lexer {
         src,
@@ -377,6 +395,7 @@ impl Lexer<'_> {
             '}' => (TokenKind::RBrace, 1),
             ',' => (TokenKind::Comma, 1),
             '.' => (TokenKind::Dot, 1),
+            ':' if two(self, "::") => (TokenKind::ColonColon, 2),
             ':' => (TokenKind::Colon, 1),
             '=' if two(self, "==") => (TokenKind::EqEq, 2),
             '=' if two(self, "=>") => (TokenKind::FatArrow, 2),
@@ -897,7 +916,7 @@ mod tests {
     #[test]
     fn indentation_blocks() {
         insta::assert_snapshot!(lex_dump(
-            "fn f(x: int) -> int:\n    let y = x\n\n    # comment\n    if y:\n        1\n    else:\n        2\nf(3)\n"
+            "fn f(x: int) -> int\n    let y = x\n\n    # comment\n    if y:\n        1\n    else:\n        2\nf(3)\n"
         ));
     }
 
@@ -947,8 +966,13 @@ mod tests {
     #[test]
     fn keywords_are_reserved() {
         assert_eq!(
-            kinds("let fn def as _ Ok"),
-            "let fn def as _ Ok NEWLINE EOF"
+            kinds("let fn def as _ ok"),
+            "let fn def as _ ok NEWLINE EOF"
+        );
+        // `::` is one token (longest match), `:` another.
+        assert_eq!(
+            kinds("pub a::b : c:::d"),
+            "pub a :: b : c :: : d NEWLINE EOF"
         );
         let l = lex("none");
         assert_eq!(l.tokens[0].kind, TokenKind::Kw(Keyword::None));

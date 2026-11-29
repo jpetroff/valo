@@ -1,0 +1,13 @@
+# Every kind of JSON value, both ways.
+import fs
+import json
+from json import parse, encode as to_json, value
+each(fs::read("values.txt")?->lines(), s => print(parse(s)))
+print(to_json([none, true, -3, 1.0, 1e300, "é\"\n", [], {}]))
+print(to_json("x"))
+print(to_json({"a": [1, {"b": none}]}, indent=4))
+# A class is written as what it wraps.
+print(to_json([json({"a": 1})]))
+let v: value = {"a": [1, none]}
+print(to_json(v))
+print(map(["1", "2"], x => parse(x)))

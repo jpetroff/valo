@@ -1,0 +1,4 @@
+import json
+fn f(x: any) -> str = json::encode(x)
+print(f({"a": [1.0, 0.5]}))
+print(f({"a": [1.0, float("nan" |> float::parse |> unwrap)]}))

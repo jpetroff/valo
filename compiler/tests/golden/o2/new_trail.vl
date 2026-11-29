@@ -1,0 +1,7 @@
+# err(e) binds the payload: wrapping it again starts a new trail.
+fn inner() -> int ! err = err("inner")
+fn outer() -> int ! err
+    match inner():
+        ok(n) ~> ok(n)
+        err(e) ~> err("outer: {e}")
+outer()

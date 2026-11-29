@@ -1,0 +1,19 @@
+# A class over a record or a class: its own methods first, then the base's.
+def disk as
+    host: str
+    used: int = 0
+    fn label() -> str = "disk {self.host}"
+    fn size(unit: int = 1) -> int = self.used * unit
+def nas as disk
+    fn label() -> str = "nas {self.host}"
+def backup as nas
+    fn both(x: int) -> int = self->size() + x
+let n = nas(disk(host="a", used=2))
+print((n->label(), n->size(), n->size(unit=10), n.host))
+let b = backup(n)
+print((b->label(), b->size(unit=3), b->both(1), b.used))
+print(b)
+# The same, when the type is not known before the program runs.
+fn any_of(x: any) -> any = x
+print((any_of(n)->label(), any_of(b)->label(), any_of(b)->size()))
+print([x->label() for x in [n, b, disk(host="c")]])

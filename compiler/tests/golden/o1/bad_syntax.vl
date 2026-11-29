@@ -1,0 +1,10 @@
+fn f(x: int) -> int = x
+pub overload fn f(x: str) -> int = 1
+overload pub fn f(x: float) -> int = 1
+overload let x = 1
+overload
+let overload = 1
+fn g() -> int
+    fn h(x: int) -> int = x
+    overload fn h(x: str) -> int = 1
+    1

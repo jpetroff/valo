@@ -1,0 +1,6 @@
+import ./a
+import ./lib/b
+import ././lib/base
+
+let _ = print("main runs")
+print(a::n + b::n + base::n)

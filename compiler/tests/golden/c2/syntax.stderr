@@ -1,0 +1,68 @@
+error[E0101]: expected a method, found name `x`
+   ╭─[ syntax.vl:2:5 ]
+   │
+ 2 │     x: int
+   │     ┬  
+   │     ╰── expected `fn` here
+   │ 
+   │ Help: a type after `as` wraps one value; for fields, end the line after `as`
+───╯
+error[E0101]: `pub` is not needed here
+   ╭─[ syntax.vl:5:5 ]
+   │
+ 5 │     pub fn f() -> int = 1
+   │     ─┬─  
+   │      ╰─── remove this `pub`
+   │ 
+   │ Help: the methods of a type can be called wherever its values are
+───╯
+error[E0603]: methods cannot be overloaded
+   ╭─[ syntax.vl:6:5 ]
+   │
+ 6 │     overload fn f() -> int = 1
+   │     ────┬───  
+   │         ╰───── this fn is a method
+   │ 
+   │ Help: give it another name, or test the argument with `match`
+───╯
+error[E0101]: expected a field name, found keyword `let`
+   ╭─[ syntax.vl:9:5 ]
+   │
+ 9 │     let z = 1
+   │     ─┬─  
+   │      ╰─── expected `name: type` here
+───╯
+error[E0101]: expected an expression, found end of line
+    ╭─[ syntax.vl:11:20 ]
+    │
+ 11 │     fn f() -> int =
+    │                    ┬  
+    │                    ╰── expected an expression here
+────╯
+error[E0410]: fn f needs a return type, e.g. -> int
+    ╭─[ syntax.vl:13:8 ]
+    │
+ 13 │     fn f() = 1
+    │        ─┬─  
+    │         ╰─── add `-> type` after the parameters
+    │ 
+    │ Help: every fn declares its return type (use `-> ()` if it returns nothing useful)
+────╯
+error[E0101]: a method must be called
+    ╭─[ syntax.vl:14:13 ]
+    │
+ 14 │ let q = 1->f
+    │          ─┬ ┬  
+    │           ╰──── method call
+    │             │  
+    │             ╰── expected `(` here
+    │ 
+    │ Help: write `->f()`; for a function value, `x => x->f()`; to read a field, `.f`
+────╯
+error[E0101]: expected a method name after `->`, found integer `2`
+    ╭─[ syntax.vl:15:12 ]
+    │
+ 15 │ let r = 1->2()
+    │            ┬  
+    │            ╰── expected a name here
+────╯

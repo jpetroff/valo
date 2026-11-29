@@ -1,0 +1,8 @@
+import ./lib/m
+from ./lib/m import helper, visble
+
+print(m::helper(1))
+print(m::secret)
+print(m::visble)
+print(m::nothing_like_it)
+let x: m::value = 1

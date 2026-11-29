@@ -1,0 +1,6 @@
+fn max(a: int, b: int) -> int
+    | a, b if a > b ~> a
+    | _, b ~> b
+pub fn depth(t: any) -> int
+    | xs: list[any] ~> 1 + reduce(map(xs, depth), 0, max)
+    | _ ~> 0

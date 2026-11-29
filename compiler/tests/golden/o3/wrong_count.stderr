@@ -1,0 +1,75 @@
+error[E0605]: expected 2 patterns, found 1
+   ╭─[ wrong_count.vl:2:7 ]
+   │
+ 2 │     | 0 ~> 1
+   │       ┬  
+   │       ╰── wrong number of patterns
+   │
+   ├─[ wrong_count.vl:2:7 ]
+   │
+ 1 │ fn f(a: int, b: int, k: int = 1) -> int
+   │    ┬  
+   │    ╰── has 2 parameters without a default
+   │ 
+   │ Help: clauses match the parameters without a default, in order
+───╯
+error[E0605]: expected 2 patterns, found 3
+   ╭─[ wrong_count.vl:3:7 ]
+   │
+ 3 │     | a, b, k ~> 2
+   │       ───┬───  
+   │          ╰───── wrong number of patterns
+   │
+   ├─[ wrong_count.vl:3:7 ]
+   │
+ 1 │ fn f(a: int, b: int, k: int = 1) -> int
+   │    ┬  
+   │    ╰── has 2 parameters without a default
+   │ 
+   │ Help: clauses match the parameters without a default, in order
+───╯
+error[E0605]: expected 1 pattern, found 2
+   ╭─[ wrong_count.vl:6:7 ]
+   │
+ 6 │     | a, b ~> 1
+   │       ──┬─  
+   │         ╰─── wrong number of patterns
+   │
+   ├─[ wrong_count.vl:6:7 ]
+   │
+ 5 │ fn g(a: int) -> int
+   │    ┬  
+   │    ╰── has 1 parameter without a default
+   │ 
+   │ Help: clauses match the parameters without a default, in order
+───╯
+error[E0605]: expected 0 patterns, found 1
+   ╭─[ wrong_count.vl:8:7 ]
+   │
+ 8 │     | 0 ~> 1
+   │       ┬  
+   │       ╰── wrong number of patterns
+   │
+   ├─[ wrong_count.vl:8:7 ]
+   │
+ 7 │ fn h(k: int = 1) -> int
+   │    ┬  
+   │    ╰── has 0 parameters without a default
+   │ 
+   │ Help: only parameters without a default can be matched
+───╯
+error[E0605]: expected 0 patterns, found 1
+    ╭─[ wrong_count.vl:10:7 ]
+    │
+ 10 │     | _ ~> 1
+    │       ┬  
+    │       ╰── wrong number of patterns
+    │
+    ├─[ wrong_count.vl:10:7 ]
+    │
+  9 │ fn i() -> int
+    │    ┬  
+    │    ╰── has 0 parameters without a default
+    │ 
+    │ Help: only parameters without a default can be matched
+────╯

@@ -1,4 +1,4 @@
-fn show(n: int) -> int:
+fn show(n: int) -> int
     print(n)
     n
 fn add(a: int, b: int) -> int = a + b

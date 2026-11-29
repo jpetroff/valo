@@ -1,0 +1,10 @@
+error[R0206]: json::encode() expects a JSON value, but element ["a"][1] is disk(host="nas")
+   ╭─[ encode_fn.vl:4:7 ]
+   │
+ 4 │ print(json::encode({"a": [1, disk(host="nas")]}))
+   │       ─────────────────────┬────────────────────  
+   │                            ╰────────────────────── wrong argument type
+───╯
+  help: make a dict of its fields first
+stack trace (most recent call first):
+  0: <main> at encode_fn.vl:4:7

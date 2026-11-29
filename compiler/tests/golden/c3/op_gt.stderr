@@ -1,0 +1,11 @@
+error[R0201]: cannot compare int (1) and vec(x=2)
+   ╭─[ op_gt.vl:4:33 ]
+   │
+ 4 │ fn gt(a: any, b: any) -> bool = a > b
+   │                                 ──┬──  
+   │                                   ╰──── wrong operand type
+───╯
+  help: `x < y` and `y > x` call a method of `x`: that must be the vec
+stack trace (most recent call first):
+  0: gt     at op_gt.vl:4:33
+  1: <main> at op_gt.vl:6:7

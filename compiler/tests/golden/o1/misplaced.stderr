@@ -1,0 +1,61 @@
+error[E0603]: `overload fn alone` has no first member
+   ╭─[ misplaced.vl:4:13 ]
+   │
+ 4 │ overload fn alone(x: int) -> int = x
+   │             ──┬──  
+   │               ╰──── no top-level `fn` of this name
+   │ 
+   │ Help: the first member of a family is written without `overload`
+───╯
+error[E0603]: `overload fn print` has no first member
+   ╭─[ misplaced.vl:5:13 ]
+   │
+ 5 │ overload fn print(x: int) -> int = x
+   │             ──┬──  
+   │               ╰──── this is a built-in function
+   │ 
+   │ Help: built-in functions cannot be overloaded; use another name
+───╯
+error[E0603]: `overload fn pick` has no first member
+   ╭─[ misplaced.vl:6:13 ]
+   │
+ 6 │ overload fn pick(x: int) -> int = x
+   │             ──┬─  
+   │               ╰─── this name is imported
+   │ 
+   │ Help: a family belongs to one file; define the overload in the module, or use another name
+───╯
+error[E0603]: `overload fn early` has no first member
+   ╭─[ misplaced.vl:7:13 ]
+   │
+ 7 │ overload fn early(x: int) -> int = x
+   │             ──┬──  
+   │               ╰──── comes before the family
+ 8 │ fn early(x: str) -> int = 1
+   │    ──┬──  
+   │      ╰──── first member
+   │ 
+   │ Help: move the plain `fn` above its overloads
+───╯
+error[E0603]: `overload fn value` has no first member
+    ╭─[ misplaced.vl:10:13 ]
+    │
+ 10 │ overload fn value(x: int) -> int = x
+    │             ──┬──  
+    │               ╰──── no `fn` of this name
+    │
+    ├─[ misplaced.vl:10:13 ]
+    │
+  9 │ let value = 1
+    │     ──┬──  
+    │       ╰──── this is a `let`
+────╯
+error[E0603]: `overload fn inner` has no first member
+    ╭─[ misplaced.vl:14:13 ]
+    │
+ 14 │ overload fn inner(x: int) -> int = x
+    │             ──┬──  
+    │               ╰──── no top-level `fn` of this name
+    │ 
+    │ Help: the first member of a family is written without `overload`
+────╯

@@ -1,0 +1,7 @@
+error[E0101]: expected a method name after `->`, found `+`
+   ╭─[ op_not_called.vl:4:11 ]
+   │
+ 4 │ vec(x=1)->+(vec(x=2))
+   │           ┬  
+   │           ╰── expected a name here
+───╯

@@ -1,0 +1,2 @@
+fn f(x: tuple[int, int]) -> int = 1
+overload fn f(x: tuple[int, int, int]) -> int = 2

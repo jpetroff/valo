@@ -1,0 +1,11 @@
+error[R0206]: json::encode() expects a JSON value, but element ["a"][1] is float (NaN)
+   ╭─[ encode_nan.vl:2:23 ]
+   │
+ 2 │ fn f(x: any) -> str = json::encode(x)
+   │                       ───────┬───────  
+   │                              ╰───────── wrong argument type
+───╯
+  help: JSON has no NaN and no infinity
+stack trace (most recent call first):
+  0: f      at encode_nan.vl:2:23
+  1: <main> at encode_nan.vl:4:7

@@ -1,0 +1,11 @@
+error[R0210]: no clause of f accepts (int (1), str ("two"))
+   ╭─[ no_clause_two.vl:1:6 ]
+   │
+ 1 │ fn f(a: any, b: any) -> int
+   │      ────┬────  
+   │          ╰────── no pattern matches
+───╯
+  help: add a clause for it, or one with `_` for every other value
+stack trace (most recent call first):
+  0: f      at no_clause_two.vl:1:6
+  1: <main> at no_clause_two.vl:5:7

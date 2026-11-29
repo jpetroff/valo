@@ -1,0 +1,9 @@
+# A constructor call is a frame of the stack trace.
+def ratio as
+    num: int
+    den: int
+    value: int = num // den
+fn make(n: int) -> ratio
+    let r = ratio(num=n, den=n - n)
+    r
+print(make(3))

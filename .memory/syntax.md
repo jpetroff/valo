@@ -20,9 +20,9 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 ### S2 Named function definition — DECIDED
 - Keyword `fn`. Inline Python-style param annotations, `->` return type.
 - One-liner: `fn add(x: int, y: int) -> int = x + y` (PROVISIONAL: a single expression may continue on the next indented line after `=`).
-- Block: header ends with `:`, indented body, value = last expression.
+- Block: the header line ends (no `:`), indented body below, value = last expression. (Changed 2026-11-28, user decision: the `:` after a fn header was removed entirely, not made optional — `fn f() -> int:` is E0101 "`fn` bodies do not use `:`", and the old inline form `fn f() -> int: expr` is gone, use `= expr`. The `:` after a fn header is RESERVED for a future meaning, e.g. a short form for declarations/overloads. A header with no `=` and no indented body is E0101 "expected `=` or an indented body"; that shape is reserved for declarations. `if:`/`elif:`/`else:` keep their `:`.)
   ```
-  fn fact(n: int) -> int:
+  fn fact(n: int) -> int
       if n <= 1: 1
       else: n * fact(n - 1)
   ```
@@ -43,6 +43,7 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 
 ### S4 Type names — DECIDED (Python / Pydantic spelling)
 - Scalars: `int`, `float`, `bool`, `str`, `bytes` (later); unit `()` (S9).
+- (S27) Types are also namespaces before `::`; (S28) result names are lowercase.
 - Generics with brackets: `list[int]`, `dict[str, int]`, `tuple[int, str]` (later).
 - Optional: `T | none` (spelling per S9). `none` is the empty value, does not inhabit every type; `let x: int = none` is a type error.
 - Function types: `str -> int`, `(int, int) -> int`, `() -> str`. `->` is right-associative.
@@ -75,10 +76,11 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
           -1
   ```
 - `~>` is one lexer token (maximal munch). Guard: `pat if cond ~> expr`. Wildcard `_`. Block body: `~>` at end of line + indented block.
-- Arrow summary (no overloading): `->` types only (return type, function types) · `=>` lambdas · `~>` match arms.
-- Patterns (PROVISIONAL): literals, `_`, names, constructors `Ok(x)`, list `[a, b, *rest]`, record `Disk(host=h)` / `{host, mount}`. Exhaustiveness checking post-MVP (plan M12).
+- Arrow summary (no overloading): `->` types only (return type, function types) · `=>` lambdas · `~>` match arms. SUPERSEDED in part by S30: `->` is also the method call in expressions.
+- Patterns (PROVISIONAL): literals, `_`, names, constructors `Ok(x)`, list `[a, b, *rest]`, record `Disk(host=h)` / `{host, mount}`. Exhaustiveness checking post-MVP (plan M12). Extended by S29 (type tests, binding rule).
 
-### S8 Type and record definitions — DECIDED (user: `def ... as`)
+### S8 Type and record definitions — DECIDED (user: `def ... as`); aliases and records IMPLEMENTED (C1)
+- PROVISIONAL (C1): `def` only at the top level; fields with and without default in any order; a default may use earlier fields; a constructor is not a value; `**` comes first in a constructor call, once; an alias and a fn may share a name, a record and a fn may not.
 - `def` defines TYPES (structure/alias); `fn` defines functions. `as` introduces the body (replaces `:` to avoid colon stacking inside structure definitions).
 - Record (Pydantic-style model): `def Name as` + NEWLINE + INDENT + field lines `name: type` or `name: type = default`.
   ```
@@ -88,7 +90,7 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
       used_pct: int
   ```
 - Alias / union on one line: `def MaybeInt as int | none`. Parser: after `as`, NEWLINE+INDENT → record body, else a type expression.
-- Construction / update / validation: see S17. Access `d.used_pct`. Records immutable, no methods, no inheritance. Type names capitalised by convention (user's examples: `Disk`, `MaybeInt`) while builtin types stay lowercase.
+- Construction / update / validation: see S17. Access `d.used_pct`. Records immutable, no inheritance. ("No methods" is SUPERSEDED by S30.) Type names capitalised by convention (user's examples: `Disk`, `MaybeInt`) while builtin types stay lowercase.
 - Tagged unions: see S18.
 - Empty value spelling resolved in S9: `none` (user's `null` here is superseded).
 
@@ -101,7 +103,7 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 - PROVISIONAL: unit value and type `()` — what `print(...)` returns, displayed `()`.
 
 ### S10 Errors — DECIDED (Rust-style)
-- Result constructors `Ok(v)`, `Err(e)`. Result type `T ! error` (`!` binds looser than `|`: `int | none ! error` = result of optional int). PROVISIONAL: `error` is a builtin record (message, context chain, span); user error types later (`T ! MyErr`).
+- (Names SUPERSEDED by S28: `ok`, `err`, type `err`.) Result constructors `Ok(v)`, `Err(e)`. Result type `T ! error` (`!` binds looser than `|`: `int | none ! error` = result of optional int). PROVISIONAL: `error` is a builtin record (message, context chain, span); user error types later (`T ! MyErr`).
 - Postfix `expr?`: Ok(v) → v; Err(e) → return Err(e) from the enclosing `fn`. At top level, an unhandled Err exits 1 printing the context chain + trace.
 - `context(r, "msg")` (pipe form `r |> context("msg")`) adds a message to an Err chain; Ok passes through.
 - PROVISIONAL: `?` binds to the whole pipe stage it ends: `x |> f(a)?` ≡ `f(x, a)?` (the pipe is rewritten to a call before `?` applies); outside pipes `?` is the tightest postfix like `.field` and calls.
@@ -131,11 +133,12 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 - Annotated values checked at runtime at fn entry/return (plan D13/M10).
 - Generics: S20. PROVISIONAL: escape-hatch type `any`.
 
-### S14 Collections — DECIDED (Python literals + `.key` on dicts)
+### S14 Collections — DECIDED (Python literals + `.key` on dicts); IMPLEMENTED (M8, C0)
+- PROVISIONAL (C0): `.name` accepts keywords (`d.match`); dict keys are str, int, bool or tuples of these; `1` and `true` are different keys; `x in d` tests a key; a tuple type before `->` is written `tuple[A, B]`.
 - List `[1, 2, 3]`, dict `{"host": "nas", "port": 22}` (keys are expressions), empty dict `{}`, tuple `(a, b)` / `(a,)`.
 - Index: `xs[0]`, `d["k"]` — missing key / out-of-range index = runtime error naming the path (`d.items[3]: index out of range (len 2)`). Safe lookup `get(d, "k")` / `get(xs, i)` → `T | none`.
-- `.key` sugar: on a dict, `d.key` ≡ `d["key"]` (identifier-shaped keys only; others use `d["content-type"]`). On a `def` record, `.field` is the field. Modules are records, so `json.parse` is the same mechanism. No methods exist, so `.name` is never ambiguous.
-- Parsed JSON: objects → `dict[str, json]`, arrays → `list[json]`; `json` = builtin union type of the JSON values.
+- `.key` sugar: on a dict, `d.key` ≡ `d["key"]` (identifier-shaped keys only; others use `d["content-type"]`). On a `def` record, `.field` is the field. SUPERSEDED by S26/S30: modules are not records (`json::parse`), methods use `->`; `.name` is data only, so it stays unambiguous.
+- Parsed JSON: SUPERSEDED by S30 and `plan-post-mvp.md` C4: no builtin `json` type; std module `json` defines `json::value` and `json`. Was: objects → `dict[str, json]`, arrays → `list[json]`.
 - PROVISIONAL: `range(a, b)` end-exclusive, `range(n)` = `range(0, n)`; `x in xs` membership operator (Python); no set literal in v1.
 - Lambda vs tuple: `(a, b) =>` is a lambda, `(a, b)` without `=>` is a tuple (S3 lookahead).
 
@@ -146,7 +149,7 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 - `for` appears ONLY inside comprehensions; there are no `for`/`while` statements (iteration = recursion, pipelines, comprehensions).
 - PROVISIONAL: destructuring in the loop target `for (h, p) in pairs`.
 
-### S16 Modules and comments — DECIDED (Python import)
+### S16 Modules and comments — DECIDED (Python import); qualification, visibility and module values SUPERSEDED by S26
 - `import json`, `import std.proc as p`, `from text import lines, trim`, local file `import ./lib/disks` (path relative to the importing file, extension omitted; binds the last segment, `as` to rename).
 - Calls on imports are qualified (`json.parse`) unless imported by name with `from`.
 - A module evaluates to a record of its top-level `fn`/`def`/`let` bindings (Lua-style module = value). PROVISIONAL: everything top level is exported; `_name` = private.
@@ -156,7 +159,7 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 
 ## Round 5 — 2026-11-26
 
-### S17 Records: construct, copy-update, validate — DECIDED (Python `**` spread)
+### S17 Records: construct, copy-update, validate — DECIDED (Python `**` spread); names lowercase per S28, no statics per S30 (`Disk.validate` spelling reopened)
 - Construct with keyword args: `Disk(host="nas", used_pct=91)`; fields with defaults may be omitted. PROVISIONAL: positional construction `Disk("nas", 91)` → E0420 (keyword-only, matches S19 spirit).
 - Copy-update by spread: `Disk(**d, used_pct=95)`. DEVIATION from Python (which raises on duplicate kwargs): explicit keywords AFTER a spread override the spread's fields; explicit duplicate keywords (`a=1, a=2`) → error.
 - Build from a dict: `Disk(**raw)` — strict checks, runtime error on mismatch (missing field, wrong type, PROVISIONAL: unknown extra key = error, Pydantic `extra="forbid"`).
@@ -164,7 +167,7 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 - PROVISIONAL: `**` spread also in fn calls for keyword params: `run(cmd, **opts)`. Spreading a record into a dict: `dict(**d)`.
 - No `with` keyword (rejected option).
 
-### S18 Tagged unions — DECIDED (leading `|`)
+### S18 Tagged unions — DECIDED (leading `|`); names lowercase per S28, patterns per S29
 - Block form: `def Name as` + INDENT + lines starting with `|`:
   ```
   def Event as
@@ -228,6 +231,44 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 - `test` blocks in non-test files → compile error. Test files are never run by `valo run`.
 - Depends on imports (S16) → post-MVP. PROVISIONAL: `assert` is also usable in normal code (runtime error on failure) — candidate for the MVP since golden tests benefit.
 
+## Round 7 — 2026-11-28 (not implemented; milestones in `plan-post-mvp.md`)
+
+Lines marked PROVISIONAL are agent defaults, approved with the plan but not chosen one by one by the user.
+
+### S26 Modules — DECIDED (supersedes parts of S16); IMPLEMENTED (I3) except types and std headers
+- Private by default; `pub fn` / `pub def` / `pub let` export. No `_name` rule, no `extern`.
+- `::` qualifies: `json::new(x)`, type `json::value`. Resolved at compile time; a module is not a value.
+- Short form: a `pub` item named like its module may drop the repetition: `json::json` → `json`.
+- PROVISIONAL: the short form covers types, fns and lets; it matches the module's own name and follows `as` (`import ./lib/json as j` → `j`, `j::new`).
+- PROVISIONAL: `import ./a/b`, `import name`, `as`, `from … import a, b as c`; imports first in the file; no glob; no re-export of imports; by-name collisions are errors; imported files hold only imports, `fn`, `def`, `let`; cycles are errors.
+- PROVISIONAL: a body-less `pub fn` is legal only in embedded std headers (declares a Rust native).
+
+### S27 Namespaces — PROVISIONAL
+- Names before `::` (modules, built-in types) are separate from values: `let str = 5` does not break `str::…`. Built-in type names are reserved as module and type names.
+- (IMPLEMENTED: I2, I3.) `int::parse`, `float::parse`, `fs::read`, `fs::write`, `io::read_line` replace `parse_int`, `parse_float`, `read_file`, `write_file`, `read_line`.
+- Known cost: a future slice `xs[a::b]` would lex as a path.
+
+### S28 Lowercase names — DECIDED
+- Types, classes and result constructors are lowercase: `ok`, `err`, type `err` (replaces `Ok`, `Err`, `error`; also ends the "capitalised by convention" notes in S4 and S8). IMPLEMENTED (I0).
+- Consequence: no separate `error("msg")` constructor (S10); `err("msg")` builds the result. Record payloads: decide with C1.
+
+### S29 Overloads, match arms, clauses — DECIDED
+- (IMPLEMENTED: O1.) `overload fn` adds a member to a closed, same-module family (rules: plan O1). No body-less family declarations.
+- (IMPLEMENTED: O2.) Type-test pattern `n: int ~> …` (chosen over `int?(n)`); same type syntax as annotations.
+- (IMPLEMENTED: O3.) Clauses: indented `| pat, pat ~> expr` under a fn header.
+- PROVISIONAL: `_: int`; nesting `ok(n: int)`; guard after the type; after `:` a `|` belongs to the type; a bare name always binds; fieldless variants need `up()`.
+
+### S30 Classes — DECIDED (supersedes parts of S7, S8, S14); IMPLEMENTED (C2, C3)
+- PROVISIONAL (C2): no `pub`/`overload` before a method; a class is not accepted where its base type is; its constructor is an ordinary function; a field and a method may share a name; unknown receivers take no keyword arguments.
+- `fn` lines in a `def` block are methods. `self` is implicit: not declared, not an argument, always available.
+- `x->m(a)` calls the method found through the type of `x`. `.` is data only. No static methods: use module fns.
+- `def name as T` with a method block = distinct type over T, delegating to T; `name(x)` wraps. Without a block = alias.
+- Operators as methods: `fn +(other: vec) -> vec` (PROVISIONAL spelling; left operand only). (IMPLEMENTED: C3, `+ - * / // % ** < <=`; `>`/`>=` are the swapped `<`/`<=`; `==` and unary `-` are not overridable.)
+- (IMPLEMENTED: C3.) Built-in types have methods (`s->trim()`, `xs->append(x)`, `d->keys()`), which replace the flat `trim split lines join append reverse contains str_len keys values`. Hooks: `str` (print, `str(x)`, interpolation, nested too), `len`.
+- (IMPLEMENTED: C4.) Std module `json`: `json::value`, class `json`, `json::new`, `json::parse`, `json::encode`.
+- PROVISIONAL (C3): flat `flat_map`, `dict` stay; `str`/`len` with required parameters are no hooks; `int(x)`/`float(x)` read a wrapped number.
+- PROVISIONAL: `_` and pipes see declared arguments only: `data->get(_)`, `k |> data->get()`; `_->m()` unsupported.
+
 ## Implementation notes from M1 (PROVISIONAL, chosen while building the lexer; not yet confirmed by the user)
 - Indentation: spaces only; a tab inside indentation = E0006. Any consistent width; dedent must return to an earlier level (E0003).
 - Integer literals: decimal, `0x`/`0o`/`0b` (Python); `_` separators only between digits (`1_000`, not `1__0`/`_1`/`1_`); decimal leading zeros rejected (`007` = E0010, hint `0o`), `0`/`00` allowed (Python).
@@ -244,7 +285,7 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 ## Implementation notes from M4–M5 (PROVISIONAL unless marked user-confirmed)
 - USER-CONFIRMED: a top-level `fn` is visible in the whole file (hoisted); a later top-level `let` of the same name shadows it from that line on; two top-level `fn`s with the same name are an error (E0207).
 - USER-CONFIRMED: a fn body sees the top-level binding in effect where the `fn` is written; if there is none yet, the first later `let` of that name (forward reference; reading it before it runs is a runtime error).
-- USER-CONFIRMED (for now): required params cannot be passed by name (S19 provisional item deferred); a keyword naming a required param is an error with the hint "pass `x` by position".
+- USER-CONFIRMED (for now): required params cannot be passed by name (S19 provisional item deferred); a keyword naming a required param is an error with the hint "pass `x` by position". (Record constructors are the exception: keyword-only, `plan-post-mvp.md` C1.)
 - Trailing commas allowed in parameter lists, argument lists and type-variable lists (Python).
 - `()` is the unit expression as well as the unit type.
 - One-liner `fn f(…) -> T =` may put its single expression on the next, indented line (S2 provisional, as in the composite example's `sum_sq_even`).
@@ -291,12 +332,12 @@ def Disk as
     mount: str = "/"
     used_pct: int
 
-fn grade(p: int) -> str:
+fn grade(p: int) -> str
     if p > 90: "crit"
     elif p > 80: "warn"
     else: "ok"
 
-fn read_pct(path: str) -> int ! error:
+fn read_pct(path: str) -> int ! error
     let text = read_file(path) |> context("reading {path}")?
     match parse_int(trim(text)):
         none ~> Err(error("not a number: {text}"))
@@ -309,12 +350,12 @@ def Event as
     | Up(host: str)
     | Full(disk: Disk)
 
-fn parse_line(host: str, line: str) -> Disk | none:
+fn parse_line(host: str, line: str) -> Disk | none
     match line:
         re"(?<pct>\d+)% (?<mnt>\S+)$" ~> Disk(host=host, mount=mnt, used_pct=int(pct))
         _ ~> none
 
-fn df(host: str, mount: str = "/") -> list[Disk] ! error:   # io inferred (S22)
+fn df(host: str, mount: str = "/") -> list[Disk] ! error   # io inferred (S22)
     let out = run(`ssh {host} df -P {mount}`, timeout=10)?   # argv-safe (S23)
     let rows = out.stdout |> lines |> drop(1)
     rows |> filter_map(parse_line(host, _)) |> Ok          # filter_map provisional (Q-S26)
@@ -337,3 +378,4 @@ let limit = read_pct("/etc/valo/limit")?    # unhandled Err → exit 1 with chai
 - Q-S24 concurrency syntax for many hosts (`par_map(xs, f, limit=4)` only, or more).
 - Q-S26 filtering `T | none` results: `filter_map(xs, f)` vs walrus in comprehensions vs `[d for d in map(...) if d != none]`; and whether a `T ! error` fn body auto-wraps its final value in `Ok` (currently: explicit `Ok(...)` required, Rust-style).
 - Q-S25 one-liner mode flags (`valo -n 'expr'`, `-p`, `-j`) and implicit `line` binding.
+- Q-S27 overloading, multi-clause fns, imports and Rust native modules: see .memory/design-dispatch-imports.md.

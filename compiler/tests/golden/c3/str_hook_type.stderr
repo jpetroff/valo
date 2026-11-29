@@ -1,0 +1,9 @@
+error[R0206]: method `str` of vec must return a str, got int (1)
+   ╭─[ str_hook_type.vl:4:1 ]
+   │
+ 4 │ print(vec(x=1))
+   │ ───────┬───────  
+   │        ╰───────── calls this method
+───╯
+stack trace (most recent call first):
+  0: <main> at str_hook_type.vl:4:1

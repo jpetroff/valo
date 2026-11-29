@@ -1,11 +1,11 @@
-error[R0601]: unhandled Err: "not positive: -1"
+error[R0601]: unhandled err: "not positive: -1"
    ╭─[ toplevel_err_discarded.vl:4:1 ]
    │
  4 │ check(-1)
    │ ────┬────  
-   │     ╰────── Err not handled
+   │     ╰────── err not handled
 ───╯
-  origin: check at toplevel_err_discarded.vl:1:60
+  origin: check at toplevel_err_discarded.vl:1:58
   propagated by `?` in:
     <main> at toplevel_err_discarded.vl:4:1
 stack trace (most recent call first):

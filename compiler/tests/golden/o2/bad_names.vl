@@ -1,0 +1,9 @@
+let x = 1
+let r = match x:
+    n: strr ~> n
+    _ ~> nope
+print(n)
+fn f() -> int
+    match r:
+        ok(k) ~> k
+        _ ~> k

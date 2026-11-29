@@ -1,0 +1,9 @@
+error[E0505]: `fs` is a module, not a value
+   ╭─[ module_dot.vl:2:7 ]
+   │
+ 2 │ print(fs.read("x"))
+   │       ─┬  
+   │        ╰── a module cannot be used as a value
+   │ 
+   │ Help: write e.g. `fs::read`
+───╯

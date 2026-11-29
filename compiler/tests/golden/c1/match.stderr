@@ -1,0 +1,13 @@
+error[R0209]: no overload of area accepts (int (0))
+   ╭─[ match.vl:8:4 ]
+   │
+ 8 │ fn area(s: circle) -> float = 3.0 * s.r ** 2.0
+   │    ──┬─  
+   │      ╰─── no overload matches
+───╯
+  candidates:
+    area(s: circle) -> float
+    area(s: rect) -> float
+stack trace (most recent call first):
+  0: area   at match.vl:8:4
+  1: <main> at match.vl:20:7

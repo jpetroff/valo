@@ -1,0 +1,9 @@
+error[E0208]: `?` inside a comprehension
+   ╭─[ dict_comp_try.vl:2:24 ]
+   │
+ 2 │ print({x: int::parse(x)? for x in xs})
+   │                        ┬  
+   │                        ╰── this would only leave the comprehension's hidden function, not the enclosing fn
+   │ 
+   │ Help: build the list of results first and check it afterwards (e.g. filter(rs, is_err)), or loop with a recursive fn, where `?` returns from that fn
+───╯

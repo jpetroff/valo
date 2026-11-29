@@ -1,0 +1,10 @@
+error[R0204]: parameter n of m::half: expected int, got str ("x")
+   ╭─[ m.vl:1:13 ]
+   │
+ 1 │ pub fn half(n: int) -> int = n // 2
+   │             ───┬──  
+   │                ╰──── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: m::half at m.vl:1:13
+  1: <main>  at type_error.vl:5:7

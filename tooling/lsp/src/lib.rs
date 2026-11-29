@@ -32,13 +32,17 @@
 //! |-------------------|---------------------------------------------------------------|
 //! | `main.rs`         | the `valo-lsp` binary: stdio transport, initialize handshake  |
 //! | [`server`]        | main loop, open-document store, request/notification dispatch |
+//! | [`analysis`]      | answers hover, go-to-definition and signature help            |
 //! | [`line_index`]    | byte offsets (valo spans) ↔ LSP line/UTF-16 positions         |
 //! | [`convert`]       | valo `Diagnostic` → LSP `Diagnostic`                          |
+//! | [`uri`]           | file URIs ↔ paths (imports)                                   |
 //! | `tests/smoke.rs`  | drives the server in memory, as an editor would               |
 //!
 //! Comment conventions (`// RUST:`, `// EXTEND:`) are described in the
 //! `valo_vm` crate docs (`vm/src/lib.rs`).
 
+pub mod analysis;
 pub mod convert;
 pub mod line_index;
 pub mod server;
+pub mod uri;

@@ -1,0 +1,36 @@
+error[E0505]: `m` is a module, not a value
+   ╭─[ module_value.vl:4:7 ]
+   │
+ 4 │ print(m)
+   │       ┬  
+   │       ╰── a module cannot be used as a value
+   │ 
+   │ Help: write e.g. `m::f`
+───╯
+error[E0505]: `hidden` is a module, not a value
+   ╭─[ module_value.vl:5:9 ]
+   │
+ 5 │ let x = hidden
+   │         ───┬──  
+   │            ╰──── a module cannot be used as a value
+   │ 
+   │ Help: `hidden` exports nothing (`pub fn`, `pub def`, `pub let`)
+───╯
+error[E0505]: `m` is a module, not a value
+   ╭─[ module_value.vl:6:1 ]
+   │
+ 6 │ m |> print
+   │ ┬  
+   │ ╰── a module cannot be used as a value
+   │ 
+   │ Help: write e.g. `m::f`
+───╯
+error[E0402]: unknown type `m`
+   ╭─[ module_value.vl:7:8 ]
+   │
+ 7 │ let y: m = 1
+   │        ┬  
+   │        ╰── not a type
+   │ 
+   │ Help: `m` is a module, and it exports no type `m`
+───╯

@@ -1,0 +1,10 @@
+error[R0201]: `.trim` needs a record or a dict, found str (" hi ")
+   ╭─[ not_a_dict.vl:2:7 ]
+   │
+ 2 │ print(s.trim)
+   │       ───┬──  
+   │          ╰──── not a record or a dict
+───╯
+  help: `trim` is a method: write `->trim(…)`
+stack trace (most recent call first):
+  0: <main> at not_a_dict.vl:2:7

@@ -1,0 +1,326 @@
+//! # From annotations to checkable types (`types.rs`)
+//!
+//! **What this file is:** turns a type annotation (`ast::TypeExpr`) into the
+//! VM's `chunk::Type`, and does the checks on types that need no running
+//! program: literals against annotations (E0401), types that contain
+//! themselves (E0701).
+//!
+//! ```text
+//! def maybe as int | none          Program::types[0] = Alias(Union[Int, None])
+//! def disk as                      Program::types[1] = Record(disk: host, size)
+//!     host: str
+//!     size: maybe
+//! list[disk]                       List(Named(1, "disk"))
+//! ```
+//!
+//! A type made by `def` is always `Type::Named`, an index into the table: a
+//! tree could not hold a type that refers to itself. Which `def` a name means
+//! depends on the file and its imports, so the resolver records it, by the
+//! position of the name (`Resolved::type_names`).
+//!
+//! What an expression is known to be (C2) is worked out by the resolver, with
+//! the helpers here: forward, from annotations, literals, constructors and
+//! declared results. "Unknown" is always an answer.
+//!
+//! **Used by:** `resolve.rs`, `codegen.rs`, `pattern.rs`.
+//!
+//! **Textbook chapter:** `docs/06-code-generation.md` (*Type annotations*).
+
+use std::collections::HashMap;
+
+use valo_vm::chunk::{Type, TypeBody, TypeDesc, TypeId};
+use valo_vm::value::Value;
+use valo_vm::vm::find_mismatch;
+
+use crate::ast::{BinOp, Expr, ExprKind, TypeExpr, TypeKind, UnaryOp};
+use crate::diagnostic::Diagnostic;
+use crate::span::Span;
+
+/// The types of a program.
+#[derive(Debug, Clone, Copy)]
+pub struct Types<'r> {
+    /// Indexed by `TypeId`.
+    pub table: &'r [TypeDesc],
+    /// Which of them a name in an annotation means, by its span.
+    names: Option<&'r HashMap<Span, TypeId>>,
+}
+
+impl<'r> Types<'r> {
+    /// For the headers of built-ins: their spans are not positions of the
+    /// program, and they name only built-in types.
+    pub const BUILTIN: Types<'static> = Types {
+        table: &[],
+        names: None,
+    };
+
+    /// With the names that the resolver has found.
+    pub fn new(table: &'r [TypeDesc], names: &'r HashMap<Span, TypeId>) -> Types<'r> {
+        Types {
+            table,
+            names: Some(names),
+        }
+    }
+
+    /// The type `id`, as written in an annotation.
+    pub fn named(self, id: TypeId) -> Type {
+        Type::Named(id, self.table[id.0 as usize].name.clone())
+    }
+
+    /// The checkable form of an annotation (M10). The resolver has already
+    /// rejected unknown names (E0402) and wrong type-argument counts (E0403),
+    /// so a name that is neither built in nor in the table is a type variable.
+    /// `T | none | none` flattens to `T | none`; the error type of `T ! E` is
+    /// not checked (MVP).
+    pub fn lower(self, t: &TypeExpr) -> Type {
+        let lower = |t: &TypeExpr| self.lower(t);
+        if let TypeKind::Name(_) | TypeKind::Path(_) = &t.kind {
+            if let Some(id) = self.names.and_then(|n| n.get(&t.span)) {
+                return self.named(*id);
+            }
+        }
+        match &t.kind {
+            TypeKind::Unit => Type::Unit,
+            TypeKind::Name(n) => match n.as_str() {
+                "int" => Type::Int,
+                "float" => Type::Float,
+                "bool" => Type::Bool,
+                "str" => Type::Str,
+                "none" => Type::None,
+                "any" => Type::Any,
+                // The error type of `T ! err` is not checked in the MVP; a
+                // `Var` checks nothing and keeps the name for messages.
+                "err" => Type::Var("err".into()),
+                // Only in the headers of built-ins; E0403 elsewhere.
+                "tuple" => Type::Tuple(Vec::new()),
+                var => Type::Var(var.into()),
+            },
+            TypeKind::Generic(n, args) if n == "list" && args.len() == 1 => {
+                Type::List(Box::new(lower(&args[0])))
+            }
+            TypeKind::Generic(n, args) if n == "dict" && args.len() == 2 => {
+                Type::Dict(Box::new(lower(&args[0])), Box::new(lower(&args[1])))
+            }
+            TypeKind::Generic(n, ts) if n == "tuple" => Type::Tuple(ts.iter().map(lower).collect()),
+            TypeKind::Tuple(ts) => Type::Tuple(ts.iter().map(lower).collect()),
+            // (After an error.)
+            TypeKind::Path(_) | TypeKind::Generic(..) => Type::Any,
+            TypeKind::Union(a, b) => {
+                let mut members: Vec<Type> = Vec::new();
+                for side in [lower(a), lower(b)] {
+                    let parts = match side {
+                        Type::Union(ts) => ts,
+                        t => vec![t],
+                    };
+                    for t in parts {
+                        if !members.contains(&t) {
+                            members.push(t);
+                        }
+                    }
+                }
+                if members.iter().any(Type::accepts_all) {
+                    Type::Any
+                } else {
+                    Type::Union(members)
+                }
+            }
+            TypeKind::Result(a, b) => Type::Result(Box::new(lower(a)), Box::new(lower(b))),
+            TypeKind::Fn(params, ret) => {
+                Type::Fn(params.iter().map(lower).collect(), Box::new(lower(ret)))
+            }
+        }
+    }
+}
+
+/// The built-in type whose methods (C3) the values of `t` have.
+pub fn builtin_name(t: &Type) -> Option<&'static str> {
+    Some(match t {
+        Type::Str => "str",
+        Type::List(_) => "list",
+        Type::Tuple(_) => "tuple",
+        Type::Dict(..) => "dict",
+        Type::Int => "int",
+        Type::Float => "float",
+        Type::Bool => "bool",
+        _ => return None,
+    })
+}
+
+/// What is known about a member (`.field`, `->method`) of a type.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Member<T> {
+    /// It exists. The number says how many classes wrap the value that has it.
+    Found(T, usize),
+    /// Values of this type never have it.
+    Missing,
+    /// It depends on the value.
+    Unknown,
+}
+
+/// An alias replaced by what it stands for, as often as needed.
+pub fn head<'t>(t: &'t Type, table: &'t [TypeDesc]) -> &'t Type {
+    let mut at = t;
+    while let Some(next) = at.alias(table) {
+        at = next;
+    }
+    at
+}
+
+/// Look for a member through `t` and, if `t` is a class, what it wraps.
+/// `find`: the member of a type of its own, if it has it; `other`: of any
+/// other type.
+pub fn member<T>(
+    t: &Type,
+    table: &[TypeDesc],
+    find: impl Fn(TypeId) -> Option<T>,
+    other: impl Fn(&Type) -> Member<T>,
+) -> Member<T> {
+    let mut at = head(t, table);
+    let mut depth = 0;
+    loop {
+        match at {
+            Type::Any | Type::Var(_) | Type::Union(_) => return Member::Unknown,
+            Type::Named(id, _) => {
+                if let Some(found) = find(*id) {
+                    return Member::Found(found, depth);
+                }
+                match table.get(id.0 as usize).map(|d| &d.body) {
+                    Some(TypeBody::Class { base, .. }) => at = head(base, table),
+                    _ => return Member::Missing,
+                }
+                depth += 1;
+            }
+            t => {
+                return match other(t) {
+                    Member::Found(x, _) => Member::Found(x, depth),
+                    m => m,
+                };
+            }
+        }
+    }
+}
+
+/// `t` with every class replaced by what it wraps: what a built-in sees.
+pub fn unwrapped(t: &Type, table: &[TypeDesc]) -> Type {
+    match head(t, table) {
+        Type::Named(id, _) => match &table[id.0 as usize].body {
+            TypeBody::Class { base, .. } => unwrapped(base, table),
+            _ => t.clone(),
+        },
+        Type::Union(ts) => Type::Union(ts.iter().map(|t| unwrapped(t, table)).collect()),
+        other => other.clone(),
+    }
+}
+
+/// The type of `a op b`, if it is clear.
+pub fn binary_type(op: BinOp, a: &Type, b: &Type) -> Option<Type> {
+    Some(match (a, b) {
+        (Type::Int, Type::Int) if op == BinOp::Div => Type::Float,
+        (Type::Int, Type::Int) => Type::Int,
+        (Type::Float, Type::Float) => Type::Float,
+        (Type::Str, Type::Str) if op == BinOp::Add => Type::Str,
+        (Type::List(x), Type::List(y)) if op == BinOp::Add => match x == y {
+            true => a.clone(),
+            false => Type::List(Box::new(Type::Any)),
+        },
+        _ => return None,
+    })
+}
+
+/// The type of `base[index]`, if it is clear.
+pub fn index_type(base: &Type, index: &Expr, table: &[TypeDesc]) -> Option<Type> {
+    match unwrapped(base, table) {
+        Type::List(t) | Type::Dict(_, t) => Some(*t),
+        Type::Tuple(ts) => match index.kind {
+            ExprKind::Int(i) => ts.get(usize::try_from(i).ok()?).cloned(),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// How alias or class `id` refers to itself without a list, dict, tuple, record, … in
+/// between (E0701): the aliases on the way, `id` last.
+pub fn unguarded_cycle(id: TypeId, table: &[TypeDesc]) -> Option<Vec<TypeId>> {
+    /// The named types that `t` is, as a whole or as a member of a union.
+    fn heads(t: &Type, out: &mut Vec<TypeId>) {
+        match t {
+            Type::Named(id, _) => out.push(*id),
+            Type::Union(ts) => ts.iter().for_each(|t| heads(t, out)),
+            _ => {}
+        }
+    }
+    fn search(
+        at: TypeId,
+        goal: TypeId,
+        table: &[TypeDesc],
+        seen: &mut Vec<TypeId>,
+    ) -> Option<Vec<TypeId>> {
+        let t = match &table[at.0 as usize].body {
+            TypeBody::Alias(t) | TypeBody::Class { base: t, .. } => t,
+            TypeBody::Record(_) => return None,
+        };
+        let mut next = Vec::new();
+        heads(t, &mut next);
+        for n in next {
+            if n == goal {
+                return Some(vec![n]);
+            }
+            if seen.contains(&n) {
+                continue;
+            }
+            seen.push(n);
+            if let Some(mut path) = search(n, goal, table, seen) {
+                path.insert(0, n);
+                return Some(path);
+            }
+        }
+        None
+    }
+    search(id, id, table, &mut Vec::new())
+}
+
+/// The value of a literal initialiser (`3`, `-2.5`, `"a"`, `none`, `()`,
+/// `true`), for the compile-time annotation check E0401.
+pub fn literal_value(e: &Expr) -> Option<Value> {
+    Some(match &e.kind {
+        ExprKind::Int(n) => Value::Int(*n),
+        ExprKind::Float(x) => Value::Float(*x),
+        ExprKind::Bool(b) => Value::Bool(*b),
+        ExprKind::Str(s) => Value::Str(s.as_str().into()),
+        ExprKind::None => Value::None,
+        ExprKind::Unit => Value::Unit,
+        ExprKind::Unary {
+            op: UnaryOp::Neg,
+            operand,
+        } => match &operand.kind {
+            ExprKind::Int(n) => Value::Int(n.checked_neg()?),
+            ExprKind::Float(x) => Value::Float(-x),
+            _ => return None,
+        },
+        _ => return None,
+    })
+}
+
+/// E0401 if the literal `v` at `span` does not match an annotation. `what`:
+/// the subject of the check, as in R0204 messages.
+pub fn literal_mismatch(
+    v: &Value,
+    span: Span,
+    ann: &TypeExpr,
+    what: &str,
+    types: Types<'_>,
+) -> Option<Diagnostic> {
+    let ty = types.lower(ann);
+    let mut path = Vec::new();
+    let bad = find_mismatch(v, &ty, types.table, &mut path)?;
+    let d = Diagnostic::new(
+        "E0401",
+        format!("{what}: expected {ty}, got {}", bad.describe()),
+        span,
+    )
+    .label(format!("this is {}", bad.type_name()));
+    Some(match (&ty, v) {
+        (Type::Float, Value::Int(n)) => d.help(format!("write it as a float: {n}.0")),
+        _ => d,
+    })
+}

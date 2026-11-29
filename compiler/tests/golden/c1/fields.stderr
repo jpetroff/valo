@@ -1,0 +1,109 @@
+error[E0704]: the fields of `point` are passed by name
+   ╭─[ fields.vl:4:7 ]
+   │
+ 4 │ point(1, 2)
+   │       ┬  
+   │       ╰── passed by position
+   │ 
+   │ Help: write `point(x=…)`
+───╯
+error[E0704]: `point` needs the field `x`
+   ╭─[ fields.vl:5:1 ]
+   │
+ 5 │ point(y=1)
+   │ ─────┬────  
+   │      ╰────── missing `x`
+   │
+   ├─[ fields.vl:5:1 ]
+   │
+ 1 │ def point as
+   │     ──┬──  
+   │       ╰──── defined here
+───╯
+error[E0704]: `point` has no field `z`
+   ╭─[ fields.vl:6:12 ]
+   │
+ 6 │ point(x=1, z=3)
+   │            ┬  
+   │            ╰── unknown field
+   │
+   ├─[ fields.vl:6:12 ]
+   │
+ 1 │ def point as
+   │     ──┬──  
+   │       ╰──── defined here
+   │ 
+   │ Help: did you mean `y`?
+───╯
+error[E0425]: field `x` is given twice
+   ╭─[ fields.vl:7:12 ]
+   │
+ 7 │ point(x=1, x=2)
+   │         ┬  ┬  
+   │         ╰───── first time
+   │            │  
+   │            ╰── second time
+───╯
+error[E0401]: field x of point: expected int, got str ("a")
+   ╭─[ fields.vl:8:9 ]
+   │
+ 8 │ point(x="a")
+   │         ─┬─  
+   │          ╰─── this is str
+   │
+   ├─[ fields.vl:8:9 ]
+   │
+ 2 │     x: int
+   │        ─┬─  
+   │         ╰─── annotation
+───╯
+error[E0704]: `**` comes first
+   ╭─[ fields.vl:9:12 ]
+   │
+ 9 │ point(x=1, **point(x=2))
+   │            ──────┬─────  
+   │                  ╰─────── after other fields
+   │ 
+   │ Help: the fields after `**` replace those of the record
+───╯
+error[E0704]: only one `**` is allowed
+    ╭─[ fields.vl:10:21 ]
+    │
+ 10 │ point(**point(x=1), **point(x=2))
+    │                     ──────┬─────  
+    │                           ╰─────── second one
+────╯
+error[E0704]: `point` is a type, not a value
+    ╭─[ fields.vl:11:9 ]
+    │
+ 11 │ let f = point
+    │         ──┬──  
+    │           ╰──── a constructor can only be called
+    │ 
+    │ Help: name its fields: `point(x=…)`, or as a function `x => point(x=x)`
+────╯
+error[E0704]: `point` is a type, not a value
+    ╭─[ fields.vl:12:12 ]
+    │
+ 12 │ [1] |> map(point)
+    │            ──┬──  
+    │              ╰──── a constructor can only be called
+    │ 
+    │ Help: name its fields: `point(x=…)`, or as a function `x => point(x=x)`
+────╯
+error[E0704]: the fields of `point` are passed by name
+    ╭─[ fields.vl:13:1 ]
+    │
+ 13 │ point(_, y=2)
+    │ ──────┬──────  
+    │       ╰──────── passed by position
+    │ 
+    │ Help: write `point(x=…)`
+────╯
+error[E0009]: `**` is not supported here yet
+    ╭─[ fields.vl:14:7 ]
+    │
+ 14 │ print(**point(x=1))
+    │       ──────┬─────  
+    │             ╰─────── only the constructor of a record takes `**`
+────╯

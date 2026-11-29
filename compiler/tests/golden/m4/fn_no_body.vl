@@ -1,0 +1,2 @@
+fn later(x: int) -> int
+print(later(1))

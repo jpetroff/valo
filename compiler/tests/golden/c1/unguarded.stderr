@@ -1,0 +1,27 @@
+error[E0701]: type `a` contains itself without end
+   ╭─[ unguarded.vl:1:5 ]
+   │
+ 1 │ def a as a | int
+   │     ┬  
+   │     ╰── this type is itself
+   │ 
+   │ Help: a type may contain itself inside a list, dict, tuple or record, e.g. `list[a]`
+───╯
+error[E0701]: type `b` contains itself without end
+   ╭─[ unguarded.vl:2:5 ]
+   │
+ 2 │ def b as c | none
+   │     ┬  
+   │     ╰── this type is itself, through `c`
+   │ 
+   │ Help: a type may contain itself inside a list, dict, tuple or record, e.g. `list[b]`
+───╯
+error[E0701]: type `d` contains itself without end
+   ╭─[ unguarded.vl:5:5 ]
+   │
+ 5 │ def d as d
+   │     ┬  
+   │     ╰── this type is itself
+   │ 
+   │ Help: a type may contain itself inside a list, dict, tuple or record, e.g. `list[d]`
+───╯

@@ -1,0 +1,9 @@
+error[R0204]: `**` in a(…): expected a, got dict ({"x": 1})
+   ╭─[ spread_dict.vl:4:9 ]
+   │
+ 4 │ print(a(**any_of({"x": 1})))
+   │         ─────────┬────────  
+   │                  ╰────────── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: <main> at spread_dict.vl:4:9

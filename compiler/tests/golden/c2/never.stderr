@@ -1,0 +1,199 @@
+error[E0404]: parameter n of f: expected int, got str
+   ╭─[ never.vl:7:3 ]
+   │
+ 7 │ f(s)
+   │   ┬  
+   │   ╰── this is str
+   │
+   ├─[ never.vl:7:3 ]
+   │
+ 5 │ fn f(n: int) -> str = str(n)
+   │         ─┬─  
+   │          ╰─── annotation
+───╯
+error[E0404]: parameter n of f: expected int, got list[int]
+   ╭─[ never.vl:8:3 ]
+   │
+ 8 │ f([1, 2])
+   │   ───┬──  
+   │      ╰──── this is list[int]
+   │
+   ├─[ never.vl:8:3 ]
+   │
+ 5 │ fn f(n: int) -> str = str(n)
+   │         ─┬─  
+   │          ╰─── annotation
+───╯
+error[E0404]: parameter n of f: expected int, got str
+   ╭─[ never.vl:9:3 ]
+   │
+ 9 │ f("a{s}")
+   │   ───┬──  
+   │      ╰──── this is str
+   │
+   ├─[ never.vl:9:3 ]
+   │
+ 5 │ fn f(n: int) -> str = str(n)
+   │         ─┬─  
+   │          ╰─── annotation
+───╯
+error[E0404]: parameter n of f: expected int, got float
+    ╭─[ never.vl:10:3 ]
+    │
+ 10 │ f(1.5 * 2.0)
+    │   ────┬────  
+    │       ╰────── this is float
+    │
+    ├─[ never.vl:10:3 ]
+    │
+  5 │ fn f(n: int) -> str = str(n)
+    │         ─┬─  
+    │          ╰─── annotation
+────╯
+error[E0404]: parameter n of f: expected int, got disk
+    ╭─[ never.vl:12:3 ]
+    │
+ 12 │ f(d)
+    │   ┬  
+    │   ╰── this is disk
+    │
+    ├─[ never.vl:12:3 ]
+    │
+  5 │ fn f(n: int) -> str = str(n)
+    │         ─┬─  
+    │          ╰─── annotation
+────╯
+error[E0404]: parameter n of f: expected int, got str
+    ╭─[ never.vl:13:3 ]
+    │
+ 13 │ f(d.host)
+    │   ───┬──  
+    │      ╰──── this is str
+    │
+    ├─[ never.vl:13:3 ]
+    │
+  5 │ fn f(n: int) -> str = str(n)
+    │         ─┬─  
+    │          ╰─── annotation
+────╯
+error[E0404]: parameter other of disk->to: expected disk, got str
+    ╭─[ never.vl:14:7 ]
+    │
+ 14 │ d->to(s)
+    │       ┬  
+    │       ╰── this is str
+    │
+    ├─[ never.vl:14:7 ]
+    │
+  4 │     fn to(other: disk, n: int = 0) -> int = n
+    │                  ──┬─  
+    │                    ╰─── annotation
+────╯
+error[E0404]: parameter n of disk->to: expected int, got str
+    ╭─[ never.vl:15:12 ]
+    │
+ 15 │ d->to(d, n=f(1))
+    │            ──┬─  
+    │              ╰─── this is str
+    │
+    ├─[ never.vl:15:12 ]
+    │
+  4 │     fn to(other: disk, n: int = 0) -> int = n
+    │                           ─┬─  
+    │                            ╰─── annotation
+────╯
+error[E0404]: field host of disk: expected str, got list[str]
+    ╭─[ never.vl:17:11 ]
+    │
+ 17 │ disk(host=[s])
+    │           ─┬─  
+    │            ╰─── this is list[str]
+    │
+    ├─[ never.vl:17:11 ]
+    │
+  3 │     host: str
+    │           ─┬─  
+    │            ╰─── annotation
+────╯
+error[E0404]: parameter x of len: expected list[any] | tuple | dict[any, any] | str, got disk
+    ╭─[ never.vl:18:5 ]
+    │
+ 18 │ len(d)
+    │     ┬  
+    │     ╰── this is disk
+────╯
+error[E0404]: parameter x of len: expected list[any] | tuple | dict[any, any] | str, got int
+    ╭─[ never.vl:19:5 ]
+    │
+ 19 │ len(1 + 2)
+    │     ──┬──  
+    │       ╰──── this is int
+────╯
+error[E0404]: `**` in disk(…): expected disk, got dict[str, str]
+    ╭─[ never.vl:20:6 ]
+    │
+ 20 │ disk(**{"host": s})
+    │      ──────┬──────  
+    │            ╰──────── this is dict[str, str]
+────╯
+error[E0404]: `**` in disk(…): expected disk, got str
+    ╭─[ never.vl:21:6 ]
+    │
+ 21 │ disk(**s)
+    │      ─┬─  
+    │       ╰─── this is str
+────╯
+error[E0404]: parameter n of f: expected int, got list[int]
+    ╭─[ never.vl:26:7 ]
+    │
+ 26 │     f(z)
+    │       ┬  
+    │       ╰── this is list[int]
+    │
+    ├─[ never.vl:26:7 ]
+    │
+  5 │ fn f(n: int) -> str = str(n)
+    │         ─┬─  
+    │          ╰─── annotation
+────╯
+error[E0404]: parameter n of f: expected int, got int ! err
+    ╭─[ never.vl:29:7 ]
+    │
+ 29 │     f(r)
+    │       ┬  
+    │       ╰── this is int ! err
+    │
+    ├─[ never.vl:29:7 ]
+    │
+  5 │ fn f(n: int) -> str = str(n)
+    │         ─┬─  
+    │          ╰─── annotation
+    │ 
+    │ Help: this is a result; handle it with `?`
+────╯
+error[E0404]: parameter n of f: expected int, got str
+    ╭─[ never.vl:31:21 ]
+    │
+ 31 │         a: str ~> f(a)
+    │                     ┬  
+    │                     ╰── this is str
+    │
+    ├─[ never.vl:31:21 ]
+    │
+  5 │ fn f(n: int) -> str = str(n)
+    │         ─┬─  
+    │          ╰─── annotation
+────╯
+error[E0404]: parameter n of f: expected int, got str
+    ╭─[ never.vl:35:3 ]
+    │
+ 35 │ f(lst[0])
+    │   ───┬──  
+    │      ╰──── this is str
+    │
+    ├─[ never.vl:35:3 ]
+    │
+  5 │ fn f(n: int) -> str = str(n)
+    │         ─┬─  
+    │          ╰─── annotation
+────╯

@@ -1,0 +1,41 @@
+error[E0501]: module `./lib/nope` not found
+   ╭─[ not_found.vl:1:8 ]
+   │
+ 1 │ import ./lib/nope
+   │        ─────┬────  
+   │             ╰────── there is no file lib/nope.vl
+───╯
+error[E0501]: there is no standard module `oi`
+   ╭─[ not_found.vl:2:8 ]
+   │
+ 2 │ import oi
+   │        ─┬  
+   │         ╰── not found
+   │ 
+   │ Help: did you mean `io`?
+───╯
+error[E0501]: there is no standard module `near`
+   ╭─[ not_found.vl:4:8 ]
+   │
+ 4 │ import near
+   │        ──┬─  
+   │          ╰─── not found
+   │ 
+   │ Help: to import the file next to this one, write `./near`
+───╯
+error[E0501]: there is no standard module `int`
+   ╭─[ not_found.vl:5:8 ]
+   │
+ 5 │ import int
+   │        ─┬─  
+   │         ╰─── not found
+   │ 
+   │ Help: `int` is a built-in type: `int::` needs no import
+───╯
+error[E0501]: module `../up` not found
+   ╭─[ not_found.vl:6:6 ]
+   │
+ 6 │ from ../up import x
+   │      ──┬──  
+   │        ╰──── there is no file ../up.vl
+───╯

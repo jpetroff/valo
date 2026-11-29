@@ -1,0 +1,90 @@
+error[E0601]: members of `f` must have the same parameters
+   ╭─[ params.vl:2:13 ]
+   │
+ 2 │ overload fn f(a: str) -> int = 1
+   │             ┬  
+   │             ╰── these are (a)
+   │
+   ├─[ params.vl:2:13 ]
+   │
+ 1 │ fn f(a: int, b: int) -> int = a
+   │    ┬  
+   │    ╰── the first member has (a, b)
+   │ 
+   │ Help: only the types and the values of defaults may differ; give the function another name
+───╯
+error[E0601]: members of `f` must have the same parameters
+   ╭─[ params.vl:3:13 ]
+   │
+ 3 │ overload fn f(a: str, c: str) -> int = 1
+   │             ┬  
+   │             ╰── these are (a, c)
+   │
+   ├─[ params.vl:3:13 ]
+   │
+ 1 │ fn f(a: int, b: int) -> int = a
+   │    ┬  
+   │    ╰── the first member has (a, b)
+   │ 
+   │ Help: only the types and the values of defaults may differ; give the function another name
+───╯
+error[E0601]: members of `f` must have the same parameters
+   ╭─[ params.vl:4:13 ]
+   │
+ 4 │ overload fn f(b: str, a: str) -> int = 1
+   │             ┬  
+   │             ╰── these are (b, a)
+   │
+   ├─[ params.vl:4:13 ]
+   │
+ 1 │ fn f(a: int, b: int) -> int = a
+   │    ┬  
+   │    ╰── the first member has (a, b)
+   │ 
+   │ Help: only the types and the values of defaults may differ; give the function another name
+───╯
+error[E0601]: members of `f` must have the same parameters
+   ╭─[ params.vl:5:13 ]
+   │
+ 5 │ overload fn f(a: str, b: str = "x") -> int = 1
+   │             ┬  
+   │             ╰── these are (a, b=…)
+   │
+   ├─[ params.vl:5:13 ]
+   │
+ 1 │ fn f(a: int, b: int) -> int = a
+   │    ┬  
+   │    ╰── the first member has (a, b)
+   │ 
+   │ Help: only the types and the values of defaults may differ; give the function another name
+───╯
+error[E0601]: members of `g` must have the same parameters
+   ╭─[ params.vl:7:13 ]
+   │
+ 7 │ overload fn g(a: str, k: int) -> int = 1
+   │             ┬  
+   │             ╰── these are (a, k)
+   │
+   ├─[ params.vl:7:13 ]
+   │
+ 6 │ fn g(a: int, k: int = 1) -> int = a
+   │    ┬  
+   │    ╰── the first member has (a, k=…)
+   │ 
+   │ Help: only the types and the values of defaults may differ; give the function another name
+───╯
+error[E0601]: members of `g` must have the same parameters
+   ╭─[ params.vl:8:13 ]
+   │
+ 8 │ overload fn g(a: str, l: int = 1) -> int = 1
+   │             ┬  
+   │             ╰── these are (a, l=…)
+   │
+   ├─[ params.vl:8:13 ]
+   │
+ 6 │ fn g(a: int, k: int = 1) -> int = a
+   │    ┬  
+   │    ╰── the first member has (a, k=…)
+   │ 
+   │ Help: only the types and the values of defaults may differ; give the function another name
+───╯

@@ -1,0 +1,27 @@
+error[E0702]: `self` outside of a method
+   ╭─[ self_outside.vl:1:9 ]
+   │
+ 1 │ let x = self
+   │         ──┬─  
+   │           ╰─── there is no receiver here
+   │ 
+   │ Help: `self` is the value before `->`, inside a `fn` of a `def` block
+───╯
+error[E0702]: `self` outside of a method
+   ╭─[ self_outside.vl:2:17 ]
+   │
+ 2 │ fn f() -> str = self.host
+   │                 ──┬─  
+   │                   ╰─── there is no receiver here
+   │ 
+   │ Help: `self` is the value before `->`, inside a `fn` of a `def` block
+───╯
+error[E0702]: `self` outside of a method
+   ╭─[ self_outside.vl:4:14 ]
+   │
+ 4 │     n: int = self.n
+   │              ──┬─  
+   │                ╰─── there is no receiver here
+   │ 
+   │ Help: `self` is the value before `->`, inside a `fn` of a `def` block
+───╯

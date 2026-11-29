@@ -1,0 +1,8 @@
+fn add(a: int, b: int) -> int = a + b
+overload fn add(a: float, b: float) -> float = a + b
+
+fn sum3(x: any) -> any
+    let r = add(x, 2)
+    r
+print(sum3(1))
+print(sum3(1.5))

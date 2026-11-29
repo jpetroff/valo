@@ -1,0 +1,10 @@
+import ./lib/shape
+from ./lib/shape import hidden
+from ./lib/shape import nope
+from ./lib/shape import shape as disk
+def disk as int
+let a: shape::hidden = 1
+let b: shape::circel = 1
+let c = shape::shape
+let d: shape::area = 1
+let e = shape

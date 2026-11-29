@@ -56,9 +56,10 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use serde_json::{Value, json};
+use valo_compiler::modules::{self, DiskLoader};
 use valo_compiler::span::SourceMap;
-use valo_compiler::{CompileOptions, compile_source, diagnostic};
-use valo_vm::debug::LineTable;
+use valo_compiler::{CompileOptions, compile_modules, diagnostic};
+use valo_vm::debug::{LinePos, LineTable};
 
 use crate::program::{self, Command, Exception, Launch, Shared, StepKind};
 use crate::protocol::Outbox;
@@ -121,10 +122,16 @@ pub fn capabilities() -> Value {
     })
 }
 
-/// The program file, accepted by `launch`.
+/// The program, accepted by `launch`.
 struct Program {
     /// `launch` arguments, until `configurationDone` starts the program.
     pending: Option<Launch>,
+    /// Its source files, in the order of `valo_vm::chunk::Program::files`.
+    files: Vec<ProgramFile>,
+}
+
+/// One source file of the program.
+struct ProgramFile {
     /// Canonical path, to match `setBreakpoints` sources against.
     path: String,
     /// Lines where a breakpoint can stop (`LineTable::lines`).
@@ -383,16 +390,15 @@ impl Session {
                 return;
             }
         };
-        let sm = SourceMap::new(name, text);
-        let lines = match compile_source(&sm, CompileOptions::default()) {
-            // Lines with code, minus the implicit end of `<main>` after
-            // the last line (`program::last_code_line`).
-            Ok(compiled) => {
-                let last = program::last_code_line(&sm.text);
-                let mut lines = LineTable::new(&compiled).lines().clone();
-                lines.retain(|&l| l <= last);
-                lines
-            }
+        let mut sm = SourceMap::new(name, text);
+        let key = DiskLoader::locate(Path::new(name)).key;
+        // The program thread compiles the same files again, as loaded here.
+        let checked = modules::load(&mut sm, &key, &DiskLoader).and_then(|m| {
+            let compiled = compile_modules(&m, &sm, CompileOptions::default())?;
+            Ok((m, LineTable::new(&compiled)))
+        });
+        let (modules, table) = match checked {
+            Ok(checked) => checked,
             Err(diags) => {
                 self.out
                     .output("stderr", &diagnostic::render(&sm, &diags, false));
@@ -403,20 +409,43 @@ impl Session {
                 return;
             }
         };
-        let path = canonical(name);
-        let file_name = Path::new(&path)
-            .file_name()
-            .map_or_else(|| path.clone(), |f| f.to_string_lossy().into_owned());
+        let mut files = Vec::new();
+        let mut sources = Vec::new();
+        for (i, file) in sm.files().iter().enumerate() {
+            if file.std {
+                // Not a file that a client can open, nor a place to stop.
+                sources.push(json!({
+                    "name": file.name,
+                    "origin": "standard module",
+                    "presentationHint": "deemphasize",
+                }));
+                files.push(ProgramFile {
+                    path: file.name.clone(),
+                    lines: BTreeSet::new(),
+                });
+                continue;
+            }
+            let path = canonical(&file.name);
+            let file_name = Path::new(&path)
+                .file_name()
+                .map_or_else(|| path.clone(), |f| f.to_string_lossy().into_owned());
+            sources.push(json!({ "name": file_name, "path": path }));
+            // Lines with code, minus the implicit end of `<main>` after the
+            // last line (`program::last_code_line`).
+            let last = program::last_code_line(&file.text);
+            let mut lines = table.lines(i).clone();
+            lines.retain(|&l| l <= last);
+            files.push(ProgramFile { path, lines });
+        }
         self.program = Some(Program {
             pending: Some(Launch {
-                name: name.to_string(),
-                source: json!({ "name": file_name, "path": path }),
-                text: sm.text,
+                sm,
+                modules,
+                sources,
                 debug: args["noDebug"] != true,
                 stop_on_entry: args["stopOnEntry"] == true,
             }),
-            path,
-            lines,
+            files,
         });
         self.out.respond(req, json!({}));
         self.out.event("initialized", json!({}));
@@ -430,12 +459,15 @@ impl Session {
             .as_array()
             .map(|bps| bps.iter().filter_map(|bp| bp["line"].as_u64()).collect())
             .unwrap_or_default();
-        let ours = self
-            .program
-            .as_ref()
-            .filter(|p| args["source"]["path"].as_str().map(canonical).as_deref() == Some(&p.path));
-        let Some(program) = ours else {
-            // Another file: valo programs are one file until imports (S16).
+        let path = args["source"]["path"].as_str().map(canonical);
+        let ours = self.program.as_ref().and_then(|p| {
+            p.files
+                .iter()
+                .enumerate()
+                .find(|(_, f)| Some(&f.path) == path.as_ref())
+        });
+        let Some((index, file)) = ours else {
+            // A file the program does not use.
             let breakpoints: Vec<Value> = requested
                 .iter()
                 .map(|line| {
@@ -445,19 +477,28 @@ impl Session {
                 .collect();
             return json!({ "breakpoints": breakpoints });
         };
-        let mut table = BTreeMap::new();
+        // The breakpoints of the other files stay.
+        let mut table: BTreeMap<LinePos, i64> = lock(&self.shared.breakpoints)
+            .iter()
+            .filter(|(at, _)| at.file != index)
+            .map(|(at, id)| (*at, *id))
+            .collect();
         let mut breakpoints = Vec::new();
         for &line in &requested {
             let actual = u32::try_from(line)
                 .ok()
-                .and_then(|l| program.lines.range(l..).next().copied());
+                .and_then(|l| file.lines.range(l..).next().copied());
             let Some(actual) = actual else {
                 breakpoints.push(json!({ "verified": false, "line": line,
                                          "message": "no code on or after this line" }));
                 continue;
             };
             // Two requests that land on one line share a breakpoint.
-            let id = *table.entry(actual).or_insert_with(|| {
+            let at = LinePos {
+                file: index,
+                line: actual,
+            };
+            let id = *table.entry(at).or_insert_with(|| {
                 self.next_breakpoint_id += 1;
                 self.next_breakpoint_id - 1
             });
@@ -471,12 +512,12 @@ impl Session {
     /// globals.
     fn evaluate(&mut self, req: &Value, args: &Value) {
         let expr = args["expression"].as_str().unwrap_or("").trim();
-        let is_name = expr
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_alphabetic() || c == '_')
-            && expr.chars().all(|c| c.is_alphanumeric() || c == '_');
-        if !is_name {
+        // `limit`, or `json::limit` (a module's global).
+        let is_name = |s: &str| {
+            s.starts_with(|c: char| c.is_alphabetic() || c == '_')
+                && s.chars().all(|c| c.is_alphanumeric() || c == '_')
+        };
+        if !expr.split("::").all(is_name) {
             self.out.fail(
                 req,
                 "only variable names can be evaluated yet (expressions: step D5)",

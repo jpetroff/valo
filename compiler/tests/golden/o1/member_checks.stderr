@@ -1,0 +1,10 @@
+error[R0204]: parameter x of f: expected list[int], but element [1] is str ("a")
+   ╭─[ member_checks.vl:3:6 ]
+   │
+ 3 │ fn f(x: list[int]) -> int = len(x)
+   │      ──────┬─────  
+   │            ╰─────── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: f      at member_checks.vl:3:6
+  1: <main> at member_checks.vl:7:7

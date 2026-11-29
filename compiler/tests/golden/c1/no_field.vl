@@ -1,0 +1,5 @@
+def disk as
+    host: str
+    used: int
+let d: any = disk(host="nas", used=1)
+print(d.hots)

@@ -18,6 +18,7 @@
     { "include": "#keywords" },
     { "include": "#numbers" },
     { "include": "#keyword-argument" },
+    { "include": "#path" },
     { "include": "#member-access" },
     { "include": "#builtin-functions" },
     { "include": "#constructor" },
@@ -60,10 +61,11 @@
     "def-declaration": {
       "comment": "`def Name[T] as ...` defines a type: record fields, `|` variants or a one-line alias/union. The region lasts while following lines are indented deeper than the `def` (\\1 = its indentation), so the indented body is covered without tracking INDENT/DEDENT.",
       "name": "meta.definition.type.valo",
-      "begin": "^([ \\t]*)(def)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "begin": "^([ \\t]*)(?:(pub)\\s+)?(def)\\s+([A-Za-z_][A-Za-z0-9_]*)",
       "beginCaptures": {
-        "2": { "name": "storage.type.def.valo" },
-        "3": { "name": "entity.name.type.valo" }
+        "2": { "name": "storage.modifier.pub.valo" },
+        "3": { "name": "storage.type.def.valo" },
+        "4": { "name": "entity.name.type.valo" }
       },
       "end": "^(?!\\1[ \\t]+\\S)(?=[ \\t]*\\S)",
       "patterns": [
@@ -143,17 +145,16 @@
     },
 
     "fn-declaration": {
-      "comment": "`fn name[T](params) -> type` up to the `:` of a block body or the `=` of a one-liner.",
+      "comment": "`fn name[T](params) -> type` up to the end of the header line (block body below) or the `=` of a one-liner.",
       "name": "meta.function.valo",
-      "begin": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "begin": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*|\\*\\*|//|<=|[-+*/%<](?=\\s*\\())",
       "beginCaptures": {
         "1": { "name": "storage.type.function.valo" },
         "2": { "name": "entity.name.function.valo" }
       },
-      "end": "(:)|(=)(?![=>~])|(?=#)|$",
+      "end": "(=)(?![=>~])|(?=#)|$",
       "endCaptures": {
-        "1": { "name": "punctuation.section.function.begin.valo" },
-        "2": { "name": "keyword.operator.assignment.valo" }
+        "1": { "name": "keyword.operator.assignment.valo" }
       },
       "patterns": [
         { "include": "#type-parameters" },
@@ -232,18 +233,18 @@
     },
 
     "return-type": {
-      "comment": "`-> type` in a fn header, up to the body's `:` / `=`.",
+      "comment": "`-> type` in a fn header, up to the one-liner's `=` or the end of the line.",
       "name": "meta.function.return-type.valo",
       "begin": "->",
       "beginCaptures": {
         "0": { "name": "keyword.operator.arrow.valo" }
       },
-      "end": "(?=:|=(?![=>~])|#|$)",
+      "end": "(?==(?![=>~])|#|$)",
       "patterns": [{ "include": "#type-expression" }]
     },
 
     "type-expression": {
-      "comment": "Types in annotation positions: builtins, user/generic names, `list[T]`, `(A, B)`, `A -> B`, `T | none`, `T ! error`.",
+      "comment": "Types in annotation positions: builtins, user/generic names, `list[T]`, `(A, B)`, `A -> B`, `T | none`, `T ! err`.",
       "patterns": [
         { "include": "#comments" },
         {
@@ -281,7 +282,7 @@
           "name": "keyword.operator.type.result.valo"
         },
         {
-          "match": "\\b(int|float|bool|str|none|any|error|list|dict|tuple|bytes|json|cmd|regex)\\b",
+          "match": "\\b(int|float|bool|str|none|any|err|list|dict|tuple|bytes|json|cmd|regex)\\b",
           "name": "support.type.builtin.valo"
         },
         {
@@ -293,10 +294,10 @@
     },
 
     "import": {
-      "comment": "`import json`, `import std.proc as p`, `import ./lib/disks`, `from text import lines, trim`.",
+      "comment": "`import fs`, `import ./lib/disks as d`, `from ../text import lines, trim` (S26).",
       "patterns": [
         {
-          "match": "\\b(from)\\s+(\\.{1,2}/[A-Za-z0-9_./-]+|[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)\\s+(import)\\b",
+          "match": "\\b(from)\\s+(\\.{1,2}/[A-Za-z0-9_./]+|[A-Za-z_][A-Za-z0-9_]*)\\s+(import)\\b",
           "captures": {
             "1": { "name": "keyword.control.import.valo" },
             "2": { "name": "entity.name.namespace.valo" },
@@ -304,7 +305,7 @@
           }
         },
         {
-          "match": "\\b(import)\\s+(\\.{1,2}/[A-Za-z0-9_./-]+|[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)",
+          "match": "\\b(import)\\s+(\\.{1,2}/[A-Za-z0-9_./]+|[A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": { "name": "keyword.control.import.valo" },
             "2": { "name": "entity.name.namespace.valo" }
@@ -636,7 +637,7 @@
           "name": "storage.type.let.valo"
         },
         {
-          "match": "\\b(fn)\\b",
+          "match": "\\b(overload|fn)\\b",
           "name": "storage.type.function.valo"
         },
         {
@@ -648,12 +649,16 @@
           "name": "keyword.other.as.valo"
         },
         {
-          "match": "\\b(import|from)\\b",
+          "match": "\\b(import|from|pub)\\b",
           "name": "keyword.control.import.valo"
         },
         {
           "match": "\\b(and|or|not)\\b",
           "name": "keyword.operator.logical.valo"
+        },
+        {
+          "match": "\\b(self)\\b",
+          "name": "variable.language.self.valo"
         },
         {
           "match": "\\b(true|false)\\b",
@@ -745,12 +750,23 @@
 
     "builtin-functions": {
       "comment": "Prelude natives (no import needed), called or passed as values.",
-      "match": "(?<!\\.)\\b(print|int|float|str|str_len|trim|parse_int|parse_float|read_line|read_file|write_file|is_ok|is_err|unwrap|or_else|len|map|filter|reduce|flat_map|range|get|context)\\b",
+      "match": "(?<!\\.)\\b(print|int|float|str|ok|err|is_ok|is_err|unwrap|or_else|len|map|filter|reduce|flat_map|range|get|dict|context)\\b",
       "name": "support.function.builtin.valo"
     },
 
+    "path": {
+      "comment": "`int::parse`, `json::value` (S26): a name of a module or built-in type.",
+      "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(::)\\s*(?:([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()|([A-Za-z_][A-Za-z0-9_]*))",
+      "captures": {
+        "1": { "name": "entity.name.namespace.valo" },
+        "2": { "name": "punctuation.separator.namespace.valo" },
+        "3": { "name": "entity.name.function.call.valo" },
+        "4": { "name": "entity.name.valo" }
+      }
+    },
+
     "constructor": {
-      "comment": "Capitalised names are types/constructors by convention: `Disk(...)`, `Ok(x)`, `Maintenance`.",
+      "comment": "Capitalised names are types/constructors by convention: `Disk(...)`, `Maintenance`.",
       "patterns": [
         {
           "match": "\\b[A-Z][A-Za-z0-9_]*(?=\\s*\\()",

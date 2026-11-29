@@ -1,0 +1,21 @@
+# An alias is another name for a type.
+def maybe as int | none
+def pair as (int, str)
+def ids as list[maybe]
+def handler as int -> int
+fn f(x: maybe, p: pair) -> ids = [x, p[0], none]
+print(f(1, (2, "b")))
+let g: handler = x => x + 1
+print(g(1))
+# An alias and a fn may share a name: types are separate from values.
+def size as int
+fn size(x: any) -> size = len(x)
+print(size([1, 2]))
+fn kind(x: any) -> str
+    match x:
+        _: maybe ~> "maybe"
+        _: pair ~> "pair"
+        _ ~> "other"
+print((kind(1), kind(none), kind((1, "a")), kind("s")))
+let bad: maybe = len("ab")
+print(bad)

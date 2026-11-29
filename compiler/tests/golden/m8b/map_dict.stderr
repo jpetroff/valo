@@ -1,0 +1,10 @@
+error[R0206]: map() expects a list, got dict ({"a": 1})
+   ╭─[ map_dict.vl:1:7 ]
+   │
+ 1 │ print([k for k in {"a": 1}])
+   │       ──────────┬──────────  
+   │                 ╰──────────── wrong argument type
+───╯
+  help: use d->keys() or d->values() to go through a dict
+stack trace (most recent call first):
+  0: <main> at map_dict.vl:1:7

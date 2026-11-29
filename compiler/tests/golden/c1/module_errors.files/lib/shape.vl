@@ -1,0 +1,12 @@
+## A shape.
+pub def shape as circle | rect
+pub def circle as
+    r: float
+pub def rect as
+    w: float
+    h: float = scale
+def hidden as int
+let scale = 2.0
+pub fn area(s: shape) -> float
+    | c: circle ~> c.r
+    | q: rect ~> q.w * q.h

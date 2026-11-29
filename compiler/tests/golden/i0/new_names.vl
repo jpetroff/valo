@@ -1,0 +1,6 @@
+# `ok` / `err` build results; `err` is also the error type.
+fn half(n: int) -> int ! err =
+    if n % 2 == 0 then ok(n // 2) else err("odd: {n}")
+print(half(4))
+print(half(3))
+print(unwrap(half(4)))

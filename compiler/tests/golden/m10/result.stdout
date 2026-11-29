@@ -1,2 +1,2 @@
-Ok(2)
-Err("odd: 3")
+ok(2)
+err("odd: 3")

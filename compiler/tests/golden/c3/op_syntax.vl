@@ -1,0 +1,9 @@
+fn +(a: int) -> int = a
+def vec as
+    x: int
+    fn ==(other: vec) -> bool = true
+    fn >(other: vec) -> bool = true
+    fn -() -> vec = self
+    fn *(k: int, n: int) -> vec = self
+    fn /(k: int = 1) -> vec = self
+    fn +(other: vec) -> vec = self

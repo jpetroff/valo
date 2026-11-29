@@ -226,7 +226,7 @@ fn missing_program_and_unknown_requests_get_error_responses() {
 
 /// `fn fact` with its body on lines 2–3 and the call on line 5.
 const FACT: &str =
-    "fn fact(n: int) -> int:\n    if n <= 1: 1\n    else: n * fact(n - 1)\n\nprint(fact(3))\n";
+    "fn fact(n: int) -> int\n    if n <= 1: 1\n    else: n * fact(n - 1)\n\nprint(fact(3))\n";
 
 fn names(stack: &[(String, u64)]) -> Vec<(&str, u64)> {
     stack.iter().map(|(n, l)| (n.as_str(), *l)).collect()
@@ -301,7 +301,7 @@ fn breakpoints_stop_and_show_the_call_stack() {
 fn tail_calls_show_as_a_label_frame() {
     let file = program(
         "dap_count.vl",
-        "fn count(n: int) -> int:\n    if n == 0: 0\n    else: count(n - 1)\n\nprint(count(3))\n",
+        "fn count(n: int) -> int\n    if n == 0: 0\n    else: count(n - 1)\n\nprint(count(3))\n",
     );
     let mut c = Client::start();
     assert_eq!(c.launch(&file)["success"], true);
@@ -329,7 +329,7 @@ fn tail_calls_show_as_a_label_frame() {
 fn stop_on_entry_then_pause_a_long_run() {
     let file = program(
         "dap_spin.vl",
-        "fn spin(n: int) -> int:\n    if n == 0: 0\n    else: spin(n - 1)\n\nprint(spin(100000000))\n",
+        "fn spin(n: int) -> int\n    if n == 0: 0\n    else: spin(n - 1)\n\nprint(spin(100000000))\n",
     );
     let mut c = Client::start();
     let launch = c.launch_with(json!({ "program": file, "stopOnEntry": true }));
@@ -368,7 +368,7 @@ fn run_without_debugging_ignores_breakpoints() {
 }
 
 /// `sq` with a two-line body, called from line 5.
-const SQ: &str = "fn sq(x: int) -> int:\n    let y = x * x\n    y\n\nlet a = sq(3)\nprint(a)\n";
+const SQ: &str = "fn sq(x: int) -> int\n    let y = x * x\n    y\n\nlet a = sq(3)\nprint(a)\n";
 
 #[test]
 fn step_over_in_and_out() {
@@ -429,7 +429,7 @@ fn a_breakpoint_inside_a_stepped_over_call_wins() {
 fn stepping_over_a_tail_call_lands_in_the_callee() {
     let file = program(
         "dap_tail_step.vl",
-        "fn count(n: int) -> int:\n    if n == 0: 0\n    else: count(n - 1)\n\nprint(count(2))\n",
+        "fn count(n: int) -> int\n    if n == 0: 0\n    else: count(n - 1)\n\nprint(count(2))\n",
     );
     let mut c = Client::start();
     assert_eq!(c.launch(&file)["success"], true);
@@ -452,7 +452,7 @@ fn stepping_over_a_tail_call_lands_in_the_callee() {
 }
 
 /// A global, a defaulted parameter, and a shadowed `let`.
-const VARS: &str = "let base = 10\nfn f(a: int, b: int = 2) -> int:\n    let x = a + b\n    let x = x * base\n    x\n\nprint(f(1))\n";
+const VARS: &str = "let base = 10\nfn f(a: int, b: int = 2) -> int\n    let x = a + b\n    let x = x * base\n    x\n\nprint(f(1))\n";
 
 impl Client {
     /// `variables` of a reference as `(name, value, type)`.
@@ -552,7 +552,7 @@ fn variables_show_locals_and_globals() {
 
 /// A lambda capturing `a` from `outer` (M6).
 const CLOSURE: &str =
-    "fn outer(a: int) -> int:\n    let f = c =>\n        a + c\n    f(1) + 0\n\nprint(outer(10))\n";
+    "fn outer(a: int) -> int\n    let f = c =>\n        a + c\n    f(1) + 0\n\nprint(outer(10))\n";
 
 #[test]
 fn closures_show_their_captures() {
@@ -651,7 +651,7 @@ impl Client {
     }
 }
 
-const DIV: &str = "fn div(a: int, b: int) -> int:\n    let q = a // b\n    q\n\nprint(div(7, 0))\n";
+const DIV: &str = "fn div(a: int, b: int) -> int\n    let q = a // b\n    q\n\nprint(div(7, 0))\n";
 
 #[test]
 fn stops_at_a_runtime_error_with_frames_and_variables_intact() {
@@ -817,5 +817,233 @@ fn callbacks_and_lists() {
     c.resume();
     assert_eq!(c.event("exited")["body"]["exitCode"], 0);
     assert_eq!(c.output("stdout"), "[2, 1]\n");
+    c.disconnect();
+}
+
+/// C0: tuples and dicts expand, dicts by key.
+#[test]
+fn tuples_and_dicts_expand() {
+    let file = program(
+        "dap_dicts.vl",
+        "let d = {\"host\": \"nas\", 1: (2, {})}\nlet e = {}\nprint(d.host)\n\
+         def point as\n    x: int\n    y: int = 0\nlet p = point(x=1)\nprint(p)\n",
+    );
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.breakpoints(&file, &[3]);
+    c.request("configurationDone", json!({}));
+    c.stopped("breakpoint");
+    c.request("variables", json!({ "variablesReference": 1 }));
+    let globals = c.response("variables")["body"]["variables"].clone();
+    assert_eq!(globals[1]["variablesReference"], 0);
+    let d = globals[0]["variablesReference"].as_i64().unwrap();
+    assert_eq!(
+        vars(&c.variables(d)),
+        [
+            ("[\"host\"]", "\"nas\"", "str"),
+            ("[1]", "(2, {})", "tuple")
+        ]
+    );
+    // C1: the fields of a record; the parameters of its constructor.
+    c.breakpoints(&file, &[6, 8]);
+    c.request("continue", json!({ "threadId": 1 }));
+    c.response("continue");
+    assert_eq!(
+        names(&c.stopped("breakpoint")),
+        [("point", 6), ("<main>", 7)]
+    );
+    assert_eq!(c.evaluate("x", 0), Ok("1".to_string()));
+    c.request("continue", json!({ "threadId": 1 }));
+    c.response("continue");
+    c.stopped("breakpoint");
+    c.request("variables", json!({ "variablesReference": 1 }));
+    let globals = c.response("variables")["body"]["variables"].clone();
+    let p = globals
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["name"] == "p")
+        .unwrap();
+    assert_eq!(p["value"], "point(x=1, y=0)");
+    assert_eq!(p["type"], "point");
+    let p = p["variablesReference"].as_i64().unwrap();
+    assert_eq!(
+        vars(&c.variables(p)),
+        [("x", "1", "int"), ("y", "0", "int")]
+    );
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    c.disconnect();
+}
+
+/// C2: `self` is a local of a method; methods are not listed as globals; a
+/// class expands into what it wraps.
+#[test]
+fn methods_can_be_debugged() {
+    let file = program(
+        "dap_methods.vl",
+        "def ids as list[int]\n    fn top(n: int) -> int\n        let r = self[n]\n        r\n\
+         let i = ids([7, 8])\nprint(i->top(1))\n",
+    );
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.breakpoints(&file, &[4]);
+    c.request("configurationDone", json!({}));
+    assert_eq!(
+        names(&c.stopped("breakpoint")),
+        [("ids->top", 4), ("<main>", 6)]
+    );
+    assert_eq!(c.evaluate("self", 0), Ok("ids([7, 8])".to_string()));
+    c.request("variables", json!({ "variablesReference": 1 }));
+    let globals = c.response("variables")["body"]["variables"].clone();
+    let globals = globals.as_array().unwrap();
+    let shown: Vec<&str> = globals
+        .iter()
+        .map(|g| g["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(shown, ["ids", "i"]);
+    let i = globals[1]["variablesReference"].as_i64().unwrap();
+    assert_eq!(vars(&c.variables(i)), [("value", "[7, 8]", "list")]);
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    assert_eq!(c.output("stdout"), "8\n");
+    c.disconnect();
+}
+
+/// Breakpoints, stepping and variables in an imported file (I3).
+#[test]
+fn imported_modules_can_be_debugged() {
+    let lib = program(
+        "dap_mod_lib.vl",
+        "let factor = 3\npub fn scale(n: int) -> int\n    let r = n * factor\n    r\n",
+    );
+    let main = program(
+        "dap_mod_main.vl",
+        "import ./dap_mod_lib as lib\n\nlet factor = 10\nprint(lib::scale(factor))\n",
+    );
+    let mut c = Client::start();
+    let launch = c.launch_with(json!({ "program": main, "stopOnEntry": true }));
+    assert_eq!(launch["success"], true, "{launch:#}");
+    let bps = c.breakpoints(&lib, &[4]);
+    assert_eq!(bps[0]["verified"], true);
+    c.request("configurationDone", json!({}));
+    // The module has run already; the entry is the main file's first line.
+    assert_eq!(names(&c.stopped("entry")), [("<main>", 3)]);
+    c.resume();
+    assert_eq!(
+        names(&c.stopped("breakpoint")),
+        [("dap_mod_lib::scale", 4), ("<main>", 4)]
+    );
+    // A name means the module's own global there, and main's in main.
+    assert_eq!(c.evaluate("r", 0), Ok("30".to_string()));
+    assert_eq!(c.evaluate("factor", 0), Ok("3".to_string()));
+    assert_eq!(c.evaluate("factor", 2), Ok("10".to_string()));
+    assert_eq!(c.evaluate("dap_mod_lib::factor", 2), Ok("3".to_string()));
+    c.request("stackTrace", json!({ "threadId": 1 }));
+    let frames = c.response("stackTrace")["body"]["stackFrames"].clone();
+    assert_eq!(frames[0]["source"]["name"], "dap_mod_lib.vl");
+    assert_eq!(frames[1]["source"]["name"], "dap_mod_main.vl");
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    assert_eq!(c.output("stdout"), "30\n");
+    c.disconnect();
+}
+
+/// Stepping into an overloaded call lands in the member; the dispatcher is
+/// not a place to stop (O1).
+#[test]
+fn step_into_an_overload() {
+    let file = program(
+        "dap_overload.vl",
+        "fn add(a: int, b: int) -> int\n    let r = a + b\n    r\n\
+         overload fn add(a: str, b: str) -> str\n    let r = a + b\n    r\n\
+         print(add(\"x\", \"y\"))\n",
+    );
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.breakpoints(&file, &[7]);
+    c.request("configurationDone", json!({}));
+    assert_eq!(names(&c.stopped("breakpoint")), [("<main>", 7)]);
+    c.step("stepIn");
+    assert_eq!(names(&c.stopped("step")), [("add", 5), ("<main>", 7)]);
+    // Only the family is a global; no hidden ones.
+    let globals = c.variables(1);
+    assert_eq!(vars(&globals), [("add", "<fn add/2>", "function")]);
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    assert_eq!(c.output("stdout"), "xy\n");
+    c.disconnect();
+}
+
+/// Arms are places to stop, and their names are locals (O2).
+#[test]
+fn match_arms_can_be_debugged() {
+    let file = program(
+        "dap_match.vl",
+        "fn f(r: any) -> int\n    match r:\n        0 ~> 0\n        ok(n) ~>\n            let k = n + 1\n            k\n        _ ~> 1\n\nprint(f(ok(5)))\n",
+    );
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.breakpoints(&file, &[3, 6]);
+    c.request("configurationDone", json!({}));
+    assert_eq!(names(&c.stopped("breakpoint")), [("f", 3), ("<main>", 9)]);
+    c.step("next");
+    assert_eq!(names(&c.stopped("step")), [("f", 4), ("<main>", 9)]);
+    c.resume();
+    assert_eq!(names(&c.stopped("breakpoint")), [("f", 6), ("<main>", 9)]);
+    c.request("scopes", json!({ "frameId": 0 }));
+    let locals = c.response("scopes")["body"]["scopes"][0]["variablesReference"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(
+        vars(&c.variables(locals)),
+        [
+            ("r", "ok(5)", "result"),
+            ("n", "5", "int"),
+            ("k", "6", "int")
+        ]
+    );
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    c.disconnect();
+}
+
+/// The code of a standard module is in the stack, but not a place to stop (C4).
+#[test]
+fn standard_modules_are_stepped_over() {
+    let file = program(
+        "dap_std.vl",
+        "import json\n\nlet j = json::new(\"\\{\\\"a\\\": 1\\}\")?\nlet k = j->prune((_, v) =>\n    int::is(v)\n)\nprint(k)\n",
+    );
+    let mut c = Client::start();
+    let launch = c.launch_with(json!({ "program": file, "stopOnEntry": true }));
+    assert_eq!(launch["success"], true, "{launch:#}");
+    c.breakpoints(&file, &[5]);
+    c.request("configurationDone", json!({}));
+    assert_eq!(names(&c.stopped("entry")), [("<main>", 3)]);
+    c.step("stepIn");
+    assert_eq!(names(&c.stopped("step")), [("<main>", 4)]);
+    // The callback is the program's own code, called by the module's.
+    c.step("stepIn");
+    let stack = c.stopped("breakpoint");
+    let stack = names(&stack);
+    assert!(
+        stack[0].0.starts_with("<lambda@4:") && stack[0].1 == 5,
+        "{stack:?}"
+    );
+    assert!(stack.iter().any(|(n, _)| *n == "json->prune"), "{stack:?}");
+    c.request("stackTrace", json!({ "threadId": 1 }));
+    let frames = c.response("stackTrace")["body"]["stackFrames"].clone();
+    let prune = frames
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == "json->prune");
+    let source = &prune.unwrap()["source"];
+    assert_eq!(source["name"], "<std>/json.vl");
+    assert!(source["path"].is_null());
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    assert_eq!(c.output("stdout"), "{}\n");
     c.disconnect();
 }

@@ -1,0 +1,9 @@
+error[R0206]: len() expects a list, tuple, dict or str, got p(x=1)
+   ╭─[ no_len.vl:4:1 ]
+   │
+ 4 │ len(p(x=1))
+   │ ─────┬─────  
+   │      ╰─────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at no_len.vl:4:1

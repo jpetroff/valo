@@ -1,0 +1,9 @@
+fn f(r: any) -> int
+    match r:
+        ok(n) ~> n // 0
+        _ ~> 0
+fn g(r: any) -> int
+    let v = f(r)
+    v
+print(g(1))
+print(g(ok(4)))

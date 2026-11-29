@@ -1,0 +1,11 @@
+error[R0102]: division by zero: 1 / 0
+   ╭─[ op_trace.vl:3:29 ]
+   │
+ 3 │     fn /(k: int) -> float = self.n / k
+   │                             ─────┬────  
+   │                                  ╰────── divisor is zero
+───╯
+stack trace (most recent call first):
+  0: frac->/ at op_trace.vl:3:29
+  1: half    at op_trace.vl:4:37
+  2: <main>  at op_trace.vl:6:7

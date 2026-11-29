@@ -1,0 +1,37 @@
+def vec as
+    x: int
+    y: int
+    fn +(other: vec) -> vec = vec(x=self.x + other.x, y=self.y + other.y)
+    fn -(other: vec) -> vec = vec(x=self.x - other.x, y=self.y - other.y)
+    fn *(k: int) -> vec = vec(x=self.x * k, y=self.y * k)
+    fn /(k: int) -> (float, float) = (self.x / k, self.y / k)
+    fn //(k: int) -> vec = vec(x=self.x // k, y=self.y // k)
+    fn %(k: int) -> vec = vec(x=self.x % k, y=self.y % k)
+    fn **(k: int) -> int = self.x ** k + self.y ** k
+    fn <(other: vec) -> bool = self ** 2 < other ** 2
+    fn <=(other: vec) -> bool = self ** 2 <= other ** 2
+    fn norm() -> int = self ** 2
+let a = vec(x=3, y=4)
+let b = vec(x=1, y=1)
+print(a + b)
+print(a - b)
+print(a * 2)
+print(a / 2)
+print(a // 2)
+print(a % 2)
+print(a ** 2)
+print((a < b, a <= b, a > b, a >= b, a <= a, b < a <= a))
+print(if b < a then "less" else "not less")
+# The result of an operator has a known type.
+print((a + b * 2)->norm())
+print((a + b).x)
+# With values of unknown types.
+fn add(x: any, y: any) -> any = x + y
+print(add(a, b))
+print(add(1, 2))
+print(reduce([a, b, b], vec(x=0, y=0), add))
+# A class: reading the wrapped int is `int(…)`.
+def meters as int
+    fn +(other: meters) -> meters = meters(int(self) + int(other))
+    fn str() -> str = "{int(self)}m"
+print(meters(1) + meters(2))

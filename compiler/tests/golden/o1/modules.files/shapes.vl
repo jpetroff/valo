@@ -1,0 +1,3 @@
+pub fn area(w: int, h: int) -> str = "int {w * h}"
+overload fn area(w: float, h: float) -> str = "float {w * h}"
+pub fn both(n: int) -> str = area(n, n) + " " + area(float(n), float(n))

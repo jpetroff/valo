@@ -1,0 +1,20 @@
+# Functions and methods of the built-in type `dict`.
+
+## Whether `x` is a dict.
+pub fn is(x: any) -> bool
+
+pub def dict[K, V]
+    ## The number of entries.
+    fn len() -> int
+
+    ## The value of a key, or `none` when the key is not there.
+    fn get(key: K) -> V | none
+
+    ## Whether the dict has the key.
+    fn contains(key: K) -> bool
+
+    ## The keys, in the order they were added.
+    fn keys() -> list[K]
+
+    ## The values, in the order of their keys.
+    fn values() -> list[V]

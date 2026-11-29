@@ -1,10 +1,10 @@
-fn inner() -> int ! error = Err("bad port")
-fn middle() -> int ! error:
+fn inner() -> int ! err = err("bad port")
+fn middle() -> int ! err
     let p = inner() |> context("parsing port")?
-    Ok(p)
-fn outer() -> int ! error:
+    ok(p)
+fn outer() -> int ! err
     let v = middle() |> context("loading config")?
-    Ok(v)
+    ok(v)
 print("start")
 outer()?
 print("never")

@@ -1,0 +1,8 @@
+fn sign(n: int, why: str = "w") -> str
+    | 0 ~> "zero"
+    | n if n > 0 ~> "plus"
+fn go(x: int) -> str
+    let s = sign(x)
+    s
+print(go(1))
+print(go(-1))

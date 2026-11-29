@@ -14,7 +14,7 @@
 //! 2 UTF-16 units. Getting this wrong puts squiggles in the wrong column on
 //! any line that contains such characters.
 //!
-//! `SourceMap::line_col` in the compiler is *not* reused: it produces 1-based
+//! `SourceFile::line_col` in the compiler is *not* reused: it produces 1-based
 //! columns in characters, for human-readable messages.
 //!
 //! ## Where to change things

@@ -1,0 +1,11 @@
+error[R0102]: division by zero: 1 // 0
+   ╭─[ in_member.vl:1:26 ]
+   │
+ 1 │ fn half(x: int) -> int = x // 0
+   │                          ───┬──  
+   │                             ╰──── divisor is zero
+───╯
+stack trace (most recent call first):
+  0: half   at in_member.vl:1:26
+  1: go     at in_member.vl:4:13
+  2: <main> at in_member.vl:7:7

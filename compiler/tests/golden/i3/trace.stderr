@@ -1,0 +1,12 @@
+error[R0102]: division by zero: 7 // 0
+   ╭─[ lib/core.vl:1:38 ]
+   │
+ 1 │ pub fn quot(a: int, b: int) -> int = a // b
+   │                                      ───┬──  
+   │                                         ╰──── divisor is zero
+───╯
+stack trace (most recent call first):
+  0: core::quot at lib/core.vl:1:38
+  1: calc::div  at lib/calc.vl:4:13
+  2: run        at trace.vl:4:13
+  3: <main>     at trace.vl:6:7

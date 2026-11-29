@@ -1,0 +1,7 @@
+span(lo=2, hi=12, tag=none)
+2
+x
+eval span(lo=0, hi=10, tag=none)
+eval t
+eval 5
+span(lo=5, hi=10, tag="t")

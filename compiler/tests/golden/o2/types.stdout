@@ -1,0 +1,16 @@
+negative -1
+int 2
+float or bool 2.5
+float or bool true
+ints [1, 2]
+list
+ints []
+none
+result ok(1)
+result err("e")
+other
+fn 2
+str or unit
+str or unit
+7
+9

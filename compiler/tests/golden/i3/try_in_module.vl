@@ -1,0 +1,4 @@
+import ./cfg
+
+print("not reached")
+print(cfg::port)

@@ -54,11 +54,15 @@ pub enum Keyword {
     None,
     Import,
     From,
+    Pub,
     For,
     In,
     Assert,
     Test,
     Mock,
+    Overload,
+    /// `self` (C2): the receiver inside a method.
+    SelfValue,
 }
 
 impl Keyword {
@@ -82,11 +86,14 @@ impl Keyword {
             "none" => Keyword::None,
             "import" => Keyword::Import,
             "from" => Keyword::From,
+            "pub" => Keyword::Pub,
             "for" => Keyword::For,
             "in" => Keyword::In,
             "assert" => Keyword::Assert,
             "test" => Keyword::Test,
             "mock" => Keyword::Mock,
+            "overload" => Keyword::Overload,
+            "self" => Keyword::SelfValue,
             _ => return None,
         })
     }
@@ -111,11 +118,14 @@ impl Keyword {
             Keyword::None => "none",
             Keyword::Import => "import",
             Keyword::From => "from",
+            Keyword::Pub => "pub",
             Keyword::For => "for",
             Keyword::In => "in",
             Keyword::Assert => "assert",
             Keyword::Test => "test",
             Keyword::Mock => "mock",
+            Keyword::Overload => "overload",
+            Keyword::SelfValue => "self",
         }
     }
 }
@@ -163,6 +173,8 @@ pub enum TokenKind {
     Dot,
     /// `:`
     Colon,
+    /// `::` (paths: `int::parse`, S26)
+    ColonColon,
     /// `=`
     Eq,
     /// `==`
@@ -258,6 +270,7 @@ impl fmt::Display for TokenKind {
             TokenKind::Comma => ",",
             TokenKind::Dot => ".",
             TokenKind::Colon => ":",
+            TokenKind::ColonColon => "::",
             TokenKind::Eq => "=",
             TokenKind::EqEq => "==",
             TokenKind::NotEq => "!=",

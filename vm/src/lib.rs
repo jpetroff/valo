@@ -18,6 +18,7 @@
 //! | [`error`]       | runtime errors (`RuntimeError`, `ErrorKind`, `R####` codes)      | 08-errors-and-diagnostics |
 //! | [`builtins`]    | native functions (`print`, `int`, `float`)                       | 07-virtual-machine |
 //! | [`debug`]       | debugger hook (`DebugHook`), paused-VM view, line table          | 13-debugger |
+//! | [`json`]        | JSON text to values and back (serde_json)                        | 07-virtual-machine |
 //! | `bin/valo-vm.rs`| standalone bytecode runner (placeholder until M11)               | 09-driver-and-cli |
 //!
 //! ## Comment conventions used in every source file
@@ -38,7 +39,9 @@ pub mod debug;
 pub mod disasm;
 pub mod error;
 pub mod host;
+pub mod json;
 pub mod opcode;
+pub mod suggest;
 pub mod value;
 pub mod vm;
 

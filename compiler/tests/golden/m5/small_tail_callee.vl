@@ -1,0 +1,6 @@
+# A tail call to a function with fewer registers than are left in the
+# caller's window (fixed in I3: the next line crashed the VM).
+fn small(s: str) -> str = "[" + s + "]"
+fn f(xs: list[int], sep: str) -> str = small(map(xs, str)->join(sep))
+print(f([1, 2], "+"))
+print(f([1, 2, 3, 4, 5], "-"))

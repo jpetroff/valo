@@ -1,0 +1,9 @@
+error[R0201]: unsupported operand types for `+`: outer(inner(1)) and int (1)
+   ╭─[ op_wrapped.vl:8:7 ]
+   │
+ 8 │ print(any_of(outer(inner(1))) + 1)
+   │       ─────────────┬─────────────  
+   │                    ╰─────────────── wrong operand type
+───╯
+stack trace (most recent call first):
+  0: <main> at op_wrapped.vl:8:7

@@ -1,0 +1,15 @@
+error[R0209]: no overload of f accepts (str ("a"))
+   ╭─[ no_match_tail.vl:1:4 ]
+   │
+ 1 │ fn f(x: int, why: str = "w") -> int = x
+   │    ┬  
+   │    ╰── no overload matches
+───╯
+  candidates:
+    f(x: int, why: str = "w") -> int
+    f(x: list[int], why: str = "w") -> int
+stack trace (most recent call first):
+  0: f      at no_match_tail.vl:1:4
+     (... 1 tail call elided ...)
+  1: h      at no_match_tail.vl:5:13
+  2: <main> at no_match_tail.vl:8:7

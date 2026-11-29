@@ -1,0 +1,160 @@
+error[E0703]: disk has no field `usd`
+   ╭─[ known_errors.vl:5:43 ]
+   │
+ 5 │     fn pair(a: int, b: int) -> int = self.usd + a
+   │                                           ─┬─  
+   │                                            ╰─── unknown field
+   │ 
+   │ Help: did you mean `used`?
+───╯
+error[E0703]: disk has no method `ful`
+   ╭─[ known_errors.vl:9:4 ]
+   │
+ 9 │ d->ful()
+   │    ─┬─  
+   │     ╰─── unknown method
+   │ 
+   │ Help: did you mean `full`?
+───╯
+error[E0703]: disk has no field `hots`
+    ╭─[ known_errors.vl:10:3 ]
+    │
+ 10 │ d.hots
+    │   ──┬─  
+    │     ╰─── unknown field
+    │ 
+    │ Help: did you mean `host`?
+────╯
+error[E0703]: disk has no method `host`
+    ╭─[ known_errors.vl:11:4 ]
+    │
+ 11 │ d->host()
+    │    ──┬─  
+    │      ╰─── unknown method
+    │ 
+    │ Help: `host` is a field: write `.host`
+────╯
+error[E0421]: `limit` has a default and must be passed by name
+    ╭─[ known_errors.vl:12:9 ]
+    │
+ 12 │ d->full(10)
+    │         ─┬  
+    │          ╰── passed by position as parameter 1
+    │ 
+    │ Help: write `limit=…`: parameters with a default are keyword-only
+────╯
+error[E0424]: `disk->full` has no parameter named `limt`
+    ╭─[ known_errors.vl:13:9 ]
+    │
+ 13 │ d->full(limt=10)
+    │         ──┬─  
+    │           ╰─── unknown keyword
+    │
+    ├─[ known_errors.vl:13:9 ]
+    │
+  4 │     fn full(limit: int = 90) -> bool = self.used > limit
+    │        ──┬─  
+    │          ╰─── defined here
+    │ 
+    │ Help: did you mean `limit`?
+────╯
+error[E0205]: `disk->pair` takes 2 arguments but 1 was given
+    ╭─[ known_errors.vl:14:1 ]
+    │
+ 14 │ d->pair(1)
+    │ ─────┬────  
+    │      ╰────── called with 1 argument
+    │
+    ├─[ known_errors.vl:14:1 ]
+    │
+  5 │     fn pair(a: int, b: int) -> int = self.usd + a
+    │        ──┬─  
+    │          ╰─── defined here
+    │ 
+    │ Help: to fix only some arguments, use a partial: `disk->pair(a, _)`
+────╯
+error[E0401]: parameter b of disk->pair: expected int, got str ("b")
+    ╭─[ known_errors.vl:15:12 ]
+    │
+ 15 │ d->pair(1, "b")
+    │            ─┬─  
+    │             ╰─── this is str
+    │
+    ├─[ known_errors.vl:15:12 ]
+    │
+  5 │     fn pair(a: int, b: int) -> int = self.usd + a
+    │                        ─┬─  
+    │                         ╰─── annotation
+────╯
+error[E0703]: list[int] has no method `map`
+    ╭─[ known_errors.vl:16:6 ]
+    │
+ 16 │ [1]->map(str)
+    │      ─┬─  
+    │       ╰─── unknown method
+    │ 
+    │ Help: to call the function, write `map(…)`
+────╯
+error[E0703]: str has no method `tirm`
+    ╭─[ known_errors.vl:17:6 ]
+    │
+ 17 │ "a"->tirm()
+    │      ──┬─  
+    │        ╰─── unknown method
+    │ 
+    │ Help: did you mean `trim`?
+────╯
+error[E0703]: str has no field `trim`
+    ╭─[ known_errors.vl:18:5 ]
+    │
+ 18 │ "a".trim
+    │     ──┬─  
+    │       ╰─── unknown field
+    │ 
+    │ Help: `trim` is a method: write `->trim(…)`
+────╯
+error[E0422]: keyword arguments need a method known at compile time
+    ╭─[ known_errors.vl:19:32 ]
+    │
+ 19 │ fn f(x: any) -> bool = x->full(limit=1)
+    │                                ──┬──  
+    │                                  ╰──── the type before `->` is not known here
+    │ 
+    │ Help: give the value a type: `let x: … = …`, or an annotated parameter
+────╯
+error[E0422]: keyword arguments need a method known at compile time
+    ╭─[ known_errors.vl:20:40 ]
+    │
+ 20 │ fn g(x: disk | none) -> bool = x->full(limit=1)
+    │                                        ──┬──  
+    │                                          ╰──── the type before `->` is not known here
+    │ 
+    │ Help: give the value a type: `let x: … = …`, or an annotated parameter
+────╯
+error[E0703]: names has no method `frist`
+    ╭─[ known_errors.vl:21:15 ]
+    │
+ 21 │ names(["a"])->frist()
+    │               ──┬──  
+    │                 ╰──── unknown method
+    │ 
+    │ Help: did you mean `first`?
+────╯
+error[E0703]: names has no field `first`
+    ╭─[ known_errors.vl:22:14 ]
+    │
+ 22 │ names(["a"]).first
+    │              ──┬──  
+    │                ╰──── unknown field
+    │ 
+    │ Help: `first` is a method: write `->first(…)`
+────╯
+error[E0703]: disk has no method `grow`
+    ╭─[ known_errors.vl:23:12 ]
+    │
+ 23 │ let h = d->grow(1)
+    │            ──┬─  
+    │              ╰─── unknown method
+    │ 
+    │ Help: the methods are: full, pair
+────╯

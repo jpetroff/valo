@@ -1,0 +1,8 @@
+def a as a
+    fn m() -> int = 1
+def b as c | none
+def c as b
+    fn m() -> int = 1
+def ok1 as list[ok1]
+    fn m() -> int = self[0]->m()
+fn f(x: a, y: c) -> int = x->m() + y.z

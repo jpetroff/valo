@@ -1,0 +1,48 @@
+error[E0101]: expected a name after `::`, found `)`
+   ╭─[ bad_syntax.vl:1:12 ]
+   │
+ 1 │ print(int::)
+   │            ┬  
+   │            ╰── expected a name here
+───╯
+error[E0101]: a path has only two parts
+   ╭─[ bad_syntax.vl:2:11 ]
+   │
+ 2 │ print(a::b::c)
+   │           ─┬  
+   │            ╰── second `::`
+   │ 
+   │ Help: write `module::name`
+───╯
+error[E0101]: expected `fn`, `def` or `let` after `pub`, found integer `1`
+   ╭─[ bad_syntax.vl:3:5 ]
+   │
+ 3 │ pub 1 + 1
+   │ ─┬─ ┬  
+   │  ╰───── `pub` exports a named item
+   │     │  
+   │     ╰── expected `fn`, `def` or `let` here
+───╯
+error[E0101]: `_` cannot be exported
+   ╭─[ bad_syntax.vl:4:1 ]
+   │
+ 4 │ pub let _ = 1
+   │ ─┬─  
+   │  ╰─── `let _` binds no name
+───╯
+error[E0101]: `pub` is only allowed at the top level
+   ╭─[ bad_syntax.vl:6:5 ]
+   │
+ 6 │     pub let x = 1
+   │     ─┬─  
+   │      ╰─── this item belongs to a block
+   │ 
+   │ Help: remove `pub`: a block's names are never visible outside it
+───╯
+error[E0101]: expected a name after `::`, found keyword `if`
+   ╭─[ bad_syntax.vl:8:12 ]
+   │
+ 8 │ print(int::if)
+   │            ─┬  
+   │             ╰── expected a name here
+───╯

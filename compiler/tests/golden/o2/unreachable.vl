@@ -1,0 +1,25 @@
+fn f(x: any, limit: int) -> int
+    match x:
+        1 ~> 1
+        1 ~> 2
+        "a" ~> 3
+        n: int ~> 4
+        2 ~> 5
+        -3 ~> 5
+        _: int | none ~> 6
+        none ~> 7
+        _: int ~> 7
+        xs: list[any] ~> 8
+        ys: list[int] ~> 9
+        ok(n: int) ~> 10
+        ok(5) ~> 11
+        ok(n) ~> 12
+        ok(ok(_)) ~> 13
+        err(e) ~> 14
+        r: int ! err ~> 15
+        err("x") if x == none ~> 16
+        b if b == true ~> 17
+        false ~> 18
+        limit ~> 19
+        1.5 ~> 20
+        _ ~> 21

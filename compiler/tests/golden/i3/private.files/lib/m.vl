@@ -1,0 +1,3 @@
+fn helper(n: int) -> int = n
+let secret = 1
+pub let visible = 2

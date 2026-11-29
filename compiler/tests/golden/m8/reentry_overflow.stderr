@@ -5,6 +5,7 @@ error[R0301]: stack overflow: more than 200 nested calls through built-ins such 
    │                                ─────────┬─────────  
    │                                         ╰─────────── calls nested too deeply
 ───╯
+  help: a method `str`, `len` or an operator that shows, measures or combines `self` in the same way has no end
   help: a callback that calls map/filter/reduce on deeper and deeper data recurses through the built-in; use a recursive fn instead
 stack trace (most recent call first):
     0: deep              at reentry_overflow.vl:2:32

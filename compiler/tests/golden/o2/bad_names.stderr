@@ -1,0 +1,34 @@
+error[E0402]: unknown type `strr`
+   ╭─[ bad_names.vl:3:8 ]
+   │
+ 3 │     n: strr ~> n
+   │        ──┬─  
+   │          ╰─── not a type
+   │ 
+   │ Help: did you mean `str`?
+───╯
+error[E0201]: undefined name `nope`
+   ╭─[ bad_names.vl:4:10 ]
+   │
+ 4 │     _ ~> nope
+   │          ──┬─  
+   │            ╰─── not found in this scope
+───╯
+error[E0201]: undefined name `n`
+   ╭─[ bad_names.vl:5:7 ]
+   │
+ 5 │ print(n)
+   │       ┬  
+   │       ╰── not found in this scope
+   │ 
+   │ Help: did you mean `r`?
+───╯
+error[E0201]: undefined name `k`
+   ╭─[ bad_names.vl:9:14 ]
+   │
+ 9 │         _ ~> k
+   │              ┬  
+   │              ╰── not found in this scope
+   │ 
+   │ Help: did you mean `r`?
+───╯

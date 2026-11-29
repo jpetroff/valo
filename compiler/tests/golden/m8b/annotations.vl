@@ -1,0 +1,31 @@
+fn port(d: dict[str, int | none], key: str) -> int = or_else(get(d, key), 0)
+fn swap[A, B](p: (A, B)) -> (B, A) = (p[1], p[0])
+fn count(words: list[str]) -> dict[str, int] = {w: len(w) for w in words}
+let t: tuple[int, str, list[int]] = (1, "a", [2])
+let one: (int,) = (1,)
+let nested: dict[str, list[tuple[str, int]]] = {"x": [("a", 1)], "y": []}
+let by_pair: dict[(int, int), bool] = {(1, 2): true}
+let anything: dict[any, any] = {1: 2, "a": "b"}
+print(port({"a": 1, "b": none}, "a"))
+print(port({"a": 1, "b": none}, "b"))
+print(swap((1, "x")))
+print(count(["a", "bc"]))
+print(t)
+# Type tests and overloads.
+fn kind(x: any) -> str
+    match x:
+        _: dict[str, int] ~> "counts"
+        _: dict[any, any] ~> "dict"
+        _: tuple[int, int] ~> "pair of ints"
+        _: (any, any) ~> "pair"
+        _ ~> "other"
+print([kind(x) for x in [1]])
+print(kind({"a": 1}))
+print(kind({"a": "b"}))
+print(kind((1, 2)))
+print(kind((1, "b")))
+print(kind((1, 2, 3)))
+fn size(x: list[any]) -> int = len(x)
+overload fn size(x: dict[str, any]) -> int = len(x) * 10
+overload fn size(x: tuple[any, any]) -> int = 2
+print((size([1]), size({"a": 1}), size((1, 2))))

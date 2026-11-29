@@ -1,0 +1,7 @@
+error[E0404]: parameter s of int::parse: expected str, got int
+   ╭─[ arg_type.vl:2:18 ]
+   │
+ 2 │ print(int::parse(n))
+   │                  ┬  
+   │                  ╰── this is int
+───╯

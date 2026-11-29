@@ -1,0 +1,11 @@
+error[R0102]: division by zero: 1 // 0
+   ╭─[ str_hook_trace.vl:3:27 ]
+   │
+ 3 │     fn str() -> str = "1/{1 // self.x}"
+   │                           ─────┬─────  
+   │                                ╰─────── divisor is zero
+───╯
+stack trace (most recent call first):
+  0: vec->str       at str_hook_trace.vl:3:27
+  1: <native print>
+  2: <main>         at str_hook_trace.vl:5:1

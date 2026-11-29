@@ -31,8 +31,11 @@ use std::rc::Rc;
 
 use thiserror::Error;
 
+use crate::builtins::{native_id, native_method, native_methods};
 use crate::chunk::{SrcSpan, Type};
-use crate::value::{ErrVal, Value};
+use crate::suggest::suggest;
+use crate::value::{Dict, ErrVal, Obj, Value, preview, quote};
+use crate::vm::Step;
 
 /// Category of a runtime error; each maps to a stable code (plan §5).
 /// Codes never change once a golden test uses them. This enum is the
@@ -63,16 +66,22 @@ pub enum ErrorKind {
     NativeArgType,
     /// R0207 wrong number of arguments in a call the compiler could not check.
     WrongArgCount,
-    /// R0208 `?` on a value that is not a result (`Ok`/`Err`), incl. `none`.
+    /// R0208 `?` on a value that is not a result (`ok`/`err`), incl. `none`.
     NotResult,
-    /// R0401 list index out of range (M8); later also a missing dict key.
+    /// R0209 no member of an overload family accepts the arguments (O1).
+    NoOverload,
+    /// R0210 no arm of a `match` (O2) or clause of a fn (O3) fits.
+    NoArm,
+    /// R0211 a method call on a value whose type has no such method (C2).
+    NoMethod,
+    /// R0401 index out of range (M8), a missing dict key (C0) or field (C1).
     IndexOutOfRange,
     /// R0402 `unwrap` of `none`.
     UnwrapNone,
-    /// R0403 `unwrap` of an `Err`.
+    /// R0403 `unwrap` of an `err`.
     UnwrapErr,
-    /// R0601 an `Err` reached the top level unhandled (`?` in `<main>`, or
-    /// a top-level expression whose value is an `Err`, Q23).
+    /// R0601 an `err` reached the top level unhandled (`?` in `<main>`, or
+    /// a top-level expression whose value is an `err`, Q23).
     UnhandledErr,
     /// R0301 too many nested calls.
     StackOverflow,
@@ -103,6 +112,9 @@ impl ErrorKind {
         ErrorKind::NativeArgType,
         ErrorKind::WrongArgCount,
         ErrorKind::NotResult,
+        ErrorKind::NoOverload,
+        ErrorKind::NoArm,
+        ErrorKind::NoMethod,
         ErrorKind::StackOverflow,
         ErrorKind::GlobalUninit,
         ErrorKind::IndexOutOfRange,
@@ -130,13 +142,16 @@ impl ErrorKind {
             ErrorKind::NativeArgType => "wrong argument type",
             ErrorKind::WrongArgCount => "wrong number of arguments",
             ErrorKind::NotResult => "not a result",
+            ErrorKind::NoOverload => "no overload matches",
+            ErrorKind::NoArm => "no pattern matches",
+            ErrorKind::NoMethod => "no such method",
             ErrorKind::StackOverflow => "calls nested too deeply",
             ErrorKind::GlobalUninit => "read before its `let` ran",
             ErrorKind::IndexOutOfRange => "out of range",
             ErrorKind::UnwrapNone => "value is none",
-            ErrorKind::UnwrapErr => "value is an Err",
+            ErrorKind::UnwrapErr => "value is an err",
             ErrorKind::HostIo => "input/output failed",
-            ErrorKind::UnhandledErr => "Err not handled",
+            ErrorKind::UnhandledErr => "err not handled",
             ErrorKind::AssertionFailed => "this is false",
             ErrorKind::Interrupted => "stopped here",
             ErrorKind::Internal => "internal error",
@@ -158,6 +173,9 @@ impl ErrorKind {
             ErrorKind::NativeArgType => "R0206",
             ErrorKind::WrongArgCount => "R0207",
             ErrorKind::NotResult => "R0208",
+            ErrorKind::NoOverload => "R0209",
+            ErrorKind::NoArm => "R0210",
+            ErrorKind::NoMethod => "R0211",
             ErrorKind::IndexOutOfRange => "R0401",
             ErrorKind::UnwrapNone => "R0402",
             ErrorKind::UnwrapErr => "R0403",
@@ -188,18 +206,20 @@ pub struct TraceEntry {
     pub native: bool,
 }
 
-/// What an index error (R0401) tried to read, so a renderer that has the
-/// source can name the access path: `rows[1][3]: index out of range (len 2)`.
+/// What an access error (R0401) tried to read, so a renderer that has the
+/// source can name the access path: `rows[1][3]: index out of range (len 2)`,
+/// `cfg.server.prot: missing key "prot"`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Access {
-    /// The index, as written in messages (`repr`).
-    pub index: String,
-    /// Length of the indexed value.
-    pub len: usize,
+    /// The index or key, as written in messages (`repr`); `None` for a
+    /// `.field`, whose name is in the source.
+    pub index: Option<String>,
+    /// What is wrong: `index out of range (len 2)`.
+    pub problem: String,
 }
 
 /// A place in the program: function name and the span of an instruction
-/// (where an `Err` was made, or a `?` passed it on).
+/// (where an `err` was made, or a `?` passed it on).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Site {
     /// Function display name.
@@ -208,13 +228,13 @@ pub struct Site {
     pub span: SrcSpan,
 }
 
-/// The history of an unhandled `Err` (R0601, plan D26/Q21): its context
+/// The history of an unhandled `err` (R0601, plan D26/Q21): its context
 /// messages and where it was created and propagated.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ErrTrail {
     /// `context(r, msg)` messages, innermost (first added) first.
     pub context: Vec<Rc<str>>,
-    /// Where `Err(…)` (or a failing built-in) created it.
+    /// Where `err(…)` (or a failing built-in) created it.
     pub origin: Site,
     /// Every `?` that passed it on, in order (innermost first).
     pub propagated: Vec<Site>,
@@ -235,11 +255,24 @@ pub struct RuntimeError {
     pub notes: Vec<String>,
     /// Stack trace, innermost frame first.
     pub trace: Vec<TraceEntry>,
-    /// For R0601: the `Err`'s context chain and sites (boxed: rare, and it
+    /// For R0601: the `err`'s context chain and sites (boxed: rare, and it
     /// would make every `Result<_, RuntimeError>` larger).
     pub trail: Option<Box<ErrTrail>>,
-    /// For R0401: the index and length (boxed for the same reason).
+    /// For R0401: what was accessed (boxed for the same reason).
     pub access: Option<Box<Access>>,
+    /// Text under the source line, if it should say more than
+    /// `ErrorKind::label`.
+    pub label: Option<&'static str>,
+}
+
+/// `["a"][0]`: the steps that lead to a part of a value.
+fn path_text(path: &[Step<'_>]) -> String {
+    let step = |s: &Step<'_>| match s {
+        Step::Index(i) => format!("[{i}]"),
+        Step::Entry(k) => format!("[{}]", preview(&k.value().repr())),
+        Step::Key => String::new(),
+    };
+    path.iter().map(step).collect()
 }
 
 impl RuntimeError {
@@ -252,7 +285,13 @@ impl RuntimeError {
             trace: Vec::new(),
             trail: None,
             access: None,
+            label: None,
         }
+    }
+
+    /// Text under the source line.
+    pub fn label(&self) -> &'static str {
+        self.label.unwrap_or(self.kind.label())
     }
 
     /// Add a note line.
@@ -354,20 +393,58 @@ impl RuntimeError {
         )
     }
 
-    /// R0201 `xs[i]` with a non-int index.
-    pub fn index_type(i: &Value) -> RuntimeError {
+    /// R0201 `xs[i]` with a non-int index; `xs` is a list or a tuple.
+    pub fn index_type(xs: &Value, i: &Value) -> RuntimeError {
         RuntimeError::new(
             ErrorKind::TypeMismatch,
-            format!("list index must be an int, not {}", i.describe()),
+            format!(
+                "{} index must be an int, not {}",
+                xs.type_name(),
+                i.describe()
+            ),
         )
+    }
+
+    /// R0201 `v.name` on a value that has no fields. (A dict counts: its keys
+    /// are read like fields.)
+    pub fn no_fields(v: &Value, name: &str) -> RuntimeError {
+        let mut err = RuntimeError::new(
+            ErrorKind::TypeMismatch,
+            format!("`.{name}` needs a record or a dict, found {}", v.describe()),
+        );
+        err.label = Some("not a record or a dict");
+        if native_method(v.type_name(), name).is_some() {
+            return err.help(&format!("`{name}` is a method: write `->{name}(…)`"));
+        }
+        match native_id(name) {
+            Some(_) => err.help(&format!("to call the function, write `{name}(…)`")),
+            None => err,
+        }
+    }
+
+    /// R0206 a value that cannot be a dict key.
+    pub fn bad_key(v: &Value) -> RuntimeError {
+        let mut err = RuntimeError::new(
+            ErrorKind::NativeArgType,
+            format!(
+                "a dict key must be a str, int, bool or tuple of these, not {}",
+                v.describe()
+            ),
+        );
+        err.label = Some("cannot be a key");
+        err
     }
 
     /// R0201 `v[i]` on a value that cannot be indexed.
     pub fn not_indexable(v: &Value) -> RuntimeError {
-        RuntimeError::new(
+        let err = RuntimeError::new(
             ErrorKind::TypeMismatch,
             format!("cannot index {}", v.describe()),
-        )
+        );
+        match v {
+            Value::Obj(_) => err.help("read a field with `.name`"),
+            _ => err,
+        }
     }
 
     /// R0202 calling a value that is not a function.
@@ -389,17 +466,25 @@ impl RuntimeError {
     }
 
     /// R0204 `what` (`binding x`, `parameter n of f`, `return value of f`)
-    /// should be `ty` but is `got`; `path` = list indices from the checked
+    /// should be `ty` but is `got`; `path` = steps from the checked
     /// value down to `got` (empty when the whole value is wrong).
-    pub fn annotation_mismatch(what: &str, ty: &Type, got: &Value, path: &[usize]) -> RuntimeError {
-        let message = if path.is_empty() {
-            format!("{what}: expected {ty}, got {}", got.describe())
-        } else {
-            let at: String = path.iter().map(|i| format!("[{i}]")).collect();
-            format!(
-                "{what}: expected {ty}, but element {at} is {}",
-                got.describe()
-            )
+    pub fn annotation_mismatch(
+        what: &str,
+        ty: &Type,
+        got: &Value,
+        path: &[Step<'_>],
+    ) -> RuntimeError {
+        let at = path_text(path);
+        let got_text = got.describe();
+        let message = match path.last() {
+            None => format!("{what}: expected {ty}, got {got_text}"),
+            Some(Step::Key) if at.is_empty() => {
+                format!("{what}: expected {ty}, but a key is {got_text}")
+            }
+            Some(Step::Key) => {
+                format!("{what}: expected {ty}, but a key of element {at} is {got_text}")
+            }
+            Some(_) => format!("{what}: expected {ty}, but element {at} is {got_text}"),
         };
         let err = RuntimeError::new(ErrorKind::AnnotationMismatch, message);
         let is_result = |t: &Type| match t {
@@ -408,16 +493,16 @@ impl RuntimeError {
             _ => false,
         };
         match got {
-            // Q29: no auto-wrap in Ok.
+            // Q29: no auto-wrap in ok.
             _ if path.is_empty()
                 && is_result(ty)
                 && !matches!(got, Value::Ok(_) | Value::Err(_)) =>
             {
-                err.help("wrap the value in Ok(...)")
+                err.help("wrap the value in ok(...)")
             }
             Value::Ok(_) | Value::Err(_) if path.is_empty() && !is_result(ty) => {
                 err.help(&format!(
-                    "this is a result; declare the type as `{ty} ! error`, or handle it with `?`"
+                    "this is a result; declare the type as `{ty} ! err`, or handle it with `?`"
                 ))
             }
             Value::Int(_) if path.is_empty() && *ty == Type::Float => {
@@ -434,11 +519,17 @@ impl RuntimeError {
 
     /// R0205 `<` on a type without an order (bool, `()`, list, …).
     pub fn not_ordered(v: &Value) -> RuntimeError {
-        RuntimeError::new(
+        let err = RuntimeError::new(
             ErrorKind::NotComparable,
             format!("values of type {} cannot be ordered", v.type_name()),
-        )
-        .help("only int, float and str have an order")
+        );
+        match v {
+            Value::Obj(o) => err.help(&format!(
+                "define the methods `<` and `<=` in `def {0}`, e.g. `fn <(other: {0}) -> bool`",
+                o.ty.name
+            )),
+            _ => err.help("only int, float and str have an order"),
+        }
     }
 
     /// R0206 a built-in got an argument of the wrong type.
@@ -447,6 +538,68 @@ impl RuntimeError {
             ErrorKind::NativeArgType,
             format!("{native}() expects {expected}, got {}", got.describe()),
         )
+    }
+
+    /// R0206 the method `name` of `v` (a hook or operator, C3) did not return
+    /// what the language needs.
+    pub fn hook_result(v: &Value, name: &str, expected: &str, got: &Value) -> RuntimeError {
+        let mut err = RuntimeError::new(
+            ErrorKind::NativeArgType,
+            format!(
+                "method `{name}` of {} must return {expected}, got {}",
+                v.type_name(),
+                got.describe()
+            ),
+        );
+        err.label = Some("calls this method");
+        err
+    }
+
+    /// Adds to an operator error that the right operand, of type `ty`, has
+    /// the operator.
+    pub fn operator_on_right(self, sym: &str, ty: &str, left: &Value) -> RuntimeError {
+        let help = match (sym, left) {
+            // `a > b` runs as `b < a`.
+            ("<" | "<=", _) => {
+                let turned = sym.replace('<', ">");
+                format!(
+                    "`x {sym} y` and `y {turned} x` call a method of `x`: that must be the {ty}"
+                )
+            }
+            ("+" | "*", Value::Int(_) | Value::Float(_) | Value::Str(_)) => {
+                let left = preview(&left.repr());
+                format!(
+                    "an operator is a method of its left operand: write `… {sym} {left}`, with the {ty} first"
+                )
+            }
+            _ => format!("an operator is a method of its left operand: here that must be the {ty}"),
+        };
+        self.help(&help)
+    }
+
+    /// R0206 `got`, at `path` in the argument of `json::encode`, has no JSON form.
+    pub fn not_json(got: &Value, path: &[Step<'_>]) -> RuntimeError {
+        let at = path_text(path);
+        let what = match path.last() {
+            None => "got".to_string(),
+            Some(Step::Key) if at.is_empty() => "but a key is".to_string(),
+            Some(Step::Key) => format!("but a key of element {at} is"),
+            Some(_) => format!("but element {at} is"),
+        };
+        let err = RuntimeError::new(
+            ErrorKind::NativeArgType,
+            format!(
+                "json::encode() expects a JSON value, {what} {}",
+                got.describe()
+            ),
+        );
+        match (got, path.last()) {
+            (_, Some(Step::Key)) => err.help("the keys of a JSON object are strs"),
+            (Value::Float(_), _) => err.help("JSON has no NaN and no infinity"),
+            (Value::Tuple(_), _) => err.help("JSON has no tuples; use a list"),
+            (Value::Obj(_), _) => err.help("make a dict of its fields first"),
+            _ => err,
+        }
     }
 
     /// R0206 element `i` of a list argument has the wrong type.
@@ -480,11 +633,73 @@ impl RuntimeError {
         )
     }
 
-    /// R0208 `?` on a value that is not `Ok`/`Err`.
+    /// R0209 no member of the family `name` accepts `args`.
+    pub fn no_overload(name: &str, args: &[Value], candidates: &[Rc<str>]) -> RuntimeError {
+        let given: Vec<String> = args.iter().map(Value::describe).collect();
+        let mut err = RuntimeError::new(
+            ErrorKind::NoOverload,
+            format!("no overload of {name} accepts ({})", given.join(", ")),
+        )
+        .note("candidates:");
+        for c in candidates {
+            err = err.note(format!("  {c}"));
+        }
+        err
+    }
+
+    /// R0210 no arm of a `match` fits `values`.
+    pub fn no_arm(values: &[Value]) -> RuntimeError {
+        let given: Vec<String> = values.iter().map(Value::describe).collect();
+        let given = match &given[..] {
+            [one] => one.clone(),
+            many => format!("({})", many.join(", ")),
+        };
+        RuntimeError::new(ErrorKind::NoArm, format!("no arm matches {given}"))
+            .help("add an arm for it, or `_ ~> …` for every other value")
+    }
+
+    /// R0210 no clause of fn `name` fits `args`.
+    pub fn no_clause(name: &str, args: &[Value]) -> RuntimeError {
+        let given: Vec<String> = args.iter().map(Value::describe).collect();
+        RuntimeError::new(
+            ErrorKind::NoArm,
+            format!("no clause of {name} accepts ({})", given.join(", ")),
+        )
+        .help("add a clause for it, or one with `_` for every other value")
+    }
+
+    /// R0211 `v->name()`, and neither the type of `v` nor one it wraps has the
+    /// method.
+    pub fn no_method(v: &Value, name: &str) -> RuntimeError {
+        let mut names: Vec<&str> = Vec::new();
+        let mut at = v;
+        while let Value::Obj(o) = at {
+            names.extend(o.ty.method_names());
+            match o.base() {
+                Some(base) => at = base,
+                None => break,
+            }
+        }
+        names.extend(native_methods(at.type_name()));
+        let err = RuntimeError::new(
+            ErrorKind::NoMethod,
+            format!("{} has no method `{name}`", v.type_name()),
+        );
+        match suggest(name, &names) {
+            Some(s) => err.help(&format!("did you mean `{s}`?")),
+            None if native_id(name).is_some() => {
+                err.help(&format!("to call the function, write `{name}(…)`"))
+            }
+            None if names.is_empty() => err,
+            None => err.help(&format!("the methods are: {}", names.join(", "))),
+        }
+    }
+
+    /// R0208 `?` on a value that is not `ok`/`err`.
     pub fn not_result(v: &Value) -> RuntimeError {
         let err = RuntimeError::new(
             ErrorKind::NotResult,
-            format!("`?` needs a result (Ok or Err), got {}", v.describe()),
+            format!("`?` needs a result (ok or err), got {}", v.describe()),
         );
         if matches!(v, Value::None) {
             err.help("`?` passes on errors of results; for an optional value use or_else(x, default) or compare with none")
@@ -508,6 +723,7 @@ impl RuntimeError {
             ErrorKind::StackOverflow,
             format!("stack overflow: more than {max} nested calls through built-ins such as map"),
         )
+        .help("a method `str`, `len` or an operator that shows, measures or combines `self` in the same way has no end")
         .help("a callback that calls map/filter/reduce on deeper and deeper data recurses through the built-in; use a recursive fn instead")
     }
 
@@ -530,10 +746,56 @@ impl RuntimeError {
             err = err.help("negative indices are not supported; count from the start (len(xs) - 1 is the last element)");
         }
         err.access = Some(Box::new(Access {
-            index: i.to_string(),
-            len,
+            index: Some(i.to_string()),
+            problem: format!("index out of range (len {len})"),
         }));
         err
+    }
+
+    /// R0401 `d[key]` or (`field`) `d.key`, and `d` has no such key.
+    pub fn missing_key(d: &Dict, key: &Value, field: bool) -> RuntimeError {
+        let shown = preview(&key.repr());
+        let problem = format!("missing key {shown}");
+        let mut err = RuntimeError::new(ErrorKind::IndexOutOfRange, &problem);
+        err.label = Some("no such key");
+        err.access = Some(Box::new(Access {
+            index: (!field).then(|| shown.clone()),
+            problem,
+        }));
+        let names: Vec<&str> = d
+            .keys()
+            .filter_map(|k| match k.value() {
+                Value::Str(s) => Some(&**s),
+                _ => None,
+            })
+            .collect();
+        let similar = match key {
+            Value::Str(s) => suggest(s, &names),
+            _ => None,
+        };
+        match similar {
+            Some(s) if field => err.help(&format!("did you mean `{s}`?")),
+            Some(s) => err.help(&format!("did you mean {}?", quote(s))),
+            None => err.help(&format!(
+                "get(d, {shown}) returns none if the key is missing"
+            )),
+        }
+    }
+
+    /// R0401 `o.name`, and the type of `o` has no such field.
+    pub fn missing_field(o: &Obj, name: &str) -> RuntimeError {
+        let problem = format!("{} has no field `{name}`", o.ty.name);
+        let mut err = RuntimeError::new(ErrorKind::IndexOutOfRange, &problem);
+        err.label = Some("no such field");
+        err.access = Some(Box::new(Access {
+            index: None,
+            problem,
+        }));
+        let names: Vec<&str> = o.ty.fields.iter().map(|f| &**f).collect();
+        match suggest(name, &names) {
+            Some(s) => err.help(&format!("did you mean `{s}`?")),
+            None => err.help(&format!("the fields are: {}", names.join(", "))),
+        }
     }
 
     /// R0402 `unwrap(none)`.
@@ -542,11 +804,11 @@ impl RuntimeError {
             .help("test for none first (`x == none`) or use or_else(x, default)")
     }
 
-    /// R0403 `unwrap(Err(e))`.
+    /// R0403 `unwrap(err(e))`.
     pub fn unwrap_err(payload: &Value) -> RuntimeError {
         RuntimeError::new(
             ErrorKind::UnwrapErr,
-            format!("unwrap of Err({})", crate::value::preview(&payload.repr())),
+            format!("unwrap of err({})", preview(&payload.repr())),
         )
         .help("handle the error with `?`, is_err(r) or or_else(r, default)")
     }
@@ -564,12 +826,12 @@ impl RuntimeError {
         )
     }
 
-    /// R0601 an `Err` reached the top level: the payload in the message,
+    /// R0601 an `err` reached the top level: the payload in the message,
     /// its history in `trail` (rendered by the CLI).
     pub fn unhandled(e: &ErrVal) -> RuntimeError {
         let mut err = RuntimeError::new(
             ErrorKind::UnhandledErr,
-            format!("unhandled Err: {}", e.payload.repr()),
+            format!("unhandled err: {}", e.payload.repr()),
         );
         err.trail = Some(Box::new(ErrTrail {
             context: e.context.clone(),

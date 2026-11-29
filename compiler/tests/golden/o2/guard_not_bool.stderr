@@ -1,0 +1,9 @@
+error[R0203]: expected a bool, found int (1)
+   ╭─[ guard_not_bool.vl:3:10 ]
+   │
+ 3 │     n if n ~> print(n)
+   │          ┬  
+   │          ╰── not a bool
+───╯
+stack trace (most recent call first):
+  0: <main> at guard_not_bool.vl:3:10

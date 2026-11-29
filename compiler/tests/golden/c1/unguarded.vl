@@ -1,0 +1,5 @@
+def a as a | int
+def b as c | none
+def c as b
+def ok1 as list[ok1]
+def d as d

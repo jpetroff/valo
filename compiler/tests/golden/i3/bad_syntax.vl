@@ -1,0 +1,18 @@
+import
+import ./a.vl
+import lib/a
+import "a"
+import ./a as _
+import ./lib / a
+import ./lib/test
+import ./
+from ./a import *
+from ./a import
+from ./a
+print(1)
+import ./late
+fn f() -> int
+    import ./inner
+    1
+let x = import
+pub import ./a

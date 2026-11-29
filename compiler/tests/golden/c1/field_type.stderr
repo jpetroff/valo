@@ -1,0 +1,10 @@
+error[R0204]: field x of point: expected int, got str ("4")
+   ╭─[ field_type.vl:2:5 ]
+   │
+ 2 │     x: int
+   │     ───┬──  
+   │        ╰──── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: point  at field_type.vl:2:5
+  1: <main> at field_type.vl:6:7

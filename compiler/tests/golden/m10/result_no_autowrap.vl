@@ -1,2 +1,2 @@
-fn three() -> int ! error = 3
+fn three() -> int ! err = 3
 print(three())

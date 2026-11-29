@@ -1,0 +1,8 @@
+def a as
+    x: int
+def b as
+    x: int
+fn f(v: a) -> int = v.x
+print(f(a(x=1)))
+fn any_of(x: any) -> any = x
+print(f(any_of(b(x=1))))

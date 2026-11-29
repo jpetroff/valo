@@ -1,0 +1,32 @@
+# Literal arguments of the wrong type are found at compile time (E0401).
+import ./m
+from ./m import half as h
+
+fn area(w: int, h: int, unit: str = "m") -> str = "{w * h} {unit}"
+fn id[T](x: T) -> T = x
+fn opt(x: int | none, r: int ! err, f: int -> int) -> any = x
+fn scale(x: float) -> float = x
+let g = area
+let lam = (a: int, b) => a
+
+area("1", 2)
+area(1, -2.5, unit=3)
+scale(2)
+g(none, 2)
+lam("x", "y")
+area("1", _)
+5.0 |> h
+m::half(())
+id("anything")
+opt(1.0, 2, 3)
+opt(none, ok(1), id)
+fn local() -> int
+    fn inner(b: bool) -> bool = b
+    inner(0)
+    1
+print("a"->split(5), end=1)
+float("1")
+print(is_ok(1))
+int::parse(1)
+get([1], 1.5)
+map([1], 2)

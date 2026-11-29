@@ -1,0 +1,9 @@
+error[E0703]: json has no method `nope`
+    ╭─[ modules.vl:10:10 ]
+    │
+ 10 │ print(j->nope())
+    │          ──┬─  
+    │            ╰─── unknown method
+    │ 
+    │ Help: the methods are: size, sub, keys, values, len, get, contains
+────╯

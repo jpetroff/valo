@@ -1,0 +1,20 @@
+import ./lib/text
+
+print(text::new([1, 2]))
+print(text::new([1, 2], sep="-"))
+print(text::empty)
+print([1, 2, 3] |> text::new)
+let one = text::twice(_)
+print(one(4))
+let add = text::new
+print(add([4], sep=";"))
+print(map([1, 2], text::twice))
+print(text::parse("7"))
+print(text::new)
+# A module's private names are its own.
+let sep = "main"
+fn wrap(s: str) -> str = "<{s}>"
+print(wrap(sep))
+print(text::new([5, 6]))
+fn later() -> str = text::empty
+print(later())

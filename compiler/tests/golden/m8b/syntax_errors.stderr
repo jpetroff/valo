@@ -1,0 +1,38 @@
+error[E0101]: expected `:` after a dict key, found `,`
+   ╭─[ syntax_errors.vl:1:11 ]
+   │
+ 1 │ let a = {1, 2}
+   │         ┬ ┬  
+   │         ╰──── in the dict starting here
+   │           │  
+   │           ╰── expected `:` and a value here
+   │ 
+   │ Help: an entry is written `key: value`; there are no set literals
+───╯
+error[E0101]: expected `:` after a dict key, found integer `1`
+   ╭─[ syntax_errors.vl:2:14 ]
+   │
+ 2 │ let b = {"k" 1}
+   │         ┬    ┬  
+   │         ╰─────── in the dict starting here
+   │              │  
+   │              ╰── expected `:` and a value here
+   │ 
+   │ Help: an entry is written `key: value`; there are no set literals
+───╯
+error[E0101]: expected a key after `.`, found integer `1`
+   ╭─[ syntax_errors.vl:3:11 ]
+   │
+ 3 │ let c = x.1
+   │           ┬  
+   │           ╰── expected a name here
+   │ 
+   │ Help: to index a tuple or list, write `x[1]`
+───╯
+error[E0103]: unclosed `{`
+   ╭─[ syntax_errors.vl:4:9 ]
+   │
+ 4 │ let d = {"k": 1
+   │         ┬  
+   │         ╰── opened here, never closed
+───╯

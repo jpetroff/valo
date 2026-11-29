@@ -37,24 +37,48 @@ pub struct Span { pub start: u32, pub end: u32 }
 impl Span {
     pub fn new(start: usize, end: usize) -> Span
     pub fn to(self, other: Span) -> Span      // smallest span covering both
-    pub fn range(self) -> Range<usize>        // for slicing: &text[span.range()]
+    pub fn shifted(self, by: u32) -> Span     // the same span, `by` positions later
 }
 
-pub struct SourceMap {
+pub struct SourceFile {
     pub name: String,            // file name for messages, e.g. "demo.vl"
     pub text: String,            // the whole source
+    pub base: u32,               // position of the first byte (see below)
     pub line_starts: Vec<u32>,   // byte offset where each line begins
 }
 
+pub struct SourceMap { files: Vec<SourceFile> }   // main file first
+
 impl SourceMap {
-    pub fn new(name, text) -> SourceMap
-    pub fn line_col(&self, offset: u32) -> (u32, u32)   // 1-based line and column
+    pub fn new(name, text) -> SourceMap                 // one file
+    pub fn add(&mut self, name, text) -> usize          // one more file
+    pub fn file_at(&self, pos: u32) -> &SourceFile      // which file is this in?
+    pub fn line_col(&self, pos: u32) -> (u32, u32)      // 1-based line and column
     pub fn slice(&self, span: Span) -> &str
 }
 ```
 
-`u32` offsets limit a source file to 4 GiB, and halve the memory of `usize`
-on 64-bit machines.
+`u32` positions limit a program to 4 GiB of source, and halve the memory of
+`usize` on 64-bit machines.
+
+### Several files, one range of positions
+
+A program may have several files. Instead of adding a file id to every span,
+valo lays the files end to end in one range of positions (Go's
+`token.FileSet` and rustc do the same):
+
+```text
+  file 0 "main.vl"        file 1 "lib/json.vl"
+  base 0, 10 bytes        base 11, 20 bytes
+  [ 0 ........ 9 ] EOF=10 [ 11 ........ 30 ] EOF=31
+```
+
+A position says which file it is in (`file_at`, a binary search over the
+bases), so `Span` stays 8 bytes and `to` stays a `min` and a `max`. Each file
+starts one past the previous file's end-of-file position, so an error at the
+end of one file is never taken for the start of the next. In the first file a
+position is simply the byte offset. The lexer works on one text with plain
+offsets; `lexer::lex_file` then shifts every span by the file's base.
 
 ### The line index
 
@@ -63,7 +87,8 @@ crate because bytecode also stores it, see below). For the text
 `"ab\ncd\n\nx"` it is `[0, 3, 6, 7]`: line 1 starts at byte 0, line 2 at 3
 (after the first `\n`), and so on.
 
-To convert an offset to a line, `line_col` uses **binary search** on this
+To convert a position to a line, `line_col` subtracts the file's base and
+uses **binary search** on this
 sorted table — O(log n) per lookup:
 
 - `binary_search(&offset)` returns `Ok(i)` if `offset` is exactly a line
@@ -81,8 +106,8 @@ implements `From<Span> for SrcSpan` and back, so code generation can write
 
 Every compiled function (`Proto`) keeps a `spans: Vec<SrcSpan>` parallel to
 its `code`: `spans[pc]` is the source of instruction `code[pc]`. The compiled
-`Program` also carries `line_starts` and the file name. That is how a runtime
-error knows its line — and how `valo-vm` will report positions in the future
+`Program` also carries each file's name, base and `line_starts` (`FileDesc`).
+That is how a runtime error knows its file and line — and how `valo-vm` will report positions in the future
 even without the source text (then with byte columns, `Program::line_col`).
 
 ## 2.4 How spans flow through the pipeline
@@ -114,7 +139,7 @@ error[R0102]: division by zero: 7 // 0
 |------|-------|
 | columns count tabs as 4 | `SourceMap::line_col` |
 | point runtime errors at the operator instead of the expression | `codegen.rs` `FuncState::expr`: pass `*op_span` instead of `e.span` to `emit` for the arithmetic instruction (the AST already stores `op_span`) |
-| several files (imports, post-MVP) | add a file id to `Span` and a list of `SourceMap`s |
+| where imported files come from | `modules.rs` (`Loader`); each file is added with `SourceMap::add` |
 
 ## 2.6 Exercises
 
