@@ -36,6 +36,9 @@ now read. The authoritative plan is `.memory/plan-mvp.md`; syntax is in
 | ~~C2~~ (done) | methods, `self`, `->`, classes | `self` | `MethodCall`, `DefBody::Class`, `TypeDef::methods` | known types (`infer`), E0404, E0702, E0703 | `Callee::Method` | `METHOD`, `Value::unwrapped`, R0211 |
 | ~~C3~~ (done) | methods of built-in types, hooks `str` and `len`, operators | — | `operator_name`, `Parser::builtin_type` (headers) | `method_of` for built-in types | — | `native_method`, `Vm::{display, hook, operator}`, `Value::show` |
 | ~~C4~~ (done) | std module `json` | — | `parse_std`, `FnDef::native` | std modules with valo code: `headers::module_text`, `Walk::std_module` | — | `vm/src/json.rs`, `json::parse`, `json::encode` |
+| ~~A1~~ (done) | `@tail` | `@` | `FnDef::tail`, `Parser::decorators` | own calls, tail positions (`Pos`), E0801, E0803 | — | — |
+| ~~A2~~ (done) | accumulators `@acc` | — | `FnDef::accs` | `Slot::Keep`, E0802, E0804 | `Proto::accs`, `Source` | `CALLOWN`, `TAILOWN` |
+| ~~A3~~ (done) | — | — | `Expr::children` | — | `own_tail_call`, `own_loop` | `TAKE`, `LOOP`, `Proto::loop_start` |
 
 After the MVP: bytecode files (`valo build`, `valo-vm`, M11), the rest of `match` (M12),
 tagged unions and `validate` (M13), commands and the OS layer (M14), regex (M15), test

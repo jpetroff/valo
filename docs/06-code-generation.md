@@ -292,6 +292,54 @@ fn loop(n: int, acc: int) -> int =                 GETGLOBAL 2 loop
 So a loop written as recursion runs in one frame; `1 + loop(…)` is not a
 tail call (the addition still needs the result) and stays `CALL`.
 
+**Own calls and accumulators** (A2, S31). An *own call* is a call of a fn inside
+itself. The resolver finds them (`Resolver::own_call`, `Resolved::own_calls`): the
+callee has the same `SigKey` as one of the fns being resolved. It also knows the tail
+positions, which it passes down with each expression (`Pos`), because E0801 and E0802
+need to say *why* a call is no tail call. Code generation has its own idea of tail
+positions (`expr_at`) and asserts that both agree.
+
+Accumulators are locals in the registers after the parameters. They are no
+parameters, because a call through an unknown value could then pass them by
+position. So `Proto::arity` does not count them, and only own calls, where the
+compiler knows the callee, pass them, with opcodes of their own:
+
+```text
+@acc(a = n, b: int = 1)        0000 CHECKTYPE 0 0     parameter n
+fn f(n: int) -> int            0001 JMPIFSET  1 1     a passed? (own call)
+    if n == 0: a               0002 MOVE      1 0     a = n
+    else: f(n - 1, a=b)        0003 JMPIFSET  2 1
+                               0004 LOADI     2 1     b = 1
+                               0005 CHECKTYPE 2 1     accumulator b
+```
+
+The plan of such a call (`CallPlan::accs`) has a slot for every parameter and
+accumulator; one that a tail call leaves out is `Slot::Keep`, a `MOVE` from its own
+register. Start values come after the checks of the parameters they may use.
+
+**Own loops** (A3). A tail own call need not even leave its frame
+(`FuncState::own_loop`): check the arguments that are not the same parameter again,
+`LOOP` them down to the parameters, and `JMP` back to the first instruction of the
+body, past the prologue.
+
+```text
+    else: sum(xs, i=i + 1)         MOVE 3 0 / TAKE 4 1 / LOADI 5 1 / ADD 4 4 5
+                                   LOOP 3 2
+                                   JMP  -15        ; to the body
+```
+
+`xs: list[int]` is not checked again: a check of a list looks at every element, so a
+loop over its indices used to take quadratic time. It is not possible if an ordinary
+default is omitted, since the prologue computes it.
+
+A list grows in place only if nothing else refers to it (`Rc::make_mut`), but
+`MOVE` copies a reference: in `f(n - 1, out=out->append(n))` the register of `out`
+holds a second one. After a tail own call nobody reads the old frame, so a slot that
+gets a new value, and that the arguments read exactly once, is moved out of its register
+by `TAKE` (`FuncState::own_tail_call`). Reads are counted by register: a name in a pattern
+may be another name of a parameter (`| ys, n ~> f(xs->append(n), len(ys))`). What a
+lambda in the arguments captures is not taken.
+
 ## 6.9 Closures: lambdas, local fns and captures (M6)
 
 A lambda (`x => x + n`) and a `fn` inside a block are compiled exactly like

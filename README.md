@@ -4,7 +4,7 @@ valo is a functional, indentation-based scripting language. Source is compiled
 to bytecode and executed by a register-based virtual machine; Lua 5.x is the
 guiding model for the VM and runtime.
 
-Status: early MVP. Bindings, ints, floats, bools, conditionals, functions, lambdas and closures, calls, keyword arguments, `_` partial application, strings with `{…}` interpolation, `none`, `ok`/`err` with `?`, stdin and file I/O, lists with comprehensions and `map`/`filter`/`reduce` run, with proper tail calls (milestones M0–M8).
+Status: early MVP. Bindings, ints, floats, bools, conditionals, functions, lambdas and closures, calls, keyword arguments, `_` partial application, strings with `{…}` interpolation, `none`, `ok`/`err` with `?`, stdin and file I/O, lists with comprehensions and `map`/`filter`/`reduce` run, with proper tail calls and accumulators (milestones M0–M8).
 
 File extensions (tentative): source files use `.vl`, compiled bytecode uses `.vlc`.
 
@@ -38,7 +38,8 @@ blocks, annotated), lambdas (`x => x + 1`, `(a, b) => …`) and closures that ca
 value, `_` partial application (`add(1, _)`, `x |> sub(10, _)`), calls with
 compile-time argument checks, keyword-only parameters with defaults (`f(x, retries=2)`),
 pipes `|>`, proper tail calls (loops as tail recursion run in constant stack space; deep
-non-tail recursion stops with a clean R0301), strings (`'Hello, {name}!'`, escapes, raw
+non-tail recursion stops with a clean R0301), checked with `@tail`, private accumulators
+(`@acc(a = 0, b = 1)` above `fn fib(n: int)`), strings (`'Hello, {name}!'`, escapes, raw
 `r'…'`, `+`, comparisons), `none`, results with `?` and `context` (an unhandled `err` prints
 its context chain and where it came from), lists (`[1, 2]`, `xs[i]`, `+`, `x in xs`,
 `x not in xs`, comprehensions `[x * 2 for x in xs if x > 0]`), tuples (`(1, 'a')`), dicts

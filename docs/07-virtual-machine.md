@@ -281,6 +281,16 @@ RETURN X (in g):  stack[base'-1] = R'[X]   → the caller finds the result in R[
   function's window, so memory stays flat however many times a tail-recursive
   loop runs. A built-in in tail position is called normally and the frame
   then returns its result (`Vm::do_return`, shared with `RETURN`).
+- **Accumulators** (A2) are slots after the parameters that callers cannot reach.
+  Every call fills what it does not pass up to `arity + accs` with `Missing`, so the
+  prologue computes the start values like defaults. Only `CALLOWN` and `TAILOWN`, which
+  the compiler emits for calls of a fn by itself, pass them (and skip the
+  argument count check). Nothing at run time tells own calls from outside calls.
+- **`LOOP A B`** (A3) is a tail call of the running fn by itself that stays in the frame:
+  `R[0..B] = R[A..A+B]`, then every other register is cleared, so that no stale
+  register holds a second reference to a list. A `JMP` back to the body follows.
+  `tail_calls` grows as for `TAILCALL`. **`TAKE A B`** is a `MOVE` that leaves `()`
+  behind.
 - **`RETURN` cuts the stack** back to the caller's window, so values of
   finished calls are freed at once (with `Rc`, a value lives as long as a
   stack slot still points to it).
@@ -434,7 +444,7 @@ crash.
 | execute a new opcode | `Vm::execute`, new `match` arm |
 | float arithmetic | `float_arith`; type dispatch in `arith` |
 | what `==` / `<` accept | `values_equal`, `less` |
-| how calls work | `Vm::call` (CALL), `Vm::tail_call` (TAILCALL), `Vm::do_return` (RETURN), `Frame` |
+| how calls work | `Vm::call` (CALL), `Vm::tail_call` (TAILCALL), the `LOOP` arm, `Vm::do_return` (RETURN), `Frame` |
 | what an annotation accepts | `find_mismatch` (`vm.rs`), `chunk::Type` |
 | add a built-in | `builtins.rs`: a function + an entry appended to `NATIVES` (a name like `int::parse` puts it into the namespace of a built-in type, `fs::read` into a standard module); then declare its types and documentation in `compiler/src/std/` |
 | recursion limits | `MAX_FRAMES`, `MAX_STACK` |

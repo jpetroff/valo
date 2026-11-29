@@ -1,6 +1,6 @@
 # valo plan: accumulators (`@acc`) and checked tail recursion (`@tail`)
 
-For implementing agents. Status: APPROVED by the user 2026-11-29 (revision 2, all §10 defaults accepted). A0–A3 done.
+For implementing agents. Status: APPROVED by the user 2026-11-29 (revision 2, all §10 defaults accepted). A0–A4 done.
 
 - Assumes `plan-stage-2.md` (I0–C4) is done. Checked on branch `i0-c4` (content of 329d7cc), debug build.
 - First step (A0): copy §3 to `decisions-syntax.md` as "Round 8, S31". That file then owns the syntax and this one the milestones.
@@ -267,7 +267,12 @@ Write S31 in `decisions-syntax.md` (Round 8). No code.
   checked deeply on every call (5.3), so it stays quadratic, with a third of the time.
 `TAKE`, then `LOOP`. Measure before and after, release build. Exit: 4k → 32k of the two §1 loops scale about linearly (≤ 12×, was about 60×). May be skipped.
 
-### A4 Tooling and docs
+### A4 Tooling and docs — DONE 2026-11-29
+- Notes: the LSP had no completion at all; `Analysis::completion` offers keyword arguments of the call at the cursor (parameters with a default, and
+  accumulators if the cursor is inside the fn, found by text and indentation: `enclosing_fns`). Nothing else is completed. The smoke test for an
+  unsupported request now asks for `references`.
+- `doc_above` passes over decorators, so `##` lines above `@acc` still belong to the fn. `@acc(` is no call for signature help.
+- R0301's help names `@acc`: golden `m5/deep_nontail` changed for it.
 VS Code grammar (`@name`), LSP (hover without accumulators, completion of `a=` inside only), `docs/lang/syntax.md` ("Recursion, hoisting and tail calls":
 replace the `acc: int = 0` example), `grammar.md`, chapters 3, 4, 6, 7, README, R0301 help (`vm/src/error.rs:717`: mention `@acc`).
 

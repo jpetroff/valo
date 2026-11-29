@@ -60,7 +60,7 @@ pub enum TokenKind {
     Plus, Minus, Star, StarStar, Slash, SlashSlash, Percent,      // + - * ** / // %
     LParen, RParen, LBracket, RBracket, LBrace, RBrace,           // ( ) [ ] { }
     Comma, Dot, Colon, ColonColon, Eq, EqEq, NotEq, Lt, Le, Gt, Ge,           // , . : :: = == != < <= > >=
-    Arrow, FatArrow, SquigArrow, PipeGt, Bar, Bang, Question,     // -> => ~> |> | ! ?
+    Arrow, FatArrow, SquigArrow, PipeGt, Bar, Bang, Question, At, // -> => ~> |> | ! ? @
     Newline, Indent, Dedent, Eof,                                 // layout
 }
 
@@ -77,7 +77,9 @@ Design notes:
   parser never re-reads digits.
 - Keywords are recognised after reading an identifier: `Keyword::lookup(text)`
   returns `Some(Keyword::Let)` for `"let"`, `None` for ordinary names.
-  Constructor names like `ok` stay `Ident`.
+  Constructor names like `ok` stay `Ident`. So do the decorators `acc` and `tail`
+  (S31): only the `@` before them is a token of its own, and programs may go on
+  using the names.
 - `TokenKind::describe` gives the wording for messages ("expected an
   expression, found end of line").
 

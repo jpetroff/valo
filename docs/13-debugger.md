@@ -331,6 +331,10 @@ Consequences worth knowing:
 - Tail calls (M5) replace the frame without changing the depth, so stepping
   over a tail call lands in the callee: the caller really is gone, and the
   Call Stack shows `… 1 tail call elided …` in its place.
+- A fn that calls itself in tail position jumps back to its body (`LOOP`, A3). Its
+  line starts there (`Proto::loop_start`), so a breakpoint on a one-line fn stops on
+  every step. Accumulators are shown like parameters. If an argument of such a call
+  fails, a value that was already moved out of its register (`TAKE`) shows as `()`.
 - Imported modules run before the main file (chapter 7). Breakpoints and
   steps work in them; *stop on entry* waits for the first line of the main
   file. In a module's frame a name means the module's own global

@@ -75,7 +75,12 @@
 //!   E0504 import collision, E0505 module as a value, E0506 statement in an
 //!   imported file, E0507 unknown name before `::`,
 //!   E0601–E0603 overload families, E0604 unreachable arm, E0204 local fn uses a later local fn, E0401 literal argument of the wrong type, E0208
-//!   `?` inside a comprehension (M8), E0301 more than 255 captures.
+//!   `?` inside a comprehension (M8), E0301 more than 255 captures, E0801 own
+//!   call that is no tail call in a `@tail` fn, E0802 one that does not name
+//!   every accumulator (S31).
+//! - **Own calls** (S31): a call inside a fn whose target has the fn's own
+//!   `SigKey` (`Resolver::own_call`). Where an expression stands (`Pos`) is
+//!   passed down, for tail calls and for the reason in E0801 and E0802.
 //! - **Keyword arguments** (S19, plan D28): for a call to a known signature,
 //!   `plan_call` records which argument fills each parameter
 //!   (`Resolved::calls`, a `CallPlan`); omitted defaulted parameters become

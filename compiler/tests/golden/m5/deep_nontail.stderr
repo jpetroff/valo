@@ -5,7 +5,7 @@ error[R0301]: stack overflow: more than 200000 nested calls
    │                                                     ──────┬─────  
    │                                                           ╰─────── calls nested too deeply
 ───╯
-  help: make the recursive call the last thing the function does (a tail call), e.g. by passing an accumulator
+  help: make the recursive call the last thing the function does (a tail call), e.g. by carrying the rest in an accumulator (`@acc`)
 stack trace (most recent call first):
        0: depth  at deep_nontail.vl:2:53
        1: depth  at deep_nontail.vl:2:53

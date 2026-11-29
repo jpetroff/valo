@@ -19,7 +19,7 @@ use lsp_types::notification::{
     Notification as _, PublishDiagnostics,
 };
 use lsp_types::request::{
-    Completion, GotoDefinition, HoverRequest, Initialize, Request as _, Shutdown,
+    Completion, GotoDefinition, HoverRequest, Initialize, References, Request as _, Shutdown,
     SignatureHelpRequest,
 };
 use lsp_types::{NumberOrString, Position, PublishDiagnosticsParams, Range};
@@ -174,7 +174,7 @@ fn unsupported_requests_get_an_error_not_silence() {
     let ed = Editor::start();
     ed.request(
         7,
-        Completion::METHOD,
+        References::METHOD,
         json!({ "textDocument": { "uri": URI }, "position": { "line": 0, "character": 0 } }),
     );
     let Message::Response(resp) = ed.recv() else {
@@ -537,6 +537,57 @@ fn hover_on_pattern_names() {
         let h = resp.response_result.expect("a result");
         assert_eq!(h["contents"]["value"], format!("```valo\n{want}\n```"));
     }
+    ed.stop();
+}
+
+/// Accumulators (S31) are no part of a fn's signature; only its own calls are
+/// offered their names.
+#[test]
+fn accumulators_are_private() {
+    let ed = Editor::start();
+    let text = "## Adds up.\n@acc(\n    t = 0,\n    u: int = 1,\n)\nfn f(n: int, k: int = 1) -> int\n    \
+                if n == 0: t + u\n    else: f(n - 1, t=t + n)\nprint(f(3, k=2))\n";
+    ed.open(text);
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+    let ask = |method: &str, line: u32, character: u32| {
+        ed.request(
+            5,
+            method,
+            json!({ "textDocument": { "uri": URI }, "position": { "line": line, "character": character } }),
+        );
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        resp.response_result.expect("a result")
+    };
+    let hover = "```valo\nfn f(n: int, k: int = 1) -> int\n```\n\nAdds up.";
+    for (line, character) in [(5, 3), (7, 10), (8, 6)] {
+        let h = ask(HoverRequest::METHOD, line, character);
+        assert_eq!(h["contents"]["value"], hover);
+    }
+    for (line, character, want) in [(2, 4, "t"), (3, 4, "u: int"), (6, 19, "u: int")] {
+        let h = ask(HoverRequest::METHOD, line, character);
+        assert_eq!(h["contents"]["value"], format!("```valo\n{want}\n```"));
+    }
+    let labels = |r: serde_json::Value| -> Vec<String> {
+        let items = r.as_array().cloned().unwrap_or_default();
+        let label = |i: &serde_json::Value| i["label"].as_str().unwrap().to_string();
+        items.iter().map(label).collect()
+    };
+    // Inside, outside, after `t=`, and not in a call.
+    assert_eq!(labels(ask(Completion::METHOD, 7, 19)), ["k=", "t=", "u="]);
+    assert_eq!(labels(ask(Completion::METHOD, 8, 11)), ["k="]);
+    assert!(labels(ask(Completion::METHOD, 7, 24)).is_empty());
+    assert!(labels(ask(Completion::METHOD, 6, 8)).is_empty());
+    // While the call is being typed.
+    ed.change(2, &text.replace("t=t + n)", "u"));
+    ed.diagnostics();
+    assert_eq!(labels(ask(Completion::METHOD, 7, 20)), ["k=", "t=", "u="]);
+    let help = ask(SignatureHelpRequest::METHOD, 7, 20);
+    assert_eq!(
+        help["signatures"][0]["label"],
+        "f(n: int, k: int = 1) -> int"
+    );
     ed.stop();
 }
 

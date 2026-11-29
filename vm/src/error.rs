@@ -714,7 +714,7 @@ impl RuntimeError {
             ErrorKind::StackOverflow,
             format!("stack overflow: more than {max} nested calls"),
         )
-        .help("make the recursive call the last thing the function does (a tail call), e.g. by passing an accumulator")
+        .help("make the recursive call the last thing the function does (a tail call), e.g. by carrying the rest in an accumulator (`@acc`)")
     }
 
     /// R0301 more than `max` nested callbacks through built-ins (D7).

@@ -135,18 +135,39 @@ pub fn header(i: usize) -> &'static Header {
 }
 
 /// The documentation of a definition: the `##` lines right above the line
-/// that contains byte `at` of `text`.
+/// that contains byte `at` of `text`. Decorators (S31) may stand between.
 pub fn doc_above(text: &str, at: usize) -> String {
     let line_start = text[..at].rfind('\n').map_or(0, |i| i + 1);
+    let mut above: Vec<&str> = text[..line_start].lines().map(str::trim).collect();
     let mut lines: Vec<&str> = Vec::new();
-    for line in text[..line_start].lines().rev() {
-        match line.trim().strip_prefix("##") {
-            Some(doc) => lines.push(doc.trim()),
-            None => break,
+    while let Some(line) = above.pop() {
+        if let Some(doc) = line.strip_prefix("##") {
+            lines.push(doc.trim());
+        } else if !line.starts_with('@') {
+            // The last line of a decorator over several lines?
+            let first = above.iter().rposition(|l| l.starts_with('@'));
+            match first.filter(|&i| !line.is_empty() && is_decorator(&above[i..], line)) {
+                Some(i) => above.truncate(i),
+                None => break,
+            }
         }
     }
     lines.reverse();
     lines.join("\n")
+}
+
+/// Whether the bracket opened in the first of `lines` is closed in `last`, and
+/// not before.
+fn is_decorator(lines: &[&str], last: &str) -> bool {
+    let opened = |line: &str| line.matches('(').count() as i32 - line.matches(')').count() as i32;
+    let mut depth = 0;
+    for line in lines {
+        depth += opened(line);
+        if depth <= 0 {
+            return false;
+        }
+    }
+    depth + opened(last) == 0
 }
 
 #[cfg(test)]
@@ -184,5 +205,13 @@ mod tests {
         let text = "## no\n\n# no\n## one\n##two\npub fn f() -> int = 1\n";
         assert_eq!(doc_above(text, text.find("f()").unwrap()), "one\ntwo");
         assert_eq!(doc_above("let x = 1", 4), "");
+        let f = |text: &str| doc_above(text, text.find("f()").unwrap());
+        assert_eq!(f("## one\n@tail\n@acc(a = 0)\nfn f()"), "one");
+        assert_eq!(
+            f("## one\n@acc(\n    a = g(0),\n)\n## two\nfn f()"),
+            "one\ntwo"
+        );
+        assert_eq!(f("## no\n@tail\nfn g()\n(1)\nfn f()"), "");
+        assert_eq!(f("## no\n@tail\n\nfn f()"), "");
     }
 }

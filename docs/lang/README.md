@@ -30,6 +30,7 @@ print('{pct}% → {grade(pct)}')              # → 93% → crit
 - `let` bindings are immutable; rebinding shadows.
 - Required type annotations on `fn` parameters and return types.
 - Lambdas `x => …`, explicit partials `f(a, _)`, pipes `x |> f(a)`.
+- Loops are recursion: proper tail calls, checked with `@tail`; private accumulators with `@acc(sum = 0)`.
 - Errors as values: `ok`/`err`, propagated with `?`.
 - Lists `[1, 2]`, `xs[i]`, `x in xs`, comprehensions `[x * 2 for x in xs if x > 0]`.
 - Types: aliases `def maybe as int | none`, records `def disk as` + fields, `disk(**d, used=1)`, methods `d->full()`, operators `fn +(other: vec)`.

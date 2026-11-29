@@ -8,6 +8,7 @@
   "patterns": [
     { "include": "#shebang" },
     { "include": "#comments" },
+    { "include": "#decorator" },
     { "include": "#def-declaration" },
     { "include": "#fn-declaration" },
     { "include": "#import" },
@@ -58,6 +59,49 @@
       ]
     },
 
+    "decorator": {
+      "comment": "A line `@tail` or `@acc(name: type = start, …)` above a fn (S31); the parentheses may span lines.",
+      "patterns": [
+        {
+          "name": "meta.decorator.valo",
+          "begin": "^[ \\t]*(@)([A-Za-z_][A-Za-z0-9_]*)\\s*(\\()",
+          "beginCaptures": {
+            "1": { "name": "punctuation.definition.decorator.valo" },
+            "2": { "name": "entity.name.function.decorator.valo" },
+            "3": { "name": "punctuation.definition.parameters.begin.valo" }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.parameters.end.valo" }
+          },
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#parameter" },
+            { "include": "#accumulator" },
+            { "include": "#punctuation" }
+          ]
+        },
+        {
+          "match": "^[ \\t]*(@)([A-Za-z_][A-Za-z0-9_]*)",
+          "name": "meta.decorator.valo",
+          "captures": {
+            "1": { "name": "punctuation.definition.decorator.valo" },
+            "2": { "name": "entity.name.function.decorator.valo" }
+          }
+        }
+      ]
+    },
+
+    "accumulator": {
+      "comment": "`name = start` in `@acc(…)` without a type; ends before `,` or `)`.",
+      "begin": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?==(?![=>~]))",
+      "beginCaptures": {
+        "1": { "name": "variable.parameter.function.valo" }
+      },
+      "end": "(?=[,)])",
+      "patterns": [{ "include": "#default-value" }]
+    },
+
     "def-declaration": {
       "comment": "`def Name[T] as ...` defines a type: record fields, `|` variants or a one-line alias/union. The region lasts while following lines are indented deeper than the `def` (\\1 = its indentation), so the indented body is covered without tracking INDENT/DEDENT.",
       "name": "meta.definition.type.valo",
@@ -71,6 +115,7 @@
       "patterns": [
         { "include": "#type-parameters" },
         { "include": "#comments" },
+        { "include": "#decorator" },
         {
           "match": "\\b(as)\\b",
           "name": "keyword.other.as.valo"

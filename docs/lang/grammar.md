@@ -164,7 +164,7 @@ string_tokens = STR_START { STR_TEXT | INTERP_START expr INTERP_END } STR_END ;
 +    -    *    **   /    //   %
 ==   !=   <    <=   >    >=
 (    )    [    ]    {    }    ,    .    :    =
-->   =>   ~>   |>   |    !    ?
+->   =>   ~>   |>   |    !    ?    @
 ```
 
 Any other character outside a string or comment is an error (E0001).
@@ -244,7 +244,8 @@ module       = IDENT                                     (* a standard module *)
              | ( "." | ".." ) "/" { ( "." | ".." ) "/" } { seg "/" } seg ;
 seg          = IDENT | keyword ;
 
-item         = ( [ "pub" ] ( binding | fn_def | type_def ) | "overload" fn_def | expr ) item_end ;
+item         = ( [ "pub" ] ( binding | type_def ) | decorators [ "pub" ] fn_def
+               | "overload" fn_def | expr ) item_end ;
 item_end     = NEWLINE | EOF
              | (* nothing, if the item's last token is a DEDENT *) ;
 
@@ -275,6 +276,11 @@ binding      = "let" IDENT [ ":" type ] "=" expr ;
 ### 4.3 Function definitions
 
 ```ebnf
+decorators   = { decorator NEWLINE } ;
+decorator    = "@" "tail"
+             | "@" "acc" "(" acc { "," acc } [ "," ] ")" ;
+acc          = IDENT [ ":" type ] "=" expr ;
+
 fn_def       = "fn" IDENT [ type_params ] "(" [ param_list ] ")"
                "->" type fn_body ;
 
@@ -308,6 +314,10 @@ reserved for a future meaning. A header followed by neither `=` nor an
 indented block is also an error (E0101); this shape is reserved for
 declarations.
 
+`tail` and `acc` are no keywords. Each `decorator` may stand once above a `fn_def`,
+in any order, at its indentation; anywhere else, and with any other name, it is
+E0803. An `acc` without `"=" expr`, named `_`, or an `@acc` without any is E0804.
+
 The parser accepts a parameter without `: type` and a header without
 `-> type` to report them precisely, but both are errors (E0410).
 
@@ -318,7 +328,7 @@ type_def     = "def" IDENT "as" type                             (* alias  *)
              | "def" IDENT "as" type NEWLINE INDENT method { method } DEDENT   (* class *)
              | "def" IDENT "as" NEWLINE INDENT member { member } DEDENT ;      (* record *)
 member       = field | method ;
-method       = fn_def item_end ;          (* its name may be an operator: see below *)
+method       = decorators fn_def item_end ;          (* its name may be an operator: see below *)
 field        = IDENT ":" type [ "=" expr ] NEWLINE ;
 ```
 
@@ -747,6 +757,8 @@ reports several errors.
   in the same scope is allowed (shadowing).
 - **Parameters** are bound in the function body. A default expression sees
   only the parameters before it.
+- **Accumulators** (`@acc`) are bound after the parameters, in the same scope. A
+  start value sees the parameters and the accumulators before it.
 - **Arms** of a `match`: a name in a pattern is bound in the guard and the body
   of its arm. A name may be bound once per arm (E0207).
 - **Local `fn`s** (a `fn` item inside a block) are visible from their own
@@ -774,7 +786,7 @@ reports several errors.
 | E0203 | A top-level name used before its `let` at the top level. |
 | E0204 | A local `fn` uses a later local `fn` of its block. |
 | E0206 | `_` used as a value (`_` may only be a `let` name, a lambda parameter, or a placeholder argument). |
-| E0207 | A name defined twice by top-level `fn`s and records, two types or two fields of one name, or a type called like a built-in one. |
+| E0207 | A name defined twice by top-level `fn`s and records, two types or two fields of one name, two parameters or accumulators of a fn, or a type called like a built-in one. |
 | E0501 | The module an import names cannot be found or read. |
 | E0502 | Files import each other in a circle. |
 | E0503 | The part after `::`, or a name after `from … import`, does not exist or is not `pub`. |
@@ -787,9 +799,18 @@ reports several errors.
 | E0603 | An `overload fn` with no `fn` of its name above it in the file, or inside a block. |
 | E0604 | An arm of a `match` whose values an earlier arm without a guard takes. |
 | E0605 | The wrong number of patterns in an arm. |
+| E0803 | An unknown, repeated or misplaced decorator; also on a member of an overload family. |
+| E0804 | An `@acc` without accumulators; an accumulator without a start value, or named `_`. |
 | E0301 | A function captures more than 255 variables. |
 
 ### 7.3 Calls
+
+An **own call** is a call inside a fn whose callee resolves to that fn (also from
+a lambda or local fn there), or a method call inside the method whose receiver is
+known to be of its type. The members of an overload family have none. An own call may name the accumulators of the fn as keyword arguments;
+no other call may (E0424). A **tail** own call is the value of the fn's body, through
+branches of `if`, arms of `match` and last items of blocks; there an accumulator
+that is not named keeps its value.
 
 A callee has a **known signature** when it is a top-level or local `fn`, a
 built-in, or a name bound by `let` to one of those, to a lambda, or to a
@@ -802,6 +823,8 @@ partial. Calls to known signatures are checked statically; others at runtime.
 | E0422 | Keyword arguments to a callee without a known signature. |
 | E0424 | Unknown keyword, or a required parameter passed by name. |
 | E0425 | The same keyword or field given twice. |
+| E0801 | An own call in a `@tail` fn that is not a tail call. |
+| E0802 | An own call that is no tail call and does not name every accumulator of the fn. |
 | E0404 | An argument whose known type has no value in common with the type of the parameter. |
 | E0702 | `self` outside of a method, or declared as a parameter. |
 | E0703 | A field or method that values of the (known) type never have. |
@@ -871,12 +894,18 @@ import_name  = IDENT [ "as" IDENT ] ;
 module       = IDENT
              | ( "." | ".." ) "/" { ( "." | ".." ) "/" } { seg "/" } seg ;
 seg          = IDENT | keyword ;
-item         = ( [ "pub" ] ( binding | fn_def | type_def ) | "overload" fn_def | expr ) item_end ;
+item         = ( [ "pub" ] ( binding | type_def ) | decorators [ "pub" ] fn_def
+               | "overload" fn_def | expr ) item_end ;
 item_end     = NEWLINE | EOF | (* nothing after a DEDENT *) ;
 block        = NEWLINE INDENT item { item } DEDENT ;
 body         = block | expr ;
 
 binding      = "let" IDENT [ ":" type ] "=" expr ;
+
+decorators   = { decorator NEWLINE } ;
+decorator    = "@" "tail"
+             | "@" "acc" "(" acc { "," acc } [ "," ] ")" ;
+acc          = IDENT [ ":" type ] "=" expr ;
 
 fn_def       = "fn" IDENT [ type_params ] "(" [ param_list ] ")"
                "->" type fn_body ;
@@ -893,7 +922,7 @@ type_def     = "def" IDENT "as" type
              | "def" IDENT "as" type NEWLINE INDENT method { method } DEDENT
              | "def" IDENT "as" NEWLINE INDENT member { member } DEDENT ;
 member       = field | method ;
-method       = fn_def item_end ;          (* its name may be an operator: see below *)
+method       = decorators fn_def item_end ;          (* its name may be an operator: see below *)
 field        = IDENT ":" type [ "=" expr ] NEWLINE ;
 
 expr         = { operand binary_op } last_operand ;

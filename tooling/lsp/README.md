@@ -22,7 +22,8 @@ The server grows in steps. Each step turns on one LSP capability in
 | **L6** | debugger | Debug Adapter Protocol: a separate binary, `valo-dap` | see [`tooling/dap/README.md`](../dap/README.md) (steps D0–D7) | D0–D4 done |
 
 `hover`, `definition` (L2) and `signatureHelp` (L3) are done (I4,
-`src/analysis.rs`), also across files. The rest of L2 and L3 is open.
+`src/analysis.rs`), also across files. `completion` (L3) offers keyword arguments
+only, so far (A4). The rest of L2 and L3 is open.
 
 ### L2 notes
 
@@ -49,6 +50,7 @@ Every language milestone adds a tooling item:
 |-----------|--------------|
 | M6 lambdas, closures, `f(a, _)` | lambda params in hover/rename (resolver ready: lambda params are ordinary locals, a captured use is `Res::Upvalue`/`SelfRef` and `Res::binding()` names its definition; `$` names from `_` partials are never in `Resolved::uses`); `_` placeholder scope — with L2 |
 | M7 strings, `none`, `ok/err`, `?` | grammar already covers interpolation (built-in names updated); semantic tokens inside `{…}` — with L3; exercise 2 of chapter 12 |
+| ~~A4 accumulators~~ | **done**: not in hover and signature help of the fn; `a=` is completed in own calls only (`enclosing_fns`) |
 | ~~C2 methods~~ | **done**: hover, go to definition and signature help on methods of known types |
 | ~~C1 types~~ | **done**: hover and go to definition on types and constructors, signature help for fields |
 | M8/C0 lists, dicts, comprehensions | comprehension loop variables in scope; completion after `.` for records/dicts (later) |

@@ -272,7 +272,7 @@ Lines marked PROVISIONAL are agent defaults, approved with the plan but not chos
 
 ## Round 8 — 2026-11-29 (milestones in `plan-stage-3.md`)
 
-### S31 Accumulators (`@acc`) and checked tail recursion (`@tail`) — DECIDED
+### S31 Accumulators (`@acc`) and checked tail recursion (`@tail`) — DECIDED; IMPLEMENTED (A1–A4)
 Marks: **U** = chosen by the user, **D** = agent default, approved with the plan (2026-11-29) but not chosen one by one.
 Decorators are compile-time declarations, not functions that wrap functions; the set is closed. A declaration line in the body and `recur` are rejected.
 

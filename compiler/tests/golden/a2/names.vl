@@ -8,3 +8,16 @@ fn g(n: int) -> int = if n == 0 then acc + tail else g(n - 1, acc=acc + 1, tail=
 let acc_ = acc(tail=3)
 let tail2 = tail(1)
 print([tail(1), f(acc_), f(acc_, tail=5), g(4), tail2])
+fn locals() -> int
+    let acc = 1
+    let tail = x => x + acc
+    tail(acc)
+print(locals())
+
+# A `let` with the own name is another function: the call starts over.
+@acc(n = 0)
+fn again(k: int) -> int
+    let again = again
+    if k == 0: n
+    else: again(0)
+print(again(5))

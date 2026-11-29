@@ -38,7 +38,8 @@
 //! | change how a function is compiled           | `compile_function` (parameters, body, `RETURN`)   |
 //! | change how closures capture (M6)            | `FuncState::closure` (descriptors), `FuncState::lambda` (names) |
 //! | change how calls are compiled               | `FuncState::call` (the argument window)           |
-//! | change how defaults are computed            | the prologue loop in `compile_function` (`JMPIFSET`) |
+//! | change own calls and loops (S31)            | `FuncState::own_tail_call`, `own_loop` (`TAKE`, `LOOP`) |
+//! | change how defaults and start values are computed | the prologue loop in `compile_function` (`JMPIFSET`) |
 //! | change what counts as a tail position       | `FuncState::expr_at` and its callers (`if_expr`, `block`) |
 //! | change how names are loaded                 | `FuncState::name` (`GETGLOBAL`, `MOVE`, `GETUPVAL`, `GETSELF`) |
 //! | map an operator to an opcode                | `ExprKind::Binary` arm (`let opcode = match op`) |

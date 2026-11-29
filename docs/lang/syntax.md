@@ -572,11 +572,105 @@ print(is_even(10))                             # → true
 fn is_even(n: int) -> bool = if n == 0 then true else is_odd(n - 1)
 fn is_odd(n: int) -> bool = if n == 0 then false else is_even(n - 1)
 
-fn sum_to(n: int, acc: int = 0) -> int =
-    if n == 0 then acc else sum_to(n - 1, acc=acc + n)
+@acc(sum = 0)
+fn sum_to(n: int) -> int =
+    if n == 0 then sum else sum_to(n - 1, sum=sum + n)
 
 print(sum_to(100000))                          # → 5000050000
 ```
+
+In tail position are: the body of the `fn`, the branches of an `if` and the
+arms of a `match` or the clauses there, and the last line of a block there.
+Not in tail position: operands (of `and`/`or` too), arguments, `let`,
+conditions, guards and `f(…)?`.
+
+### Accumulators: `@acc`
+
+`@acc(…)` above a `fn` declares **accumulators**: private values that only the
+fn itself reads and sets. Callers see a fn without them.
+
+```valo
+@acc(a = 0, b = 1)
+fn fib(n: int) -> int
+    | 0 ~> a
+    | n ~> fib(n - 1, a=b, b=a + b)
+
+print(fib(10))                                 # → 55
+```
+
+- Each accumulator needs a **start value** (E0804). It is not a default that is
+  computed once, as Python readers may expect from a decorator: it runs on
+  **every call from outside**, after the parameters are checked, and may use
+  the parameters, `self` and the accumulators before it. A type is optional
+  (`top: int | none = none`) and then checked on every call.
+- An **own call** is a call of the fn inside itself, by its name; in a method,
+  `x->m(…)` on a value known to be of its type. It sets accumulators by keyword
+  (E0205, E0424 otherwise). All arguments see the old values, so
+  `a=b, b=a + b` means the same in any order.
+- A **tail** own call keeps every accumulator it does not name.
+- Any **other** own call must name all of them (E0802), because both carrying
+  on and starting over would make sense: `fib(n - 1, a=a, b=b)`.
+- Every other call starts over, also one through a value: `map(xs, fib)`,
+  `let g = fib`. From outside, `fib(10, a=1)` is E0424. Note the difference
+  between `map(kids, walk)` (each call starts over) and `map(kids, k => walk(k))`
+  (an own call inside a lambda: it must name the accumulators).
+- Nothing is returned automatically. For several results return a tuple or a
+  record.
+
+```valo
+@acc(i = 0, total = 0, top: int | none = none)
+fn stats(xs: list[int]) -> (int, int | none)
+    if i == len(xs): (total, top)
+    else: stats(xs, i=i + 1, total=total + xs[i], top=larger(top, xs[i]))
+
+fn larger(a: int | none, b: int) -> int
+    match a:
+        none ~> b
+        x: int ~> if x > b then x else b
+
+print(stats([3, 9, 4]))                        # → (16, 9)
+
+def node as
+    name: str
+    kids: list[node] = []
+
+@acc(depth = 0)
+fn walk(n: node) -> list[str]
+    let below = map(n.kids, k => walk(k, depth=depth + 1))
+    ['{depth}{n.name}'] + [s for part in below for s in part]
+
+print(walk(node(name='a', kids=[node(name='b')])))    # → ['0a', '1b']
+```
+
+Collecting into a list with `out=out->append(x)` takes time in proportion to
+its length. Leave such an accumulator without a type: a type `list[int]` is
+checked element by element on every call (the return type checks the result
+once). Text grown with `s=s + c` is copied every time; collect a list and
+`->join` it.
+
+`fib(92)` overflows (R0101) although its result would fit, because the last step
+also computes the number after it; `fib(-1)` never meets `0`, so it needs a guard.
+Functions that call each other carry no accumulators.
+
+### Checked tail recursion: `@tail`
+
+`@tail` makes the compiler check that **every** own call is a tail call (E0801).
+It changes nothing when the program runs, and works with and without `@acc`:
+
+```valo
+@tail
+@acc(r = 1)
+fn fact(n: int) -> int = if n <= 1 then r else fact(n - 1, r=r * n)
+
+print(fact(20))                                # → 2432902008176640000
+```
+
+Decorators stand directly above their fn, one per line, in any order, with the
+same indentation; line breaks are free inside the parentheses. `@acc` and `@tail`
+are the only ones (E0803), and there is no way to define others. They are allowed
+on top-level fns (`pub` too), local fns and methods, not on the members of an
+overload family: put the loop in a helper fn. `acc` and `tail` are ordinary names
+everywhere else.
 
 ### Overloads
 
