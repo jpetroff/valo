@@ -1,25 +1,25 @@
 # Tuples, dicts and how they print.
-print((1, "a"))
+print((1, 'a'))
 print((1,))
 print((1, (2, [3]), none))
-print({"host": "nas", "port": 22})
+print({'host': 'nas', 'port': 22})
 print({})
-print({1: "one", true: "yes", (1, "a"): [1.5], "k": {"n": none}})
+print({1: 'one', true: 'yes', (1, 'a'): [1.5], 'k': {'n': none}})
 # A later duplicate key wins; it keeps the first position.
-print({"a": 1, "b": 2, "a": 3})
+print({'a': 1, 'b': 2, 'a': 3})
 # Brackets may span lines; trailing commas are fine.
 let cfg = {
-    "name": "valo",
-    "tags": (
-        "x",
-        "y",
+    'name': 'valo',
+    'tags': (
+        'x',
+        'y',
     ),
 }
 print(cfg)
 # Grouping is not a tuple; keys are expressions.
-let k = "key"
+let k = 'key'
 print((1) + (2))
-print({k: 1, k + "2": 2, "{k}3": 3})
+print({k: 1, k + '2': 2, '{k}3': 3})
 let swap = (p: tuple[int, int]) => (p[1], p[0])
 print(swap((1, 2)))
 print(((a, b) => (b, a))(1, 2))

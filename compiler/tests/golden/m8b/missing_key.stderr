@@ -1,4 +1,4 @@
-error[R0401]: c.server.prot: missing key "prot"
+error[R0401]: c.server.prot: missing key 'prot'
    ╭─[ missing_key.vl:2:26 ]
    │
  2 │ fn port(c: any) -> any = c.server.prot

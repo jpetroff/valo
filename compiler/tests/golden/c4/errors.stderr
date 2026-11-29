@@ -26,7 +26,7 @@ error[E0503]: `json` has no `nope`
 error[E0503]: `json` has no `decode`
    ╭─[ errors.vl:5:7 ]
    │
- 5 │ json::decode("1")
+ 5 │ json::decode('1')
    │       ───┬──  
    │          ╰──── not found
    │ 

@@ -1,2 +1,2 @@
-let _ = print("base runs")
+let _ = print('base runs')
 pub let n = 1

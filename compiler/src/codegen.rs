@@ -1759,7 +1759,7 @@ mod tests {
         insta::assert_snapshot!(disasm(
             "fn f(x: any) -> any\n    match x:\n        1 ~> f(2)\n        true ~> 0\n        \
              ok(n: int) if n > 0 ~> f(n)\n        none ~> 1\n        y ~> y\n\
-             match f(1):\n    \"a\" ~> 1\n    _: int ~> 2"
+             match f(1):\n    'a' ~> 1\n    _: int ~> 2"
         ));
     }
 
@@ -1867,7 +1867,7 @@ mod tests {
         // Text pieces are constants (deduplicated); every part goes into
         // consecutive registers, then one CONCAT.
         insta::assert_snapshot!(disasm(
-            "let n = 2\nprint(\"a\")\nprint(\"n = {n}, next {n + 1}, a\")"
+            "let n = 2\nprint('a')\nprint('n = {n}, next {n + 1}, a')"
         ));
     }
 
@@ -1886,7 +1886,7 @@ mod tests {
     #[test]
     fn dicts() {
         insta::assert_snapshot!(disasm(
-            "let cfg: any = {\"port\": 22}\ncfg.port\n(1, {}, cfg[\"a\"].b)"
+            "let cfg: any = {'port': 22}\ncfg.port\n(1, {}, cfg['a'].b)"
         ));
     }
 
@@ -1895,8 +1895,8 @@ mod tests {
     fn records() {
         // A default, a check per field; a copy reads the other fields.
         insta::assert_snapshot!(disasm(
-            "def disk as\n    host: str\n    mount: any = \"/\"\n    used: size\ndef size as int\n\
-             let d = disk(used=1, host=\"nas\")\ndisk(**d, used=2)"
+            "def disk as\n    host: str\n    mount: any = '/'\n    used: size\ndef size as int\n\
+             let d = disk(used=1, host='nas')\ndisk(**d, used=2)"
         ));
     }
 

@@ -1,7 +1,7 @@
 error[R0206]: list->join() expects a list of str, but element 0 is int (1)
    ╭─[ join_elem.vl:1:7 ]
    │
- 1 │ print([1, 2]->join(","))
+ 1 │ print([1, 2]->join(','))
    │       ────────┬────────  
    │               ╰────────── wrong argument type
 ───╯

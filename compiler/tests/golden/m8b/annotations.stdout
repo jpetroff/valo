@@ -1,9 +1,9 @@
 1
 0
-("x", 1)
-{"a": 1, "bc": 2}
-(1, "a", [2])
-["other"]
+('x', 1)
+{'a': 1, 'bc': 2}
+(1, 'a', [2])
+['other']
 counts
 dict
 pair of ints

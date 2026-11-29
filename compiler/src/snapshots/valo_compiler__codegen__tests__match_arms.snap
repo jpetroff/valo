@@ -1,6 +1,6 @@
 ---
 source: compiler/src/codegen.rs
-expression: "disasm(\"fn f(x: any) -> any\\n    match x:\\n        1 ~> f(2)\\n        true ~> 0\\n        \\\n             ok(n: int) if n > 0 ~> f(n)\\n        none ~> 1\\n        y ~> y\\n\\\n             match f(1):\\n    \\\"a\\\" ~> 1\\n    _: int ~> 2\")"
+expression: "disasm(\"fn f(x: any) -> any\\n    match x:\\n        1 ~> f(2)\\n        true ~> 0\\n        \\\n             ok(n: int) if n > 0 ~> f(n)\\n        none ~> 1\\n        y ~> y\\n\\\n             match f(1):\\n    'a' ~> 1\\n    _: int ~> 2\")"
 ---
 function <main> arity=0 regs=3 consts=1 protos=1   ; t.vl:1:1
   0000  [1:4]   CLOSURE   0 0      ; <fn f/1>
@@ -10,7 +10,7 @@ function <main> arity=0 regs=3 consts=1 protos=1   ; t.vl:1:1
   0004  [8:7]   CALL      1 1
   0005  [9:5]   ISTYPE    1 0      ; pattern: str
   0006  [9:5]   JMP       6        ; to 13
-  0007  [9:5]   LOADK     2 0      ; "a"
+  0007  [9:5]   LOADK     2 0      ; 'a'
   0008  [9:5]   EQ        2 1 2
   0009  [9:5]   TEST      2 0
   0010  [9:5]   JMP       2        ; to 13
@@ -25,7 +25,7 @@ function <main> arity=0 regs=3 consts=1 protos=1   ; t.vl:1:1
   0019  [10:16] LOADUNIT  0
   0020  [10:16] RETURN    0
 constants:
-  0  str "a"
+  0  str 'a'
   function f arity=1 regs=5 consts=0 protos=0   ; t.vl:1:4
     0000  [3:9]   ISTYPE    0 0      ; pattern: int
     0001  [3:9]   JMP       8        ; to 10

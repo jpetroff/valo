@@ -555,7 +555,7 @@ impl Sig {
         }
     }
 
-    /// How a call is written: `area(a: int, unit: str = "m") -> str`, with
+    /// How a call is written: `area(a: int, unit: str = 'm') -> str`, with
     /// `shown` as the name; and the byte range of each parameter in it.
     pub fn label(&self, shown: &str, sm: &SourceMap) -> (String, Vec<Range<usize>>) {
         let slice = |span: Span| match self.native {
@@ -3678,7 +3678,7 @@ mod tests {
         assert!(resolve_src("fn g(a: int, b: int = a * 2) -> int = b").is_ok());
         // Built-ins go through the same signature check.
         assert_eq!(codes("print(1, sep=2)"), ["E0424"]);
-        assert!(resolve_src("print(1, end=\"\")").is_ok());
+        assert!(resolve_src("print(1, end='')").is_ok());
     }
 
     #[test]
@@ -3702,10 +3702,10 @@ mod tests {
         assert_eq!(codes("let x: list = 1"), ["E0403"]);
         assert_eq!(codes("let x: int[str] = 1"), ["E0403"]);
         assert_eq!(codes("let x: dict[str] = {}"), ["E0403"]);
-        assert_eq!(codes("let x: (int, strr) = (1, \"a\")"), ["E0402"]);
+        assert_eq!(codes("let x: (int, strr) = (1, 'a')"), ["E0402"]);
         // Types (C1): visible in the whole file, apart from values.
         assert!(resolve_src("let x: a = 1\ndef a as list[a] | int\nlet a = 2").is_ok());
-        assert!(resolve_src("def a as int\nfn f[a](x: a) -> a = x\nf(\"s\")").is_ok());
+        assert!(resolve_src("def a as int\nfn f[a](x: a) -> a = x\nf('s')").is_ok());
         assert!(resolve_src("fn f(x: a) -> int = 1\ndef a as\n    x: a | none").is_ok());
         assert_eq!(
             codes("fn g() -> int = f(1)\nfn f(x: a) -> int = 1\ndef a as str"),
@@ -3741,7 +3741,7 @@ mod tests {
                 "E0703",
             ),
             ("let f = (v: d) => v->no()", "E0703"),
-            ("d(x=1)->m(\"a\")", "E0401"),
+            ("d(x=1)->m('a')", "E0401"),
             ("d(x=1)->m([1])", "E0404"),
             ("d(x=1)->m(1, k=1.0 + 1.0)", "E0404"),
             ("[d(x=1)] |> map(v => v->m(1, k=2))", "E0422"),

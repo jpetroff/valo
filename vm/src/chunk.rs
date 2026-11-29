@@ -365,7 +365,7 @@ impl TypeBody {
 pub struct RecordType {
     /// Its index: two record types are the same if their ids are.
     pub id: TypeId,
-    /// Its name, as in `disk(host="nas")`.
+    /// Its name, as in `disk(host='nas')`.
     pub name: Rc<str>,
     /// Names of the fields, in order.
     pub fields: Vec<Rc<str>>,

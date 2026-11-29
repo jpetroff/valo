@@ -1975,7 +1975,7 @@ impl Parser<'_> {
                     TokenKind::Int(n) => {
                         d.help(format!("to index a tuple or list, write `x[{n}]`"))
                     }
-                    _ => d.help("`d.name` is short for `d[\"name\"]`"),
+                    _ => d.help("`d.name` is short for `d['name']`"),
                 };
                 return Err(self.error(d));
             }
@@ -2590,7 +2590,7 @@ impl Parser<'_> {
                 return Err(self.error(
                     Diagnostic::new("E0101", "a string pattern cannot interpolate", literal.span)
                         .label("not a fixed text")
-                        .help("use a guard: `s if s == \"…\" ~> …`"),
+                        .help("use a guard: `s if s == '…' ~> …`"),
                 ));
             }
             return Ok(literal);
@@ -3185,7 +3185,7 @@ mod tests {
     #[test]
     fn strings() {
         insta::assert_snapshot!(parse_ok(
-            "\"plain\"\n\"\"\n\"{x}\"\n\"a {x + 1} b {f(\"in {y}\")}\"\nr\"{raw}\" + \"s\""
+            "'plain'\n''\n'{x}'\n'a {x + 1} b {f('in {y}')}'\nr'{raw}' + 's'"
         ));
     }
 
@@ -3301,17 +3301,17 @@ mod tests {
     fn tuples_dicts_and_fields() {
         assert_eq!(
             parse_ok(
-                "(1,)\n(1, (2))\n((a, b) => a, c)\n{}\n{\"a\": 1, k: {},}\n{k: v for k in ks if k}"
+                "(1,)\n(1, (2))\n((a, b) => a, c)\n{}\n{'a': 1, k: {},}\n{k: v for k in ks if k}"
             ),
             "(expr (tuple 1))\n(expr (tuple 1 2))\n(expr (tuple (lambda ((a) (b)) a) c))\n\
-             (expr (dict))\n(expr (dict \"a\": 1 k: (dict)))\n\
+             (expr (dict))\n(expr (dict 'a': 1 k: (dict)))\n\
              (expr (dict-comp k: v (for k ks) (if k)))\n"
         );
         assert_eq!(
-            parse_ok("a.b.match[0].c(1).d?\n-a.b\nx |> a.f(1)\n\"{a.b}{{}}{{1: \"}\"}}\""),
+            parse_ok("a.b.match[0].c(1).d?\n-a.b\nx |> a.f(1)\n'{a.b}{{}}{{1: '}'}}'"),
             "(expr (? (. (call (. (index (. (. a b) match) 0) c) 1) d)))\n(expr (neg (. a b)))\n\
              (expr (|> x (call (. a f) 1)))\n\
-             (expr (interp (. a b) (dict) (dict 1: \"}\")))\n"
+             (expr (interp (. a b) (dict) (dict 1: '\\}')))\n"
         );
         assert_eq!(parse_codes("{1: 2"), ["E0103"]);
         assert_eq!(parse_codes("{1"), ["E0103"]);
@@ -3321,7 +3321,7 @@ mod tests {
         assert_eq!(parse_codes("(1, 2]"), ["E0101"]);
         assert_eq!(parse_codes("(,)"), ["E0101"]);
         assert_eq!(parse_codes("x."), ["E0101"]);
-        assert_eq!(parse_codes("x.\"a\""), ["E0101"]);
+        assert_eq!(parse_codes("x.'a'"), ["E0101"]);
     }
 
     #[test]

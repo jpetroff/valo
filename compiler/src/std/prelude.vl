@@ -3,7 +3,7 @@
 # The type `tuple` (any number of elements) exists only in these headers.
 
 ## Writes `x`, then `end`, to standard output. Strings print without quotes.
-pub fn print(x: any, end: str = "\n") -> ()
+pub fn print(x: any, end: str = '\n') -> ()
 
 ## A float as an int, truncated toward 0; an int unchanged.
 pub fn int(x: int | float) -> int

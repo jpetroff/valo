@@ -1,4 +1,4 @@
-error[R0206]: method `len` of bad must return an int, got str ("long")
+error[R0206]: method `len` of bad must return an int, got str ('long')
    ╭─[ len_hook.vl:8:28 ]
    │
  8 │ fn length(x: any) -> int = len(x)

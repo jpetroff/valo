@@ -1,2 +1,2 @@
-let s: any = " hi "
+let s: any = ' hi '
 print(s.trim)

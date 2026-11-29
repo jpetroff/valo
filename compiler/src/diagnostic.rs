@@ -610,7 +610,7 @@ mod tests {
 
     #[test]
     fn multi_lexer_errors() {
-        insta::assert_snapshot!(errors_of("let a = 1 $ 2\nprint(\"x\\q\")\nlet b = 007\n"));
+        insta::assert_snapshot!(errors_of("let a = 1 $ 2\nprint('x\\q')\nlet b = 007\n"));
     }
 
     #[test]

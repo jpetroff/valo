@@ -4,4 +4,4 @@ from ./m import area as a
 print(m::area(1))
 print(m::area(1, 2, 3))
 print(a(1))
-print(m::area(1, 2, unit="cm", unt="m"))
+print(m::area(1, 2, unit='cm', unt='m'))

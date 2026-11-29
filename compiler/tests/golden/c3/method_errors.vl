@@ -1,10 +1,10 @@
-let s = "a"
+let s = 'a'
 let xs: list[int] = [1]
 s->trim(1)
 s->split(1)
 s->split()
-s->split(sep=",")
-s->spilt(",")
+s->split(sep=',')
+s->spilt(',')
 s.trim
 xs->map(str)
 xs->keys()

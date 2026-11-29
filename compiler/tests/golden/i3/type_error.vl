@@ -1,5 +1,5 @@
 import ./m
 
-let x: any = "x"
+let x: any = 'x'
 print(m::half(1))
 print(m::half(x))

@@ -10,7 +10,7 @@ error[E0402]: unknown type `error`
 error[E0201]: undefined name `Ok`
    ╭─[ old_names.vl:3:24 ]
    │
- 3 │     if n % 2 == 0 then Ok(n // 2) else Err("odd")
+ 3 │     if n % 2 == 0 then Ok(n // 2) else Err('odd')
    │                        ─┬  
    │                         ╰── not found in this scope
    │ 
@@ -19,7 +19,7 @@ error[E0201]: undefined name `Ok`
 error[E0201]: undefined name `Err`
    ╭─[ old_names.vl:3:40 ]
    │
- 3 │     if n % 2 == 0 then Ok(n // 2) else Err("odd")
+ 3 │     if n % 2 == 0 then Ok(n // 2) else Err('odd')
    │                                        ─┬─  
    │                                         ╰─── not found in this scope
    │ 

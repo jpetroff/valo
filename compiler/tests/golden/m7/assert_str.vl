@@ -1,2 +1,2 @@
-let name = "valo"
-assert name == "vala"
+let name = 'valo'
+assert name == 'vala'

@@ -94,7 +94,7 @@ pub enum ExprKind {
     Call { callee: Box<Expr>, args: Vec<Arg>, piped: Option<usize> }, // f(a, k=b)
     Pipe { op_span: Span, lhs: Box<Expr>, rhs: Box<Expr> },           // x |> f
     Lambda(Box<Lambda>),                                              // x => e (M6)
-    Str(String), Interp(Vec<StrPart>),                                // "text", "a {x}" (M7)
+    Str(String), Interp(Vec<StrPart>),                                // 'text', 'a {x}' (M7)
     None, Try(Box<Expr>),                                             // none, e? (M7)
     List(Vec<Expr>), Index { base: Box<Expr>, index: Box<Expr> },     // [a, b], xs[i] (M8)
     In { op_span: Span, item: Box<Expr>, coll: Box<Expr>, negated: bool }, // x (not) in xs
@@ -260,7 +260,7 @@ with `expr(0)`; a string without `{…}` becomes `ExprKind::Str(text)`, one
 with interpolation `ExprKind::Interp(parts)`:
 
 ```text
-"a {x + 1} b {f("in {y}")}"   →   (interp "a " (+ x 1) " b " (call f (interp "in " y)))
+'a {x + 1} b {f('in {y}')}'   →   (interp 'a ' (+ x 1) ' b ' (call f (interp 'in ' y)))
 ```
 
 **`none` and `?`** (M7). `none` is a literal (`ExprKind::None`). Postfix
@@ -293,7 +293,7 @@ it a comprehension. `.name` is a postfix row like `[`; the name may be a keyword
 [x * 2 for x in xs if x > 0]   →   (comp (* x 2) (for x xs) (if (> x 0)))
 rows[i][j + 1]                 →   (index (index rows i) (+ j 1))
 cfg.server.port                →   (. (. cfg server) port)
-{"a": 1, k: (2,)}              →   (dict "a": 1 k: (tuple 2))
+{'a': 1, k: (2,)}              →   (dict 'a': 1 k: (tuple 2))
 ```
 
 **Comparison chains.** When the loop meets a comparison operator it calls

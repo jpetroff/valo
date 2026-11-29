@@ -364,18 +364,18 @@ as constants, expressions compiled normally — into consecutive registers
 and joins them with one `CONCAT` (plan D25; `FuncState::interp`):
 
 ```text
-print("n = {n}, next {n + 1}")
+print('n = {n}, next {n + 1}')
   GETGLOBAL 0 0      ; print
-  LOADK     2 1      ; "n = "
+  LOADK     2 1      ; 'n = '
   GETGLOBAL 3 6      ; n
-  LOADK     4 2      ; ", next "
+  LOADK     4 2      ; ', next '
   GETGLOBAL 5 6      ; n
   LOADI 6 1; ADD 5 5 6
   CONCAT    1 2 4    ; R1 = R2 ++ R3 ++ R4 ++ R5
   CALL      0 1
 ```
 
-The alternative — rewriting to `"n = " + str(n) + …` — would allocate an
+The alternative — rewriting to `'n = ' + str(n) + …` — would allocate an
 intermediate string per `+`.
 
 **`none` and `?`.** `none` is `LOADNONE dst`. `e?` compiles `e` into `dst`
@@ -415,12 +415,12 @@ with only two operands, the name may be any of 65536 constants, which a long
 script needs.
 
 ```text
-let cfg = {"port": 22}                     LOADK     1 0    ; "port"
+let cfg = {'port': 22}                     LOADK     1 0    ; 'port'
                                            LOADI     2 22
                                            NEWDICT   0 1 1
                                            SETGLOBAL 0 42   ; cfg
 cfg.port                                   GETGLOBAL 0 42   ; cfg
-                                           GETFIELD  0 0    ; "port"
+                                           GETFIELD  0 0    ; 'port'
 ```
 
 ## 6.11a Records (C1)
@@ -441,9 +441,9 @@ disk(**d, used=2)                          GETGLOBAL 0 42   ; disk
                                            CHECKTYPE 4 0    ; `**` in disk(…): disk
                                            LOADI     3 2
                                            MOVE      1 4
-                                           GETFIELD  1 1    ; "host"
+                                           GETFIELD  1 1    ; 'host'
                                            MOVE      2 4
-                                           GETFIELD  2 2    ; "mount"
+                                           GETFIELD  2 2    ; 'mount'
                                            CALL      0 3
 ```
 
@@ -455,7 +455,7 @@ and `self` in its first register. In a call the receiver is the first argument:
 ```text
 d->full(k=1)      known type        x->full()         unknown type
   GETGLOBAL 1 d                       MOVE   1 x
-  GETGLOBAL 0 disk->full              METHOD 0 "full"
+  GETGLOBAL 0 disk->full              METHOD 0 'full'
   LOADI     2 1                       CALL   0 1
   CALL      0 2
 ```
@@ -541,7 +541,7 @@ followed by a jump to the next arm, which the test *skips* when it succeeds:
 | pattern      | code |
 |--------------|------|
 | `n: T`       | `ISTYPE r k; JMP next` |
-| `1`, `"a"`   | `ISTYPE r k; JMP next`, then `EQ tmp r lit; TEST tmp 0; JMP next` |
+| `1`, `'a'`   | `ISTYPE r k; JMP next`, then `EQ tmp r lit; TEST tmp 0; JMP next` |
 | `true`       | `ISTYPE r k; JMP next; TEST r 0; JMP next` |
 | `none`, `()` | `ISTYPE r k; JMP next` |
 | `ok(p)`      | `UNPACK q r 0; JMP next`, then `p` against `R[q]` |

@@ -51,6 +51,7 @@ use std::fmt::Write;
 
 use crate::chunk::{Const, Program, Proto, TypeBody, UpvalSrc};
 use crate::opcode::{Format, OpCode};
+use crate::value::quote;
 
 /// Disassemble a whole program.
 pub fn disassemble(program: &Program) -> String {
@@ -213,7 +214,7 @@ fn const_repr(k: &Const) -> String {
     match k {
         Const::Int(n) => n.to_string(),
         Const::Float(x) => format!("{x:?}"),
-        Const::Str(t) => format!("{t:?}"),
+        Const::Str(t) => quote(t),
     }
 }
 
@@ -222,6 +223,6 @@ fn const_entry(k: &Const) -> String {
     match k {
         Const::Int(n) => format!("int {n}"),
         Const::Float(x) => format!("float {x:?}"),
-        Const::Str(t) => format!("str {t:?}"),
+        Const::Str(t) => format!("str {}", quote(t)),
     }
 }

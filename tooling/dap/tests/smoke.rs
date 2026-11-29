@@ -596,14 +596,14 @@ fn closures_show_their_captures() {
 
 #[test]
 fn strings_show_quoted() {
-    let file = program("dap_str.vl", "let s = \"a\\tb\"\nprint(s)\n");
+    let file = program("dap_str.vl", "let s = 'a\\tb'\nprint(s)\n");
     let mut c = Client::start();
     assert_eq!(c.launch(&file)["success"], true);
     c.breakpoints(&file, &[2]);
     c.request("configurationDone", json!({}));
     c.stopped("breakpoint");
-    assert_eq!(vars(&c.variables(1)), [("s", "\"a\\tb\"", "str")]);
-    assert_eq!(c.evaluate("s", 0), Ok("\"a\\tb\"".to_string()));
+    assert_eq!(vars(&c.variables(1)), [("s", "'a\\tb'", "str")]);
+    assert_eq!(c.evaluate("s", 0), Ok("'a\\tb'".to_string()));
     c.resume();
     assert_eq!(c.event("exited")["body"]["exitCode"], 0);
     assert_eq!(c.output("stdout"), "a\tb\n");
@@ -825,7 +825,7 @@ fn callbacks_and_lists() {
 fn tuples_and_dicts_expand() {
     let file = program(
         "dap_dicts.vl",
-        "let d = {\"host\": \"nas\", 1: (2, {})}\nlet e = {}\nprint(d.host)\n\
+        "let d = {'host': 'nas', 1: (2, {})}\nlet e = {}\nprint(d.host)\n\
          def point as\n    x: int\n    y: int = 0\nlet p = point(x=1)\nprint(p)\n",
     );
     let mut c = Client::start();
@@ -839,10 +839,7 @@ fn tuples_and_dicts_expand() {
     let d = globals[0]["variablesReference"].as_i64().unwrap();
     assert_eq!(
         vars(&c.variables(d)),
-        [
-            ("[\"host\"]", "\"nas\"", "str"),
-            ("[1]", "(2, {})", "tuple")
-        ]
+        [("['host']", "'nas'", "str"), ("[1]", "(2, {})", "tuple")]
     );
     // C1: the fields of a record; the parameters of its constructor.
     c.breakpoints(&file, &[6, 8]);
@@ -957,7 +954,7 @@ fn step_into_an_overload() {
         "dap_overload.vl",
         "fn add(a: int, b: int) -> int\n    let r = a + b\n    r\n\
          overload fn add(a: str, b: str) -> str\n    let r = a + b\n    r\n\
-         print(add(\"x\", \"y\"))\n",
+         print(add('x', 'y'))\n",
     );
     let mut c = Client::start();
     assert_eq!(c.launch(&file)["success"], true);
@@ -1013,7 +1010,7 @@ fn match_arms_can_be_debugged() {
 fn standard_modules_are_stepped_over() {
     let file = program(
         "dap_std.vl",
-        "import json\n\nlet j = json::new(\"\\{\\\"a\\\": 1\\}\")?\nlet k = j->prune((_, v) =>\n    int::is(v)\n)\nprint(k)\n",
+        "import json\n\nlet j = json::new('\\{\"a\": 1\\}')?\nlet k = j->prune((_, v) =>\n    int::is(v)\n)\nprint(k)\n",
     );
     let mut c = Client::start();
     let launch = c.launch_with(json!({ "program": file, "stopOnEntry": true }));

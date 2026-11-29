@@ -1,18 +1,18 @@
 # Type tests: `n: type` and `_: type`.
 fn kind(x: any) -> str
     match x:
-        n: int if n < 0 ~> "negative {n}"
-        n: int ~> "int {n}"
-        x: float | bool ~> "float or bool {x}"
-        xs: list[int] ~> "ints {xs}"
-        _: list[any] ~> "list"
-        none ~> "none"
-        r: int ! err ~> "result {r}"
-        f: int -> int ~> "fn {f(1)}"
-        _: str | () ~> "str or unit"
-        other ~> "other"
+        n: int if n < 0 ~> 'negative {n}'
+        n: int ~> 'int {n}'
+        x: float | bool ~> 'float or bool {x}'
+        xs: list[int] ~> 'ints {xs}'
+        _: list[any] ~> 'list'
+        none ~> 'none'
+        r: int ! err ~> 'result {r}'
+        f: int -> int ~> 'fn {f(1)}'
+        _: str | () ~> 'str or unit'
+        other ~> 'other'
 
-each([-1, 2, 2.5, true, [1, 2], [1, "a"], [], none, ok(1), err("e"), ok("x"), n => n + 1, "s", ()], x => print(kind(x)))
+each([-1, 2, 2.5, true, [1, 2], [1, 'a'], [], none, ok(1), err('e'), ok('x'), n => n + 1, 's', ()], x => print(kind(x)))
 
 fn first[T](xs: list[T], default: T) -> T
     match get(xs, 0):

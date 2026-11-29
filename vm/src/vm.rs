@@ -1734,7 +1734,7 @@ mod tests {
         let e = arith(OpCode::ADD, &a, &Value::Int(1)).unwrap_err();
         assert_eq!(e.kind.code(), "R0201");
         assert!(e.notes[0].contains("interpolation"), "{:?}", e.notes);
-        assert_eq!(Value::Str("a\"{".into()).repr(), "\"a\\\"\\{\"");
+        assert_eq!(Value::Str("a'\"{".into()).repr(), "'a\\'\"\\{'");
     }
 
     /// Index of a built-in by name.
@@ -1742,7 +1742,7 @@ mod tests {
         crate::builtins::native_id(name).expect("known native").0
     }
 
-    /// M7: `fail()` returns `err("bad")` (made by the `err` built-in);
+    /// M7: `fail()` returns `err('bad')` (made by the `err` built-in);
     /// `mid()` does `fail()?`; `<main>` calls `mid()` and applies TRY with
     /// flag `c`. The err records its origin and every `?` on its way.
     fn try_program(c: u8) -> Program {
@@ -1783,7 +1783,7 @@ mod tests {
         for c in [0, 1] {
             let e = run(&try_program(c)).0.unwrap_err();
             assert_eq!(e.kind.code(), "R0601");
-            assert_eq!(e.message, "unhandled err: \"bad\"");
+            assert_eq!(e.message, "unhandled err: 'bad'");
             let trail = e.trail.expect("trail");
             assert_eq!(&*trail.origin.fn_name, "fail");
             let sites: Vec<&str> = trail.propagated.iter().map(|s| &*s.fn_name).collect();
@@ -1826,7 +1826,7 @@ mod tests {
         assert!(!values_equal(&Value::Str("".into()), &Value::None).unwrap());
         assert!(values_equal(&ok(Value::Int(1)), &ok(Value::Int(1))).unwrap());
         assert!(!values_equal(&ok(Value::Int(1)), &ok(Value::Int(2))).unwrap());
-        assert_eq!(ok(Value::Str("a".into())).to_string(), "ok(\"a\")");
+        assert_eq!(ok(Value::Str("a".into())).to_string(), "ok('a')");
         assert_eq!(Value::None.to_string(), "none");
     }
 
@@ -2396,7 +2396,7 @@ mod tests {
         assert_eq!(values_equal(&b, &mixed).unwrap_err().kind.code(), "R0201");
         assert_eq!(less(&a, &b, false).unwrap_err().kind.code(), "R0205");
         let nested = Value::List(Rc::new(vec![a, Value::Str("x".into()), ints(&[])]));
-        assert_eq!(nested.to_string(), "[[1, 2], \"x\", []]");
+        assert_eq!(nested.to_string(), "[[1, 2], 'x', []]");
         assert_eq!(nested.type_name(), "list");
     }
 

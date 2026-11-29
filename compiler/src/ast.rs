@@ -42,8 +42,8 @@
 //!         ::Pipe { lhs, rhs }                        `x |> f(a)`; rewritten to a
 //!                                                    `Call` by `desugar.rs`
 //!         ::Lambda(Lambda{params, body, origin})     `x => e`, `(a, b) => e` (M6)
-//!         ::Str(String)                              `"text"` (M7)
-//!         ::Interp(Vec<StrPart>)                     `"a {x} b"`: Text / Expr parts (M7)
+//!         ::Str(String)                              `'text'` (M7)
+//!         ::Interp(Vec<StrPart>)                     `'a {x} b'`: Text / Expr parts (M7)
 //!         ::None | Try(expr)                         `none`, postfix `e?` (M7)
 //!         ::List(Vec<Expr>) | Index { base, index }  `[a, b]`, `xs[i]` (M8)
 //!         ::In { item, coll, negated }               `x in xs`, `x not in xs` (M8)
@@ -78,6 +78,7 @@
 use std::fmt::{self, Write as _};
 
 use crate::span::Span;
+use valo_vm::value::quote;
 
 /// Unique id of an AST node within one program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -491,7 +492,7 @@ pub enum PatternKind {
     Wild,
     /// `n`: any value, bound to a new name (never compared with an old one).
     Bind(String),
-    /// A value of the same type that is equal: `1`, `-2.5`, `"a"`, `true`,
+    /// A value of the same type that is equal: `1`, `-2.5`, `'a'`, `true`,
     /// `none`, `()`.
     Literal(Expr),
     /// `n: int`, `_: int | none`: a value of that type.
@@ -526,7 +527,7 @@ impl fmt::Display for Pattern {
 }
 
 impl fmt::Display for Match {
-    /// `(match x (arm 1 "one") (arm n (if (> n 1)) "more"))`.
+    /// `(match x (arm 1 'one') (arm n (if (> n 1)) 'more'))`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(if self.clauses { "(clauses" } else { "(match" })?;
         for s in &self.subjects {
@@ -644,7 +645,7 @@ pub enum ExprKind {
     /// Postfix `e?` (S10, M7): the value inside an `ok`, or return the
     /// `err` from the enclosing fn or lambda.
     Try(Box<Expr>),
-    /// An interpolated string `"a {x} b"` (S12, M7): text and expressions
+    /// An interpolated string `'a {x} b'` (S12, M7): text and expressions
     /// in order; each expression is converted to text when it runs.
     Interp(Vec<StrPart>),
     /// `lhs |> rhs` (S1). Only the parser produces it; `desugar.rs`
@@ -870,14 +871,14 @@ impl fmt::Display for Expr {
                 f.write_str(")")
             }
             ExprKind::Pipe { lhs, rhs, .. } => write!(f, "(|> {lhs} {rhs})"),
-            ExprKind::Str(text) => write!(f, "{text:?}"),
+            ExprKind::Str(text) => f.write_str(&quote(text)),
             ExprKind::None => f.write_str("none"),
             ExprKind::Try(e) => write!(f, "(? {e})"),
             ExprKind::Interp(parts) => {
                 f.write_str("(interp")?;
                 for p in parts {
                     match p {
-                        StrPart::Text(t) => write!(f, " {t:?}")?,
+                        StrPart::Text(t) => write!(f, " {}", quote(t))?,
                         StrPart::Expr(e) => write!(f, " {e}")?,
                     }
                 }

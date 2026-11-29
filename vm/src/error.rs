@@ -208,7 +208,7 @@ pub struct TraceEntry {
 
 /// What an access error (R0401) tried to read, so a renderer that has the
 /// source can name the access path: `rows[1][3]: index out of range (len 2)`,
-/// `cfg.server.prot: missing key "prot"`.
+/// `cfg.server.prot: missing key 'prot'`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Access {
     /// The index or key, as written in messages (`repr`); `None` for a
@@ -265,7 +265,7 @@ pub struct RuntimeError {
     pub label: Option<&'static str>,
 }
 
-/// `["a"][0]`: the steps that lead to a part of a value.
+/// `['a'][0]`: the steps that lead to a part of a value.
 fn path_text(path: &[Step<'_>]) -> String {
     let step = |s: &Step<'_>| match s {
         Step::Index(i) => format!("[{i}]"),
@@ -871,7 +871,7 @@ fn mismatch_hint(err: RuntimeError, b: &Value, c: &Value) -> RuntimeError {
             "int and float never mix implicitly (only `/` converts); make both operands the same type",
         ),
         (Value::Str(_), _) | (_, Value::Str(_)) => err.help(
-            "to build text from other values, use interpolation: \"{a}{b}\" (or convert with str())",
+            "to build text from other values, use interpolation: '{a}{b}' (or convert with str())",
         ),
         _ => err,
     }

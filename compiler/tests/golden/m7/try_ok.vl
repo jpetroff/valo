@@ -1,9 +1,9 @@
 fn parse(s: str) -> int ! err
     let n = int::parse(s)
-    if n == none then err("not a number: {s}") else ok(n)
+    if n == none then err('not a number: {s}') else ok(n)
 fn sum(a: str, b: str) -> int ! err
     let x = parse(a)?
     let y = parse(b)?
     ok(x + y)
-print(sum("2", "3"))
-print(unwrap(sum("2", "3")) * 10)
+print(sum('2', '3'))
+print(unwrap(sum('2', '3')) * 10)

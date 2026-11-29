@@ -1,12 +1,12 @@
-disk(host="nas", mount="/", used=91)
+disk(host='nas', mount='/', used=91)
 nas
 / 91
-disk(host="pi", mount="/srv", used=1)
-disk(host="nas", mount="/", used=95)
+disk(host='pi', mount='/srv', used=1)
+disk(host='nas', mount='/', used=95)
 true
 false
 true
 [91, 95]
-["nas", "nas", "pi"]
-["full", "full", "ok"]
+['nas', 'nas', 'pi']
+['full', 'full', 'ok']
 pi

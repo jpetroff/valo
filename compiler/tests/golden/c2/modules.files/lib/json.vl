@@ -6,4 +6,4 @@ pub def pair as
     a: int
     fn sum(b: int = 1) -> int = self.a + b
 fn helper(j: json) -> int = len(j)
-pub fn new(n: int) -> json = json({"n": n})
+pub fn new(n: int) -> json = json({'n': n})

@@ -29,15 +29,15 @@ pub def json as dict[str, value]
 pub fn new(input: str) -> json ! err
     match parse(input)?:
         d: dict[str, any] ~> ok(json(d))
-        other ~> err("expected a JSON object, got {kind(other)}")
+        other ~> err('expected a JSON object, got {kind(other)}')
 
 fn kind(v: any) -> str
     match v:
-        none ~> "null"
-        _: bool ~> "a bool"
-        _: str ~> "a string"
-        _: list[any] ~> "an array"
-        _ ~> "a number"
+        none ~> 'null'
+        _: bool ~> 'a bool'
+        _: str ~> 'a string'
+        _: list[any] ~> 'an array'
+        _ ~> 'a number'
 
 fn pruned(d: any, keys: list[str], drop: (str, any) -> bool) -> dict[str, any] =
     {k: inside(d[k], drop) for k in keys if not drop(k, d[k])}

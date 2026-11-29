@@ -1,7 +1,7 @@
-error[R0601]: unhandled err: "invalid JSON at 1:1: EOF while parsing an object"
+error[R0601]: unhandled err: 'invalid JSON at 1:1: EOF while parsing an object'
    ╭─[ unhandled.vl:4:7 ]
    │
- 4 │ print(read("\{")?)
+ 4 │ print(read('\{')?)
    │       ─────┬─────  
    │            ╰─────── err not handled
 ───╯

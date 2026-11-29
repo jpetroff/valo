@@ -73,10 +73,10 @@ error[E0205]: `disk->pair` takes 2 arguments but 1 was given
     │ 
     │ Help: to fix only some arguments, use a partial: `disk->pair(a, _)`
 ────╯
-error[E0401]: parameter b of disk->pair: expected int, got str ("b")
+error[E0401]: parameter b of disk->pair: expected int, got str ('b')
     ╭─[ known_errors.vl:15:12 ]
     │
- 15 │ d->pair(1, "b")
+ 15 │ d->pair(1, 'b')
     │            ─┬─  
     │             ╰─── this is str
     │
@@ -98,7 +98,7 @@ error[E0703]: list[int] has no method `map`
 error[E0703]: str has no method `tirm`
     ╭─[ known_errors.vl:17:6 ]
     │
- 17 │ "a"->tirm()
+ 17 │ 'a'->tirm()
     │      ──┬─  
     │        ╰─── unknown method
     │ 
@@ -107,7 +107,7 @@ error[E0703]: str has no method `tirm`
 error[E0703]: str has no field `trim`
     ╭─[ known_errors.vl:18:5 ]
     │
- 18 │ "a".trim
+ 18 │ 'a'.trim
     │     ──┬─  
     │       ╰─── unknown field
     │ 
@@ -134,7 +134,7 @@ error[E0422]: keyword arguments need a method known at compile time
 error[E0703]: names has no method `frist`
     ╭─[ known_errors.vl:21:15 ]
     │
- 21 │ names(["a"])->frist()
+ 21 │ names(['a'])->frist()
     │               ──┬──  
     │                 ╰──── unknown method
     │ 
@@ -143,7 +143,7 @@ error[E0703]: names has no method `frist`
 error[E0703]: names has no field `first`
     ╭─[ known_errors.vl:22:14 ]
     │
- 22 │ names(["a"]).first
+ 22 │ names(['a']).first
     │              ──┬──  
     │                ╰──── unknown field
     │ 

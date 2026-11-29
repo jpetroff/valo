@@ -1,2 +1,2 @@
 import fs
-print(fs.read("x"))
+print(fs.read('x'))

@@ -6,4 +6,4 @@ fn f(x: any) -> int
     r
 print(f(1))
 print(f(ok(5)))
-print(f(ok("long text in an ok")))
+print(f(ok('long text in an ok')))

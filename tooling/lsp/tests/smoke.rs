@@ -273,7 +273,7 @@ fn types() {
     let uri = "file:///tmp/valo_types.vl";
     let text = "## A disk.\ndef disk as\n    host: str\n    size: (bytes) = 0\n\
                 def bytes as int\n\
-                let d: disk = disk(host=\"nas\", size=1)\n\
+                let d: disk = disk(host='nas', size=1)\n\
                 def crate as disk\n    ## Grows.\n    fn grow(by: int) -> crate = self\n\
                 crate(d)->grow(1)->grow(2)\n";
     let ed = Editor::start();
@@ -341,7 +341,7 @@ fn hover_definition_and_signature_help() {
     std::fs::create_dir_all(&dir).unwrap();
     let dir = dir.canonicalize().unwrap();
     let lib = "## The area of a rectangle.\n## In square units.\n\
-               pub fn area(w: int, h: int,\n            unit: str = \"ä\") -> str = \"{w * h} {unit}\"\n";
+               pub fn area(w: int, h: int,\n            unit: str = 'ä') -> str = '{w * h} {unit}'\n";
     std::fs::write(dir.join("shapes.vl"), lib).unwrap();
     let uri = |name: &str| valo_lsp::uri::path_to_uri(&dir.join(name));
     let (main, shapes) = (uri("main.vl"), uri("shapes.vl"));
@@ -353,7 +353,7 @@ fn hover_definition_and_signature_help() {
                 print(shapes::area(side, twice(side)))\n\
                 [1] |> map(n => n + side)\n\
                 let t = a(1, 2)\n\
-                \"ä {double(side)}\" |> print\n";
+                'ä {double(side)}' |> print\n";
     let ed = Editor::start();
     let doc = json!({ "uri": main, "languageId": "valo", "version": 1, "text": text });
     ed.notify(DidOpenTextDocument::METHOD, json!({ "textDocument": doc }));
@@ -378,7 +378,7 @@ fn hover_definition_and_signature_help() {
         h["contents"]["value"].as_str().map(str::to_string)
     };
     let valo = |code: &str| Some(format!("```valo\n{code}\n```"));
-    let area = "```valo\nfn shapes::area(w: int, h: int, unit: str = \"ä\") -> str\n```\n\n\
+    let area = "```valo\nfn shapes::area(w: int, h: int, unit: str = 'ä') -> str\n```\n\n\
                 The area of a rectangle.\nIn square units.";
     assert_eq!(hover(5, 15).as_deref(), Some(area)); // `area` of the path
     assert_eq!(hover(1, 22).as_deref(), Some(area)); // the import line
@@ -390,7 +390,7 @@ fn hover_definition_and_signature_help() {
     assert_eq!(hover(8, 5), valo("let double(n: int) -> int")); // after a 2-byte char
     let print = hover(5, 2).unwrap();
     assert!(
-        print.contains("fn print(x: any, end: str = \"\\n\") -> ()"),
+        print.contains("fn print(x: any, end: str = '\\n') -> ()"),
         "{print}"
     );
     assert!(print.contains("standard output"), "{print}");
@@ -420,7 +420,7 @@ fn hover_definition_and_signature_help() {
         let label = h["signatures"][0]["label"].as_str()?.to_string();
         Some((label, h["activeParameter"].as_u64()?))
     };
-    let label = "shapes::area(w: int, h: int, unit: str = \"ä\") -> str".to_string();
+    let label = "shapes::area(w: int, h: int, unit: str = 'ä') -> str".to_string();
     assert_eq!(help(5, 19), Some((label.clone(), 0)));
     assert_eq!(help(5, 25), Some((label.clone(), 1)));
     assert_eq!(help(5, 31), Some(("twice(n: int) -> int".to_string(), 0)));
@@ -442,7 +442,7 @@ fn hover_definition_and_signature_help() {
     assert_eq!(help(1, 23), Some((label.clone(), 1)));
     let h = ask(SignatureHelpRequest::METHOD, 1, 29);
     assert_eq!(h["activeParameter"], 2);
-    // `unit: str = "ä"` in UTF-16 units.
+    // `unit: str = 'ä'` in UTF-16 units.
     assert_eq!(
         h["signatures"][0]["parameters"][2]["label"],
         json!([29, 44])
@@ -545,7 +545,7 @@ fn hover_on_pattern_names() {
 fn hover_on_builtin_methods_and_operators() {
     let ed = Editor::start();
     ed.open(
-        "let s = \" a \"\ns->split(\",\")->reverse()\nfn f(x: any) -> any = x->trim()\n\
+        "let s = ' a '\ns->split(',')->reverse()\nfn f(x: any) -> any = x->trim()\n\
          def vec as\n    x: int\n    ## Adds.\n    fn +(other: vec) -> vec = self\n",
     );
     assert_eq!(ed.diagnostics().diagnostics, Vec::new());
@@ -580,9 +580,7 @@ fn hover_on_builtin_methods_and_operators() {
 #[test]
 fn standard_modules() {
     let ed = Editor::start();
-    ed.open(
-        "import json\nlet j = json::new(\"x\")?\njson::parse(\"1\")\nj->prune((_, v) => v == 1)\n",
-    );
+    ed.open("import json\nlet j = json::new('x')?\njson::parse('1')\nj->prune((_, v) => v == 1)\n");
     assert_eq!(ed.diagnostics().diagnostics, Vec::new());
     let ask = |method: &str, line: u32, character: u32| -> serde_json::Value {
         ed.request(

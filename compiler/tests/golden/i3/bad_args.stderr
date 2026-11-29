@@ -7,7 +7,7 @@ error[E0205]: `m::area` takes 2 positional arguments but 1 was given
    │
    ├─[ m.vl:1:8 ]
    │
- 1 │ pub fn area(w: int, h: int, unit: str = "m") -> str = "{w * h} {unit}"
+ 1 │ pub fn area(w: int, h: int, unit: str = 'm') -> str = '{w * h} {unit}'
    │        ──┬─  
    │          ╰─── defined here
    │ 
@@ -31,7 +31,7 @@ error[E0205]: `a` takes 2 positional arguments but 1 was given
    │
    ├─[ m.vl:1:8 ]
    │
- 1 │ pub fn area(w: int, h: int, unit: str = "m") -> str = "{w * h} {unit}"
+ 1 │ pub fn area(w: int, h: int, unit: str = 'm') -> str = '{w * h} {unit}'
    │        ──┬─  
    │          ╰─── defined here
    │ 
@@ -40,13 +40,13 @@ error[E0205]: `a` takes 2 positional arguments but 1 was given
 error[E0424]: `m::area` has no parameter named `unt`
    ╭─[ bad_args.vl:7:32 ]
    │
- 7 │ print(m::area(1, 2, unit="cm", unt="m"))
+ 7 │ print(m::area(1, 2, unit='cm', unt='m'))
    │                                ─┬─  
    │                                 ╰─── unknown keyword
    │
    ├─[ m.vl:1:8 ]
    │
- 1 │ pub fn area(w: int, h: int, unit: str = "m") -> str = "{w * h} {unit}"
+ 1 │ pub fn area(w: int, h: int, unit: str = 'm') -> str = '{w * h} {unit}'
    │        ──┬─  
    │          ╰─── defined here
    │ 

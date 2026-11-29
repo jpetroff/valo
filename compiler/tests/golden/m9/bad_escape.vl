@@ -1,1 +1,1 @@
-print("a\qb")
+print('a\qb')

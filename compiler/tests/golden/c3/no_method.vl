@@ -1,2 +1,2 @@
 fn f(x: any) -> any = x->trimm()
-print(f("a"))
+print(f('a'))

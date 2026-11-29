@@ -1,4 +1,4 @@
-error[R0206]: json::encode() expects a JSON value, but element ["a"][1] is float (NaN)
+error[R0206]: json::encode() expects a JSON value, but element ['a'][1] is float (NaN)
    ╭─[ encode_nan.vl:2:23 ]
    │
  2 │ fn f(x: any) -> str = json::encode(x)

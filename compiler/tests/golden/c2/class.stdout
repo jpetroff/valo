@@ -1,11 +1,11 @@
-json({"name": "nas", "limits": {"cpu": 4}})
-(2, "nas", {"cpu": 4})
-("nas", 4, true, 2, none)
-(["name", "limits"], ["nas", {"cpu": 4}])
+json({'name': 'nas', 'limits': {'cpu': 4}})
+(2, 'nas', {'cpu': 4})
+('nas', 4, true, 2, none)
+(['name', 'limits'], ['nas', {'cpu': 4}])
 pi
 true
-["json", "dict", "other"]
-json({"a": 1})
-[json({}), json({"b": 2})]
+['json', 'dict', 'other']
+json({'a': 1})
+[json({}), json({'b': 2})]
 (stack([1, 2, 3]), 3, 1, true, [2, 4, 6], 6)
-("word(\"hi\")!", 2, "x")
+('word(\'hi\')!', 2, 'x')

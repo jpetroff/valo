@@ -1,22 +1,22 @@
 # The most specific member wins, whatever the order they are written in.
-fn show(x: any) -> str = "any {x}"
-overload fn show(x: int | float) -> str = "number {x}"
-overload fn show(x: int) -> str = "int {x}"
-overload fn show(x: none) -> str = "none"
-overload fn show(x: list[int]) -> str = "list {x}"
-overload fn show(x: any ! err) -> str = "result {x}"
-overload fn show(x: () -> any) -> str = "fn {x()}"
+fn show(x: any) -> str = 'any {x}'
+overload fn show(x: int | float) -> str = 'number {x}'
+overload fn show(x: int) -> str = 'int {x}'
+overload fn show(x: none) -> str = 'none'
+overload fn show(x: list[int]) -> str = 'list {x}'
+overload fn show(x: any ! err) -> str = 'result {x}'
+overload fn show(x: () -> any) -> str = 'fn {x()}'
 
-each([1, 2.5, none, [1], ok(1), err("e"), () => 7, "s", true, ()], x => print(show(x)))
+each([1, 2.5, none, [1], ok(1), err('e'), () => 7, 's', true, ()], x => print(show(x)))
 
-fn pair[T](a: T, b: T) -> str = "T T"
-overload fn pair(a: int, b: any) -> str = "int any"
-overload fn pair(a: int, b: str) -> str = "int str"
-overload fn pair(a: str | none, b: str) -> str = "str? str"
+fn pair[T](a: T, b: T) -> str = 'T T'
+overload fn pair(a: int, b: any) -> str = 'int any'
+overload fn pair(a: int, b: str) -> str = 'int str'
+overload fn pair(a: str | none, b: str) -> str = 'str? str'
 
 print(pair(1.0, 1))
 print(pair(1, 1))
-print(pair(1, "a"))
-print(pair("a", "b"))
-print(pair(none, "b"))
-print(pair("a", 1))
+print(pair(1, 'a'))
+print(pair('a', 'b'))
+print(pair(none, 'b'))
+print(pair('a', 1))

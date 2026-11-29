@@ -38,11 +38,11 @@ blocks, annotated), lambdas (`x => x + 1`, `(a, b) => …`) and closures that ca
 value, `_` partial application (`add(1, _)`, `x |> sub(10, _)`), calls with
 compile-time argument checks, keyword-only parameters with defaults (`f(x, retries=2)`),
 pipes `|>`, proper tail calls (loops as tail recursion run in constant stack space; deep
-non-tail recursion stops with a clean R0301), strings (`"Hello, {name}!"`, escapes, raw
-`r"…"`, `+`, comparisons), `none`, results with `?` and `context` (an unhandled `err` prints
+non-tail recursion stops with a clean R0301), strings (`'Hello, {name}!'`, escapes, raw
+`r'…'`, `+`, comparisons), `none`, results with `?` and `context` (an unhandled `err` prints
 its context chain and where it came from), lists (`[1, 2]`, `xs[i]`, `+`, `x in xs`,
-`x not in xs`, comprehensions `[x * 2 for x in xs if x > 0]`), tuples (`(1, "a")`), dicts
-(`{"port": 22}`, `d["port"]`, `d.port`, `{k: f(k) for k in ks}`), and the built-ins `print`
+`x not in xs`, comprehensions `[x * 2 for x in xs if x > 0]`), tuples (`(1, 'a')`), dicts
+(`{'port': 22}`, `d['port']`, `d.port`, `{k: f(k) for k in ks}`), and the built-ins `print`
 (with `end=`), `int`, `float`, `str`, `int::parse`, `float::parse`, `int::is` (and for `float`, `bool`, `str`, `list`, `dict`, `tuple`), `ok`,
 `err`, `context`, `is_ok`, `is_err`, `unwrap`, `or_else`, `len`, `get`, `range`, `map`, `filter`, `reduce`, `flat_map`, `each`,
 `dict`, methods of built-in types (`s->trim()`, `xs->append(x)`, `d->keys()`), the standard modules `fs`

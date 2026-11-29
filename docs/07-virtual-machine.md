@@ -51,7 +51,7 @@ M10). Strings (M7) are `Str(Rc<str>)`: immutable UTF-8, shared by `MOVE` and
 code point), and `CONCAT A B C` builds an interpolated string from
 `R[B..B+C]` in one allocation, each part in its `Display` form. `print`
 shows a string as its text; inside other values and in messages
-(`left: "a"`, the debugger) `Value::repr` quotes and escapes it.
+(`left: 'a'`, the debugger) `Value::repr` quotes and escapes it.
 `None` is the empty value (an optional is a plain value or `none`, no
 wrapper, S9); `Ok(Rc<Value>)` and `Err(Rc<ErrVal>)` are results (S10).
 `ErrVal` holds the payload plus its history — context messages, the
@@ -62,16 +62,16 @@ is how an optional is tested); results compare by content.
 Functions are values: `Closure` (compiled code plus captured values,
 M6) and `Native` (a built-in), both of type
 `function`, printed `<fn fact/1>` / `<native print/1>`.
-`List(Rc<Vec<Value>>)` (M8) is printed `[1, "a"]` (elements in `repr`
+`List(Rc<Vec<Value>>)` (M8) is printed `[1, 'a']` (elements in `repr`
 form); `+` joins two lists into a new one, `==` compares element by
-element. `Tuple(Rc<[Value]>)` (C0) is printed `(1, "a")`, `(1,)`.
+element. `Tuple(Rc<[Value]>)` (C0) is printed `(1, 'a')`, `(1,)`.
 `Dict(Rc<Dict>)` (C0) is an `IndexMap` (a hash map that keeps the order of
-insertion), printed `{"k": 1}`; its `==` ignores the order. A dict key is a
+insertion), printed `{'k': 1}`; its `==` ignores the order. A dict key is a
 `Key`: a wrapper around a `Value` that can only be made from a str, int, bool or
 tuple of these (`Key::new`), so `Hash` and `Eq` are safe to implement for it.
 `Obj(Rc<Obj>)` (C1) is a record: its `RecordType` and its fields in order,
-printed `disk(host="nas")`. A class (C2) is an `Obj` too, with the wrapped value as
-its only field, printed `json({"a": 1})`. `Value::unwrapped` is what index, `.key`
+printed `disk(host='nas')`. A class (C2) is an `Obj` too, with the wrapped value as
+its only field, printed `json({'a': 1})`. `Value::unwrapped` is what index, `.key`
 and the built-ins look at.
 Heap values are shared with
 `Rc` — safe because valo values are immutable, and enough for memory

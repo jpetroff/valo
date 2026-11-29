@@ -5,6 +5,6 @@ fn loop(n: int) -> ()
     let line = io::read_line()
     if line == none: ()
     else:
-        print("{n}: {line}")
+        print('{n}: {line}')
         loop(n + 1)
 loop(1)

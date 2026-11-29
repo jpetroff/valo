@@ -1,5 +1,5 @@
 # Rebinding map, filter and contains does not change comprehensions or `in`.
-let map = (xs, f) => "my map"
+let map = (xs, f) => 'my map'
 let filter = 0
 let contains = none
 print(map([1], x => x))

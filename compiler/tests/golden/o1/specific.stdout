@@ -3,7 +3,7 @@ number 2.5
 none
 list [1]
 result ok(1)
-result err("e")
+result err('e')
 fn 7
 any s
 any true

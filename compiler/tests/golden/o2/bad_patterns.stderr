@@ -65,11 +65,11 @@ error[E0009]: `|` in patterns is not supported yet
 error[E0101]: a string pattern cannot interpolate
     ╭─[ bad_patterns.vl:11:5 ]
     │
- 11 │     "a{x}" ~> 1
+ 11 │     'a{x}' ~> 1
     │     ───┬──  
     │        ╰──── not a fixed text
     │ 
-    │ Help: use a guard: `s if s == "…" ~> …`
+    │ Help: use a guard: `s if s == '…' ~> …`
 ────╯
 error[E0101]: expected `~>`, found `::`
     ╭─[ bad_patterns.vl:12:8 ]

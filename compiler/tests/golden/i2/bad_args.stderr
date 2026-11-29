@@ -10,7 +10,7 @@ error[E0205]: `int::parse` takes 1 argument but 0 were given
 error[E0424]: `int::parse` has no parameter named `base`
    ╭─[ bad_args.vl:2:23 ]
    │
- 2 │ print(int::parse("1", base=2))
+ 2 │ print(int::parse('1', base=2))
    │                       ──┬─  
    │                         ╰─── unknown keyword
    │ 

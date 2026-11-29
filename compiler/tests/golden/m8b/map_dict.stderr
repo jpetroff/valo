@@ -1,7 +1,7 @@
-error[R0206]: map() expects a list, got dict ({"a": 1})
+error[R0206]: map() expects a list, got dict ({'a': 1})
    ╭─[ map_dict.vl:1:7 ]
    │
- 1 │ print([k for k in {"a": 1}])
+ 1 │ print([k for k in {'a': 1}])
    │       ──────────┬──────────  
    │                 ╰──────────── wrong argument type
 ───╯

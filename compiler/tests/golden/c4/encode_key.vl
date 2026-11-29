@@ -1,2 +1,2 @@
 import json
-print(json::encode({"a": {1: 2}}))
+print(json::encode({'a': {1: 2}}))

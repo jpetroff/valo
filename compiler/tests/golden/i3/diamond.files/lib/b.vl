@@ -1,4 +1,4 @@
 import ./base
 import ../lib/base as again
-let _ = print("b runs")
+let _ = print('b runs')
 pub let n = base::n + again::n * 9

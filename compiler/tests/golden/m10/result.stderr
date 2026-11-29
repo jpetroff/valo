@@ -1,4 +1,4 @@
-error[R0204]: return value of broken: expected int ! err, got result (ok("1"))
+error[R0204]: return value of broken: expected int ! err, got result (ok('1'))
    ╭─[ result.vl:5:34 ]
    │
  5 │ fn broken(n: int) -> int ! err = ok(str(n))

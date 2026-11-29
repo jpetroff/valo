@@ -1,5 +1,5 @@
 fn f(a: any, b: any) -> int
     | 1, 2 ~> 3
-    | "a", _ ~> 4
-print(f("a", 1))
-print(f(1, "two"))
+    | 'a', _ ~> 4
+print(f('a', 1))
+print(f(1, 'two'))

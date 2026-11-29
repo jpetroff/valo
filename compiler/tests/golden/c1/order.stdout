@@ -4,4 +4,4 @@ x
 eval span(lo=0, hi=10, tag=none)
 eval t
 eval 5
-span(lo=5, hi=10, tag="t")
+span(lo=5, hi=10, tag='t')

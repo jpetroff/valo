@@ -1,7 +1,7 @@
-error[R0206]: json::encode() expects a JSON value, but a key of element ["a"] is int (1)
+error[R0206]: json::encode() expects a JSON value, but a key of element ['a'] is int (1)
    ╭─[ encode_key.vl:2:7 ]
    │
- 2 │ print(json::encode({"a": {1: 2}}))
+ 2 │ print(json::encode({'a': {1: 2}}))
    │       ─────────────┬─────────────  
    │                    ╰─────────────── wrong argument type
 ───╯

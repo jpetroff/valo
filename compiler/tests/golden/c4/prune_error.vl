@@ -1,4 +1,4 @@
 # An error in a callback, through the module's own code.
 import json
-let j = json({"a": {"b": 1}})
+let j = json({'a': {'b': 1}})
 print(j->prune((_, v) => v > 2))

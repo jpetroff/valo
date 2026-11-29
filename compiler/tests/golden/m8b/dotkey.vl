@@ -1,10 +1,10 @@
-# `d.key` is `d["key"]`.
-let cfg = {"server": {"host": "nas", "port": 22, "match": [1, 2]}, "on_up": x => x + 1}
+# `d.key` is `d['key']`.
+let cfg = {'server': {'host': 'nas', 'port': 22, 'match': [1, 2]}, 'on_up': x => x + 1}
 print(cfg.server.port)
-print("{cfg.server.host}:{cfg["server"]["port"]}")
+print('{cfg.server.host}:{cfg['server']['port']}')
 # A keyword is a fine key, and so is the result of a call or an index.
 print(cfg.server.match[1])
-fn load() -> any = {"rows": [{"id": 7}]}
+fn load() -> any = {'rows': [{'id': 7}]}
 print(load().rows[0].id)
 # Postfix forms bind tighter than operators; a fn in a dict can be called.
 print(-cfg.server.port ** 2)

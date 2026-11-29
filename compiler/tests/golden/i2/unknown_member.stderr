@@ -1,7 +1,7 @@
 error[E0503]: `int` has no `prase`
    ╭─[ unknown_member.vl:1:12 ]
    │
- 1 │ print(int::prase("1"))
+ 1 │ print(int::prase('1'))
    │            ──┬──  
    │              ╰──── not found
    │ 

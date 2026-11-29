@@ -1,25 +1,25 @@
 # Methods of the built-in types.
-let s = "  a,b,c "
-print(s->trim()->split(","))
-print((s->len(), s->contains("b"), "x\ny\n"->lines()))
+let s = '  a,b,c '
+print(s->trim()->split(','))
+print((s->len(), s->contains('b'), 'x\ny\n'->lines()))
 let xs = [3, 1]
 print(xs->append(2)->reverse())
 print((xs->len(), xs->get(0), xs->get(9), xs->contains(1)))
-print(map(xs, str)->join("-"))
+print(map(xs, str)->join('-'))
 print((xs |> map(x => x * 2))->len())
-let d = {"k": 1, "l": 2}
-print((d->keys(), d->values(), d->get("k"), d->get("z"), d->len(), d->contains("l")))
-let t = (1, "two")
+let d = {'k': 1, 'l': 2}
+print((d->keys(), d->values(), d->get('k'), d->get('z'), d->len(), d->contains('l')))
+let t = (1, 'two')
 print((t->len(), t->get(1), t->contains(1)))
 # The prelude keeps `len` and `get`.
-print((len(xs), get(d, "k")))
+print((len(xs), get(d, 'k')))
 # An alias has the methods of what it stands for; a placeholder is an argument.
 def ids as list[int]
 let more: ids = [1]
 print(map([2, 3], more->append(_)))
-print("," |> "a,b"->split())
+print(',' |> 'a,b'->split())
 # Found when the call runs, if the type is not known.
 fn size(x: any) -> int = x->len()
-print(map(["abc", [1], (1, 2), {"k": 0}], size))
+print(map(['abc', [1], (1, 2), {'k': 0}], size))
 fn last(x: any, n: int) -> any = if n == 0 then x->reverse() else last(x, n - 1)
 print(last([1, 2], 100000))

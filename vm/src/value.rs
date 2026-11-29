@@ -258,7 +258,7 @@ impl Value {
     }
 
     /// How a value is written *inside* another value and in messages
-    /// (`left: "a"`, `err("bad port")`, the debugger): strings quoted and
+    /// (`left: 'a'`, `err('bad port')`, the debugger): strings quoted and
     /// escaped like valo source, everything else as `Display`.
     pub fn repr(&self) -> String {
         match self {
@@ -272,19 +272,19 @@ impl Value {
     /// shown as its constructor call.
     pub fn show<E>(&self, out: &mut String, hook: &mut ShowHook<'_, E>) -> Result<(), E> {
         match self {
-            // `[1, "a"]`: elements in their `repr` form (strings quoted).
+            // `[1, 'a']`: elements in their `repr` form (strings quoted).
             Value::List(xs) => {
                 out.push('[');
                 show_items(xs, out, hook)?;
                 out.push(']');
             }
-            // `(1, "a")`; one element is `(1,)`, as it is written.
+            // `(1, 'a')`; one element is `(1,)`, as it is written.
             Value::Tuple(xs) => {
                 out.push('(');
                 show_items(xs, out, hook)?;
                 out.push_str(if xs.len() == 1 { ",)" } else { ")" });
             }
-            // `{"k": 1}`
+            // `{'k': 1}`
             Value::Dict(d) => {
                 out.push('{');
                 for (i, (k, v)) in d.iter().enumerate() {
@@ -307,7 +307,7 @@ impl Value {
                 if o.ty.wraps {
                     show_items(&o.fields, out, hook)?;
                 } else {
-                    // `disk(host="nas")`
+                    // `disk(host='nas')`
                     for (i, (name, x)) in o.ty.fields.iter().zip(o.fields.iter()).enumerate() {
                         if i > 0 {
                             out.push_str(", ");
@@ -348,14 +348,14 @@ impl Value {
         }
     }
 
-    /// Type and value for error messages: `int (3)`, `str ("a")`, `none`.
+    /// Type and value for error messages: `int (3)`, `str ('a')`, `none`.
     /// The value part is cut to `PREVIEW_CHARS` characters (`…` marks the
     /// cut), so a long list or string cannot flood the message (M9).
     pub fn describe(&self) -> String {
         match self {
             Value::None => "none".to_string(),
             Value::Unit => "()".to_string(),
-            // `disk(host="nas")` says its type already.
+            // `disk(host='nas')` says its type already.
             Value::Obj(_) => preview(&self.repr()),
             other => format!("{} ({})", other.type_name(), preview(&other.repr())),
         }
@@ -389,14 +389,14 @@ pub fn preview(text: &str) -> String {
     out
 }
 
-/// `s` as a valo string literal: `"a\"b\n"`. Braces are escaped too, so
+/// `s` as a valo string literal: `'a\'b\n'`. Braces are escaped too, so
 /// the result reads back as the same text.
 pub fn quote(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
+    out.push('\'');
     for c in s.chars() {
         match c {
-            '"' => out.push_str("\\\""),
+            '\'' => out.push_str("\\'"),
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
             '\t' => out.push_str("\\t"),
@@ -408,7 +408,7 @@ pub fn quote(s: &str) -> String {
             c => out.push(c),
         }
     }
-    out.push('"');
+    out.push('\'');
     out
 }
 
@@ -423,7 +423,7 @@ impl fmt::Display for Value {
             // `{:?}` always shows a decimal point or exponent (`1.0`, `1e100`)
             // and spells the specials `inf`, `-inf`, `NaN` (plan §2.4).
             Value::Float(x) => write!(f, "{x:?}"),
-            // `print("hi")` prints the text itself; inside other values and in
+            // `print('hi')` prints the text itself; inside other values and in
             // messages strings are quoted (`Value::repr`).
             Value::Str(s) => f.write_str(s),
             // Values that hold other values.
@@ -461,7 +461,7 @@ mod tests {
     #[test]
     fn describe_cuts_long_values() {
         let short = Value::Str("é".repeat(38).into());
-        assert_eq!(short.describe(), format!("str (\"{}\")", "é".repeat(38)));
+        assert_eq!(short.describe(), format!("str ('{}')", "é".repeat(38)));
         let long = Value::List(Rc::new((0..100).map(Value::Int).collect()));
         let d = long.describe();
         assert_eq!(d, "list ([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, …)");

@@ -2,8 +2,8 @@ fn f(a: int, b: int) -> int = a
 overload fn f(a: str) -> int = 1
 overload fn f(a: str, c: str) -> int = 1
 overload fn f(b: str, a: str) -> int = 1
-overload fn f(a: str, b: str = "x") -> int = 1
+overload fn f(a: str, b: str = 'x') -> int = 1
 fn g(a: int, k: int = 1) -> int = a
 overload fn g(a: str, k: int) -> int = 1
 overload fn g(a: str, l: int = 1) -> int = 1
-overload fn g(a: str, k: str = "ok") -> int = 1
+overload fn g(a: str, k: str = 'ok') -> int = 1

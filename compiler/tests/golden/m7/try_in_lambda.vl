@@ -3,8 +3,8 @@ fn run() -> str
     let double = (s: str) => ok(unwrap(int::parse(s)) * 2)
     let attempt = (s: str) =>
         let n = int::parse(s)
-        let r = if n == none then err("bad: {s}") else double(s)
+        let r = if n == none then err('bad: {s}') else double(s)
         let v = r?
         ok(v + 1)
-    "{attempt("4")} {attempt("x")}"
+    '{attempt('4')} {attempt('x')}'
 print(run())

@@ -5,20 +5,20 @@ def disk as
     fn full(limit: int = 90) -> bool = self.used > limit
     fn grow(by: int) -> disk = disk(**self, used=self.used + by)
     fn label() -> str
-        let state = if self->full() then "full" else "ok"
-        "{self.host}: {state}"
+        let state = if self->full() then 'full' else 'ok'
+        '{self.host}: {state}'
     # A lambda inside a method sees `self`.
     fn above(xs: list[int]) -> list[int] = filter(xs, x => x > self.used)
     fn countdown(n: int) -> str = if n == 0 then self.host else self->countdown(n - 1)
     fn kind() -> str
         match self.used:
-            0 ~> "empty"
-            _ ~> "used"
+            0 ~> 'empty'
+            _ ~> 'used'
     fn pick(a: int, b: int) -> str
-        | 0, _ ~> "{self.host} zero"
-        | _, b ~> "{self.host} {b}"
+        | 0, _ ~> '{self.host} zero'
+        | _, b ~> '{self.host} {b}'
 
-let d = disk(host="nas", used=88)
+let d = disk(host='nas', used=88)
 print(d->full())
 print(d->full(limit=80))
 print(d->grow(5)->full())
@@ -27,7 +27,7 @@ print(d->above([1, 90, 99]))
 print(d->countdown(100000))
 print((d->kind(), d->pick(0, 1), d->pick(1, 2)))
 print([x->label() for x in [d, d->grow(10)]])
-print("{d->label()} {-d->grow(2).used}")
+print('{d->label()} {-d->grow(2).used}')
 fn name(x: disk) -> str = x->label()
 print(name(d))
 # A field and a method are apart: `.` reads, `->` calls.

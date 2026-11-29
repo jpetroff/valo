@@ -142,7 +142,7 @@ constructors in `error.rs` (`RuntimeError::division_by_zero`,
 `RuntimeError::operand_types`, …): all wording lives there (M9), the VM
 only says what failed. `Vm::unwind` adds the trace (chapter 7). Messages
 include the operand values (`9223372036854775807 + 1`,
-`unsupported operand types for `+`: str ("n = ") and int (3)`), because at
+`unsupported operand types for `+`: str ('n = ') and int (3)`), because at
 runtime the values are what the reader cannot see in the source.
 `Value::describe` writes a value as `type (value)`, cut to 40 characters.
 
@@ -208,7 +208,7 @@ stack trace (most recent call first):
 ```
 
 **Errors as values** (M7). Most failures in valo are not runtime errors at
-all: `fs::read` returns `err("cannot read …")`, and `?` passes it to the
+all: `fs::read` returns `err('cannot read …')`, and `?` passes it to the
 caller. Each `err` value remembers where it was made (`err(…)` or the
 failing built-in) and every `?` that passed it on; `context(r, msg)` adds
 a message to its chain. Only an `err` that reaches the top level — through
@@ -216,7 +216,7 @@ a message to its chain. Only an `err` that reaches the top level — through
 program, with R0601 and that history:
 
 ```text
-error[R0601]: unhandled err: "bad port"
+error[R0601]: unhandled err: 'bad port'
    ╭─[ context_chain.vl:9:1 ] …
   context (outermost first):
     loading config

@@ -1,4 +1,4 @@
-error[R0201]: `.trim` needs a record or a dict, found str ("a")
+error[R0201]: `.trim` needs a record or a dict, found str ('a')
    ╭─[ field_is_method.vl:1:23 ]
    │
  1 │ fn f(x: any) -> any = x.trim

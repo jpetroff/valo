@@ -532,7 +532,7 @@ mod tests {
         assert_eq!(call("f([1, 2, ^3])"), some("f", 0, None));
         assert_eq!(call("m::f(1, (2 + ^3))"), some("m::f", 1, None));
         assert_eq!(call("f(1, end=^)"), some("f", 1, Some("end")));
-        assert_eq!(call("print(\"{f(1, ^)}\")"), some("f", 1, None));
+        assert_eq!(call("print('{f(1, ^)}')"), some("f", 1, None));
         // A piped value is the first argument, unless `_` says otherwise.
         assert_eq!(call("x |> f(^)"), some("f", 1, None));
         assert_eq!(call("x |> f(1, _, ^)"), some("f", 2, None));

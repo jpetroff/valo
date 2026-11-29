@@ -46,7 +46,7 @@ error[E0601]: members of `f` must have the same parameters
 error[E0601]: members of `f` must have the same parameters
    ╭─[ params.vl:5:13 ]
    │
- 5 │ overload fn f(a: str, b: str = "x") -> int = 1
+ 5 │ overload fn f(a: str, b: str = 'x') -> int = 1
    │             ┬  
    │             ╰── these are (a, b=…)
    │

@@ -2,31 +2,31 @@
 def value as none | bool | int | str | list[value] | dict[str, value]
 def json as dict[str, value]
     fn size() -> int = len(self)
-    fn name() -> str = or_else(get(self, "name"), "?")
+    fn name() -> str = or_else(get(self, 'name'), '?')
     fn limits() -> any = self.limits
     fn with(key: str, v: value) -> json = json({k: (if k == key then v else self[k]) for k in self->keys()})
-let data = json({"name": "nas", "limits": {"cpu": 4}})
+let data = json({'name': 'nas', 'limits': {'cpu': 4}})
 print(data)
 print((data->size(), data->name(), data->limits()))
 # Index, `.key`, `in`, and the list and dict built-ins go to the wrapped value.
-print((data["name"], data.limits.cpu, "name" in data, len(data), get(data, "x")))
+print((data['name'], data.limits.cpu, 'name' in data, len(data), get(data, 'x')))
 print((data->keys(), data->values()))
-print(data->with("name", "pi").name)
-print(data == json({"limits": {"cpu": 4}, "name": "nas"}))
+print(data->with('name', 'pi').name)
+print(data == json({'limits': {'cpu': 4}, 'name': 'nas'}))
 fn kind(x: any) -> str
     match x:
-        _: json ~> "json"
-        _: dict[any, any] ~> "dict"
-        _ ~> "other"
+        _: json ~> 'json'
+        _: dict[any, any] ~> 'dict'
+        _ ~> 'other'
 print([kind(x) for x in [data, data.limits, 1]])
 # The constructor is a function of one argument.
-print({"a": 1} |> json)
-print(map([{}, {"b": 2}], json))
+print({'a': 1} |> json)
+print(map([{}, {'b': 2}], json))
 def stack as list[int]
     fn push(x: int) -> stack = stack(self->append(x))
     fn top() -> int | none = get(self, len(self) - 1)
 let s = stack([1])->push(2)->push(3)
 print((s, s->top(), s[0], 2 in s, [x * 2 for x in s], reduce(s, 0, (a, b) => a + b)))
 def word as str
-    fn shout() -> str = "{self}!"
-print((word("hi")->shout(), len(word("hi")), word(" x ")->trim()))
+    fn shout() -> str = '{self}!'
+print((word('hi')->shout(), len(word('hi')), word(' x ')->trim()))

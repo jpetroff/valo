@@ -1,7 +1,7 @@
-error[R0206]: json::encode() expects a JSON value, but element ["a"][1] is disk(host="nas")
+error[R0206]: json::encode() expects a JSON value, but element ['a'][1] is disk(host='nas')
    ╭─[ encode_fn.vl:4:7 ]
    │
- 4 │ print(json::encode({"a": [1, disk(host="nas")]}))
+ 4 │ print(json::encode({'a': [1, disk(host='nas')]}))
    │       ─────────────────────┬────────────────────  
    │                            ╰────────────────────── wrong argument type
 ───╯

@@ -1,4 +1,4 @@
-error[R0403]: unwrap of err("disk full")
+error[R0403]: unwrap of err('disk full')
    ╭─[ unwrap_err.vl:2:7 ]
    │
  2 │ print(unwrap(r))

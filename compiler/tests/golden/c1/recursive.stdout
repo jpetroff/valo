@@ -1,4 +1,4 @@
 3
 4
-tree(label="b", children=[tree(label="c", children=[])])
+tree(label='b', children=[tree(label='c', children=[])])
 6

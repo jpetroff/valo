@@ -1,7 +1,7 @@
 6
 2.0
 none
-err("not a number")
+err('not a number')
 42
 none
 side effect

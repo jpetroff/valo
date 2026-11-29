@@ -1,7 +1,7 @@
 error[E0201]: undefined name `trim`
    ╭─[ removed.vl:2:7 ]
    │
- 2 │ print(trim(" a "))
+ 2 │ print(trim(' a '))
    │       ──┬─  
    │         ╰─── not found in this scope
    │ 
@@ -10,7 +10,7 @@ error[E0201]: undefined name `trim`
 error[E0201]: undefined name `str_len`
    ╭─[ removed.vl:3:1 ]
    │
- 3 │ str_len("a")
+ 3 │ str_len('a')
    │ ───┬───  
    │    ╰───── not found in this scope
    │ 
@@ -28,7 +28,7 @@ error[E0201]: undefined name `append`
 error[E0201]: undefined name `join`
    ╭─[ removed.vl:5:10 ]
    │
- 5 │ ["a"] |> join(",")
+ 5 │ ['a'] |> join(',')
    │          ──┬─  
    │            ╰─── not found in this scope
    │ 
@@ -46,7 +46,7 @@ error[E0201]: undefined name `split`
 error[E0201]: undefined name `keys`
    ╭─[ removed.vl:7:1 ]
    │
- 7 │ keys({"a": 1})
+ 7 │ keys({'a': 1})
    │ ──┬─  
    │   ╰─── not found in this scope
    │ 
@@ -55,7 +55,7 @@ error[E0201]: undefined name `keys`
 error[E0201]: undefined name `contain`
    ╭─[ removed.vl:8:1 ]
    │
- 8 │ contain("a")
+ 8 │ contain('a')
    │ ───┬───  
    │    ╰───── not found in this scope
 ───╯

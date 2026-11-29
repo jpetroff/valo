@@ -1,4 +1,4 @@
 def a as
     x: int
 fn any_of(x: any) -> any = x
-print(a(**any_of({"x": 1})))
+print(a(**any_of({'x': 1})))

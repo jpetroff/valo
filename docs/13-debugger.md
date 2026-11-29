@@ -287,13 +287,13 @@ sends `evaluate`, which looks it up the same way (locals, then captures,
 then globals).
 
 Values are shown as they would appear inside other values: strings quoted
-(`"a\tb"`, `Value::repr`), results as `ok(1)` / `err("x")`. When a run
+(`'a\tb'`, `Value::repr`), results as `ok(1)` / `err('x')`. When a run
 stops at an unhandled `err` (R0601), the exception text adds the `err`'s
 context messages and origin.
 
 Lists (M8), tuples, dicts (C0) and records (C1) can be expanded: a non-empty one gets a `variablesReference`
 of its own (`LIST_REF_BASE + k`, valid until the program resumes), whose
-children are its elements `[0]`, `[1]`, … (`["key"]`, … for a dict, the fields of a record, `value` for a class). Methods are not listed as globals;
+children are its elements `[0]`, `[1]`, … (`['key']`, … for a dict, the fields of a record, `value` for a class). Methods are not listed as globals;
 `self` is a local of a method. When a callback of `map` (or
 another built-in) is running, the Call Stack shows a grey `<native map>`
 label between the callback and its caller (`VmView::natives_called_by`),

@@ -11,10 +11,10 @@
   ],
   "off": null
 }
-(4, "a", 5, 22, none)
-(5, true, ["name", "limits", "tags", "port", "off"])
-{"cpu": 4, "ram": 1.5}
+(4, 'a', 5, 22, none)
+(5, true, ['name', 'limits', 'tags', 'port', 'off'])
+{'cpu': 4, 'ram': 1.5}
 {"ram":1.5}
-{"cpu": 4, "ram": 1.5} and {"cpu":4,"ram":1.5}
-["json", "dict", "other"]
+{'cpu': 4, 'ram': 1.5} and {"cpu":4,"ram":1.5}
+['json', 'dict', 'other']
 true

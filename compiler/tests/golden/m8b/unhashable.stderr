@@ -1,7 +1,7 @@
 error[R0206]: a dict key must be a str, int, bool or tuple of these, not float (1.5)
    ╭─[ unhashable.vl:2:7 ]
    │
- 2 │ print({1: "int", x: "float"})
+ 2 │ print({1: 'int', x: 'float'})
    │       ───────────┬──────────  
    │                  ╰──────────── cannot be a key
 ───╯

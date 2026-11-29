@@ -1,4 +1,4 @@
 fn get_port(s: str) -> int
     let p = int::parse(s)?
     p
-print(get_port("eighty"))
+print(get_port('eighty'))

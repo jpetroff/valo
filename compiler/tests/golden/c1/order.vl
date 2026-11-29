@@ -7,11 +7,11 @@ def span as
     tag: str | none = none
 print(make())
 fn show(s: span) -> str
-    | span ~> "{span.lo}"
+    | span ~> '{span.lo}'
 print(show(make()))
-print(span(lo=1, hi=2, tag="x").tag)
+print(span(lo=1, hi=2, tag='x').tag)
 # The fields are evaluated as written, after the spread.
 fn say(x: any) -> any
-    print("eval {x}")
+    print('eval {x}')
     x
-print(span(**say(span(lo=0)), tag=say("t"), lo=say(5)))
+print(span(**say(span(lo=0)), tag=say('t'), lo=say(5)))

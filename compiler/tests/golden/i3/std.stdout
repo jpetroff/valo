@@ -1,5 +1,5 @@
 ok(())
-ok("hello")
-ok("hello")
+ok('hello')
+ok('hello')
 none
 <native fs::read/1>

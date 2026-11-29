@@ -1,7 +1,7 @@
 error[R0301]: stack overflow: more than 200 nested calls through built-ins such as map
    ╭─[ str_hook_loop.vl:3:23 ]
    │
- 3 │     fn str() -> str = "vec {self}"
+ 3 │     fn str() -> str = 'vec {self}'
    │                       ──────┬─────  
    │                             ╰─────── calls nested too deeply
 ───╯

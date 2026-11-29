@@ -76,7 +76,7 @@ letter       = (* any character with the Unicode Alphabetic property *) ;
 number       = (* any character with the Unicode Numeric property *) ;
 ```
 
-Exception: the identifiers `r` and `re` immediately followed by `"` are not
+Exception: the identifiers `r` and `re` immediately followed by `'` are not
 identifiers but the start of a raw string (§2.4) and of a regex literal
 (reserved, §8).
 
@@ -125,11 +125,11 @@ Side conditions:
 ### 2.4 Strings
 
 ```ebnf
-string        = '"' { str_char | escape | interpolation } '"'
-              | 'r"' { raw_char } '"' ;
-str_char      = char - ( '"' | "\" | "{" | line_break ) ;
-raw_char      = char - ( '"' | line_break ) ;
-escape        = "\" ( "n" | "t" | "r" | "0" | '"' | "\" | "{" | "}"
+string        = "'" { str_char | escape | interpolation } "'"
+              | "r'" { raw_char } "'" ;
+str_char      = char - ( "'" | "\" | "{" | line_break ) ;
+raw_char      = char - ( "'" | line_break ) ;
+escape        = "\" ( "n" | "t" | "r" | "0" | "'" | "\" | "{" | "}"
                     | "u{" hex_digit [hex_digit] [hex_digit]
                            [hex_digit] [hex_digit] [hex_digit] "}" ) ;
 interpolation = "{" expr_tokens "}" ;
@@ -143,7 +143,9 @@ interpolation = "{" expr_tokens "}" ;
   `{` followed only by blanks and `}` is an error (E0008).
 - A string, including every interpolation inside it, must end on the line
   where it starts (E0004, E0007) — even inside brackets.
-- A raw string has no escapes and no interpolation; it cannot contain `"`.
+- A raw string has no escapes and no interpolation; it cannot contain `'`.
+- A `"` does not start a string: `"…"` is an error (E0001). Inside a string
+  it is an ordinary character.
 
 The lexer emits a string as a token sequence, so the parser sees the
 interpolated expressions:
@@ -153,8 +155,8 @@ string_tokens = STR_START { STR_TEXT | INTERP_START expr INTERP_END } STR_END ;
 ```
 
 `STR_TEXT` carries the decoded text (escapes already applied). For example,
-`"a {x + 1}!"` becomes
-`STR_START STR_TEXT("a ") INTERP_START IDENT(x) "+" INT(1) INTERP_END STR_TEXT("!") STR_END`.
+`'a {x + 1}!'` becomes
+`STR_START STR_TEXT('a ') INTERP_START IDENT(x) "+" INT(1) INTERP_END STR_TEXT('!') STR_END`.
 
 ### 2.5 Operators and punctuation
 
@@ -166,7 +168,7 @@ string_tokens = STR_START { STR_TEXT | INTERP_START expr INTERP_END } STR_END ;
 ```
 
 Any other character outside a string or comment is an error (E0001).
-`` ` `` (command literal), `re"…"`, `=~` and `!~` are recognised but
+`` ` `` (command literal), `re'…'`, `=~` and `!~` are recognised but
 rejected as not yet supported (§8).
 
 ---
@@ -662,7 +664,7 @@ outside and may use `?`.
 
 ### 6.7 Fields
 
-`d.name` reads the key `"name"` of a dict, as `d["name"]` does; on any other
+`d.name` reads the key `'name'` of a dict, as `d['name']` does; on any other
 value it is a runtime error (R0201). Names after `.` are data: they are never
 looked up as variables or functions.
 
@@ -707,7 +709,7 @@ run time and takes no keyword arguments (E0422).
 
 ### 6.10 String interpolation
 
-`"t0{e1}t1…{en}tn"` evaluates `e1 … en` left to right, converts each value to
+`'t0{e1}t1…{en}tn'` evaluates `e1 … en` left to right, converts each value to
 text as `str(ei)` does, and concatenates the pieces.
 
 ---
@@ -827,7 +829,7 @@ its type alone (its fields were checked when it was made); function types by ari
 
 | Code  | Rule |
 |-------|------|
-| E0001 | Unexpected character. |
+| E0001 | Unexpected character, also the `"` of a string in double quotes. |
 | E0002 | Integer literal out of range. |
 | E0003 | Dedent to a width that matches no enclosing block. |
 | E0004 | Unterminated string. |
@@ -851,7 +853,7 @@ implementation. Their planned meaning is recorded in `.memory/syntax.md`.
 | in a `def`: type variables `[T]`, tagged unions (`\| up(…)`) | parser |
 | `for (a, b) in …` (destructuring in a comprehension) | parser |
 | list, tuple and dict patterns | parser |
-| `` `…` `` command literals, `re"…"` regex literals | lexer |
+| `` `…` `` command literals, `re'…'` regex literals | lexer |
 | `=~`, `!~` | lexer |
 
 The token `|` is used today only in types and before clauses.

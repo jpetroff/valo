@@ -1,25 +1,25 @@
 # Construct, read, copy-update, print, compare.
 def disk as
     host: str
-    mount: str = "/"
+    mount: str = '/'
     used: int
 
-let d = disk(host="nas", used=91)
+let d = disk(host='nas', used=91)
 print(d)
 print(d.host)
-print("{d.mount} {d.used}")
+print('{d.mount} {d.used}')
 # Keywords in any order; the defaults and required fields may be mixed.
-print(disk(used=1, mount="/srv", host="pi"))
+print(disk(used=1, mount='/srv', host='pi'))
 # A copy: the keywords after the spread win.
 let e = disk(**d, used=95)
 print(e)
 print(disk(**d) == d)
 print(d == e)
-print(d != disk(host="nas", used=91, mount="/x"))
+print(d != disk(host='nas', used=91, mount='/x'))
 # Records are used like any other value.
-let all = [d, e, disk(host="pi", used=40)]
+let all = [d, e, disk(host='pi', used=40)]
 print(all |> filter(x => x.used > 90) |> map(x => x.used))
 print([x.host for x in all])
-fn grade(x: disk) -> str = if x.used > 90 then "full" else "ok"
+fn grade(x: disk) -> str = if x.used > 90 then 'full' else 'ok'
 print(map(all, grade))
 print({x.used: x for x in all}[40].host)

@@ -1,11 +1,11 @@
 # Type tests of the built-in types.
-print([int::is(1), int::is(1.0), int::is("1"), int::is(none)])
+print([int::is(1), int::is(1.0), int::is('1'), int::is(none)])
 print([float::is(1.5), float::is(1)])
 print([bool::is(true), bool::is(0)])
-print([str::is("a"), str::is(["a"])])
-print([list::is([]), list::is("a"), list::is(range(2))])
+print([str::is('a'), str::is(['a'])])
+print([list::is([]), list::is('a'), list::is(range(2))])
 print(filter([1, 2, 3], int::is))
-print(map("a b"->split(" "), str::is(_)))
+print(map('a b'->split(' '), str::is(_)))
 fn pos(x: any) -> bool = int::is(x) and x > 0
-print([pos(3), pos("x")])
+print([pos(3), pos('x')])
 print(list::is)

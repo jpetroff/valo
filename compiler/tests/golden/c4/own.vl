@@ -2,5 +2,5 @@
 import json
 import ./lib/conf
 import ./lib/json as mine
-print(conf::load("\{\"port\": 1\}")?)
-print((mine::new("1")?, json::new("\{\}")?))
+print(conf::load('\{"port": 1\}')?)
+print((mine::new('1')?, json::new('\{\}')?))

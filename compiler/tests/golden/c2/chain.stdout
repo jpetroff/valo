@@ -1,5 +1,5 @@
-("nas a", 2, 20, "a")
-("nas a", 6, 3, 2)
-backup(nas(disk(host="a", used=2)))
-("nas a", "nas a", 2)
-["nas a", "nas a", "disk c"]
+('nas a', 2, 20, 'a')
+('nas a', 6, 3, 2)
+backup(nas(disk(host='a', used=2)))
+('nas a', 'nas a', 2)
+['nas a', 'nas a', 'disk c']

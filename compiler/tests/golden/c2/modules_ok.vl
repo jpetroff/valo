@@ -2,9 +2,9 @@ import ./lib/json
 from ./lib/json import pair as p
 let j = json::new(3)
 print(j->size())
-let k: json = json({"a": {"b": 1}})
-print(k->sub("a")->size())
+let k: json = json({'a': {'b': 1}})
+print(k->sub('a')->size())
 print(p(a=1)->sum(b=4))
 fn f(x: json::pair) -> int = x->sum()
 print(f(p(a=2)))
-print(k->sub("zz"))
+print(k->sub('zz'))

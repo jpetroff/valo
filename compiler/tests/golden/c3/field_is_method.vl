@@ -1,2 +1,2 @@
 fn f(x: any) -> any = x.trim
-f("a")
+f('a')

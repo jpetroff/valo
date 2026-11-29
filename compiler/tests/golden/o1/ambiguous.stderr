@@ -106,7 +106,7 @@ error[E0602]: two members of `nothing` accept the same arguments
 error[E0602]: two members of `only_default` accept the same arguments
     ╭─[ ambiguous.vl:16:13 ]
     │
- 16 │ overload fn only_default(k: str = "a") -> int = 2
+ 16 │ overload fn only_default(k: str = 'a') -> int = 2
     │             ──────┬─────  
     │                   ╰─────── second member
     │

@@ -1,6 +1,6 @@
 # Messages show the plain form: they run no code of the program.
 def vec as
     x: int
-    fn str() -> str = "never in a message"
+    fn str() -> str = 'never in a message'
 fn f(x: any) -> int = x
 f(vec(x=1))
