@@ -26,7 +26,7 @@
 //! | change conditions and jumps                  | `TEST`, `JMP`, `ASSERT` arms in `execute`           |
 //! | change the stack trace contents              | `Vm::unwind`                                       |
 //! | change `--trace-exec` output                 | `Vm::trace_instr`                                  |
-//! | change how calls work                        | `Vm::call` (CALL), `Vm::tail_call` (TAILCALL), `Vm::do_return` (RETURN), `Frame` |
+//! | change how calls work                        | `Vm::call` (CALL), `Vm::tail_call` (TAILCALL), `LOOP`, `Vm::do_return` (RETURN), `Frame` |
 //! | change stack/recursion limits                | `MAX_FRAMES`, `MAX_STACK`                           |
 //! | change when the debugger is called           | `Vm::debug_line`, `Vm::debug_error` (hook API in `debug.rs`) |
 //! | let natives do I/O                           | `Vm::write_stdout` (natives get `&mut Vm`)          |
@@ -589,6 +589,30 @@ impl<'h> Vm<'h> {
                 }
                 OpCode::CALL => self.call(ra, instr.b() as usize, false)?,
                 OpCode::CALLOWN => self.call(ra, instr.b() as usize, true)?,
+                OpCode::TAKE => {
+                    let v = self.take(base + instr.b() as usize, 1)?.next();
+                    self.stack[ra] = v.unwrap_or(Value::Unit);
+                }
+                // A tail call of the running fn by itself that stays in the
+                // frame. The old values must not live on in other registers:
+                // a list is changed in place only if it is the only reference.
+                OpCode::LOOP => {
+                    let n = instr.b() as usize;
+                    let end = base + proto.num_regs as usize;
+                    let Some(frame) = self.stack.get_mut(base..end) else {
+                        return Err(internal("register out of range"));
+                    };
+                    if instr.a() as usize + n > frame.len() {
+                        return Err(internal("register out of range"));
+                    }
+                    for i in 0..n {
+                        frame[i] =
+                            std::mem::replace(&mut frame[instr.a() as usize + i], Value::Unit);
+                    }
+                    frame[n..].fill(Value::Unit);
+                    let frame = self.frame_mut();
+                    frame.tail_calls = frame.tail_calls.saturating_add(1);
+                }
                 OpCode::LOADMISSING => self.stack[ra] = Value::Missing,
                 // Callee prologue of a defaulted parameter: skip its default
                 // expression when the caller passed a value (M4b).
@@ -2044,6 +2068,37 @@ mod tests {
             .0
             .unwrap_err();
         assert_eq!(e.kind.code(), "R0207");
+    }
+
+    #[test]
+    fn loop_moves_the_new_values_and_clears_the_rest() {
+        // fn f(n, xs) = if n == 0 then xs else LOOP (n - 1, xs taken)
+        let f = ProtoBuilder::new("f", 5)
+            .arity(2)
+            .op(Instr::asbx(OpCode::LOADI, 2, 0))
+            .op(Instr::abc(OpCode::EQ, 2, 0, 2))
+            .op(Instr::abc(OpCode::TEST, 2, 0, 0))
+            .op(Instr::sj(OpCode::JMP, 1))
+            .op(Instr::abc(OpCode::RETURN, 1, 0, 0))
+            .op(Instr::asbx(OpCode::LOADI, 4, 1))
+            .op(Instr::abc(OpCode::SUB, 3, 0, 4))
+            .op(Instr::abc(OpCode::TAKE, 4, 1, 0))
+            .op(Instr::abc(OpCode::LOOP, 3, 2, 0))
+            .op(Instr::sj(OpCode::JMP, -10))
+            .build();
+        let p = ProtoBuilder::new("<main>", 3)
+            .proto(f)
+            .op(Instr::abx(OpCode::CLOSURE, 0, 0))
+            .op(Instr::asbx(OpCode::LOADI, 1, 1000))
+            .op(Instr::asbx(OpCode::LOADI, 2, 7))
+            .op(Instr::abc(OpCode::CALL, 0, 2, 0))
+            .op(Instr::abc(OpCode::RETURN, 0, 0, 0))
+            .program();
+        assert_eq!(run(&p).0, Ok(Value::Int(7)));
+        let bad = ProtoBuilder::new("<main>", 2)
+            .op(Instr::abc(OpCode::LOOP, 1, 2, 0))
+            .program();
+        assert_eq!(run(&bad).0.unwrap_err().kind.code(), "R0901");
     }
 
     #[test]

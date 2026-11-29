@@ -94,6 +94,8 @@ pub struct Proto {
     /// only own calls (`CALLOWN`, `TAILOWN`) pass them; for every other call
     /// the prologue computes their start values.
     pub accs: u8,
+    /// Where the body starts, if an own call jumps back to it (`LOOP`, A3).
+    pub loop_start: Option<u32>,
     /// Number of registers the frame needs.
     pub num_regs: u8,
     /// Instructions.
@@ -580,6 +582,7 @@ impl ProtoBuilder {
                 arity: 0,
                 required: 0,
                 accs: 0,
+                loop_start: None,
                 num_regs,
                 code: Vec::new(),
                 consts: Vec::new(),

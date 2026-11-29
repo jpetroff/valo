@@ -1,0 +1,100 @@
+# A list that only the loop holds grows in place; no other value changes (A3).
+@acc(out = [])
+fn build(n: int) -> list[int]
+    if n == 0: out
+    else: build(n - 1, out=out->append(n))
+let big = build(100000)
+print([len(big), big[0], big[99999]])
+
+# Also in a plain fn, a method and a local fn.
+fn plain(n: int, out: list[any]) -> int = if n == 0 then len(out) else plain(n - 1, out->append(n))
+print(plain(1000, []))
+def box as
+    v: int
+    @acc(out = [])
+    fn fill(n: int) -> list[int] = if n == 0 then out else self->fill(n - 1, out=out->append(self.v))
+print(box(v=7)->fill(3))
+fn local(n: int) -> list[int]
+    @acc(out = [])
+    fn go() -> list[int] = if len(out) == n then out else go(out=out->append(len(out)))
+    go()
+print(local(4))
+
+# The caller's and a global list stay as they are.
+let start = [1, 2]
+@acc(out = xs)
+fn extend(xs: list[int], n: int) -> list[int]
+    if n == 0: out
+    else: extend(xs, n - 1, out=out->append(n))
+print(extend(start, 2))
+print(start)
+@acc(out = start)
+fn from_global(n: int) -> list[int] = if n == 0 then out else from_global(n - 1, out=out->append(n))
+print([from_global(2), from_global(1), start])
+
+# A `let` that keeps the old list.
+@acc(xs = [], old = [])
+fn keep(n: int) -> list[any]
+    let before = xs
+    if n == 0: [xs, old]
+    else: keep(n - 1, xs=xs->append(n), old=old->append(before))
+print(keep(3))
+
+# A lambda that captured it, before or in the call.
+@acc(xs = [], fs = [])
+fn captured(n: int) -> list[any]
+    if n == 0: [f() for f in fs]
+    else: captured(n - 1, xs=xs->append(n), fs=fs->append(() => xs))
+print(captured(3))
+@acc(xs = [], fs = [])
+fn earlier(n: int) -> list[any]
+    let f = () => xs
+    if n == 0: [g() for g in fs]
+    else: earlier(n - 1, xs=xs->append(n), fs=fs->append(f))
+print(earlier(3))
+
+# A pattern name is another name of the same register.
+fn alias(xs: list[int], n: int) -> list[int]
+    | ys, 0 ~> ys
+    | ys, k ~> alias(xs->append(k), k - len(ys) // len(ys))
+print(alias([0], 3))
+fn alias2(xs: list[int], n: int) -> list[int]
+    | ys, 0 ~> xs
+    | ys, k ~> alias2(ys->append(k + len(xs)), k - 1)
+print(alias2([0], 2))
+
+# Swapped, duplicated, conditional, and in a block.
+@acc(a = [1], b = [2])
+fn swap(n: int) -> list[any] = if n == 0 then [a, b] else swap(n - 1, a=b->append(n), b=a)
+print(swap(3))
+@acc(a = [1], b = [])
+fn both(n: int) -> list[any] = if n == 0 then [a, b] else both(n - 1, a=a->append(n), b=a)
+print(both(2))
+@acc(a = [1], b = [])
+fn same(n: int) -> list[any] = if n == 0 then [a, b] else same(n - 1, a=b, b=b->append(n))
+print(same(2))
+@acc(xs = [])
+fn odd(n: int) -> list[int] = if n == 0 then xs else odd(n - 1, xs=if n % 2 == 1 then xs->append(n) else xs)
+print(odd(5))
+@acc(xs = [0])
+fn piped(n: int) -> list[int] = if n == 0 then xs else n - 1 |> piped(xs=xs->append(n) |> map(x => x + len(xs)))
+print(piped(2))
+
+# A match on it in the arguments.
+fn step(xs: list[int], n: int) -> list[int]
+    let pick = ys => ys->append(n)
+    if n == 0: xs
+    else: step(pick(xs), n - 1)
+print(step([9], 2))
+
+# An omitted default is computed again; `?` still leaves the fn.
+fn defaults(xs: list[int], n: int, k: int = len(xs)) -> list[int]
+    if n == 0: xs
+    else: defaults(xs->append(k), n - 1)
+print(defaults([5], 3))
+fn check(n: int) -> int ! err = if n == 1 then err('one') else ok(n)
+@acc(xs = [])
+fn tries(n: int) -> list[int] ! err
+    if n == 0: ok(xs)
+    else: tries(n - 1, xs=xs->append(check(n)?))
+print([tries(0), tries(3)])

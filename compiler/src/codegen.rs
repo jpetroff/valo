@@ -88,7 +88,7 @@
 //! - `i16::try_from(n)` — checked narrowing conversion (*Integer types and casts*).
 //! - `let Ok(k) = ... else { ... }` (*Pattern matching*).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use valo_vm::chunk::{
@@ -438,6 +438,7 @@ fn compile_function(
     fs.prologue(params, 0, "parameter", name);
     // After the checks of the parameters: a start value may use them.
     fs.prologue(accs, params.len(), "accumulator", name);
+    fs.body_start = fs.proto.code.len();
     fs.proto.ret_type = ret
         .map(|t| resolved.types().lower(t))
         .filter(|t| !t.accepts_all());
@@ -495,6 +496,15 @@ enum Callee<'e> {
     Method(&'e Expr, &'e str),
 }
 
+/// How an expression reads a register.
+#[derive(Debug, Clone, Copy)]
+enum Read {
+    /// By this name.
+    Name(NodeId),
+    /// A lambda or local fn in it captures the value.
+    Capture,
+}
+
 /// Per-function compilation state (Lua `FuncState`). One per function being
 /// compiled (`compile` for `<main>`, `compile_function` for each fn and
 /// lambda, `compile_constructor` for each record).
@@ -514,6 +524,13 @@ struct FuncState<'r> {
     max_reg: u16,
     /// Value → index in `proto.consts`, so each constant is stored once.
     consts: HashMap<ConstKey, u16>,
+    /// The type check of each parameter and accumulator (index into
+    /// `proto.checks`), in register order.
+    slot_checks: Vec<Option<u16>>,
+    /// Where the body starts.
+    body_start: usize,
+    /// Reads of parameters that nothing reads afterwards (A3).
+    last_reads: HashSet<NodeId>,
     /// Errors found while generating code.
     diags: Vec<Diagnostic>,
 }
@@ -565,7 +582,10 @@ impl<'r> FuncState<'r> {
                 // A literal default is checked now (E0401); the runtime check
                 // stays, for the values callers pass.
                 self.check_literal(ann, &what, p.default.as_ref());
-                self.check_annotation(ann, &what, i as u8, span);
+                let k = self.check_annotation(ann, &what, i as u8, span);
+                self.slot_checks.push(k);
+            } else {
+                self.slot_checks.push(None);
             }
         }
     }
@@ -580,6 +600,7 @@ impl<'r> FuncState<'r> {
                 arity: 0,
                 required: 0,
                 accs: 0,
+                loop_start: None,
                 num_regs: 0,
                 code: Vec::new(),
                 consts: Vec::new(),
@@ -596,6 +617,9 @@ impl<'r> FuncState<'r> {
             free_reg: 0,
             max_reg: 0,
             consts: HashMap::new(),
+            slot_checks: Vec::new(),
+            body_start: 0,
+            last_reads: HashSet::new(),
             diags: Vec::new(),
         }
     }
@@ -743,7 +767,9 @@ impl<'r> FuncState<'r> {
                 let r = self.locals[&b];
                 // A local already in `dst` needs no copy.
                 if r != dst {
-                    self.emit(Instr::abc(OpCode::MOVE, dst, r, 0), e.span);
+                    let last = self.last_reads.contains(&e.id);
+                    let op = if last { OpCode::TAKE } else { OpCode::MOVE };
+                    self.emit(Instr::abc(op, dst, r, 0), e.span);
                 }
             }
             None => unreachable!("resolver left a name unresolved"),
@@ -780,21 +806,25 @@ impl<'r> FuncState<'r> {
         // Offsets are relative to the instruction after the jump.
         let offset = self.proto.code.len() as i64 - (at as i64 + 1);
         if !(i64::from(MIN_SJ)..=i64::from(MAX_SJ)).contains(&offset) {
-            if !self.diags.iter().any(|d| d.code == "E0301") {
-                let s = self.proto.spans[at];
-                let span = Span {
-                    start: s.start,
-                    end: s.end,
-                };
-                self.diags.push(Diagnostic::new(
-                    "E0301",
-                    "jump too far: a branch spans more than 8 million instructions",
-                    span,
-                ));
-            }
+            let s = self.proto.spans[at];
+            self.jump_too_far(Span {
+                start: s.start,
+                end: s.end,
+            });
             return;
         }
         self.proto.code[at] = Instr::sj(OpCode::JMP, offset as i32);
+    }
+
+    /// E0301, once.
+    fn jump_too_far(&mut self, span: Span) {
+        if !self.diags.iter().any(|d| d.code == "E0301") {
+            self.diags.push(Diagnostic::new(
+                "E0301",
+                "jump too far: a branch spans more than 8 million instructions",
+                span,
+            ));
+        }
     }
 
     /// Point the `JMPIFSET` at index `at` to the next instruction (16-bit
@@ -1096,13 +1126,15 @@ impl<'r> FuncState<'r> {
 
     /// Check register `r` against annotation `ann` at run time (M10):
     /// `CHECKTYPE r k`, or nothing for `any` / a type variable.
-    fn check_annotation(&mut self, ann: &TypeExpr, what: &str, r: u8, span: Span) {
+    /// Returns `k`.
+    fn check_annotation(&mut self, ann: &TypeExpr, what: &str, r: u8, span: Span) -> Option<u16> {
         let ty = self.resolved.types().lower(ann);
         if ty.accepts_all() {
-            return;
+            return None;
         }
         let k = self.check(ty, what, span);
         self.emit(Instr::abx(OpCode::CHECKTYPE, r, k), span);
+        Some(k)
     }
 
     /// Add an entry to the type checks (`CHECKTYPE` / `ISTYPE` operand).
@@ -1243,18 +1275,25 @@ impl<'r> FuncState<'r> {
         if let Some((i, _)) = spread {
             reg_of[i] = Some(self.alloc(arg_span(&args[i])));
         }
+        let looping = match own {
+            Some(own) if own.tail => self.own_tail_call(callee, args, &e.id),
+            _ => None,
+        };
         let piped = piped.filter(|&k| k < args.len());
         if let Some(k) = piped {
-            if let (Some(x), Some(r)) = (arg_value(&args[k]), reg_of[k]) {
+            if let (Some(x), Some(r)) = (args[k].value(), reg_of[k]) {
                 self.expr(x, r);
             }
         }
         match callee {
+            // The frame stays: nobody reads the callee.
+            Callee::Value(_) if looping.is_some() => {}
             Callee::Value(x) => self.expr(x, base),
             Callee::Method(recv, name) => {
                 let r = receiver.unwrap_or(base);
                 self.expr(recv, r);
                 match self.resolved.methods.get(&e.id) {
+                    Some(_) if looping.is_some() => {}
                     Some(g) => {
                         let bx = self.global_index(*g, e.span);
                         self.emit(Instr::abx(OpCode::GETGLOBAL, base, bx), e.span);
@@ -1271,7 +1310,7 @@ impl<'r> FuncState<'r> {
             if Some(i) == piped {
                 continue;
             }
-            if let (Some(x), Some(r)) = (arg_value(a), *r) {
+            if let (Some(x), Some(r)) = (a.value(), *r) {
                 self.expr(x, r);
             }
             if let (Some((s, id)), Some(r)) = (spread, *r) {
@@ -1304,7 +1343,10 @@ impl<'r> FuncState<'r> {
             (true, true) => OpCode::TAILOWN,
             (false, true) => OpCode::CALLOWN,
         };
-        self.emit(Instr::abc(op, base, nslots.min(255) as u8, 0), e.span);
+        match looping {
+            Some(changed) => self.own_loop(e, base + 1, &changed, args),
+            None => self.emit(Instr::abc(op, base, nslots.min(255) as u8, 0), e.span),
+        }
         if base != dst {
             // After a TAILCALL nothing runs: no copy to dst.
             if !tail {
@@ -1314,6 +1356,122 @@ impl<'r> FuncState<'r> {
         } else {
             self.free_to(base + 1);
         }
+    }
+
+    /// Before the arguments of a tail own call (S31) are evaluated. A parameter
+    /// (or accumulator) that gets a new value, and that the arguments read only
+    /// once, is moved out of its register there (`TAKE`): nothing reads the old
+    /// frame afterwards, and a list with no other reference can grow in place.
+    ///
+    /// If every slot has an argument or keeps its value, the call can stay in
+    /// this frame (`LOOP`): returns the slots that get a new value, with the
+    /// argument (`None`: the receiver).
+    fn own_tail_call(
+        &mut self,
+        callee: &Callee<'_>,
+        args: &[Arg],
+        id: &NodeId,
+    ) -> Option<Vec<(u8, Option<usize>)>> {
+        let plan = self.resolved.calls.get(id)?;
+        let total = self.slot_checks.len();
+        let register = |x: &Expr| match self.resolved.names.get(&x.id) {
+            Some(Res::Local(b)) => self.locals.get(b).copied(),
+            _ => None,
+        };
+        let mut changed = Vec::new();
+        let mut omitted = Vec::new();
+        let mut reads = HashMap::new();
+        let hidden = match callee {
+            Callee::Value(_) => 0,
+            Callee::Method(recv, _) => {
+                self.reads(recv, &mut reads);
+                if register(recv) != Some(0) {
+                    changed.push((0, None));
+                }
+                1
+            }
+        };
+        for k in hidden..total {
+            let r = k as u8;
+            match plan.slots.get(k - hidden) {
+                Some(&Slot::Arg(i)) => {
+                    if args[i].value().and_then(register) != Some(r) {
+                        changed.push((r, Some(i)));
+                    }
+                }
+                Some(Slot::Keep) => {}
+                Some(Slot::Missing | Slot::Spread) | None => omitted.push(r),
+            }
+        }
+        for x in args.iter().filter_map(Arg::value) {
+            self.reads(x, &mut reads);
+        }
+        for r in changed.iter().map(|(r, _)| r).chain(&omitted) {
+            if let Some([Read::Name(id)]) = reads.get(r).map(Vec::as_slice) {
+                self.last_reads.insert(*id);
+            }
+        }
+        omitted.is_empty().then_some(changed)
+    }
+
+    /// Where `e` reads the registers of parameters and accumulators.
+    fn reads(&self, e: &Expr, out: &mut HashMap<u8, Vec<Read>>) {
+        match &e.kind {
+            ExprKind::Name(_) => {
+                if let Some(Res::Local(b)) = self.resolved.names.get(&e.id) {
+                    if let Some(&r) = self.locals.get(b) {
+                        out.entry(r).or_default().push(Read::Name(e.id));
+                    }
+                }
+            }
+            ExprKind::Lambda(_) => self.captured(e.id, out),
+            ExprKind::Block(items) => {
+                for item in items {
+                    if let Item::Fn(d) = item {
+                        self.captured(d.id, out);
+                    }
+                }
+            }
+            _ => {}
+        }
+        e.children(&mut |x| self.reads(x, out));
+    }
+
+    /// A lambda or local fn reads what it captures.
+    fn captured(&self, id: NodeId, out: &mut HashMap<u8, Vec<Read>>) {
+        for c in self.resolved.captures.get(&id).iter().flat_map(|c| &c.list) {
+            if let CaptureFrom::Local(b) = c.from {
+                if let Some(&r) = self.locals.get(&b) {
+                    out.entry(r).or_default().push(Read::Capture);
+                }
+            }
+        }
+    }
+
+    /// The end of a tail own call that stays in the frame: the new values, in
+    /// `R[first..]`, are checked here (the prologue, which checks every slot,
+    /// does not run again), moved to the parameters, and the body starts over.
+    fn own_loop(&mut self, e: &Expr, first: u8, changed: &[(u8, Option<usize>)], args: &[Arg]) {
+        for &(slot, arg) in changed {
+            let span = arg.map_or(e.span, |i| arg_span(&args[i]));
+            if let Some(k) = self.slot_checks[slot as usize] {
+                self.emit(Instr::abx(OpCode::CHECKTYPE, first + slot, k), span);
+            }
+        }
+        let n = self.slot_checks.len() as u8;
+        self.emit(Instr::abc(OpCode::LOOP, first, n, 0), e.span);
+        self.proto.loop_start = Some(self.body_start as u32);
+        self.jump_back(self.body_start, e.span);
+    }
+
+    /// `JMP` to the instruction at `target`, which is already there.
+    fn jump_back(&mut self, target: usize, span: Span) {
+        let offset = target as i64 - (self.proto.code.len() as i64 + 1);
+        if offset < i64::from(MIN_SJ) {
+            self.jump_too_far(span);
+            return;
+        }
+        self.emit(Instr::sj(OpCode::JMP, offset as i32), span);
     }
 
     /// Register `r`, the argument of `**`, must be a record of type `id`.
@@ -1710,16 +1868,6 @@ impl<'r> FuncState<'r> {
     }
 }
 
-/// The expression of a call argument (`None` for `_`, which `desugar.rs`
-/// removes before code generation).
-fn arg_value(a: &Arg) -> Option<&Expr> {
-    match a {
-        Arg::Positional(x) | Arg::Keyword { value: x, .. } => Some(x),
-        Arg::Spread { value, .. } => Some(value),
-        Arg::Placeholder(_) => None,
-    }
-}
-
 /// Source span of a call argument.
 fn arg_span(a: &Arg) -> Span {
     match a {
@@ -1962,6 +2110,18 @@ mod tests {
              elif n < 0: f(n, a=0, b=b) + k\n    elif n > 9: map([n], m => f(m, b=1, a=a))[0]\n    \
              else: f(n - 1, b=a)\n\
              def d as\n    x: int\n    @acc(s = self.x)\n    fn m(n: int) -> int = self->m(n)\nf(3)"
+        ));
+    }
+
+    #[test]
+    fn own_loops() {
+        // TAKE only for what is read once and gets a new value: not `xs` (it
+        // stays), not `a` (a lambda captures it), not `b` (read twice, once by
+        // the name of a pattern). Only changed values are checked again.
+        insta::assert_snapshot!(disasm(
+            "@acc(i = 0, out: list[int] = [])\nfn f(xs: list[int]) -> list[int]\n    \
+             if i == len(xs): out\n    else: f(xs, i=i + 1, out=out->append(xs[i]))\n\
+             fn g(a: any, b: any) -> any\n    | 0, _ ~> b\n    | x, y ~> g(() => a, [b, y])\nf([])"
         ));
     }
 

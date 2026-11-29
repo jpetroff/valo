@@ -326,6 +326,38 @@ fn tail_calls_show_as_a_label_frame() {
 }
 
 #[test]
+fn a_breakpoint_on_a_one_line_loop_stops_every_step() {
+    // The call jumps back to the body (A3), past the default on the same line.
+    let file = program(
+        "dap_one_line.vl",
+        "@acc(t = 0)\n\
+         fn f(n: int, k: int = 1) -> int = if n == 0 then t else f(n - 1, t=t + n, k=k)\n\
+         print(f(2))\n",
+    );
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.breakpoints(&file, &[2]);
+    c.request("configurationDone", json!({}));
+    // `<main>` defines `f` there.
+    assert_eq!(names(&c.stopped("breakpoint")), [("<main>", 2)]);
+    c.resume();
+    let steps = ["", "… 1 tail call elided …", "… 2 tail calls elided …"];
+    for (i, step) in steps.iter().enumerate() {
+        let stack = c.stopped("breakpoint");
+        match i {
+            0 => assert_eq!(names(&stack), [("f", 2), ("<main>", 3)]),
+            _ => assert_eq!(names(&stack), [("f", 2), (*step, 0), ("<main>", 3)]),
+        }
+        // Accumulators are shown like parameters.
+        assert_eq!(c.evaluate("t", 0).unwrap(), ["0", "2", "3"][i]);
+        c.resume();
+    }
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    assert_eq!(c.output("stdout"), "3\n");
+    c.disconnect();
+}
+
+#[test]
 fn stop_on_entry_then_pause_a_long_run() {
     let file = program(
         "dap_spin.vl",

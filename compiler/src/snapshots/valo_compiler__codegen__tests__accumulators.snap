@@ -61,7 +61,7 @@ constants: (none)
     0041  [5:17]  INDEX     4 4 5
     0042  [5:5]   JMP       8        ; to 51
     0043  [6:11]  GETGLOBAL 4 53     ; f
-    0044  [6:13]  MOVE      5 0
+    0044  [6:13]  TAKE      5 0
     0045  [6:17]  LOADI     9 1
     0046  [6:13]  SUB       5 5 9
     0047  [6:22]  MOVE      8 2
@@ -101,10 +101,10 @@ constants: (none)
     0002  [9:14]  MOVE      2 0
     0003  [9:14]  GETFIELD  2 0      ; 'x'
     0004  [10:27] MOVE      4 0
-    0005  [10:27] GETGLOBAL 3 54     ; d->m
-    0006  [10:35] MOVE      5 1
-    0007  [10:27] MOVE      6 2
-    0008  [10:27] TAILOWN   3 3
+    0005  [10:35] MOVE      5 1
+    0006  [10:27] MOVE      6 2
+    0007  [10:27] LOOP      4 3
+    0008  [10:27] JMP       -5       ; to 4
     0009  [10:27] RETURN    3
   constants:
     0  str 'x'

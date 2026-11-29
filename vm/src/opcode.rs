@@ -226,6 +226,11 @@ opcodes! {
     CALLOWN = 46, AB;
     /// `TAILCALL`, likewise (A2).
     TAILOWN = 47, AB;
+    /// `R[A] = R[B]`, and `R[B] = ()`: for the last read of a local (A3).
+    TAKE = 48, AB;
+    /// The running fn calls itself: `R[0..B] = R[A..A+B]`, `()` in all other
+    /// registers. A `JMP` to the first instruction of the body follows (A3).
+    LOOP = 49, AB;
 }
 
 // RUST: implementing `fmt::Display` makes `OpCode` usable in `format!("{op}")`.

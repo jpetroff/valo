@@ -38,7 +38,7 @@ constants: (none)
     0003  [3:18]  CHECKTYPE 2 1      ; parameter k of a->f: int
     0004  [3:39]  MOVE      4 0
     0005  [3:39]  GETGLOBAL 3 53     ; a->f
-    0006  [3:47]  MOVE      5 1
+    0006  [3:47]  TAKE      5 1
     0007  [3:51]  MOVE      6 0
     0008  [3:51]  GETFIELD  6 0      ; 'x'
     0009  [3:47]  ADD       5 5 6

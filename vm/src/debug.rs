@@ -32,6 +32,10 @@
 //! code has exactly one line start per function that has code on it; that
 //! set of lines is where breakpoints can go (`LineTable::lines`).
 //!
+//! A fn that calls itself in tail position jumps back to its body (`LOOP`, A3):
+//! the line of the body then starts there, even if a default or start value
+//! before it is on the same line.
+//!
 //! A later refinement is a per-instruction "statement start" flag set by
 //! codegen (DWARF's `is_stmt`), so stepping never stops mid-expression.
 //!
@@ -293,7 +297,7 @@ impl LineTable {
             // the span of the `fn` header; it is not a place to stop, so
             // stepping into a function still lands on its first body line.
             // Stepping into an overloaded call passes over the dispatcher.
-            let starts = proto
+            let mut starts: Vec<u32> = proto
                 .spans
                 .iter()
                 .zip(&proto.code)
@@ -310,6 +314,15 @@ impl LineTable {
                     }
                 })
                 .collect();
+            // An own call jumps to the body, past the prologue (A3): the line
+            // of the body starts there, not in the prologue.
+            if let Some(body) = proto.loop_start.map(|pc| pc as usize) {
+                let (line, _) = program.line_col(proto.spans[body].start);
+                if let Some(first) = starts[..body].iter_mut().find(|l| **l == line) {
+                    *first = 0;
+                    starts[body] = line;
+                }
+            }
             table.starts.insert(Rc::as_ptr(proto), (file, starts));
             todo.extend(proto.protos.iter());
         }

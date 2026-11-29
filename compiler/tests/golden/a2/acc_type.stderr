@@ -1,11 +1,11 @@
 error[R0204]: accumulator out of digits: expected list[int], but element [2] is str ('x')
-   ╭─[ acc_type.vl:1:13 ]
+   ╭─[ acc_type.vl:5:34 ]
    │
- 1 │ @acc(i = 0, out: list[int] = [])
-   │             ───────┬──────  
-   │                    ╰──────── does not match the annotation
+ 5 │     else: digits(n, i=i + 1, out=out->append(next))
+   │                                  ────────┬────────  
+   │                                          ╰────────── does not match the annotation
 ───╯
 stack trace (most recent call first):
-  0: digits at acc_type.vl:1:13
-     (... 3 tail calls elided ...)
+  0: digits at acc_type.vl:5:34
+     (... 2 tail calls elided ...)
   1: <main> at acc_type.vl:7:7

@@ -334,6 +334,18 @@ pub enum Arg {
     },
 }
 
+impl Arg {
+    /// Its value; a placeholder has none.
+    pub fn value(&self) -> Option<&Expr> {
+        match self {
+            Arg::Positional(x) | Arg::Keyword { value: x, .. } | Arg::Spread { value: x, .. } => {
+                Some(x)
+            }
+            Arg::Placeholder(_) => None,
+        }
+    }
+}
+
 /// An anonymous function (S3). The enclosing `Expr`'s id keys the
 /// resolver's capture list for it.
 #[derive(Debug, Clone, PartialEq)]
@@ -833,6 +845,101 @@ impl BinOp {
             BinOp::IDiv => "//",
             BinOp::Mod => "%",
             BinOp::Pow => "**",
+        }
+    }
+}
+
+impl Expr {
+    /// Call `f` for the expressions directly inside. Lambdas and local fns are
+    /// left out: their code belongs to another function.
+    pub fn children(&self, f: &mut dyn FnMut(&Expr)) {
+        match &self.kind {
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Unit
+            | ExprKind::Name(_)
+            | ExprKind::Path(_)
+            | ExprKind::Str(_)
+            | ExprKind::None
+            | ExprKind::Lambda(_)
+            | ExprKind::Builtin(_) => {}
+            ExprKind::Unary { operand: x, .. }
+            | ExprKind::Not(x)
+            | ExprKind::Assert(x)
+            | ExprKind::Try(x)
+            | ExprKind::Field { base: x, .. } => f(x),
+            ExprKind::Binary { lhs: a, rhs: b, .. }
+            | ExprKind::Logic { lhs: a, rhs: b, .. }
+            | ExprKind::Pipe { lhs: a, rhs: b, .. }
+            | ExprKind::Index { base: a, index: b }
+            | ExprKind::In {
+                item: a, coll: b, ..
+            } => {
+                f(a);
+                f(b);
+            }
+            ExprKind::Compare { first, rest } => {
+                f(first);
+                rest.iter().for_each(|l| f(&l.rhs));
+            }
+            ExprKind::If {
+                cond,
+                then_br,
+                else_br,
+            } => {
+                f(cond);
+                f(then_br);
+                f(else_br);
+            }
+            ExprKind::Match(m) => {
+                m.subjects.iter().for_each(&mut *f);
+                for arm in &m.arms {
+                    arm.guard.iter().for_each(&mut *f);
+                    f(&arm.body);
+                }
+            }
+            ExprKind::Block(items) => {
+                for item in items {
+                    match item {
+                        Item::Expr(x) => f(x),
+                        Item::Let(b) => f(&b.init),
+                        Item::Fn(_) | Item::Def(_) => {}
+                    }
+                }
+            }
+            ExprKind::Call { callee, args, .. } => {
+                f(callee);
+                args.iter().filter_map(Arg::value).for_each(f);
+            }
+            ExprKind::MethodCall { recv, args, .. } => {
+                f(recv);
+                args.iter().filter_map(Arg::value).for_each(f);
+            }
+            ExprKind::Interp(parts) => {
+                for p in parts {
+                    if let StrPart::Expr(x) = p {
+                        f(x);
+                    }
+                }
+            }
+            ExprKind::List(items) | ExprKind::Tuple(items) => items.iter().for_each(f),
+            ExprKind::Dict(entries) => {
+                for (k, v) in entries {
+                    f(k);
+                    f(v);
+                }
+            }
+            ExprKind::Comprehension { key, elem, clauses } => {
+                key.iter().for_each(|k| f(k));
+                f(elem);
+                for c in clauses {
+                    match c {
+                        Clause::For { iter, .. } => f(iter),
+                        Clause::If(x) => f(x),
+                    }
+                }
+            }
         }
     }
 }

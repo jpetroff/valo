@@ -33,9 +33,9 @@ constants:
     0003  [3:9]   EQ        2 0 2
     0004  [3:9]   TEST      2 0
     0005  [3:9]   JMP       4        ; to 10
-    0006  [3:14]  GETGLOBAL 1 53     ; f
-    0007  [3:16]  LOADI     2 2
-    0008  [3:14]  TAILCALL  1 1
+    0006  [3:16]  LOADI     2 2
+    0007  [3:14]  LOOP      2 1
+    0008  [3:14]  JMP       -9       ; to 0
     0009  [2:5]   JMP       24       ; to 34
     0010  [4:9]   ISTYPE    0 1      ; pattern: bool
     0011  [4:9]   JMP       4        ; to 16
@@ -52,9 +52,9 @@ constants:
     0022  [5:23]  LT        3 4 3
     0023  [5:23]  TEST      3 0
     0024  [5:23]  JMP       4        ; to 29
-    0025  [5:32]  GETGLOBAL 3 53     ; f
-    0026  [5:34]  MOVE      4 2
-    0027  [5:32]  TAILCALL  3 1
+    0025  [5:34]  MOVE      4 2
+    0026  [5:32]  LOOP      4 1
+    0027  [5:32]  JMP       -28      ; to 0
     0028  [2:5]   JMP       5        ; to 34
     0029  [6:9]   ISTYPE    0 3      ; pattern: none
     0030  [6:9]   JMP       2        ; to 33

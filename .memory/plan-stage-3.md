@@ -1,6 +1,6 @@
 # valo plan: accumulators (`@acc`) and checked tail recursion (`@tail`)
 
-For implementing agents. Status: APPROVED by the user 2026-11-29 (revision 2, all §10 defaults accepted). A0–A2 done.
+For implementing agents. Status: APPROVED by the user 2026-11-29 (revision 2, all §10 defaults accepted). A0–A3 done.
 
 - Assumes `plan-stage-2.md` (I0–C4) is done. Checked on branch `i0-c4` (content of 329d7cc), debug build.
 - First step (A0): copy §3 to `decisions-syntax.md` as "Round 8, S31". That file then owns the syntax and this one the milestones.
@@ -245,7 +245,26 @@ Write S31 in `decisions-syntax.md` (Round 8). No code.
 - `vm`: `Proto.accs`, two opcodes, `Missing` fill, `disasm.rs`.
 - Exit: all examples above; `fib` in three body forms; 10^6 steps in flat memory.
 
-### A3 Speed (5.5)
+### A3 Speed (5.5) — DONE 2026-11-29
+- Notes: `FuncState::own_tail_call` (which slots change, which reads are last ones), `reads`/`captured`, `own_loop`, `jump_back`; `Expr::children` in `ast.rs`.
+  Reads are counted by *register*, since a pattern name may be another name of a parameter's register; `TAKE` is marked per name node.
+- `LOOP` reuses the prologue's type checks (`slot_checks`). It does not load the callee. Plain fns use it, too, unless a default is omitted; a fn call through a
+  family's dispatcher does not. R0204 of an argument points at the argument now, and counts one elided tail call less.
+- `LineTable`: the line of the body starts at `Proto.loop_start`, not in a prologue on the same line.
+- Snapshots changed because they contain tail own calls: `tail_calls`, `match_arms`, `methods` (and `accumulators` from A2).
+- Checked: 3000 random programs give the same result with and without A3.
+- Measured (release, best of 3, seconds, 4k / 8k / 16k / 32k steps; whole process):
+
+| Loop | before (A2) | after |
+|---|---|---|
+| `out->append(n)`, untyped accumulator | 0.041 / 0.154 / 0.596 / 2.400 (58×) | 0.002 / 0.002 / 0.003 / 0.006 (4.1×) |
+| index loop over `xs: list[int]` | 0.042 / 0.161 / 0.625 / 2.472 (59×) | 0.002 / 0.003 / 0.004 / 0.007 (4.1×) |
+| the same two as plain fns (`any` list; positional) | 58–60× | 4.1×, 3.8× |
+| `out->append(n)`, accumulator typed `list[int]` | 0.062 / 0.236 / 0.943 / 3.690 (59×) | 0.022 / 0.084 / 0.313 / 1.247 (58×) |
+| 100 × n steps with one int accumulator | 0.041 … 0.312 | 0.035 … 0.278 |
+
+  Start-up is most of the small times; 40k → 320k steps: 7.3× and 7.0×. Exit met for the two loops. A *typed* list accumulator that changes is still
+  checked deeply on every call (5.3), so it stays quadratic, with a third of the time.
 `TAKE`, then `LOOP`. Measure before and after, release build. Exit: 4k → 32k of the two §1 loops scale about linearly (≤ 12×, was about 60×). May be skipped.
 
 ### A4 Tooling and docs
