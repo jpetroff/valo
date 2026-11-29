@@ -1,4 +1,4 @@
 fn first(p: (int, str)) -> int = p[0]
-print(first((1, "a")))
-let any_pair = (1, "a", 2)
+print(first((1, 'a')))
+let any_pair = (1, 'a', 2)
 print(first(any_pair))

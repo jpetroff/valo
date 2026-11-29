@@ -22,7 +22,7 @@ now read. The authoritative plan is `.memory/plan-mvp.md`; syntax is in
 | ~~M4b~~ (done) | keyword and default arguments | — | `name=value` arguments | normalise to positional | `LOADMISSING`, `JMPIFSET` | missing-argument sentinel |
 | ~~M5~~ (done) | recursion without stack growth | — | — | tail position | `TAILCALL` | frame reuse, stack limits |
 | ~~M6~~ (done) | lambdas `x => …`, closures, local `fn`s, `f(a, _)` | — | `ExprKind::Lambda`, `paren_lambda_ahead` | function stack, captures (`Res::Upvalue`), `_` rewriting in `desugar.rs` | `compile_function`, `FuncState::closure`, `GETUPVAL`, `GETSELF` | `CLOSURE` copies captures (`Proto::upvals`) |
-| ~~M7~~ (done) | strings `"…{x}…"`, file/stdin I/O, `none`, `ok/err`, `?` | string scanner with a mode stack | `Str`/`Interp`, `None`, postfix `Try` | pipe + `?` rewriting | `CONCAT`, `LOADNONE`, `TRY` (lenient after top-level lines) | `Value::{Str, None, ok, err}`, `Host` gains stdin/files, R0601 with the `err`'s history |
+| ~~M7~~ (done) | strings `'…{x}…'`, file/stdin I/O, `none`, `ok/err`, `?` | string scanner with a mode stack | `Str`/`Interp`, `None`, postfix `Try` | pipe + `?` rewriting | `CONCAT`, `LOADNONE`, `TRY` (lenient after top-level lines) | `Value::{Str, None, ok, err}`, `Host` gains stdin/files, R0601 with the `err`'s history |
 | ~~M8~~ (done) | lists, indexing, `map/filter/reduce`, comprehensions, `in` | — | `List`, postfix `Index`, `Comprehension`, `In` | comprehension and `in` rewriting to built-ins by id (`ExprKind::Builtin`), E0208 | `NEWLIST`, `INDEX` | `Value::List`, `Vm::call_value` (nested loop, `<native map>` in traces), R0401 |
 | ~~M9~~ (done) | diagnostics quality | — | per-line recovery, 20-error cap | did-you-mean | — | `error[CODE]:` header and source box for runtime errors too, messages in `error.rs` constructors, `--color` |
 | ~~M10~~ (done) | runtime type checks for annotations | — | — | — | `lower_type`, `CHECKTYPE` per param/`let`, `Proto::ret_type`, E0401 for literals | `chunk::Type`, `find_mismatch` (deep `list[T]` paths), return checks kept through tail calls, R0204 |
@@ -36,6 +36,9 @@ now read. The authoritative plan is `.memory/plan-mvp.md`; syntax is in
 | ~~C2~~ (done) | methods, `self`, `->`, classes | `self` | `MethodCall`, `DefBody::Class`, `TypeDef::methods` | known types (`infer`), E0404, E0702, E0703 | `Callee::Method` | `METHOD`, `Value::unwrapped`, R0211 |
 | ~~C3~~ (done) | methods of built-in types, hooks `str` and `len`, operators | — | `operator_name`, `Parser::builtin_type` (headers) | `method_of` for built-in types | — | `native_method`, `Vm::{display, hook, operator}`, `Value::show` |
 | ~~C4~~ (done) | std module `json` | — | `parse_std`, `FnDef::native` | std modules with valo code: `headers::module_text`, `Walk::std_module` | — | `vm/src/json.rs`, `json::parse`, `json::encode` |
+| ~~A1~~ (done) | `@tail` | `@` | `FnDef::tail`, `Parser::decorators` | own calls, tail positions (`Pos`), E0801, E0803 | — | — |
+| ~~A2~~ (done) | accumulators `@acc` | — | `FnDef::accs` | `Slot::Keep`, E0802, E0804 | `Proto::accs`, `Source` | `CALLOWN`, `TAILOWN` |
+| ~~A3~~ (done) | — | — | `Expr::children` | — | `own_tail_call`, `own_loop` | `TAKE`, `LOOP`, `Proto::loop_start` |
 
 After the MVP: bytecode files (`valo build`, `valo-vm`, M11), the rest of `match` (M12),
 tagged unions and `validate` (M13), commands and the OS layer (M14), regex (M15), test

@@ -45,7 +45,7 @@ language needs in some form:
 
 - `comments.lineComment: "#"` — what **Ctrl+/** inserts;
 - `brackets`, `autoClosingPairs`, `surroundingPairs` — bracket matching,
-  typing `(` inserts `)`, selecting text and typing `"` quotes it;
+  typing `(` inserts `)`, selecting text and typing `'` quotes it;
 - `onEnterRules` — after a line ending in `:` (or `=>`, `~>`, `=`, `as`),
   and after a `fn` header line that ends with its return type
   (`fn fact(n: int) -> int`, whose block body takes no `:`), Enter
@@ -63,14 +63,14 @@ is a list of regular-expression rules; each match gives a piece of text a
 
 ```jsonc
 { "match": "\\b(if|elif|else|then|match)\\b", "name": "keyword.control.valo" }
-{ "begin": "\"", "end": "\"", "name": "string.quoted.double.valo",
+{ "begin": "'", "end": "'", "name": "string.quoted.single.valo",
   "patterns": [ { "begin": "\\{", "end": "\\}", "name": "meta.interpolation.valo",
                   "patterns": [ { "include": "source.valo" } ] } ] }
 ```
 
 - `match` rules colour one regex match.
 - `begin`/`end` rules open a region (a string, a comment) that can contain
-  its own `patterns` — this is how `"{x + 1}"` gets valo code highlighted
+  its own `patterns` — this is how `'{x + 1}'` gets valo code highlighted
   *inside* a string: the interpolation region includes the whole grammar
   again.
 - **The theme, not the grammar, picks colours.** Scope names are
@@ -232,9 +232,11 @@ The library does all protocol work. When the server gains a feature (say
 `definitionProvider`), VS Code's "Go to Definition" starts working without
 any change to the client.
 
-Setting `"valo.trace.server": "verbose"` logs every message to the
-**Valo Language Server** output channel — the best way to watch §12.2
-happen.
+To log every message to the **Valo Language Server** output channel — the
+best way to watch §12.2 happen — set that channel's log level to *Trace*
+(command **Developer: Set Log Level…**) and `"valo.trace.server"` to
+`"verbose"`. The log level turns the trace on; the setting adds the message
+contents to it.
 
 ## 12.6 What comes next
 
@@ -273,11 +275,11 @@ exists:
 
 ## 12.8 Exercises
 
-1. Turn on `"valo.trace.server": "verbose"`, open a file, type one character
+1. Turn on the verbose trace (§12.5), open a file, type one character
    and find the `didChange` and `publishDiagnostics` messages in the output.
    How big is `didChange` for a 500-line file, and what would
    `TextDocumentSyncKind::INCREMENTAL` change?
-2. Once strings exist (M7), write `let s = "😀" + x` (with `x` undefined) and
+2. Once strings exist (M7), write `let s = '😀' + x` (with `x` undefined) and
    check that the squiggle is under `x`, not one column off. Which line of
    `line_index.rs` makes that true? (Until then, the unit test
    `utf16_columns` checks the same thing.)

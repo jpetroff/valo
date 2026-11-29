@@ -1,2 +1,2 @@
 import json
-print(json({"a": {"b": [1, print]}}))
+print(json({'a': {'b': [1, print]}}))

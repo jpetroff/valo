@@ -1,4 +1,4 @@
-error[R0201]: `.trim` needs a record or a dict, found str (" hi ")
+error[R0201]: `.trim` needs a record or a dict, found str (' hi ')
    ╭─[ not_a_dict.vl:2:7 ]
    │
  2 │ print(s.trim)

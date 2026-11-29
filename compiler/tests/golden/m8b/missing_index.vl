@@ -1,4 +1,4 @@
 # The path is named even when the key looks like a bracket.
-let cfg = {"a[b]": {"x": 1}}
-print(cfg["a[b]"]["x"])
-print(cfg["a[b]"]["]y["])
+let cfg = {'a[b]': {'x': 1}}
+print(cfg['a[b]']['x'])
+print(cfg['a[b]'][']y['])

@@ -7,10 +7,10 @@ error[E0401]: parameter x of f: expected deep, got float (1.5)
    │                 │   
    │                 ╰─── this is float
 ───╯
-error[E0401]: binding b: expected deep, got str ("x")
+error[E0401]: binding b: expected deep, got str ('x')
    ╭─[ alias_literal.vl:4:15 ]
    │
- 4 │ let b: deep = "x"
+ 4 │ let b: deep = 'x'
    │        ──┬─   ─┬─  
    │          ╰───────── annotation
    │                │   

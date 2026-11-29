@@ -76,7 +76,7 @@ letter       = (* any character with the Unicode Alphabetic property *) ;
 number       = (* any character with the Unicode Numeric property *) ;
 ```
 
-Exception: the identifiers `r` and `re` immediately followed by `"` are not
+Exception: the identifiers `r` and `re` immediately followed by `'` are not
 identifiers but the start of a raw string (§2.4) and of a regex literal
 (reserved, §8).
 
@@ -125,11 +125,11 @@ Side conditions:
 ### 2.4 Strings
 
 ```ebnf
-string        = '"' { str_char | escape | interpolation } '"'
-              | 'r"' { raw_char } '"' ;
-str_char      = char - ( '"' | "\" | "{" | line_break ) ;
-raw_char      = char - ( '"' | line_break ) ;
-escape        = "\" ( "n" | "t" | "r" | "0" | '"' | "\" | "{" | "}"
+string        = "'" { str_char | escape | interpolation } "'"
+              | "r'" { raw_char } "'" ;
+str_char      = char - ( "'" | "\" | "{" | line_break ) ;
+raw_char      = char - ( "'" | line_break ) ;
+escape        = "\" ( "n" | "t" | "r" | "0" | "'" | "\" | "{" | "}"
                     | "u{" hex_digit [hex_digit] [hex_digit]
                            [hex_digit] [hex_digit] [hex_digit] "}" ) ;
 interpolation = "{" expr_tokens "}" ;
@@ -143,7 +143,9 @@ interpolation = "{" expr_tokens "}" ;
   `{` followed only by blanks and `}` is an error (E0008).
 - A string, including every interpolation inside it, must end on the line
   where it starts (E0004, E0007) — even inside brackets.
-- A raw string has no escapes and no interpolation; it cannot contain `"`.
+- A raw string has no escapes and no interpolation; it cannot contain `'`.
+- A `"` does not start a string: `"…"` is an error (E0001). Inside a string
+  it is an ordinary character.
 
 The lexer emits a string as a token sequence, so the parser sees the
 interpolated expressions:
@@ -153,8 +155,8 @@ string_tokens = STR_START { STR_TEXT | INTERP_START expr INTERP_END } STR_END ;
 ```
 
 `STR_TEXT` carries the decoded text (escapes already applied). For example,
-`"a {x + 1}!"` becomes
-`STR_START STR_TEXT("a ") INTERP_START IDENT(x) "+" INT(1) INTERP_END STR_TEXT("!") STR_END`.
+`'a {x + 1}!'` becomes
+`STR_START STR_TEXT('a ') INTERP_START IDENT(x) "+" INT(1) INTERP_END STR_TEXT('!') STR_END`.
 
 ### 2.5 Operators and punctuation
 
@@ -162,11 +164,11 @@ string_tokens = STR_START { STR_TEXT | INTERP_START expr INTERP_END } STR_END ;
 +    -    *    **   /    //   %
 ==   !=   <    <=   >    >=
 (    )    [    ]    {    }    ,    .    :    =
-->   =>   ~>   |>   |    !    ?
+->   =>   ~>   |>   |    !    ?    @
 ```
 
 Any other character outside a string or comment is an error (E0001).
-`` ` `` (command literal), `re"…"`, `=~` and `!~` are recognised but
+`` ` `` (command literal), `re'…'`, `=~` and `!~` are recognised but
 rejected as not yet supported (§8).
 
 ---
@@ -242,7 +244,8 @@ module       = IDENT                                     (* a standard module *)
              | ( "." | ".." ) "/" { ( "." | ".." ) "/" } { seg "/" } seg ;
 seg          = IDENT | keyword ;
 
-item         = ( [ "pub" ] ( binding | fn_def | type_def ) | "overload" fn_def | expr ) item_end ;
+item         = ( [ "pub" ] ( binding | type_def ) | decorators [ "pub" ] fn_def
+               | "overload" fn_def | expr ) item_end ;
 item_end     = NEWLINE | EOF
              | (* nothing, if the item's last token is a DEDENT *) ;
 
@@ -273,6 +276,11 @@ binding      = "let" IDENT [ ":" type ] "=" expr ;
 ### 4.3 Function definitions
 
 ```ebnf
+decorators   = { decorator NEWLINE } ;
+decorator    = "@" "tail"
+             | "@" "acc" "(" acc { "," acc } [ "," ] ")" ;
+acc          = IDENT [ ":" type ] "=" expr ;
+
 fn_def       = "fn" IDENT [ type_params ] "(" [ param_list ] ")"
                "->" type fn_body ;
 
@@ -306,6 +314,10 @@ reserved for a future meaning. A header followed by neither `=` nor an
 indented block is also an error (E0101); this shape is reserved for
 declarations.
 
+`tail` and `acc` are no keywords. Each `decorator` may stand once above a `fn_def`,
+in any order, at its indentation; anywhere else, and with any other name, it is
+E0803. An `acc` without `"=" expr`, named `_`, or an `@acc` without any is E0804.
+
 The parser accepts a parameter without `: type` and a header without
 `-> type` to report them precisely, but both are errors (E0410).
 
@@ -316,7 +328,7 @@ type_def     = "def" IDENT "as" type                             (* alias  *)
              | "def" IDENT "as" type NEWLINE INDENT method { method } DEDENT   (* class *)
              | "def" IDENT "as" NEWLINE INDENT member { member } DEDENT ;      (* record *)
 member       = field | method ;
-method       = fn_def item_end ;          (* its name may be an operator: see below *)
+method       = decorators fn_def item_end ;          (* its name may be an operator: see below *)
 field        = IDENT ":" type [ "=" expr ] NEWLINE ;
 ```
 
@@ -662,7 +674,7 @@ outside and may use `?`.
 
 ### 6.7 Fields
 
-`d.name` reads the key `"name"` of a dict, as `d["name"]` does; on any other
+`d.name` reads the key `'name'` of a dict, as `d['name']` does; on any other
 value it is a runtime error (R0201). Names after `.` are data: they are never
 looked up as variables or functions.
 
@@ -707,7 +719,7 @@ run time and takes no keyword arguments (E0422).
 
 ### 6.10 String interpolation
 
-`"t0{e1}t1…{en}tn"` evaluates `e1 … en` left to right, converts each value to
+`'t0{e1}t1…{en}tn'` evaluates `e1 … en` left to right, converts each value to
 text as `str(ei)` does, and concatenates the pieces.
 
 ---
@@ -745,6 +757,8 @@ reports several errors.
   in the same scope is allowed (shadowing).
 - **Parameters** are bound in the function body. A default expression sees
   only the parameters before it.
+- **Accumulators** (`@acc`) are bound after the parameters, in the same scope. A
+  start value sees the parameters and the accumulators before it.
 - **Arms** of a `match`: a name in a pattern is bound in the guard and the body
   of its arm. A name may be bound once per arm (E0207).
 - **Local `fn`s** (a `fn` item inside a block) are visible from their own
@@ -772,7 +786,7 @@ reports several errors.
 | E0203 | A top-level name used before its `let` at the top level. |
 | E0204 | A local `fn` uses a later local `fn` of its block. |
 | E0206 | `_` used as a value (`_` may only be a `let` name, a lambda parameter, or a placeholder argument). |
-| E0207 | A name defined twice by top-level `fn`s and records, two types or two fields of one name, or a type called like a built-in one. |
+| E0207 | A name defined twice by top-level `fn`s and records, two types or two fields of one name, two parameters or accumulators of a fn, or a type called like a built-in one. |
 | E0501 | The module an import names cannot be found or read. |
 | E0502 | Files import each other in a circle. |
 | E0503 | The part after `::`, or a name after `from … import`, does not exist or is not `pub`. |
@@ -785,9 +799,18 @@ reports several errors.
 | E0603 | An `overload fn` with no `fn` of its name above it in the file, or inside a block. |
 | E0604 | An arm of a `match` whose values an earlier arm without a guard takes. |
 | E0605 | The wrong number of patterns in an arm. |
+| E0803 | An unknown, repeated or misplaced decorator; also on a member of an overload family. |
+| E0804 | An `@acc` without accumulators; an accumulator without a start value, or named `_`. |
 | E0301 | A function captures more than 255 variables. |
 
 ### 7.3 Calls
+
+An **own call** is a call inside a fn whose callee resolves to that fn (also from
+a lambda or local fn there), or a method call inside the method whose receiver is
+known to be of its type. The members of an overload family have none. An own call may name the accumulators of the fn as keyword arguments;
+no other call may (E0424). A **tail** own call is the value of the fn's body, through
+branches of `if`, arms of `match` and last items of blocks; there an accumulator
+that is not named keeps its value.
 
 A callee has a **known signature** when it is a top-level or local `fn`, a
 built-in, or a name bound by `let` to one of those, to a lambda, or to a
@@ -800,6 +823,8 @@ partial. Calls to known signatures are checked statically; others at runtime.
 | E0422 | Keyword arguments to a callee without a known signature. |
 | E0424 | Unknown keyword, or a required parameter passed by name. |
 | E0425 | The same keyword or field given twice. |
+| E0801 | An own call in a `@tail` fn that is not a tail call. |
+| E0802 | An own call that is no tail call and does not name every accumulator of the fn. |
 | E0404 | An argument whose known type has no value in common with the type of the parameter. |
 | E0702 | `self` outside of a method, or declared as a parameter. |
 | E0703 | A field or method that values of the (known) type never have. |
@@ -827,7 +852,7 @@ its type alone (its fields were checked when it was made); function types by ari
 
 | Code  | Rule |
 |-------|------|
-| E0001 | Unexpected character. |
+| E0001 | Unexpected character, also the `"` of a string in double quotes. |
 | E0002 | Integer literal out of range. |
 | E0003 | Dedent to a width that matches no enclosing block. |
 | E0004 | Unterminated string. |
@@ -851,7 +876,7 @@ implementation. Their planned meaning is recorded in `.memory/syntax.md`.
 | in a `def`: type variables `[T]`, tagged unions (`\| up(…)`) | parser |
 | `for (a, b) in …` (destructuring in a comprehension) | parser |
 | list, tuple and dict patterns | parser |
-| `` `…` `` command literals, `re"…"` regex literals | lexer |
+| `` `…` `` command literals, `re'…'` regex literals | lexer |
 | `=~`, `!~` | lexer |
 
 The token `|` is used today only in types and before clauses.
@@ -869,12 +894,18 @@ import_name  = IDENT [ "as" IDENT ] ;
 module       = IDENT
              | ( "." | ".." ) "/" { ( "." | ".." ) "/" } { seg "/" } seg ;
 seg          = IDENT | keyword ;
-item         = ( [ "pub" ] ( binding | fn_def | type_def ) | "overload" fn_def | expr ) item_end ;
+item         = ( [ "pub" ] ( binding | type_def ) | decorators [ "pub" ] fn_def
+               | "overload" fn_def | expr ) item_end ;
 item_end     = NEWLINE | EOF | (* nothing after a DEDENT *) ;
 block        = NEWLINE INDENT item { item } DEDENT ;
 body         = block | expr ;
 
 binding      = "let" IDENT [ ":" type ] "=" expr ;
+
+decorators   = { decorator NEWLINE } ;
+decorator    = "@" "tail"
+             | "@" "acc" "(" acc { "," acc } [ "," ] ")" ;
+acc          = IDENT [ ":" type ] "=" expr ;
 
 fn_def       = "fn" IDENT [ type_params ] "(" [ param_list ] ")"
                "->" type fn_body ;
@@ -891,7 +922,7 @@ type_def     = "def" IDENT "as" type
              | "def" IDENT "as" type NEWLINE INDENT method { method } DEDENT
              | "def" IDENT "as" NEWLINE INDENT member { member } DEDENT ;
 member       = field | method ;
-method       = fn_def item_end ;          (* its name may be an operator: see below *)
+method       = decorators fn_def item_end ;          (* its name may be an operator: see below *)
 field        = IDENT ":" type [ "=" expr ] NEWLINE ;
 
 expr         = { operand binary_op } last_operand ;

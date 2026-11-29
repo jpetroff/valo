@@ -1,4 +1,4 @@
-error[R0201]: cannot compare int (2) and dict ({"b": 1})
+error[R0201]: cannot compare int (2) and dict ({'b': 1})
    ╭─[ prune_error.vl:4:26 ]
    │
  4 │ print(j->prune((_, v) => v > 2))

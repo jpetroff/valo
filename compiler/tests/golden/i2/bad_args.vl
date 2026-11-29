@@ -1,2 +1,2 @@
 print(int::parse())
-print(int::parse("1", base=2))
+print(int::parse('1', base=2))

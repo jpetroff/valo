@@ -1,0 +1,31 @@
+@acc
+fn a() -> int = 1
+
+@acc()
+fn b() -> int = 1
+
+@acc(x)
+fn c() -> int = 1
+
+@acc(x: int, y = 1)
+fn d() -> int = 1
+
+@acc(_ = 1)
+fn e() -> int = 1
+
+@acc(x = 1)
+@tail
+@acc(y = 1)
+fn f() -> int = 1
+
+@acc(1)
+fn g() -> int = 1
+
+@acc(x = 1 y = 2)
+fn h() -> int = 1
+
+@acc(x = 1)
+let i = 1
+
+@ac(x = 1)
+fn j() -> int = 1

@@ -1,10 +1,10 @@
-error[R0401]: cfg["a[b]"]["]y["]: missing key "]y["
+error[R0401]: cfg['a[b]'][']y[']: missing key ']y['
    ╭─[ missing_index.vl:4:7 ]
    │
- 4 │ print(cfg["a[b]"]["]y["])
+ 4 │ print(cfg['a[b]'][']y['])
    │       ─────────┬────────  
    │                ╰────────── no such key
 ───╯
-  help: get(d, "]y[") returns none if the key is missing
+  help: get(d, ']y[') returns none if the key is missing
 stack trace (most recent call first):
   0: <main> at missing_index.vl:4:7

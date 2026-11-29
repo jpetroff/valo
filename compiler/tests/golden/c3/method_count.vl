@@ -1,2 +1,2 @@
-fn f(x: any) -> any = x->split("a", "b")
-f("abc")
+fn f(x: any) -> any = x->split('a', 'b')
+f('abc')

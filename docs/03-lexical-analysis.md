@@ -60,7 +60,7 @@ pub enum TokenKind {
     Plus, Minus, Star, StarStar, Slash, SlashSlash, Percent,      // + - * ** / // %
     LParen, RParen, LBracket, RBracket, LBrace, RBrace,           // ( ) [ ] { }
     Comma, Dot, Colon, ColonColon, Eq, EqEq, NotEq, Lt, Le, Gt, Ge,           // , . : :: = == != < <= > >=
-    Arrow, FatArrow, SquigArrow, PipeGt, Bar, Bang, Question,     // -> => ~> |> | ! ?
+    Arrow, FatArrow, SquigArrow, PipeGt, Bar, Bang, Question, At, // -> => ~> |> | ! ? @
     Newline, Indent, Dedent, Eof,                                 // layout
 }
 
@@ -77,7 +77,9 @@ Design notes:
   parser never re-reads digits.
 - Keywords are recognised after reading an identifier: `Keyword::lookup(text)`
   returns `Some(Keyword::Let)` for `"let"`, `None` for ordinary names.
-  Constructor names like `ok` stay `Ident`.
+  Constructor names like `ok` stay `Ident`. So do the decorators `acc` and `tail`
+  (S31): only the `@` before them is a token of its own, and programs may go on
+  using the names.
 - `TokenKind::describe` gives the wording for messages ("expected an
   expression, found end of line").
 
@@ -140,8 +142,9 @@ finish()                                                # final NEWLINE, DEDENTs
   ```
 
 - brackets update `depth`;
-- `"` and `r"` start a string (`string()`, below); `` ` `` (commands) and
-  `re"…"` (regexes) are reserved for later milestones: `quoted()` skips to
+- `'` and `r'` start a string (`string()`, below), and so does `"`, after
+  an error that strings use single quotes (`double_quoted()`); `` ` `` (commands) and
+  `re'…'` (regexes) are reserved for later milestones: `quoted()` skips to
   the closing quote and reports `E0009 … not supported yet`; `=~` and `!~`
   likewise via `unsupported()`.
 - anything else → `E0001 unexpected character`.
@@ -167,33 +170,33 @@ still becomes a single instruction.
 
 ### Strings — a lexer with modes (M7)
 
-A string is not one token. `"a {x + 1} b"` (syntax.md S12: every normal
+A string is not one token. `'a {x + 1} b'` (syntax.md S12: every normal
 string interpolates) becomes
 
 ```text
-STR_START  STR_TEXT("a ")  INTERP_START  x + 1  INTERP_END  STR_TEXT(" b")  STR_END
+STR_START  STR_TEXT('a ')  INTERP_START  x + 1  INTERP_END  STR_TEXT(' b')  STR_END
 ```
 
 so the parser can parse `x + 1` with its ordinary expression rules. The
 lexer therefore switches between two *modes*: in string mode
-(`string_body`) it collects text, decoding escapes (`\n \t \r \0 \" \\
-\{ \} \u{1F600}`, else E0005), until the closing `"` or a `{`; at a `{` it
+(`string_body`) it collects text, decoding escapes (`\n \t \r \0 \' \\
+\{ \} \u{1F600}`, else E0005), until the closing `'` or a `{`; at a `{` it
 emits `INTERP_START`, pushes an entry on the mode stack `interps` and goes
 back to normal tokens. The `}` that closes the interpolation is recognised
 by the bracket depth recorded on that entry — so `{ f({1: 2}) }` works —
 and switches back to string mode (the `'}'` arm of `token`). Because normal
 mode is fully active inside `{…}`, a string may contain another string with
-its own interpolations: `"{"in{y}"}"`. This is the plan's D25; Python 3.12
+its own interpolations: `'{'in{y}'}'`. This is the plan's D25; Python 3.12
 (PEP 701) lexes f-strings the same way.
 
 While an interpolation is open, `depth` is one higher, so line layout is
 suspended as inside brackets; still, a line break inside `{…}` is E0007
 (interpolations end on their line), and so is the end of the file. Other
 string errors: a string reaching the end of its line is E0004 (inside an
-unclosed `{…}` only the E0007 is reported: `"a {x"` means the `"` was meant
+unclosed `{…}` only the E0007 is reported: `'a {x'` means the `'` was meant
 to close the string), `{}` with nothing inside is E0008. A raw string
-`r"…"` (`raw_body`) has no escapes and no interpolation; it ends at the
-first `"`.
+`r'…'` (`raw_body`) has no escapes and no interpolation; it ends at the
+first `'`.
 
 ## 3.4 The pending NEWLINE and pipe continuation
 
@@ -230,7 +233,7 @@ newlines and indentation are ignored completely:
 
 | Code | Message | Where in `lexer.rs` |
 |------|---------|---------------------|
-| E0001 | unexpected character `$` | `token`, last arm |
+| E0001 | unexpected character `$`; a string in double quotes | `token`, last arm; `double_quoted` |
 | E0002 | integer literal is out of range | `out_of_range` |
 | E0003 | unindent does not match any outer level | `line_start` |
 | E0004 | unterminated string | `unterminated` |
@@ -261,7 +264,7 @@ tests in `lexer.rs` store two such dumps:
 | new operator, e.g. `+=` | 1. add `PlusEq` to `TokenKind` and its spelling in `Display` (`token.rs`); 2. in `Lexer::token`, add `'+' if two(self, "+=") => (TokenKind::PlusEq, 2),` **above** `'+' => …`; 3. add it to the `operators_maximal_munch` snapshot test |
 | new keyword | `Keyword` + `lookup` + `as_str` in `token.rs` (nothing in the lexer) |
 | new escape sequence | `Lexer::escape` (and `value::quote` in the VM, which writes strings back) |
-| triple-quoted strings (S12, later) | `Lexer::string` (detect `"""`), `string_body` (allow newlines) |
+| triple-quoted strings (S12, later) | `Lexer::string` (detect `'''`), `string_body` (allow newlines) |
 | allow tabs | `Lexer::line_start` |
 
 ## 3.8 Exercises

@@ -1,0 +1,11 @@
+error[R0204]: parameter xs of head: expected list[int], got int (5)
+   ╭─[ start_order.vl:3:9 ]
+   │
+ 3 │ fn head(xs: list[int]) -> int = first
+   │         ──────┬──────  
+   │               ╰──────── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: head   at start_order.vl:3:9
+     (... 1 tail call elided ...)
+  1: <main> at start_order.vl:6:7

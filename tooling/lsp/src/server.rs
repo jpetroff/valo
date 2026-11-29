@@ -53,11 +53,11 @@ use lsp_types::notification::{
     Notification as LspNotification, PublishDiagnostics,
 };
 use lsp_types::request::{
-    GotoDefinition, HoverRequest, Request as LspRequest, SignatureHelpRequest,
+    Completion, GotoDefinition, HoverRequest, Request as LspRequest, SignatureHelpRequest,
 };
 use lsp_types::{
-    GotoDefinitionResponse, HoverProviderCapability, OneOf, PublishDiagnosticsParams,
-    ServerCapabilities, SignatureHelpOptions, TextDocumentPositionParams,
+    CompletionOptions, GotoDefinitionResponse, HoverProviderCapability, OneOf,
+    PublishDiagnosticsParams, ServerCapabilities, SignatureHelpOptions, TextDocumentPositionParams,
     TextDocumentSyncCapability, TextDocumentSyncKind, Uri,
 };
 use valo_compiler::check_program;
@@ -89,6 +89,8 @@ pub fn capabilities() -> ServerCapabilities {
             trigger_characters: Some(vec!["(".into(), ",".into(), "=".into()]),
             ..Default::default()
         }),
+        // Keyword arguments only, so far.
+        completion_provider: Some(CompletionOptions::default()),
         ..Default::default()
     }
 }
@@ -155,6 +157,9 @@ impl Server {
                 .and_then(serde_json::to_value),
             SignatureHelpRequest::METHOD => self
                 .at_cursor(req.params, |a, text, at| a.signature_help(text, at))
+                .and_then(serde_json::to_value),
+            Completion::METHOD => self
+                .at_cursor(req.params, |a, text, at| a.completion(text, at))
                 .and_then(serde_json::to_value),
             method => {
                 let resp = Response::new_err(

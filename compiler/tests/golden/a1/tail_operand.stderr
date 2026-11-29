@@ -1,0 +1,11 @@
+error[E0801]: `fact` is `@tail`, but this call is not the last thing it does
+   ╭─[ tail_operand.vl:4:15 ]
+   │
+ 4 │     else: n * fact(n - 1)
+   │           ─┬─ ─────┬─────  
+   │            ╰─────────────── by this operation
+   │                    │       
+   │                    ╰─────── its result is still needed
+   │ 
+   │ Help: carry the rest in an accumulator: `@acc(r = 1)`, then `fact(n - 1, r=…)`
+───╯

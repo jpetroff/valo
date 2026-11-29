@@ -15,7 +15,7 @@ error[E0403]: `dict` needs type arguments, e.g. dict[str, int]
 error[E0402]: unknown type `strr`
    ╭─[ ann_count.vl:3:14 ]
    │
- 3 │ let c: (int, strr) = (1, "a")
+ 3 │ let c: (int, strr) = (1, 'a')
    │              ──┬─  
    │                ╰─── not a type
    │ 

@@ -7,7 +7,7 @@ list
 ints []
 none
 result ok(1)
-result err("e")
+result err('e')
 other
 fn 2
 str or unit

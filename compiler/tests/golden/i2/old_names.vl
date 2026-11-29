@@ -1,2 +1,2 @@
-print(parse_int("1"))
-print(parse_float("1"))
+print(parse_int('1'))
+print(parse_float('1'))

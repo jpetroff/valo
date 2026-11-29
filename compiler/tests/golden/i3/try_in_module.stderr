@@ -1,7 +1,7 @@
-error[R0601]: unhandled err: "bad port 8o"
+error[R0601]: unhandled err: 'bad port 8o'
    ╭─[ cfg.vl:6:16 ]
    │
- 6 │ pub let port = load("8o")?
+ 6 │ pub let port = load('8o')?
    │                ─────┬─────  
    │                     ╰─────── err not handled
 ───╯

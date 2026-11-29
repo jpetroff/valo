@@ -22,7 +22,9 @@
 //!     ::Def(TypeDef)                     `def name as type`, or indented fields (C1)
 //! TypeDef { id, name, body: DefBody::{Alias(TypeExpr), Record(Vec<Param>), Class(Param)},
 //!           methods: Vec<FnDef>, span, public }
-//! FnDef { id, name, type_params, params: Vec<Param>, ret, body: Expr, span, public }
+//! FnDef { id, name, type_params, params: Vec<Param>, ret, body: Expr, span, public,
+//!         tail: Option<Span>,            `@tail` above it (S31)
+//!         accs: Vec<Param> }             `@acc(a = 0)` above it (S31)
 //! Param { id, name, span, ann: Option<TypeExpr>, default: Option<Expr> }
 //! Expr { id: NodeId, span: Span, kind: ExprKind }
 //! ExprKind::Int(i64) | Float(f64) | Bool(bool) | Unit
@@ -42,8 +44,8 @@
 //!         ::Pipe { lhs, rhs }                        `x |> f(a)`; rewritten to a
 //!                                                    `Call` by `desugar.rs`
 //!         ::Lambda(Lambda{params, body, origin})     `x => e`, `(a, b) => e` (M6)
-//!         ::Str(String)                              `"text"` (M7)
-//!         ::Interp(Vec<StrPart>)                     `"a {x} b"`: Text / Expr parts (M7)
+//!         ::Str(String)                              `'text'` (M7)
+//!         ::Interp(Vec<StrPart>)                     `'a {x} b'`: Text / Expr parts (M7)
 //!         ::None | Try(expr)                         `none`, postfix `e?` (M7)
 //!         ::List(Vec<Expr>) | Index { base, index }  `[a, b]`, `xs[i]` (M8)
 //!         ::In { item, coll, negated }               `x in xs`, `x not in xs` (M8)
@@ -78,6 +80,7 @@
 use std::fmt::{self, Write as _};
 
 use crate::span::Span;
+use valo_vm::value::quote;
 
 /// Unique id of an AST node within one program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -267,6 +270,13 @@ pub struct FnDef {
     /// Span of `overload` (O1, S29): a further member of the family of the
     /// `fn` of this name.
     pub overload: Option<Span>,
+    /// Span of the decorator `@tail` (S31): every own call must be a tail call.
+    pub tail: Option<Span>,
+    /// The accumulators (S31): private values that only the fn reads and sets.
+    /// The start value is in `default`.
+    pub accs: Vec<Param>,
+    /// Span of the decorator `@acc`.
+    pub acc_span: Option<Span>,
     /// Without a body (only in the files of `std/`): declares a function
     /// written in Rust. `body` is a placeholder.
     pub native: bool,
@@ -322,6 +332,18 @@ pub enum Arg {
         /// The record.
         value: Expr,
     },
+}
+
+impl Arg {
+    /// Its value; a placeholder has none.
+    pub fn value(&self) -> Option<&Expr> {
+        match self {
+            Arg::Positional(x) | Arg::Keyword { value: x, .. } | Arg::Spread { value: x, .. } => {
+                Some(x)
+            }
+            Arg::Placeholder(_) => None,
+        }
+    }
 }
 
 /// An anonymous function (S3). The enclosing `Expr`'s id keys the
@@ -491,7 +513,7 @@ pub enum PatternKind {
     Wild,
     /// `n`: any value, bound to a new name (never compared with an old one).
     Bind(String),
-    /// A value of the same type that is equal: `1`, `-2.5`, `"a"`, `true`,
+    /// A value of the same type that is equal: `1`, `-2.5`, `'a'`, `true`,
     /// `none`, `()`.
     Literal(Expr),
     /// `n: int`, `_: int | none`: a value of that type.
@@ -526,7 +548,7 @@ impl fmt::Display for Pattern {
 }
 
 impl fmt::Display for Match {
-    /// `(match x (arm 1 "one") (arm n (if (> n 1)) "more"))`.
+    /// `(match x (arm 1 'one') (arm n (if (> n 1)) 'more'))`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(if self.clauses { "(clauses" } else { "(match" })?;
         for s in &self.subjects {
@@ -644,7 +666,7 @@ pub enum ExprKind {
     /// Postfix `e?` (S10, M7): the value inside an `ok`, or return the
     /// `err` from the enclosing fn or lambda.
     Try(Box<Expr>),
-    /// An interpolated string `"a {x} b"` (S12, M7): text and expressions
+    /// An interpolated string `'a {x} b'` (S12, M7): text and expressions
     /// in order; each expression is converted to text when it runs.
     Interp(Vec<StrPart>),
     /// `lhs |> rhs` (S1). Only the parser produces it; `desugar.rs`
@@ -827,6 +849,101 @@ impl BinOp {
     }
 }
 
+impl Expr {
+    /// Call `f` for the expressions directly inside. Lambdas and local fns are
+    /// left out: their code belongs to another function.
+    pub fn children(&self, f: &mut dyn FnMut(&Expr)) {
+        match &self.kind {
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Unit
+            | ExprKind::Name(_)
+            | ExprKind::Path(_)
+            | ExprKind::Str(_)
+            | ExprKind::None
+            | ExprKind::Lambda(_)
+            | ExprKind::Builtin(_) => {}
+            ExprKind::Unary { operand: x, .. }
+            | ExprKind::Not(x)
+            | ExprKind::Assert(x)
+            | ExprKind::Try(x)
+            | ExprKind::Field { base: x, .. } => f(x),
+            ExprKind::Binary { lhs: a, rhs: b, .. }
+            | ExprKind::Logic { lhs: a, rhs: b, .. }
+            | ExprKind::Pipe { lhs: a, rhs: b, .. }
+            | ExprKind::Index { base: a, index: b }
+            | ExprKind::In {
+                item: a, coll: b, ..
+            } => {
+                f(a);
+                f(b);
+            }
+            ExprKind::Compare { first, rest } => {
+                f(first);
+                rest.iter().for_each(|l| f(&l.rhs));
+            }
+            ExprKind::If {
+                cond,
+                then_br,
+                else_br,
+            } => {
+                f(cond);
+                f(then_br);
+                f(else_br);
+            }
+            ExprKind::Match(m) => {
+                m.subjects.iter().for_each(&mut *f);
+                for arm in &m.arms {
+                    arm.guard.iter().for_each(&mut *f);
+                    f(&arm.body);
+                }
+            }
+            ExprKind::Block(items) => {
+                for item in items {
+                    match item {
+                        Item::Expr(x) => f(x),
+                        Item::Let(b) => f(&b.init),
+                        Item::Fn(_) | Item::Def(_) => {}
+                    }
+                }
+            }
+            ExprKind::Call { callee, args, .. } => {
+                f(callee);
+                args.iter().filter_map(Arg::value).for_each(f);
+            }
+            ExprKind::MethodCall { recv, args, .. } => {
+                f(recv);
+                args.iter().filter_map(Arg::value).for_each(f);
+            }
+            ExprKind::Interp(parts) => {
+                for p in parts {
+                    if let StrPart::Expr(x) = p {
+                        f(x);
+                    }
+                }
+            }
+            ExprKind::List(items) | ExprKind::Tuple(items) => items.iter().for_each(f),
+            ExprKind::Dict(entries) => {
+                for (k, v) in entries {
+                    f(k);
+                    f(v);
+                }
+            }
+            ExprKind::Comprehension { key, elem, clauses } => {
+                key.iter().for_each(|k| f(k));
+                f(elem);
+                for c in clauses {
+                    match c {
+                        Clause::For { iter, .. } => f(iter),
+                        Clause::If(x) => f(x),
+                    }
+                }
+            }
+        }
+    }
+}
+
 impl fmt::Display for Expr {
     /// S-expression form used by `--dump ast` and snapshots.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -870,14 +987,14 @@ impl fmt::Display for Expr {
                 f.write_str(")")
             }
             ExprKind::Pipe { lhs, rhs, .. } => write!(f, "(|> {lhs} {rhs})"),
-            ExprKind::Str(text) => write!(f, "{text:?}"),
+            ExprKind::Str(text) => f.write_str(&quote(text)),
             ExprKind::None => f.write_str("none"),
             ExprKind::Try(e) => write!(f, "(? {e})"),
             ExprKind::Interp(parts) => {
                 f.write_str("(interp")?;
                 for p in parts {
                     match p {
-                        StrPart::Text(t) => write!(f, " {t:?}")?,
+                        StrPart::Text(t) => write!(f, " {}", quote(t))?,
                         StrPart::Expr(e) => write!(f, " {e}")?,
                     }
                 }
@@ -1058,8 +1175,19 @@ impl fmt::Display for Param {
 }
 
 impl fmt::Display for FnDef {
-    /// `(fn name [T] ((x : int)) -> int body)`.
+    /// `(fn name [T] ((x : int)) -> int body)`; `(@tail (fn …))`,
+    /// `(@acc ((a = 0)) (fn …))`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if !self.accs.is_empty() {
+            f.write_str("(@acc (")?;
+            for (i, p) in self.accs.iter().enumerate() {
+                write!(f, "{}{p}", if i > 0 { " " } else { "" })?;
+            }
+            f.write_str(") ")?;
+        }
+        if self.tail.is_some() {
+            f.write_str("(@tail ")?;
+        }
         if self.overload.is_some() {
             f.write_str("(overload ")?;
         }
@@ -1080,7 +1208,10 @@ impl fmt::Display for FnDef {
             write!(f, " -> {r}")?;
         }
         write!(f, " {})", self.body)?;
-        if self.overload.is_some() {
+        for _ in [self.overload, self.tail, self.acc_span]
+            .into_iter()
+            .flatten()
+        {
             f.write_str(")")?;
         }
         Ok(())

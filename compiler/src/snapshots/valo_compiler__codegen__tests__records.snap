@@ -1,13 +1,13 @@
 ---
 source: compiler/src/codegen.rs
-expression: "disasm(\"def disk as\\n    host: str\\n    mount: any = \\\"/\\\"\\n    used: size\\ndef size as int\\n\\\n             let d = disk(used=1, host=\\\"nas\\\")\\ndisk(**d, used=2)\")"
+expression: "disasm(\"def disk as\\n    host: str\\n    mount: any = '/'\\n    used: size\\ndef size as int\\n\\\n             let d = disk(used=1, host='nas')\\ndisk(**d, used=2)\")"
 ---
 function <main> arity=0 regs=5 consts=3 protos=1   ; t.vl:1:1
   0000  [1:5]   CLOSURE   0 0      ; <fn disk/3>
   0001  [1:5]   SETGLOBAL 0 53     ; disk
   0002  [6:9]   GETGLOBAL 0 53     ; disk
   0003  [6:19]  LOADI     3 1
-  0004  [6:27]  LOADK     1 0      ; "nas"
+  0004  [6:27]  LOADK     1 0      ; 'nas'
   0005  [6:9]   LOADMISSING 2
   0006  [6:9]   CALL      0 3
   0007  [6:5]   SETGLOBAL 0 54     ; d
@@ -16,26 +16,26 @@ function <main> arity=0 regs=5 consts=3 protos=1   ; t.vl:1:1
   0010  [7:6]   CHECKTYPE 4 0      ; `**` in disk(…): disk
   0011  [7:16]  LOADI     3 2
   0012  [7:6]   MOVE      1 4
-  0013  [7:6]   GETFIELD  1 1      ; "host"
+  0013  [7:6]   GETFIELD  1 1      ; 'host'
   0014  [7:6]   MOVE      2 4
-  0015  [7:6]   GETFIELD  2 2      ; "mount"
+  0015  [7:6]   GETFIELD  2 2      ; 'mount'
   0016  [7:1]   CALL      0 3
   0017  [7:1]   TRY       0 0 1
   0018  [7:18]  LOADUNIT  0
   0019  [7:18]  RETURN    0
 constants:
-  0  str "nas"
-  1  str "host"
-  2  str "mount"
+  0  str 'nas'
+  1  str 'host'
+  2  str 'mount'
   function disk arity=3 regs=4 consts=1 protos=0   ; t.vl:1:5
     0000  [3:5]   JMPIFSET  1 1      ; to 2 if passed
-    0001  [3:18]  LOADK     1 0      ; "/"
+    0001  [3:18]  LOADK     1 0      ; '/'
     0002  [2:5]   CHECKTYPE 0 0      ; field host of disk: str
     0003  [4:5]   CHECKTYPE 2 1      ; field used of disk: size
     0004  [1:5]   NEWOBJ    3 0      ; disk
     0005  [1:5]   RETURN    3
   constants:
-    0  str "/"
+    0  str '/'
   locals:
     R0   host       pc 0000..0006
     R1   mount      pc 0000..0006

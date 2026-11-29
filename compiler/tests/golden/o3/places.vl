@@ -10,5 +10,5 @@ print(tree::depth([1, [2, [3]], []]))
 fn pick[T](first: bool, a: T, b: T) -> T
     | true, a, _ ~> a
     | false, _, b ~> b
-print(pick(true, "x", "y"))
+print(pick(true, 'x', 'y'))
 print(pick(false, 1, 2))

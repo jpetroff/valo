@@ -1,0 +1,89 @@
+error[E0804]: `@acc` without accumulators
+   ╭─[ malformed.vl:1:1 ]
+   │
+ 1 │ @acc
+   │ ──┬─  
+   │   ╰─── nothing is declared here
+   │ 
+   │ Help: write `@acc(name = start)`
+───╯
+error[E0804]: `@acc` without accumulators
+   ╭─[ malformed.vl:4:1 ]
+   │
+ 4 │ @acc()
+   │ ───┬──  
+   │    ╰──── nothing is declared here
+   │ 
+   │ Help: write `@acc(name = start)`
+───╯
+error[E0804]: accumulator `x` has no start value
+   ╭─[ malformed.vl:7:6 ]
+   │
+ 7 │ @acc(x)
+   │      ┬  
+   │      ╰── no `= …` after it
+   │ 
+   │ Help: the start value is what `x` is on every call from outside: `x = …`
+───╯
+error[E0804]: accumulator `x` has no start value
+    ╭─[ malformed.vl:10:6 ]
+    │
+ 10 │ @acc(x: int, y = 1)
+    │      ┬  
+    │      ╰── no `= …` after it
+    │ 
+    │ Help: the start value is what `x` is on every call from outside: `x = …`
+────╯
+error[E0804]: an accumulator needs a name
+    ╭─[ malformed.vl:13:6 ]
+    │
+ 13 │ @acc(_ = 1)
+    │      ┬  
+    │      ╰── `_` cannot be read or set
+────╯
+error[E0803]: `@acc` is given twice
+    ╭─[ malformed.vl:18:1 ]
+    │
+ 18 │ @acc(y = 1)
+    │ ──┬─  
+    │   ╰─── second time
+    │
+    ├─[ malformed.vl:18:1 ]
+    │
+ 16 │ @acc(x = 1)
+    │ ──┬─  
+    │   ╰─── first time
+────╯
+error[E0804]: expected an accumulator, found integer `1`
+    ╭─[ malformed.vl:21:6 ]
+    │
+ 21 │ @acc(1)
+    │      ┬  
+    │      ╰── expected `name = start` here
+────╯
+error[E0101]: expected `,` or `)`, found name `y`
+    ╭─[ malformed.vl:24:12 ]
+    │
+ 24 │ @acc(x = 1 y = 2)
+    │            ┬  
+    │            ╰── expected `,` or `)` here
+────╯
+error[E0803]: `@acc` does not stand above a fn
+    ╭─[ malformed.vl:27:1 ]
+    │
+ 27 │ @acc(x = 1)
+    │ ──┬─  
+    │   ╰─── only a `fn` can have this decorator
+ 28 │ let i = 1
+    │     ┬  
+    │     ╰── this is a `let`
+────╯
+error[E0803]: there is no decorator `@ac`
+    ╭─[ malformed.vl:30:1 ]
+    │
+ 30 │ @ac(x = 1)
+    │ ─┬─  
+    │  ╰─── unknown
+    │ 
+    │ Help: did you mean `@acc`?
+────╯

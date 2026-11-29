@@ -1,7 +1,7 @@
-error[R0204]: return value of read_port: expected int, got result (err("bad port"))
+error[R0204]: return value of read_port: expected int, got result (err('bad port'))
    ╭─[ result_declared_plain.vl:3:23 ]
    │
- 3 │     if n == none then err("bad port") else n
+ 3 │     if n == none then err('bad port') else n
    │                       ───────┬───────  
    │                              ╰───────── does not match the annotation
 ───╯

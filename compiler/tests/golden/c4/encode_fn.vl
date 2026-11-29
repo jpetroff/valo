@@ -1,4 +1,4 @@
 import json
 def disk as
     host: str
-print(json::encode({"a": [1, disk(host="nas")]}))
+print(json::encode({'a': [1, disk(host='nas')]}))

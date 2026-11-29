@@ -1,0 +1,79 @@
+---
+source: compiler/src/codegen.rs
+expression: "disasm(\"@acc(i = 0, out: list[int] = [])\\nfn f(xs: list[int]) -> list[int]\\n    \\\n             if i == len(xs): out\\n    else: f(xs, i=i + 1, out=out->append(xs[i]))\\n\\\n             fn g(a: any, b: any) -> any\\n    | 0, _ ~> b\\n    | x, y ~> g(() => a, [b, y])\\nf([])\")"
+---
+function <main> arity=0 regs=2 consts=0 protos=2   ; t.vl:1:1
+  0000  [2:4]   CLOSURE   0 0      ; <fn f/1>
+  0001  [2:4]   SETGLOBAL 0 53     ; f
+  0002  [5:4]   CLOSURE   0 1      ; <fn g/2>
+  0003  [5:4]   SETGLOBAL 0 54     ; g
+  0004  [8:1]   GETGLOBAL 0 53     ; f
+  0005  [8:3]   NEWLIST   1 2 0
+  0006  [8:1]   CALL      0 1
+  0007  [8:1]   TRY       0 0 1
+  0008  [8:6]   LOADUNIT  0
+  0009  [8:6]   RETURN    0
+constants: (none)
+  function f arity=1 accs=2 regs=10 consts=0 protos=0 -> list[int]   ; t.vl:2:4
+    0000  [2:6]   CHECKTYPE 0 0      ; parameter xs of f: list[int]
+    0001  [1:6]   JMPIFSET  1 1      ; to 3 if passed
+    0002  [1:10]  LOADI     1 0
+    0003  [1:13]  JMPIFSET  2 1      ; to 5 if passed
+    0004  [1:30]  NEWLIST   2 3 0
+    0005  [1:13]  CHECKTYPE 2 1      ; accumulator out of f: list[int]
+    0006  [3:8]   MOVE      3 1
+    0007  [3:13]  GETGLOBAL 4 18     ; len
+    0008  [3:17]  MOVE      5 0
+    0009  [3:13]  CALL      4 1
+    0010  [3:8]   EQ        3 3 4
+    0011  [3:8]   TEST      3 0
+    0012  [3:8]   JMP       2        ; to 15
+    0013  [3:22]  MOVE      3 2
+    0014  [3:5]   JMP       13       ; to 28
+    0015  [4:13]  MOVE      4 0
+    0016  [4:19]  MOVE      5 1
+    0017  [4:23]  LOADI     7 1
+    0018  [4:19]  ADD       5 5 7
+    0019  [4:30]  TAKE      7 2
+    0020  [4:30]  GETGLOBAL 6 27     ; list->append
+    0021  [4:42]  MOVE      8 0
+    0022  [4:45]  MOVE      9 1
+    0023  [4:42]  INDEX     8 8 9
+    0024  [4:30]  CALL      6 2
+    0025  [4:30]  CHECKTYPE 6 1      ; accumulator out of f: list[int]
+    0026  [4:11]  LOOP      4 3
+    0027  [4:11]  JMP       -22      ; to 6
+    0028  [3:5]   RETURN    3
+  constants: (none)
+  locals:
+    R0   xs         pc 0000..0029
+    R1   i          pc 0000..0029
+    R2   out        pc 0000..0029
+  function g arity=2 regs=7 consts=0 protos=1   ; t.vl:5:4
+    0000  [6:7]   ISTYPE    0 0      ; pattern: int
+    0001  [6:7]   JMP       6        ; to 8
+    0002  [6:7]   LOADI     3 0
+    0003  [6:7]   EQ        3 0 3
+    0004  [6:7]   TEST      3 0
+    0005  [6:7]   JMP       2        ; to 8
+    0006  [6:15]  MOVE      2 1
+    0007  [6:5]   JMP       6        ; to 14
+    0008  [7:17]  CLOSURE   3 0      ; <fn <lambda@7:17>/0>
+    0009  [7:27]  MOVE      5 1
+    0010  [7:30]  MOVE      6 1
+    0011  [7:26]  NEWLIST   4 5 2
+    0012  [7:15]  LOOP      3 2
+    0013  [7:15]  JMP       -14      ; to 0
+    0014  [6:5]   RETURN    2
+  constants: (none)
+  locals:
+    R0   a          pc 0000..0015
+    R1   b          pc 0000..0015
+    R0   x          pc 0008..0014
+    R1   y          pc 0008..0014
+    function <lambda@7:17> arity=0 regs=1 consts=0 upvals=1 protos=0   ; t.vl:7:17
+      0000  [7:23]  GETUPVAL  0 0      ; a
+      0001  [7:23]  RETURN    0
+    constants: (none)
+    upvals:
+      0   a          <- R0

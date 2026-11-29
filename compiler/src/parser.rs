@@ -77,6 +77,7 @@
 //! | change `fn` definitions / bodies            | `fn_def`, `params`, `colon_after_fn_header`, `missing_fn_body` |
 //! | change type definitions (S8)                | `type_def`, `members`, `field`, `method`              |
 //! | change imports (S26)                        | `import`, `import_path`, `late_import`                |
+//! | add a decorator                             | `Parser::decorators` (S31)                   |
 //! | add statements                              | `Parser::item` (dispatch on the first token; see `let_binding`) |
 //! | change type annotation syntax               | `type_expr`, `type_result`, `type_union`, `type_primary` |
 //! | add a construct with an indented body       | call `branch` (or `block`) after its `:`              |
@@ -86,7 +87,8 @@
 //! Syntax error codes: E0101 unexpected token, E0102 `if` without `else`,
 //! E0103 unclosed `(`, E0104 block ends with a `let`/`fn`, E0105 nesting too
 //! deep, E0410 missing parameter or return annotation (S13), E0423 required
-//! parameter after a defaulted one (S19), E0009 construct not supported yet.
+//! parameter after a defaulted one (S19), E0803 and E0804 decorators
+//! (S31), E0009 construct not supported yet.
 //!
 //! ## Rust features used here (see `docs/01-rust-primer.md`)
 //!
@@ -105,6 +107,7 @@ use crate::ast::{
 use crate::diagnostic::Diagnostic;
 use crate::span::Span;
 use crate::token::{Keyword, Token, TokenKind};
+use valo_vm::suggest::suggest;
 
 /// Binding power of prefix `-`: binds tighter than `*`, looser than `**`.
 const PREFIX_NEG_BP: u8 = 30;
@@ -230,6 +233,20 @@ fn not_a_method_operator(t: &Token, method: bool) -> Option<Diagnostic> {
 /// Marker: a diagnostic was recorded; the caller should recover.
 // RUST: a struct with no fields carries no data; it only says "failed".
 struct Failed;
+
+/// The decorators above a fn (S31).
+#[derive(Default)]
+struct Decorators {
+    /// The first one: its name and span.
+    first: Option<(String, Span)>,
+    /// `@tail`.
+    tail: Option<Span>,
+    /// `@acc` and its accumulators.
+    acc: Option<(Span, Vec<Param>)>,
+}
+
+/// Help of E0803.
+const DECORATORS: &str = "the decorators are `@acc(name = start)` and `@tail`";
 
 /// What every arm of a `match`, or every clause of a fn, must look like.
 struct ArmShape<'n> {
@@ -530,6 +547,16 @@ impl Parser<'_> {
     ///
     /// EXTEND: look at the first token here to dispatch to `test`, …
     fn item(&mut self, top_level: bool) -> PResult<Item> {
+        let decorators = self.decorators()?;
+        if decorators.first.is_some()
+            && matches!(
+                self.peek().kind,
+                TokenKind::Kw(Keyword::Import | Keyword::From)
+            )
+        {
+            self.misplaced(&decorators, self.peek().span, "this is an import");
+            return Err(Failed);
+        }
         let public = match self.peek().kind {
             TokenKind::Kw(Keyword::Pub) => Some(self.bump().span),
             _ => None,
@@ -608,8 +635,269 @@ impl Parser<'_> {
             Item::Def(d) => d.public = public.is_some(),
             Item::Expr(_) => {}
         }
+        self.decorate(decorators, &mut item);
         self.end_of_line()?;
         Ok(item)
+    }
+
+    /// The decorators of a fn (S31): `('@' NAME args? NEWLINE)*`. The next
+    /// token is then what they stand above.
+    fn decorators(&mut self) -> PResult<Decorators> {
+        let mut out = Decorators::default();
+        while self.peek().kind == TokenKind::At {
+            let at = self.bump().span;
+            let t = self.peek().clone();
+            let TokenKind::Ident(name) = t.kind else {
+                return Err(self.error(
+                    Diagnostic::new(
+                        "E0803",
+                        format!(
+                            "expected a decorator after `@`, found {}",
+                            t.kind.describe()
+                        ),
+                        at,
+                    )
+                    .label("no name here")
+                    .help(DECORATORS),
+                ));
+            };
+            self.bump();
+            let span = at.to(t.span);
+            out.first.get_or_insert((name.clone(), span));
+            match name.as_str() {
+                "tail" => self.tail_decorator(&mut out, span),
+                "acc" => self.acc_decorator(&mut out, span)?,
+                _ => {
+                    let d =
+                        Diagnostic::new("E0803", format!("there is no decorator `@{name}`"), span)
+                            .label("unknown");
+                    self.diags.push(match suggest(&name, &["acc", "tail"]) {
+                        Some(s) => d.help(format!("did you mean `@{s}`?")),
+                        None => d.help(DECORATORS),
+                    });
+                    self.skip_args();
+                }
+            }
+            match self.peek().kind {
+                TokenKind::Newline => {
+                    self.bump();
+                }
+                TokenKind::Eof => {}
+                _ => {
+                    self.diags.push(
+                        Diagnostic::new(
+                            "E0803",
+                            format!("`@{name}` needs a line of its own"),
+                            self.peek().span,
+                        )
+                        .label("this starts on the same line")
+                        .with(span, "the decorator"),
+                    );
+                    // Most likely the fn itself.
+                    break;
+                }
+            }
+            match self.peek().kind {
+                TokenKind::Indent => {
+                    let d = Diagnostic::new(
+                        "E0803",
+                        format!("`@{name}` is indented less than the line below it"),
+                        span,
+                    )
+                    .label("this decorator")
+                    .help("a decorator has the same indentation as its fn");
+                    let failed = self.error(d);
+                    self.skip_block();
+                    return Err(failed);
+                }
+                TokenKind::Dedent | TokenKind::Eof => {
+                    let d = Diagnostic::new(
+                        "E0803",
+                        format!("`@{name}` does not stand above a fn"),
+                        span,
+                    )
+                    .label("no fn follows")
+                    .help("a decorator stands directly above its fn, with the same indentation");
+                    let failed = self.error(d);
+                    // `sync_line` must not skip the end of this block.
+                    if self.peek().kind == TokenKind::Dedent {
+                        self.pos -= 1;
+                    }
+                    return Err(failed);
+                }
+                _ => {}
+            }
+        }
+        Ok(out)
+    }
+
+    /// `@tail`, after its name.
+    fn tail_decorator(&mut self, out: &mut Decorators, span: Span) {
+        if let Some(open) = self.skip_args() {
+            self.diags.push(
+                Diagnostic::new("E0803", "`@tail` takes no arguments", open)
+                    .label("remove these")
+                    .with(span, "the decorator"),
+            );
+        }
+        if let Some(first) = out.tail {
+            self.repeated("tail", span, first);
+        } else {
+            out.tail = Some(span);
+        }
+    }
+
+    /// `@acc`, after its name: `'(' acc (',' acc)* ','? ')'`,
+    /// `acc := NAME (':' type)? '=' expr`. Not `params`: the type may be
+    /// missing, the start value may not (E0804).
+    fn acc_decorator(&mut self, out: &mut Decorators, span: Span) -> PResult<()> {
+        let mut accs = Vec::new();
+        let mut close = span;
+        let mut empty = true;
+        if self.peek().kind == TokenKind::LParen {
+            self.bump();
+            while self.peek().kind != TokenKind::RParen {
+                empty = false;
+                self.acc(&mut accs)?;
+                if self.peek().kind != TokenKind::RParen {
+                    self.expect(&TokenKind::Comma, "`,` or `)`")?;
+                }
+            }
+            close = self.bump().span;
+        }
+        if empty {
+            self.diags.push(
+                Diagnostic::new("E0804", "`@acc` without accumulators", span.to(close))
+                    .label("nothing is declared here")
+                    .help("write `@acc(name = start)`"),
+            );
+        }
+        match &out.acc {
+            Some((first, _)) => self.repeated("acc", span, *first),
+            None => out.acc = Some((span, accs)),
+        }
+        Ok(())
+    }
+
+    /// One accumulator of `@acc`; not added if it is malformed.
+    fn acc(&mut self, accs: &mut Vec<Param>) -> PResult<()> {
+        let t = self.peek().clone();
+        let TokenKind::Ident(name) = t.kind else {
+            return Err(self.error(
+                Diagnostic::new(
+                    "E0804",
+                    format!("expected an accumulator, found {}", t.kind.describe()),
+                    t.span,
+                )
+                .label("expected `name = start` here"),
+            ));
+        };
+        self.bump();
+        let ann = if self.peek().kind == TokenKind::Colon {
+            self.bump();
+            Some(self.type_expr()?)
+        } else {
+            None
+        };
+        if self.peek().kind != TokenKind::Eq {
+            self.diags.push(
+                Diagnostic::new(
+                    "E0804",
+                    format!("accumulator `{name}` has no start value"),
+                    t.span,
+                )
+                .label("no `= …` after it")
+                .help(format!(
+                    "the start value is what `{name}` is on every call from outside: `{name} = …`"
+                )),
+            );
+            return Ok(());
+        }
+        self.bump();
+        let start = self.expr(0)?;
+        if name == "_" {
+            self.diags.push(
+                Diagnostic::new("E0804", "an accumulator needs a name", t.span)
+                    .label("`_` cannot be read or set"),
+            );
+            return Ok(());
+        }
+        accs.push(Param {
+            id: self.id(),
+            name,
+            span: t.span,
+            ann,
+            default: Some(start),
+        });
+        Ok(())
+    }
+
+    /// E0803: a decorator that the fn already has.
+    fn repeated(&mut self, name: &str, span: Span, first: Span) {
+        self.diags.push(
+            Diagnostic::new("E0803", format!("`@{name}` is given twice"), span)
+                .label("second time")
+                .with(first, "first time"),
+        );
+    }
+
+    /// Skip the parenthesised arguments of a decorator in error; returns their
+    /// span.
+    fn skip_args(&mut self) -> Option<Span> {
+        if self.peek().kind != TokenKind::LParen {
+            return None;
+        }
+        let open = self.peek().span;
+        let mut depth = 0u32;
+        loop {
+            let t = self.peek().clone();
+            match t.kind {
+                TokenKind::LParen => depth += 1,
+                TokenKind::RParen => depth -= 1,
+                TokenKind::Newline | TokenKind::Eof => return Some(open),
+                _ => {}
+            }
+            self.bump();
+            if depth == 0 {
+                return Some(open.to(t.span));
+            }
+        }
+    }
+
+    /// Give decorators to the item below them; E0803 unless that is a fn.
+    fn decorate(&mut self, decorators: Decorators, item: &mut Item) {
+        match item {
+            Item::Fn(d) => self.decorate_fn(decorators, d),
+            Item::Let(b) => self.misplaced(&decorators, b.name_span, "this is a `let`"),
+            Item::Def(d) => self.misplaced(&decorators, d.name_span, "this is a type"),
+            Item::Expr(e) => self.misplaced(&decorators, e.span, "this is an expression"),
+        }
+    }
+
+    fn decorate_fn(&mut self, decorators: Decorators, d: &mut FnDef) {
+        if d.native {
+            return self.misplaced(&decorators, d.name_span, "this fn is written in Rust");
+        }
+        d.tail = decorators.tail;
+        if let Some((span, accs)) = decorators.acc {
+            d.acc_span = Some(span);
+            d.accs = accs;
+        }
+    }
+
+    /// E0803: decorators above something else than a fn.
+    fn misplaced(&mut self, decorators: &Decorators, at: Span, what: &str) {
+        if let Some((name, span)) = &decorators.first {
+            self.diags.push(
+                Diagnostic::new(
+                    "E0803",
+                    format!("`@{name}` does not stand above a fn"),
+                    *span,
+                )
+                .label("only a `fn` can have this decorator")
+                .with(at, what),
+            );
+        }
     }
 
     /// `pub` together with `overload`.
@@ -854,7 +1142,7 @@ impl Parser<'_> {
                     self.bump();
                     continue;
                 }
-                TokenKind::Kw(Keyword::Fn | Keyword::Pub | Keyword::Overload) => {
+                TokenKind::At | TokenKind::Kw(Keyword::Fn | Keyword::Pub | Keyword::Overload) => {
                     match self.method(def_name, def_span) {
                         Ok(m) => {
                             methods.push(m);
@@ -883,6 +1171,14 @@ impl Parser<'_> {
     /// A method of a `def`: a `fn` that gets a hidden first parameter `self`
     /// of the defined type.
     fn method(&mut self, def_name: &str, def_span: Span) -> PResult<FnDef> {
+        let decorators = self.decorators()?;
+        if !matches!(
+            self.peek().kind,
+            TokenKind::Kw(Keyword::Fn | Keyword::Pub | Keyword::Overload)
+        ) {
+            self.misplaced(&decorators, self.peek().span, "this is not a `fn`");
+            return Err(Failed);
+        }
         while self.peek().kind != TokenKind::Kw(Keyword::Fn) {
             let t = self.bump();
             let d = match t.kind {
@@ -935,6 +1231,7 @@ impl Parser<'_> {
             default: None,
         };
         m.params.insert(0, receiver);
+        self.decorate_fn(decorators, &mut m);
         Ok(m)
     }
 
@@ -1168,6 +1465,9 @@ impl Parser<'_> {
             body,
             public: false,
             overload: None,
+            tail: None,
+            accs: Vec::new(),
+            acc_span: None,
             native,
         })
     }
@@ -1975,7 +2275,7 @@ impl Parser<'_> {
                     TokenKind::Int(n) => {
                         d.help(format!("to index a tuple or list, write `x[{n}]`"))
                     }
-                    _ => d.help("`d.name` is short for `d[\"name\"]`"),
+                    _ => d.help("`d.name` is short for `d['name']`"),
                 };
                 return Err(self.error(d));
             }
@@ -2590,7 +2890,7 @@ impl Parser<'_> {
                 return Err(self.error(
                     Diagnostic::new("E0101", "a string pattern cannot interpolate", literal.span)
                         .label("not a fixed text")
-                        .help("use a guard: `s if s == \"…\" ~> …`"),
+                        .help("use a guard: `s if s == '…' ~> …`"),
                 ));
             }
             return Ok(literal);
@@ -3185,7 +3485,7 @@ mod tests {
     #[test]
     fn strings() {
         insta::assert_snapshot!(parse_ok(
-            "\"plain\"\n\"\"\n\"{x}\"\n\"a {x + 1} b {f(\"in {y}\")}\"\nr\"{raw}\" + \"s\""
+            "'plain'\n''\n'{x}'\n'a {x + 1} b {f('in {y}')}'\nr'{raw}' + 's'"
         ));
     }
 
@@ -3298,20 +3598,46 @@ mod tests {
     }
 
     #[test]
+    fn decorators() {
+        assert_eq!(
+            parse_ok(
+                "@tail\n\n# c\npub fn f() -> int = 1\ndef a as int\n    @tail\n    fn m() -> int = 1\n\
+                 fn g() -> int\n    @tail\n    fn h() -> int = 1\n    h()"
+            ),
+            "(pub (@tail (fn f () -> int 1)))\n(def a (class int) (@tail (fn m ((self : a)) -> int 1)))\n\
+             (fn g () -> int (block (@tail (fn h () -> int 1)) (expr (call h))))\n"
+        );
+        assert_eq!(
+            parse_ok("@tail\n@acc(a = 0,\n     b: list[int] = [a],)\nfn f() -> int = a"),
+            "(@acc ((a = 0) (b : (list int) = (list a))) (@tail (fn f () -> int a)))\n"
+        );
+        for (src, codes) in [
+            ("@tail", &["E0803"][..]),
+            ("@", &["E0803"]),
+            ("@tail\nimport fs", &["E0803"]),
+            ("@tail(\n  1)\nfn f() -> int = 1 +", &["E0803", "E0101"]),
+            ("@foo(1\nfn f() -> int = 1", &["E0803", "E0803"]),
+            ("if true:\n    @tail\nelse: 1\n1 +", &["E0803", "E0101"]),
+        ] {
+            assert_eq!(parse_codes(src), codes, "{src}");
+        }
+    }
+
+    #[test]
     fn tuples_dicts_and_fields() {
         assert_eq!(
             parse_ok(
-                "(1,)\n(1, (2))\n((a, b) => a, c)\n{}\n{\"a\": 1, k: {},}\n{k: v for k in ks if k}"
+                "(1,)\n(1, (2))\n((a, b) => a, c)\n{}\n{'a': 1, k: {},}\n{k: v for k in ks if k}"
             ),
             "(expr (tuple 1))\n(expr (tuple 1 2))\n(expr (tuple (lambda ((a) (b)) a) c))\n\
-             (expr (dict))\n(expr (dict \"a\": 1 k: (dict)))\n\
+             (expr (dict))\n(expr (dict 'a': 1 k: (dict)))\n\
              (expr (dict-comp k: v (for k ks) (if k)))\n"
         );
         assert_eq!(
-            parse_ok("a.b.match[0].c(1).d?\n-a.b\nx |> a.f(1)\n\"{a.b}{{}}{{1: \"}\"}}\""),
+            parse_ok("a.b.match[0].c(1).d?\n-a.b\nx |> a.f(1)\n'{a.b}{{}}{{1: '}'}}'"),
             "(expr (? (. (call (. (index (. (. a b) match) 0) c) 1) d)))\n(expr (neg (. a b)))\n\
              (expr (|> x (call (. a f) 1)))\n\
-             (expr (interp (. a b) (dict) (dict 1: \"}\")))\n"
+             (expr (interp (. a b) (dict) (dict 1: '\\}')))\n"
         );
         assert_eq!(parse_codes("{1: 2"), ["E0103"]);
         assert_eq!(parse_codes("{1"), ["E0103"]);
@@ -3321,7 +3647,7 @@ mod tests {
         assert_eq!(parse_codes("(1, 2]"), ["E0101"]);
         assert_eq!(parse_codes("(,)"), ["E0101"]);
         assert_eq!(parse_codes("x."), ["E0101"]);
-        assert_eq!(parse_codes("x.\"a\""), ["E0101"]);
+        assert_eq!(parse_codes("x.'a'"), ["E0101"]);
     }
 
     #[test]

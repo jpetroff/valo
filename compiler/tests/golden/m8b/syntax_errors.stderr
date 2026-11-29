@@ -12,7 +12,7 @@ error[E0101]: expected `:` after a dict key, found `,`
 error[E0101]: expected `:` after a dict key, found integer `1`
    ╭─[ syntax_errors.vl:2:14 ]
    │
- 2 │ let b = {"k" 1}
+ 2 │ let b = {'k' 1}
    │         ┬    ┬  
    │         ╰─────── in the dict starting here
    │              │  
@@ -32,7 +32,7 @@ error[E0101]: expected a key after `.`, found integer `1`
 error[E0103]: unclosed `{`
    ╭─[ syntax_errors.vl:4:9 ]
    │
- 4 │ let d = {"k": 1
+ 4 │ let d = {'k': 1
    │         ┬  
    │         ╰── opened here, never closed
 ───╯

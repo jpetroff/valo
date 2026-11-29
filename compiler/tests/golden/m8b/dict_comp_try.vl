@@ -1,2 +1,2 @@
-let xs = ["1"]
+let xs = ['1']
 print({x: int::parse(x)? for x in xs})

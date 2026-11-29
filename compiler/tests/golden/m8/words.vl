@@ -1,9 +1,9 @@
 # Count the words of a file: lines, then split on spaces.
 import fs
 
-let text = fs::read("text.txt")?
+let text = fs::read('text.txt')?
 let counts = text->lines()
-    |> filter(l => l != "")
-    |> map(l => len(l->split(" ")))
+    |> filter(l => l != '')
+    |> map(l => len(l->split(' ')))
 print(counts)
 print(reduce(counts, 0, (a, b) => a + b))

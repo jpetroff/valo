@@ -1,4 +1,4 @@
-error[R0204]: field x of point: expected int, got str ("4")
+error[R0204]: field x of point: expected int, got str ('4')
    ╭─[ field_type.vl:2:5 ]
    │
  2 │     x: int

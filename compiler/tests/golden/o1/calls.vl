@@ -3,7 +3,7 @@ overload fn add(a: float, b: float) -> float = a + b
 
 add(1)
 add(1, 2, c=3)
-add("x", 2)
+add('x', 2)
 add(none, _)
 fn f(x: int) -> int = x
 fn f(x: str) -> int = 1

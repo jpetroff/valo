@@ -1,4 +1,4 @@
-error[R0210]: no clause of f accepts (int (1), str ("two"))
+error[R0210]: no clause of f accepts (int (1), str ('two'))
    ╭─[ no_clause_two.vl:1:6 ]
    │
  1 │ fn f(a: any, b: any) -> int

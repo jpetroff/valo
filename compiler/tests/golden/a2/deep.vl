@@ -1,0 +1,16 @@
+# A million steps, in a fn, a method and a local fn.
+@acc(total = 0)
+fn sum(n: int) -> int
+    if n == 0: total
+    else: sum(n - 1, total=total + n)
+def box as
+    v: int
+    @acc(total = 0)
+    fn times(n: int) -> int = if n == 0 then total else self->times(n - 1, total=total + self.v)
+fn local(n: int) -> int
+    @acc(i = 0)
+    fn go() -> int = if i == n then i else go(i=i + 1)
+    go()
+print(sum(1000000))
+print(box(v=3)->times(1000000))
+print(local(1000000))

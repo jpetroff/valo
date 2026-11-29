@@ -1,0 +1,80 @@
+# All arguments see the old values.
+@acc(a = 1, b = 2)
+fn swap(n: int) -> (int, int)
+    if n == 0: (a, b)
+    else: swap(n - 1, a=b, b=a)
+print([swap(0), swap(1), swap(2)])
+
+# An omitted accumulator keeps its value, an omitted default does not.
+@acc(a = 0, b = 10)
+fn keeps(n: int, step: int = 1) -> (int, int, int)
+    if n == 0: (a, b, step)
+    else: keeps(n - 1, a=a + step)
+print(keeps(3, step=5))
+
+# Start values: in order, with parameters and earlier accumulators, after the
+# defaults, on every outside call and only there.
+fn say(x: any) -> any
+    print('start {x}')
+    x
+@acc(lo = say(n), hi = say(lo + k))
+fn starts(n: int, k: int = n * 10) -> (int, int)
+    if n == 0: (lo, hi)
+    else: starts(n - 1)
+print(starts(2))
+print(starts(1, k=5))
+
+# Without a type an accumulator may change it; a fn may also start over.
+@acc(x = none)
+fn retype(n: int) -> any
+    match n:
+        0 ~> x
+        1 ~> retype(0, x='one')
+        _ ~> retype(n - 1, x=n)
+print([retype(0), retype(1), retype(5)])
+@acc(seen = [])
+fn restart(n: int) -> list[int]
+    let again = restart
+    if n > 2: again(2) + restart(1, seen=[0])
+    elif n == 0: seen
+    else: restart(n - 1, seen=seen->append(n))
+print(restart(3))
+
+# Lambdas keep the value at their time; `let` may shadow.
+@acc(fs = [], i = n)
+fn escape(n: int) -> list[any]
+    if i == 0: [f() for f in fs]
+    else: escape(n, fs=fs->append(() => i), i=i - 1)
+print(escape(3))
+@acc(a = 1)
+fn shadow(n: int) -> int
+    let old = a
+    let a = 100
+    if n == 0: old + a
+    else: shadow(n - 1, a=old + 1)
+print(shadow(3))
+
+# From a local fn and a lambda, and a local fn with its own.
+fn outer(n: int) -> list[int]
+    @acc(sum = n)
+    fn add(k: int) -> int
+        if k == 0: sum
+        else:
+            let f = j => add(j, sum=sum + 1)
+            f(k - 1)
+    map(range(n), add)
+print(outer(4))
+
+# A parameter with the own name hides the fn.
+@acc(a = 1)
+fn hidden(n: int, hidden: int -> int = x => x * 10) -> int = a + hidden(n)
+print(hidden(3))
+
+# `?` in a start value leaves the fn.
+fn parsed(s: str) -> int ! err
+    match int::parse(s):
+        none ~> err('no number')
+        n ~> ok(n)
+@acc(x = parsed(s)?)
+fn twice(s: str) -> int ! err = ok(x * 2)
+print([twice('4'), twice('x')])

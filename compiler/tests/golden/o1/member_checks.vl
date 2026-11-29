@@ -2,6 +2,6 @@
 # then checks its elements.
 fn f(x: list[int]) -> int = len(x)
 overload fn f(x: str) -> int = 0
-let xs = [1, "a"]
+let xs = [1, 'a']
 print(f([1, 2]))
 print(f(xs))

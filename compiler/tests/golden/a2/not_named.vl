@@ -1,0 +1,27 @@
+@acc(a = 0, b = 1)
+fn naive(n: int) -> int = if n < 2 then n else naive(n - 1) + naive(n - 2, b=1)
+
+@acc(depth = 0)
+fn in_lambda(n: int) -> list[any] = map(range(n), k => in_lambda(k))
+
+@acc(depth = 0)
+fn partial(n: int) -> (int -> any) = partial(_)
+
+@acc(a = 0)
+fn start(n: int, k: int = start(0)) -> int = k
+
+@acc(a = 0, b = 1, c = 2)
+fn arg(n: int) -> int = if n == 0 then a else arg(arg(n - 1, a=1))
+
+@acc(r = 1)
+fn tried(n: int) -> int ! err = if n == 0 then ok(r) else tried(n - 1)?
+
+def t as
+    x: int
+    @acc(sum = 0)
+    fn m(o: t) -> int = 1 + o->m(self)
+
+# `@tail` says it already.
+@tail
+@acc(r = 1)
+fn fact(n: int) -> int = if n == 0 then r else n * fact(n - 1)

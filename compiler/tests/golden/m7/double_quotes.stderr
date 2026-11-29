@@ -1,0 +1,18 @@
+error[E0001]: unexpected character `"`
+   ╭─[ double_quotes.vl:3:7 ]
+   │
+ 3 │ print("it's {name}")
+   │       ┬  
+   │       ╰── strings are written in single quotes
+   │ 
+   │ Help: write `'…'`; a `'` inside the string is `\'`
+───╯
+error[E0001]: unexpected character `"`
+   ╭─[ double_quotes.vl:4:7 ]
+   │
+ 4 │ print(r"\d" + 'a "b"')
+   │       ─┬  
+   │        ╰── strings are written in single quotes
+   │ 
+   │ Help: write `'…'`; a `'` inside the string is `\'`
+───╯

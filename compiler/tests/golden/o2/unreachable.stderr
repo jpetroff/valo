@@ -105,7 +105,7 @@ error[E0604]: this arm can never be reached
 error[E0604]: this arm can never be reached
     ╭─[ unreachable.vl:20:9 ]
     │
- 20 │         err("x") if x == none ~> 16
+ 20 │         err('x') if x == none ~> 16
     │         ────┬───  
     │             ╰───── unreachable
     │

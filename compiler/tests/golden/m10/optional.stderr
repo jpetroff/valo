@@ -1,7 +1,7 @@
-error[R0204]: binding c: expected int | none, got str ("x")
+error[R0204]: binding c: expected int | none, got str ('x')
    ╭─[ optional.vl:6:21 ]
    │
- 6 │ let c: int | none = " x "->trim()
+ 6 │ let c: int | none = ' x '->trim()
    │                     ──────┬──────  
    │                           ╰──────── does not match the annotation
 ───╯

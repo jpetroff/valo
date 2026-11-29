@@ -1,7 +1,7 @@
 import
 import ./a.vl
 import lib/a
-import "a"
+import 'a'
 import ./a as _
 import ./lib / a
 import ./lib/test

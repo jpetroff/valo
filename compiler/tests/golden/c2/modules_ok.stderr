@@ -1,11 +1,11 @@
-error[R0401]: self["zz"]: missing key "zz"
+error[R0401]: self['zz']: missing key 'zz'
    ╭─[ lib/json.vl:4:37 ]
    │
  4 │     fn sub(key: str) -> json = json(self[key])
    │                                     ────┬────  
    │                                         ╰────── no such key
 ───╯
-  help: get(d, "zz") returns none if the key is missing
+  help: get(d, 'zz') returns none if the key is missing
 stack trace (most recent call first):
   0: json->sub at lib/json.vl:4:37
   1: <main>    at modules_ok.vl:10:7

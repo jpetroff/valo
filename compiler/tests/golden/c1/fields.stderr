@@ -44,10 +44,10 @@ error[E0425]: field `x` is given twice
    │            │  
    │            ╰── second time
 ───╯
-error[E0401]: field x of point: expected int, got str ("a")
+error[E0401]: field x of point: expected int, got str ('a')
    ╭─[ fields.vl:8:9 ]
    │
- 8 │ point(x="a")
+ 8 │ point(x='a')
    │         ─┬─  
    │          ╰─── this is str
    │

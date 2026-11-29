@@ -24,7 +24,7 @@ error[E0205]: `str->split` takes 1 argument but 0 were given
 error[E0424]: `sep` is a required parameter of `str->split`
    ╭─[ method_errors.vl:6:10 ]
    │
- 6 │ s->split(sep=",")
+ 6 │ s->split(sep=',')
    │          ─┬─  
    │           ╰─── passed by name
    │ 
@@ -33,7 +33,7 @@ error[E0424]: `sep` is a required parameter of `str->split`
 error[E0703]: str has no method `spilt`
    ╭─[ method_errors.vl:7:4 ]
    │
- 7 │ s->spilt(",")
+ 7 │ s->spilt(',')
    │    ──┬──  
    │      ╰──── unknown method
    │ 

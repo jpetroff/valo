@@ -1,6 +1,6 @@
 int 6
 float 6.0
 float 1.0
-["int 2", "int 4"]
+['int 2', 'int 4']
 int 16 float 16.0
 <fn shapes::area/2>

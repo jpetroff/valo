@@ -30,7 +30,7 @@ error[E0101]: expected end of line, found `/`
 error[E0101]: a module path is not a string
    ╭─[ bad_syntax.vl:4:8 ]
    │
- 4 │ import "a"
+ 4 │ import 'a'
    │ ───┬── ┬  
    │    ╰────── import starts here
    │        │  

@@ -1,5 +1,5 @@
 def vec as
     x: int
-    fn str() -> str = "1/{1 // self.x}"
-fn show(v: vec) -> str = "v: {v}"
+    fn str() -> str = '1/{1 // self.x}'
+fn show(v: vec) -> str = 'v: {v}'
 print(show(vec(x=0)))

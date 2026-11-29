@@ -1,8 +1,8 @@
 # The flat helpers became methods.
-print(trim(" a "))
-str_len("a")
+print(trim(' a '))
+str_len('a')
 append([1], 2)
-["a"] |> join(",")
+['a'] |> join(',')
 let f = split
-keys({"a": 1})
-contain("a")
+keys({'a': 1})
+contain('a')

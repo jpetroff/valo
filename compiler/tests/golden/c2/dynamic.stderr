@@ -1,7 +1,7 @@
 error[R0211]: int has no method `say`
     ╭─[ dynamic.vl:15:36 ]
     │
- 15 │ print(map([cat(name="a"), 5], x => x->say()))
+ 15 │ print(map([cat(name='a'), 5], x => x->say()))
     │                                    ────┬───  
     │                                        ╰───── no such method
 ────╯

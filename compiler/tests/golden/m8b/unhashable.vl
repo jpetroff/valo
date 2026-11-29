@@ -1,2 +1,2 @@
 let x = 1.5
-print({1: "int", x: "float"})
+print({1: 'int', x: 'float'})

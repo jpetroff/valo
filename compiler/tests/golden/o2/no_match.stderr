@@ -1,4 +1,4 @@
-error[R0210]: no arm matches result (ok("long text in an ok"))
+error[R0210]: no arm matches result (ok('long text in an ok'))
    ╭─[ no_match.vl:2:19 ]
    │
  2 │     let r = match x:

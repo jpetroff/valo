@@ -1,4 +1,4 @@
-error[R0601]: unhandled err: "bad port"
+error[R0601]: unhandled err: 'bad port'
    ╭─[ context_chain.vl:9:1 ]
    │
  9 │ outer()?

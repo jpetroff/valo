@@ -51,6 +51,7 @@ use std::fmt::Write;
 
 use crate::chunk::{Const, Program, Proto, TypeBody, UpvalSrc};
 use crate::opcode::{Format, OpCode};
+use crate::value::quote;
 
 /// Disassemble a whole program.
 pub fn disassemble(program: &Program) -> String {
@@ -84,6 +85,12 @@ fn proto(out: &mut String, program: &Program, p: &Proto, depth: usize) {
     } else {
         format!(" required={}", p.required)
     };
+    // `accs=` only for a fn with accumulators (A2).
+    let accs = if p.accs == 0 {
+        String::new()
+    } else {
+        format!(" accs={}", p.accs)
+    };
     // `upvals=` only for closures that capture something (M6).
     let upvals = if p.upvals.is_empty() {
         String::new()
@@ -103,7 +110,7 @@ fn proto(out: &mut String, program: &Program, p: &Proto, depth: usize) {
     };
     let _ = writeln!(
         out,
-        "{pad}function {} arity={}{required} regs={} consts={}{upvals}{overloads} protos={}{ret}   ; {}:{dl}:{dc}",
+        "{pad}function {} arity={}{required}{accs} regs={} consts={}{upvals}{overloads} protos={}{ret}   ; {}:{dl}:{dc}",
         p.name,
         p.arity,
         p.num_regs,
@@ -213,7 +220,7 @@ fn const_repr(k: &Const) -> String {
     match k {
         Const::Int(n) => n.to_string(),
         Const::Float(x) => format!("{x:?}"),
-        Const::Str(t) => format!("{t:?}"),
+        Const::Str(t) => quote(t),
     }
 }
 
@@ -222,6 +229,6 @@ fn const_entry(k: &Const) -> String {
     match k {
         Const::Int(n) => format!("int {n}"),
         Const::Float(x) => format!("float {x:?}"),
-        Const::Str(t) => format!("str {t:?}"),
+        Const::Str(t) => format!("str {}", quote(t)),
     }
 }

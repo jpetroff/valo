@@ -1,0 +1,53 @@
+fn id(n: int) -> int = n
+
+@tail
+fn logic(n: int) -> bool = n == 0 or logic(n - 1) and logic(n - 2)
+
+@tail
+fn argument(n: int) -> int = if n == 0 then 0 else id(argument(n - 1))
+
+@tail
+fn bound(n: int) -> int
+    let r = bound(n - 1)
+    bound(r)
+
+@tail
+fn guarded(n: int) -> int
+    | 0 ~> 0
+    | n if guarded(n - 1) == 0 ~> 1
+    | _ ~> 2
+
+@tail
+fn tried(n: int) -> int ! err = if n == 0 then ok(0) else tried(n - 1)?
+
+@tail
+fn in_lambda(n: int) -> list[int] = map(range(n), k => in_lambda(k))
+
+@tail
+fn in_list(n: int) -> list[any] = [in_list(k) for k in range(n)]
+
+@tail
+fn partial(n: int) -> (int -> int) = partial(_)
+
+@tail
+fn in_local(n: int) -> int
+    fn g(k: int) -> int = in_local(k)
+    g(n)
+
+@tail
+fn default(n: int, k: int = default(0)) -> int = k
+
+@tail
+fn cond(n: int) -> int = if cond(n - 1) == 0 then 1 else -cond(n)
+
+@tail
+fn twice(n: int) -> int
+    twice(n - 1)
+    match twice(n):
+        0 ~> [twice(1)][0]
+        _ ~> len('{twice(2)}')
+
+def tree as
+    kids: list[tree]
+    @tail
+    fn size() -> int = 1 + self.kids[0]->size()

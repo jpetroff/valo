@@ -1,8 +1,8 @@
-let csv = "a,b,,c"
-print(csv->split(","))
-print(csv->split(",")->join("|"))
-print("one\r\ntwo\nthree\n"->lines())
-print(map([1, 2, 3], str)->join(", "))
+let csv = 'a,b,,c'
+print(csv->split(','))
+print(csv->split(',')->join('|'))
+print('one\r\ntwo\nthree\n'->lines())
+print(map([1, 2, 3], str)->join(', '))
 print([1, 2]->append(3)->reverse())
 print(get([1, 2], 1))
 print(get([1, 2], 5))

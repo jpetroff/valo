@@ -2,8 +2,8 @@ import fs
 import io as input
 from fs import write, read as slurp
 
-print(write("out.txt", "hello"))
-print(fs::read("out.txt"))
-print(slurp("out.txt"))
+print(write('out.txt', 'hello'))
+print(fs::read('out.txt'))
+print(slurp('out.txt'))
 print(input::read_line())
 print(fs::read)

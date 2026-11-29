@@ -6,8 +6,8 @@ let s = span(lo=2, hi=7)
 print((len(s), s->len()))
 print(map([s, span(lo=0, hi=1)], len))
 fn length(x: any) -> int = len(x)
-print((length(s), length("ab")))
+print((length(s), length('ab')))
 def bad as
     x: int
-    fn len() -> str = "long"
+    fn len() -> str = 'long'
 print(length(bad(x=1)))

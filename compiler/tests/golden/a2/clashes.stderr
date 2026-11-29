@@ -1,0 +1,90 @@
+error[E0803]: `@acc` on a member of the overload family `k`
+    ╭─[ clashes.vl:12:1 ]
+    │
+ 12 │ @acc(n = 1)
+    │ ──┬─  
+    │   ╰─── not allowed here
+ 13 │ fn k(x: int) -> int = x
+    │    ┬  
+    │    ╰── this fn is overloaded
+    │ 
+    │ Help: put the loop in a helper fn
+────╯
+error[E0803]: `@acc` on a member of the overload family `k`
+    ╭─[ clashes.vl:14:1 ]
+    │
+ 14 │ @acc(n = 1)
+    │ ──┬─  
+    │   ╰─── not allowed here
+ 15 │ overload fn k(x: str) -> int = len(x)
+    │             ┬  
+    │             ╰── this fn is overloaded
+    │ 
+    │ Help: put the loop in a helper fn
+────╯
+error[E0207]: accumulator `n` is defined twice in f
+   ╭─[ clashes.vl:1:6 ]
+   │
+ 1 │ @acc(n = 1, a = 2, a = 3)
+   │      ┬  
+   │      ╰── second definition
+ 2 │ fn f(n: int) -> int = n + a
+   │      ┬  
+   │      ╰── first defined here
+───╯
+error[E0207]: accumulator `a` is defined twice in f
+   ╭─[ clashes.vl:1:20 ]
+   │
+ 1 │ @acc(n = 1, a = 2, a = 3)
+   │             ┬      ┬  
+   │             ╰───────── first defined here
+   │                    │  
+   │                    ╰── second definition
+───╯
+error[E0402]: unknown type `itn`
+   ╭─[ clashes.vl:4:9 ]
+   │
+ 4 │ @acc(x: itn = 1, y: int = 'a', z: str = '')
+   │         ─┬─  
+   │          ╰─── not a type
+   │ 
+   │ Help: did you mean `int`?
+───╯
+error[E0401]: accumulator z of g: expected str, got int (3)
+   ╭─[ clashes.vl:5:56 ]
+   │
+ 5 │ fn g(n: int) -> int = if n == 0 then x else g(n - 1, z=3)
+   │                                                        ┬  
+   │                                                        ╰── this is int
+   │
+   ├─[ clashes.vl:5:56 ]
+   │
+ 4 │ @acc(x: itn = 1, y: int = 'a', z: str = '')
+   │                                   ─┬─  
+   │                                    ╰─── annotation
+───╯
+error[E0201]: undefined name `b`
+   ╭─[ clashes.vl:7:10 ]
+   │
+ 7 │ @acc(a = b, b = 1, c = own)
+   │          ┬  
+   │          ╰── not found in this scope
+   │ 
+   │ Help: did you mean `n`?
+───╯
+error[E0201]: undefined name `own`
+   ╭─[ clashes.vl:7:24 ]
+   │
+ 7 │ @acc(a = b, b = 1, c = own)
+   │                        ─┬─  
+   │                         ╰─── not found in this scope
+───╯
+error[E0201]: undefined name `a`
+    ╭─[ clashes.vl:17:27 ]
+    │
+ 17 │ fn after(n: int) -> int = a
+    │                           ┬  
+    │                           ╰── not found in this scope
+    │ 
+    │ Help: did you mean `n`?
+────╯

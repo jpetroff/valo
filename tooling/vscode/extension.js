@@ -150,10 +150,10 @@ function startFile(uri, noDebug) {
   );
 }
 
-/** @param {vscode.OutputChannel} output */
+/** @param {vscode.LogOutputChannel} output */
 async function startClient(output) {
   const command = serverCommand();
-  output.appendLine(`starting ${command}`);
+  output.info(`starting ${command}`);
   client = new LanguageClient(
     'valo', // id: also the prefix of the `valo.trace.server` setting
     'Valo Language Server',
@@ -180,7 +180,10 @@ async function startClient(output) {
 
 /** @param {vscode.ExtensionContext} context */
 async function activate(context) {
-  const output = vscode.window.createOutputChannel('Valo Language Server');
+  // `{ log: true }` makes a LogOutputChannel (levels + `onDidChangeLogLevel`),
+  // which vscode-languageclient 11 requires: its log level decides whether
+  // LSP messages are traced (docs/12-editor-tooling.md §12.5).
+  const output = vscode.window.createOutputChannel('Valo Language Server', { log: true });
   const dapOutput = vscode.window.createOutputChannel('Valo Debug Adapter');
   context.subscriptions.push(output, dapOutput);
   context.subscriptions.push(

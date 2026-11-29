@@ -3,7 +3,7 @@ def box as
     fn get(i: int, default: int = 0) -> int = or_else(get(self.items, i), default)
     fn sum(a: int, b: int) -> int = a * 100 + b * 10 + len(self.items)
 fn make(x: any) -> box
-    print("make")
+    print('make')
     box(items=x)
 # The receiver is evaluated once; `_` and pipes count declared arguments only.
 let g = make([5, 6])->get(_)

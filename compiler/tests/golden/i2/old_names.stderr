@@ -1,7 +1,7 @@
 error[E0201]: undefined name `parse_int`
    ╭─[ old_names.vl:1:7 ]
    │
- 1 │ print(parse_int("1"))
+ 1 │ print(parse_int('1'))
    │       ────┬────  
    │           ╰────── not found in this scope
    │ 
@@ -10,7 +10,7 @@ error[E0201]: undefined name `parse_int`
 error[E0201]: undefined name `parse_float`
    ╭─[ old_names.vl:2:7 ]
    │
- 2 │ print(parse_float("1"))
+ 2 │ print(parse_float('1'))
    │       ─────┬─────  
    │            ╰─────── not found in this scope
    │ 

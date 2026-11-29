@@ -1,4 +1,4 @@
-error[R0601]: unhandled err: "outer: inner"
+error[R0601]: unhandled err: 'outer: inner'
    ╭─[ new_trail.vl:7:1 ]
    │
  7 │ outer()

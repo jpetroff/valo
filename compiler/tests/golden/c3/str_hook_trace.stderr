@@ -1,7 +1,7 @@
 error[R0102]: division by zero: 1 // 0
    ╭─[ str_hook_trace.vl:3:27 ]
    │
- 3 │     fn str() -> str = "1/{1 // self.x}"
+ 3 │     fn str() -> str = '1/{1 // self.x}'
    │                           ─────┬─────  
    │                                ╰─────── divisor is zero
 ───╯

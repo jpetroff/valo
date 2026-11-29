@@ -539,7 +539,7 @@ impl DapHook<'_> {
         let value = match &v.value {
             // An omitted parameter whose default the prologue has not computed.
             VmValue::Missing => "(default not computed yet)".to_string(),
-            // Strings quoted (`"hi"`), as inside other values (M7).
+            // Strings quoted (`'hi'`), as inside other values (M7).
             other => other.repr(),
         };
         let expands = match &v.value {
@@ -564,7 +564,7 @@ impl DapHook<'_> {
     }
 
     /// The elements of an expandable value, named `[0]`, `[1]`, …, or
-    /// `["key"]`, … for a dict; the fields of a record.
+    /// `['key']`, … for a dict; the fields of a record.
     fn items(&self, reference: i64) -> Vec<Variable> {
         let indexed = |xs: &[VmValue]| {
             xs.iter()

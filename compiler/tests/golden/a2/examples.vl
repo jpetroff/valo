@@ -1,0 +1,62 @@
+# The examples of S31.
+import io
+
+@tail
+@acc(r = 1)
+fn fact(n: int) -> int = if n <= 1 then r else fact(n - 1, r=r * n)
+
+fn larger(a: int | none, b: int) -> int
+    match a:
+        none ~> b
+        x: int ~> if x > b then x else b
+
+@acc(i = 0, total = 0, top: int | none = none)
+fn stats(xs: list[int]) -> (int, int | none)
+    if i == len(xs): (total, top)
+    else: stats(xs, i=i + 1, total=total + xs[i], top=larger(top, xs[i]))
+
+@acc(out = [])
+fn read_all() -> list[str]
+    match io::read_line():
+        none ~> out
+        s ~> read_all(out=out->append(s))
+
+def tree as
+    v: int
+    left: tree | none = none
+    right: tree | none = none
+    @acc(total = 0)
+    fn sum() -> int
+        let t = total + self.v
+        let l = match self.left:
+            x: tree ~> x->sum(total=t)         # not a tail call: names every accumulator
+            _ ~> t
+        match self.right:
+            x: tree ~> x->sum(total=l)         # tail call
+            _ ~> l
+
+# State passed down a tree through a lambda.
+def node as
+    name: str
+    kids: list[node] = []
+@acc(depth = 0)
+fn walk(n: node) -> list[str]
+    let below = map(n.kids, k => walk(k, depth=depth + 1))
+    ['{depth}{n.name}'] + [s for part in below for s in part]
+# A partial names everything, too.
+@acc(depth = 0)
+fn heights(n: node) -> list[any] = [depth, map(n.kids, heights(_, depth=depth + 1))]
+# A value starts over.
+@acc(depth = 0)
+fn flat(n: node) -> list[any] = [depth, map(n.kids, flat)]
+
+print(fact(20))
+print(stats([3, 9, 4]))
+let r = stats([])
+print(r[0])
+print(read_all())
+print(tree(v=1, left=tree(v=2), right=tree(v=3))->sum())
+let t = node(name='a', kids=[node(name='b', kids=[node(name='c')]), node(name='d')])
+print(walk(t))
+print(heights(t))
+print(flat(t))

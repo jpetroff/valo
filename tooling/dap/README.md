@@ -195,7 +195,7 @@ Every milestone checks this table.
 | ~~M6~~ lambdas, closures, `f(a, _)` | **done**: a **Closure** scope listing captured values (`VmView::captures`, names from `Proto::upvals`; only for frames that captured something; hover finds them too); frames are named `<lambda@l:c>` / `<partial f@l:c>`; stepping into a partial enters the partial's frame, then the callee |
 | ~~M7~~ strings, `none`, `ok/err`, `?`, I/O | **done**: quoted strings in Variables and hover (`Value::repr`); R0601 exception text lists the `err`'s context and origin; `DapHost` reads/writes files, `io::read_line` returns `none` (no stdin yet). Still open: stdin → D6 `runInTerminal`; logpoint text `"x = {x}"` reuses interpolation (D5); `?` early return shows as a step out (works through the ordinary depth rule, untested) |
 | M8 lists, `map/filter/reduce`, comprehensions | expandable lists (`indexedVariables`, paged); `<native map>` frames between callbacks; stepping into a lambda passed to `map`; evaluate can call functions (re-entry) |
-| ~~C0 tuples, dicts~~ | **done**: expandable, dict entries named `["key"]` |
+| ~~C0 tuples, dicts~~ | **done**: expandable, dict entries named `['key']` |
 | ~~C2 methods~~ | **done**: `self` in Locals, classes expand, methods hidden from Globals |
 | ~~C1 records~~ | **done**: expandable; stepping into a constructor shows its fields as locals |
 | M9 diagnostics quality | source snippets in `exceptionInfo.details` |
@@ -205,7 +205,7 @@ Every milestone checks this table.
 | M13 records, unions | record fields as children; variant name as `value` |
 | M14 commands, OS layer | child-process output → Debug Console; `--dry-run` as a launch option |
 | ~~S26 imports~~ (I3) | **done**: one `Source` per frame, breakpoints per file, stop on entry in the main file, module globals in hover (`json::limit`). Still open: `loadedSources` |
-| S25 test files | "Debug test" code lens above `test "…":` (from valo-lsp, launches valo-dap) |
+| S25 test files | "Debug test" code lens above `test '…':` (from valo-lsp, launches valo-dap) |
 | effect handler (`--record` / `--replay`) | D7 reverse debugging |
 
 ## Seeing the messages

@@ -1,0 +1,24 @@
+# The same loop in the three body forms (S31).
+@acc(a = 0, b = 1)
+fn fib(n: int) -> int
+    | 0 ~> a
+    | n ~> fib(n - 1, a=b, b=a + b)
+
+@acc(a = 0, b = 1)
+fn fib_block(n: int) -> int
+    if n == 0: a
+    else:
+        let c = a + b
+        fib_block(n - 1, b=c, a=b)
+
+@tail
+@acc(
+    a = 0,
+    b: int = 1,
+)
+fn fib_line(n: int) -> int = if n == 0 then a else n - 1 |> fib_line(b=a + b, a=b)
+
+print([fib(0), fib(1), fib(10), fib(91)])
+print([fib_block(0), fib_block(1), fib_block(10), fib_block(91)])
+print([fib_line(0), fib_line(1), fib_line(10), fib_line(91)])
+print(fib)

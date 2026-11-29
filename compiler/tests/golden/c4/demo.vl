@@ -1,22 +1,22 @@
 # The example of plan-post-mvp.md, section 1.
 import fs
 import json
-let text = fs::read("nas.json")?
+let text = fs::read('nas.json')?
 let data: json = json::new(text)?            # type json = json::json; new returns a result, hence `?`
 print(data)                                  # uses json's str()
 let clean = data->prune((_, v) => int::is(v))
 print(clean)
 print(clean->str(indent=2))
-print((data.limits.cpu, data["tags"][0], len(data), data->get("port"), data->get("nope")))
-print((data->len(), "port" in data, data->keys()))
+print((data.limits.cpu, data['tags'][0], len(data), data->get('port'), data->get('nope')))
+print((data->len(), 'port' in data, data->keys()))
 # Nested objects are plain values; wrap one to use the methods.
 print(data.limits)
-print(json(data.limits)->prune((k, _) => k == "cpu"))
-print("{data.limits} and {json(data.limits)}")
+print(json(data.limits)->prune((k, _) => k == 'cpu'))
+print('{data.limits} and {json(data.limits)}')
 fn kind(x: any) -> str
     match x:
-        _: json ~> "json"
-        _: dict[str, any] ~> "dict"
-        _ ~> "other"
+        _: json ~> 'json'
+        _: dict[str, any] ~> 'dict'
+        _ ~> 'other'
 print([kind(data), kind(data.limits), kind(data.port)])
 print(data == json::new(str(data))?)

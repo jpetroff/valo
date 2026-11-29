@@ -1,2 +1,2 @@
-let r = err("disk full")
+let r = err('disk full')
 print(unwrap(r))

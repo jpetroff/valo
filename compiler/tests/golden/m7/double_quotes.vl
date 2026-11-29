@@ -1,0 +1,4 @@
+# Strings are written in single quotes; `"…"` is one error per string.
+let name = 'nas'
+print("it's {name}")
+print(r"\d" + 'a "b"')

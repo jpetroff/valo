@@ -30,7 +30,7 @@ from ./text import lines, trim as strip
 # --- type definitions (S8, S18, S20) -----------------------------------------
 def Disk as
     host: str
-    mount: str = "/"          # field default
+    mount: str = '/'          # field default
     used_pct: int
 
 def MaybeInt as int | none
@@ -38,7 +38,7 @@ def Shape as Circle(r: float) | Rect(w: float, h: float)
 
 def Event as
     | Up(host: str)
-    | Down(host: str, reason: str = "unknown")
+    | Down(host: str, reason: str = 'unknown')
     | Full(disk: Disk)
     | Maintenance
 
@@ -53,9 +53,9 @@ def Tree[T] as
 
 # --- functions (S2, S13, S19, S20, S21) --------------------------------------
 fn grade(p: int) -> str
-    if p > 90: "crit"
-    elif p > 80: "warn"
-    else: "ok"
+    if p > 90: 'crit'
+    elif p > 80: 'warn'
+    else: 'ok'
 
 fn add(x: int, y: int) -> int = x + y
 
@@ -72,12 +72,12 @@ fn apply(f: (int, int) -> int, g: str -> int, h: () -> str) -> any
 
 fn kind(x: any) -> str
     match x:
-        0 ~> "zero"
-        n: int if n < 0 ~> "negative"
-        s: str | none ~> "text"
-        ok(n: int) ~> "ok {n}"
-        err(_) ~> "err"
-        _ ~> "other"
+        0 ~> 'zero'
+        n: int if n < 0 ~> 'negative'
+        s: str | none ~> 'text'
+        ok(n: int) ~> 'ok {n}'
+        err(_) ~> 'err'
+        _ ~> 'other'
 
 fn gcd(a: int, b: int) -> int
     | a, 0 ~> a
@@ -88,9 +88,9 @@ fn add(a: int, b: int) -> int = a + b
 overload fn add(a: float, b: float) -> float = a + b
 
 fn read_pct(path: str) -> int ! err
-    let text = fs::read(path) |> context("reading {path}")?
+    let text = fs::read(path) |> context('reading {path}')?
     match int::parse(text->trim()):
-        none ~> err("not a number: {text}")
+        none ~> err('not a number: {text}')
         p ~> ok(p)
 
 fn sum_sq_even(xs: list[int]) -> int =
@@ -98,16 +98,16 @@ fn sum_sq_even(xs: list[int]) -> int =
 
 fn parse_line(host: str, line: str) -> Disk | none
     match line:
-        re"(?<pct>\d+)% (?<mnt>\S+)$" ~> Disk(host=host, mount=mnt, used_pct=int(pct))
+        re'(?<pct>\d+)% (?<mnt>\S+)$' ~> Disk(host=host, mount=mnt, used_pct=int(pct))
         _ ~> none
 
 fn df(
     host: str,
-    mount: str = "/",
+    mount: str = '/',
     env: dict[str, str] = {},
-    tags: list[str] = ["a", "b"],
+    tags: list[str] = ['a', 'b'],
 ) -> list[Disk] ! err    # io inferred (S22)
-    fn quote(s: str) -> str = "'{s}'"           # nested fn (S21)
+    fn quote(s: str) -> str = '\'{s}\''           # nested fn (S21)
     let out = p.run(`ssh {host} df -P {mount}`, timeout=10, allow_fail=false)?
     let rows = out.stdout->lines()
         |> drop(1)
@@ -126,7 +126,19 @@ def vec as                                     # operators and hooks (C3)
     fn +(other: vec) -> vec = vec(x=self.x + other.x)
     fn //(k: int) -> vec = vec(x=self.x // k)
     fn <=(other: vec) -> bool = self.x <= other.x
-    fn str() -> str = "<{self.x}>"
+    fn str() -> str = '<{self.x}>'
+
+@tail                                          # decorators (S31)
+@acc(r = 1)
+fn fact(n: int) -> int = if n <= 1 then r else fact(n - 1, r=r * n)
+
+@acc(
+    i = 0,
+    out: list[int] = [f(0), 1],                # a start value is any expression
+)
+fn firsts(xs: list[int]) -> list[int]
+    | [] ~> out
+    | _ ~> firsts(xs, i=i + 1, out=out->append(xs[i]))
 
 # --- bindings, numbers, operators (S5, S9, S11, M1 notes) --------------------
 let port: int = 8080
@@ -141,7 +153,7 @@ let flag: bool = true and not false or none == none
 let maybe: int | none = none
 let q = 7 // 2 + 7 % 2 - 2 ** 3 * 4 / 2
 let ok = 0 < port <= 65_535 and port != 22 and mode >= 0
-let _ = print("side effect only")
+let _ = print('side effect only')
 
 # --- lambdas, calls, partial application, pipes (S1, S3, S19) ----------------
 let inc = x => x + 1
@@ -151,61 +163,61 @@ let add_one = add(1, _)
 let handler = req =>
     let body = req.body
     json::parse(body)
-let n = "42" |> int |> float |> str |> len
+let n = '42' |> int |> float |> str |> len
 let total = range(10) |> flat_map(i => [i, i]) |> get(0)
 
 # --- collections, comprehensions, records (S14, S15, S17) --------------------
-let disks = [Disk(host="nas", used_pct=91), Disk(host="pi", used_pct=40)]
+let disks = [Disk(host='nas', used_pct=91), Disk(host='pi', used_pct=40)]
 let bumped = Disk(**disks[0], used_pct=95)             # copy-update via spread
-let pair = (1, "one")
+let pair = (1, 'one')
 let single = (1,)
 let unit = ()
 let full = disks |> filter(d => d.used_pct > 85)
-let status = if len(full) > 0 then "alert" else "ok"
+let status = if len(full) > 0 then 'alert' else 'ok'
 let usage = {d.host: d.used_pct for d in disks}        # dict comprehension
-let grid = [(h, port) for h in ["a", "b"] for port in [22, 80] if h != "b"]
-let checked = Disk.validate({"host": "nas", "used_pct": 3})
-let up = Event.Up(host="nas")
+let grid = [(h, port) for h in ['a', 'b'] for port in [22, 80] if h != 'b']
+let checked = Disk.validate({'host': 'nas', 'used_pct': 3})
+let up = Event.Up(host='nas')
 let ev = Maintenance
 match disks:
     [first_disk, *rest] ~> first_disk.host
-    [] ~> "none"
+    [] ~> 'none'
 
 # --- strings (S12, S24) ------------------------------------------------------
-let name = "nas"
-let greeting = "Disk {disks[0].mount} on {name}: {grade(bumped.used_pct)}"
-let nested = "outer {"inner {name}"} and {{"k": 1}.k}"
-let escapes = "tab\t newline\n quote\" backslash\\ braces \{ \} smile \u{1F600}"
-let bad_escape = "\q is flagged"
-let raw = r"C:\temp\{not interpolated}"
-let block = """
+let name = 'nas'
+let greeting = 'Disk {disks[0].mount} on {name}: {grade(bumped.used_pct)}'
+let nested = 'outer {'inner {name}'} and {{'k': 1}.k}'
+let escapes = 'tab\t newline\n quote\' " backslash\\ braces \{ \} smile \u{1F600}'
+let bad_escape = '\q is flagged'
+let raw = r'C:\temp\{not interpolated}'
+let block = '''
     Report for {name}
     usage: {usage}
-    """
-let raw_block = r"""
+    '''
+let raw_block = r'''
     {"json": "template", "port": 8080}
-    """
-let pattern = re"(?i)^error:\s+(?<code>[A-Z]{2,}\d*)\.?$"
-let multi_re = re"""
+    '''
+let pattern = re'(?i)^error:\s+(?<code>[A-Z]{2,}\d*)\.?$'
+let multi_re = re'''
     (?x) \d{4} - \d{2}
-    """
-let is_err = "Error: E42" =~ pattern
-let not_err = "fine" !~ pattern
+    '''
+let is_err = 'Error: E42' =~ pattern
+let not_err = 'fine' !~ pattern
 
 # --- command literals (S23) --------------------------------------------------
-let mounts = ["/", "/home"]
+let mounts = ['/', '/home']
 let c = `df -P --output=pcent {*mounts}`
-let piped = `ps aux` | `grep "valo {name}" --color=never` | `wc -l`
+let piped = `ps aux` | `grep 'valo {name}' --color=never` | `wc -l`
 let escaped = `echo \`literal\` \{braces\} --name={name}`
 
 # --- tests (S25) ---------------------------------------------------------------
-test "grade thresholds":
-    mock fs::read = path => ok("91")
-    assert grade(95) == "crit"
-    assert read_pct("/etc/valo/limit")? == 91
+test 'grade thresholds':
+    mock fs::read = path => ok('91')
+    assert grade(95) == 'crit'
+    assert read_pct('/etc/valo/limit')? == 91
 
 # --- composite tail (from .memory/syntax.md) ---------------------------------
-full |> each(d => print("Disk {d.mount} on {d.host}: {grade(d.used_pct)}"))
-let cfg = json::parse(fs::read("cfg.json")?)?
+full |> each(d => print('Disk {d.mount} on {d.host}: {grade(d.used_pct)}'))
+let cfg = json::parse(fs::read('cfg.json')?)?
 let limit_port = cfg.server.port                       # .key sugar on dicts
-let limit = read_pct("/etc/valo/limit")?    # unhandled err → exit 1 with chain
+let limit = read_pct('/etc/valo/limit')?    # unhandled err → exit 1 with chain

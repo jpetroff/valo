@@ -49,7 +49,7 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 - Function types: `str -> int`, `(int, int) -> int`, `() -> str`. `->` is right-associative.
 - Result type: `T ! error` (S10).
 - Records: `def Name as` (S8).
-- Namespace: types are lowercase and live in a separate type namespace (annotation positions only). Same name may also be a value (conversion fn `int("42")`, Python-like) → PROVISIONAL.
+- Namespace: types are lowercase and live in a separate type namespace (annotation positions only). Same name may also be a value (conversion fn `int('42')`, Python-like) → PROVISIONAL.
 - Parser consequence: case does not distinguish types from values. Constructors (`Ok`, `Err`, user records/variants) capitalised by convention → OPEN whether enforced.
 
 ## Round 2 — 2026-11-26
@@ -86,7 +86,7 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
   ```
   def Disk as
       host: str
-      mount: str = "/"
+      mount: str = '/'
       used_pct: int
   ```
 - Alias / union on one line: `def MaybeInt as int | none`. Parser: after `as`, NEWLINE+INDENT → record body, else a type expression.
@@ -105,7 +105,7 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 ### S10 Errors — DECIDED (Rust-style)
 - (Names SUPERSEDED by S28: `ok`, `err`, type `err`.) Result constructors `Ok(v)`, `Err(e)`. Result type `T ! error` (`!` binds looser than `|`: `int | none ! error` = result of optional int). PROVISIONAL: `error` is a builtin record (message, context chain, span); user error types later (`T ! MyErr`).
 - Postfix `expr?`: Ok(v) → v; Err(e) → return Err(e) from the enclosing `fn`. At top level, an unhandled Err exits 1 printing the context chain + trace.
-- `context(r, "msg")` (pipe form `r |> context("msg")`) adds a message to an Err chain; Ok passes through.
+- `context(r, 'msg')` (pipe form `r |> context('msg')`) adds a message to an Err chain; Ok passes through.
 - PROVISIONAL: `?` binds to the whole pipe stage it ends: `x |> f(a)?` ≡ `f(x, a)?` (the pipe is rewritten to a call before `?` applies); outside pipes `?` is the tightest postfix like `.field` and calls.
 - PROVISIONAL: `?` on `T | none` not allowed in MVP (use `match` or an `or_else`-style helper); revisit.
 
@@ -117,11 +117,12 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 - `+` also concatenates str+str and list+list (same types only).
 - Pipe `|>` (S1) has the LOWEST binary precedence. Full precedence table (PROVISIONAL, Python order): `|>` < `or` < `and` < `not` < comparisons < `+ -` < `* / // %` < unary `-` < `**` (right-assoc) < postfix (call, `.field`, `[index]`, `?`).
 
-### S12 Strings — DECIDED (`"{x}"` always on)
-- Every normal string literal interpolates: `"Disk {d.mount} on {d.host}"`. Any expression inside `{}`.
-- Literal braces escaped: `\{` `\}`. Usual escapes `\n \t \" \\ \u{1F600}`.
-- PROVISIONAL: raw strings `r"..."` — no escapes, no interpolation (use them for JSON templates and regexes to avoid escaping braces).
-- PROVISIONAL: triple-quoted `"""..."""` multi-line, auto-dedented to the closing quote's indentation, interpolating; `r"""..."""` raw variant.
+### S12 Strings — DECIDED (`'{x}'` always on)
+- Quotes: single only, `'…'` (changed 2026-11-29, user decision; was `"…"`). Same for raw, regex and (PROVISIONAL) triple-quoted strings and quoted words in command literals (S23). `"…"` is E0001 with a hint; `"` inside a string is an ordinary character and `\"` is not an escape.
+- Every normal string literal interpolates: `'Disk {d.mount} on {d.host}'`. Any expression inside `{}`.
+- Literal braces escaped: `\{` `\}`. Usual escapes `\n \t \' \\ \u{1F600}`.
+- PROVISIONAL: raw strings `r'...'` — no escapes, no interpolation (use them for JSON templates and regexes to avoid escaping braces).
+- PROVISIONAL: triple-quoted `'''...'''` multi-line, auto-dedented to the closing quote's indentation, interpolating; `r'''...'''` raw variant.
 - PROVISIONAL: future command literals use the same `{}` interpolation, each `{}` = exactly one argv element.
 - Lexer: string token with embedded expression segments; track brace depth; nested strings inside `{}` allowed.
 
@@ -135,9 +136,9 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 
 ### S14 Collections — DECIDED (Python literals + `.key` on dicts); IMPLEMENTED (M8, C0)
 - PROVISIONAL (C0): `.name` accepts keywords (`d.match`); dict keys are str, int, bool or tuples of these; `1` and `true` are different keys; `x in d` tests a key; a tuple type before `->` is written `tuple[A, B]`.
-- List `[1, 2, 3]`, dict `{"host": "nas", "port": 22}` (keys are expressions), empty dict `{}`, tuple `(a, b)` / `(a,)`.
-- Index: `xs[0]`, `d["k"]` — missing key / out-of-range index = runtime error naming the path (`d.items[3]: index out of range (len 2)`). Safe lookup `get(d, "k")` / `get(xs, i)` → `T | none`.
-- `.key` sugar: on a dict, `d.key` ≡ `d["key"]` (identifier-shaped keys only; others use `d["content-type"]`). On a `def` record, `.field` is the field. SUPERSEDED by S26/S30: modules are not records (`json::parse`), methods use `->`; `.name` is data only, so it stays unambiguous.
+- List `[1, 2, 3]`, dict `{'host': 'nas', 'port': 22}` (keys are expressions), empty dict `{}`, tuple `(a, b)` / `(a,)`.
+- Index: `xs[0]`, `d['k']` — missing key / out-of-range index = runtime error naming the path (`d.items[3]: index out of range (len 2)`). Safe lookup `get(d, 'k')` / `get(xs, i)` → `T | none`.
+- `.key` sugar: on a dict, `d.key` ≡ `d['key']` (identifier-shaped keys only; others use `d['content-type']`). On a `def` record, `.field` is the field. SUPERSEDED by S26/S30: modules are not records (`json::parse`), methods use `->`; `.name` is data only, so it stays unambiguous.
 - Parsed JSON: SUPERSEDED by S30 and `plan-post-mvp.md` C4: no builtin `json` type; std module `json` defines `json::value` and `json`. Was: objects → `dict[str, json]`, arrays → `list[json]`.
 - PROVISIONAL: `range(a, b)` end-exclusive, `range(n)` = `range(0, n)`; `x in xs` membership operator (Python); no set literal in v1.
 - Lambda vs tuple: `(a, b) =>` is a lambda, `(a, b)` without `=>` is a tuple (S3 lookahead).
@@ -160,10 +161,10 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 ## Round 5 — 2026-11-26
 
 ### S17 Records: construct, copy-update, validate — DECIDED (Python `**` spread); names lowercase per S28, no statics per S30 (`Disk.validate` spelling reopened)
-- Construct with keyword args: `Disk(host="nas", used_pct=91)`; fields with defaults may be omitted. PROVISIONAL: positional construction `Disk("nas", 91)` → E0420 (keyword-only, matches S19 spirit).
+- Construct with keyword args: `Disk(host='nas', used_pct=91)`; fields with defaults may be omitted. PROVISIONAL: positional construction `Disk('nas', 91)` → E0420 (keyword-only, matches S19 spirit).
 - Copy-update by spread: `Disk(**d, used_pct=95)`. DEVIATION from Python (which raises on duplicate kwargs): explicit keywords AFTER a spread override the spread's fields; explicit duplicate keywords (`a=1, a=2`) → error.
 - Build from a dict: `Disk(**raw)` — strict checks, runtime error on mismatch (missing field, wrong type, PROVISIONAL: unknown extra key = error, Pydantic `extra="forbid"`).
-- Non-crashing validation: `Disk.validate(raw)` → `Disk ! error` with field path in the message (`used_pct: expected int, got str ("91%")`). PROVISIONAL: a type name in value position is its constructor; `.validate` is a builtin pseudo-field on every `def` type.
+- Non-crashing validation: `Disk.validate(raw)` → `Disk ! error` with field path in the message (`used_pct: expected int, got str ('91%')`). PROVISIONAL: a type name in value position is its constructor; `.validate` is a builtin pseudo-field on every `def` type.
 - PROVISIONAL: `**` spread also in fn calls for keyword params: `run(cmd, **opts)`. Spreading a record into a dict: `dict(**d)`.
 - No `with` keyword (rejected option).
 
@@ -178,15 +179,15 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 - One-line form: `def Shape as Circle(r: float) | Rect(w: float, h: float)`.
 - Parser: after `def Name as` NEWLINE INDENT, first token `|` → union body, IDENT `:` → record body. On one line, a `|`-separated list where any member is `Name(fields)` or an undefined capitalised name → union of new variants; otherwise a type alias (`int | none`). PROVISIONAL rule: one-line form defines variants only if ALL members are new constructor names; mixing aliases and new variants → error.
 - Variant fields use record field syntax (`name: type = default`). Fieldless variants are values (`Maintenance`).
-- Construction: same rules as records (S17): `Down(host="nas", reason="ping")`. PROVISIONAL: patterns may be positional in declared field order (`Down(h, r)`) or keyword (`Down(host=h)`).
+- Construction: same rules as records (S17): `Down(host='nas', reason='ping')`. PROVISIONAL: patterns may be positional in declared field order (`Down(h, r)`) or keyword (`Down(host=h)`).
 - Variant names live in the module namespace (Haskell style). PROVISIONAL: also reachable qualified as `Event.Up`.
 - Closed set → `match` exhaustiveness checks (post-MVP).
 - Generic unions with S20: `def Tree[T] as | Leaf | Node(left: Tree[T], value: T, right: Tree[T])`.
 
 ### S19 Arguments — DECIDED (defaults are keyword-only)
-- Parameters without default = required, passed positionally. Parameters with default MUST be passed by name: `run("df -h", timeout=5)`; `run("df -h", 5)` → E0421 `timeout has a default and must be passed by name: timeout=5`.
+- Parameters without default = required, passed positionally. Parameters with default MUST be passed by name: `run('df -h', timeout=5)`; `run('df -h', 5)` → E0421 `timeout has a default and must be passed by name: timeout=5`.
 - Required params after a defaulted one → E0423 (declaration order: required first).
-- PROVISIONAL: required params may also be passed by name (`run(cmd="df")`), Python-like.
+- PROVISIONAL: required params may also be passed by name (`run(cmd='df')`), Python-like.
 - Pipe and `_` placeholder act on positional (required) params only: `cmd |> run(retries=2)` ≡ `run(cmd, retries=2)`.
 - Default expressions evaluated at each call (callee side), may reference earlier params. No Python shared-mutable-default footgun (values are immutable).
 - PROVISIONAL (implementation constraint, visible to user): keyword args require a statically known callee (top-level/local named fn, native, record/variant constructor, immutable binding of those). Keyword args to an unknown function value → E0422. Lambdas have no defaults.
@@ -211,23 +212,23 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 ### S23 Command literals — DECIDED (backticks)
 - `` `ssh {host} df -P {mount}` `` builds a `cmd` VALUE; nothing runs until `run(c)`.
 - Split into argv at COMPILE time on unquoted whitespace. Each `{expr}` is exactly one argv element (no word-splitting, no globbing). `{*xs}` spreads a `list[str]` into separate elements. Text glued to an interpolation stays one element: `--name={n}` → one arg.
-- PROVISIONAL: inside backticks, `"..."` groups words into one literal arg (`` `grep "two words" f` ``); no other shell metacharacters (`> < & ; * $`) have meaning — they are literal text. Escapes `\`` `\{` `\}`.
+- PROVISIONAL: inside backticks, `'...'` groups words into one literal arg (`` `grep 'two words' f` ``); no other shell metacharacters (`> < & ; * $`) have meaning — they are literal text. Escapes `\`` `\{` `\}`.
 - PROVISIONAL: interpolated non-str values converted with `str()` (int, float, bool); lists only via `{*xs}`; other types → error.
 - `run(c, timeout: int = 30, allow_fail: bool = false, stdin: str | none = none, env: dict[str, str] = {}, cwd: str | none = none) -> out ! error` (defaults keyword-only, S19). `out` record: `status`, `stdout`, `stderr`, `duration`.
 - Non-zero exit → `Err` (message has command, status, stderr tail) unless `allow_fail=true`.
 - Process pipe: `c1 | c2` combines cmd values into a pipeline cmd; `|` in EXPRESSIONS is defined only for `cmd` (type syntax `|` unaffected). Pipeline fails if any stage fails (pipefail by default).
 - Lexer: backtick literal token with argv segments + interpolation segments (reuses S12 interpolation machinery).
 
-### S24 Regex — DECIDED (`re"..."`)
-- `re"..."`: raw (no escape processing, like `r""`), validated and compiled at compile time; invalid regex = compile error with span. Flags inline: `re"(?i)error"`. PROVISIONAL engine: `regex` crate syntax (no backreferences/lookaround; `fancy-regex` later if needed).
+### S24 Regex — DECIDED (`re'...'`)
+- `re'...'`: raw (no escape processing, like `r''`), validated and compiled at compile time; invalid regex = compile error with span. Flags inline: `re'(?i)error'`. PROVISIONAL engine: `regex` crate syntax (no backreferences/lookaround; `fancy-regex` later if needed).
 - `s =~ r` → bool (unanchored search, Perl semantics; anchor with `^ $`). PROVISIONAL `!~` negation.
 - In `match`, a regex is a pattern: matches if found; named groups bind as variables of type `str` (optional groups → `str | none`). Arm order matters as usual.
 - Functions (prelude or `text` module, provisional names): `find(s, r) -> match_ | none`, `find_all(s, r) -> list[str]`, `captures(s, r) -> dict[str, str] | none`, `replace(s, r, repl)`, `split(s, r)`.
-- PROVISIONAL: no interpolation inside `re"..."` in v1 (avoid regex injection); build dynamic regexes with `regex(str) -> regex ! error`.
+- PROVISIONAL: no interpolation inside `re'...'` in v1 (avoid regex injection); build dynamic regexes with `regex(str) -> regex ! error`.
 
 ### S25 Tests — DECIDED (separate test files)
 - Tests live only in `*_test.vl` files, which import the module under test. `valo test [path]` discovers them.
-- Inside test files: `test "name":` + indented block; `assert expr` (on failure prints both sides of a top-level comparison + span); PROVISIONAL `mock name = fn_value` inside a test block replaces an io native or io fn for that test only (implemented via the effect handler / global rebinding in the test runner).
+- Inside test files: `test 'name':` + indented block; `assert expr` (on failure prints both sides of a top-level comparison + span); PROVISIONAL `mock name = fn_value` inside a test block replaces an io native or io fn for that test only (implemented via the effect handler / global rebinding in the test runner).
 - `test` blocks in non-test files → compile error. Test files are never run by `valo run`.
 - Depends on imports (S16) → post-MVP. PROVISIONAL: `assert` is also usable in normal code (runtime error on failure) — candidate for the MVP since golden tests benefit.
 
@@ -250,7 +251,7 @@ Lines marked PROVISIONAL are agent defaults, approved with the plan but not chos
 
 ### S28 Lowercase names — DECIDED
 - Types, classes and result constructors are lowercase: `ok`, `err`, type `err` (replaces `Ok`, `Err`, `error`; also ends the "capitalised by convention" notes in S4 and S8). IMPLEMENTED (I0).
-- Consequence: no separate `error("msg")` constructor (S10); `err("msg")` builds the result. Record payloads: decide with C1.
+- Consequence: no separate `error('msg')` constructor (S10); `err('msg')` builds the result. Record payloads: decide with C1.
 
 ### S29 Overloads, match arms, clauses — DECIDED
 - (IMPLEMENTED: O1.) `overload fn` adds a member to a closed, same-module family (rules: plan O1). No body-less family declarations.
@@ -268,6 +269,94 @@ Lines marked PROVISIONAL are agent defaults, approved with the plan but not chos
 - (IMPLEMENTED: C4.) Std module `json`: `json::value`, class `json`, `json::new`, `json::parse`, `json::encode`.
 - PROVISIONAL (C3): flat `flat_map`, `dict` stay; `str`/`len` with required parameters are no hooks; `int(x)`/`float(x)` read a wrapped number.
 - PROVISIONAL: `_` and pipes see declared arguments only: `data->get(_)`, `k |> data->get()`; `_->m()` unsupported.
+
+## Round 8 — 2026-11-29 (milestones in `plan-stage-3.md`)
+
+### S31 Accumulators (`@acc`) and checked tail recursion (`@tail`) — DECIDED; IMPLEMENTED (A1–A4)
+Marks: **U** = chosen by the user, **D** = agent default, approved with the plan (2026-11-29) but not chosen one by one.
+Decorators are compile-time declarations, not functions that wrap functions; the set is closed. A declaration line in the body and `recur` are rejected.
+
+```
+decorated := (decorator NEWLINE)+ ('pub')? 'fn' …            # same indentation as the fn
+decorator := '@' 'tail' | '@' 'acc' '(' acc (',' acc)* ','? ')'
+acc       := NAME (':' type)? '=' expr
+```
+#### Declaration
+1. **D** One decorator per line, any order, each at most once, directly above the fn (no blank line rule; comments and `##` may stand between).
+   Line breaks are free inside `( )`. `acc` and `tail` are ordinary names elsewhere (goldens use `acc` as a parameter and a type). No new keyword; new token `@`.
+2. **U** Declared with `@acc(…)` above the fn. An accumulator is not a parameter: not in the signature, fn type, hover, arity, `_` or overload choice. It works with all bodies:
+   `= expr`, block, `|` clauses.
+3. **D** The start value is required. It runs on **each outside call**, left to right, after parameter defaults and checks, in the scope
+   of the fn: it may use parameters, `self` and earlier accumulators. The type is optional, as for `let`; if given, checked on every call (D13).
+4. **D** Allowed on top-level, local and `pub` fns and methods. Not on `overload` families (the dispatcher passes public arguments only; E0803,
+   help: "put the loop in a helper fn"), std headers, `def`, `let`, lambdas. Clashes with parameters or each other: E0207. `_`: E0804.
+
+#### Own calls
+5. **U/D** An **own call** is a direct call that resolves to the enclosing fn: `fib(…)`, piped `x |> fib(…)`, also from lambdas, comprehensions and
+   local fns written inside it. In a method `m` of type `t`: `x->m(…)` if `x` is known to be a `t` (C2).
+   Everything else is an **outside call** and starts fresh: other functions, other modules, values (`let g = fib`, `map(xs, fib)`), unknown receivers.
+6. **U** Own calls may set accumulators by keyword. From outside that is E0424 with the help "`a` is an accumulator of `fib`; only `fib` sets it".
+7. **D** **Tail own call:** an omitted accumulator keeps its current value. `fib(n - 1)` continues.
+8. **D** **Any other own call** must name **every** accumulator, else E0802. Both readings are plausible there (start over, or carry on), so
+   the author writes which. Moving a call in or out of tail position can thus give an error, but never changes the result silently.
+   To start over: pass start values (`fib(3, a=0, b=1)`) or call through a value (`let g = fib`).
+9. **D** Arguments are evaluated as in any call, with the OLD values, then the callee gets its own: `a=b, b=a + b` is correct in any order.
+   Ordinary defaulted parameters are unchanged: omitted = default again (S19).
+10. Own calls in lambdas are never tail calls of the fn, so they name everything. Useful for passing state **down** a tree:
+    `map(kids, k => walk(k, depth=depth + 1))`. A partial `fib(_, a=a, b=b)` is an own call too.
+11. Tail positions are those of M5 (`FuncState::expr_at`): body, `if` branches, `match`/clause arms, last line of a block. Not: operands (also right of
+    `and`/`or`), call arguments, literals, conditions, guards, `let`, `f(…)?`, defaults, start values.
+
+#### `@tail`
+12. **D** Every own call in the fn must be a tail call, else E0801. Works without `@acc`. No run-time meaning: tail calls are already guaranteed.
+    ```
+    error[E0801]: `fact` is `@tail`, but this call is not the last thing it does
+     3 │     else: n * fact(n - 1)
+       │           ─── ────┬─────
+       │            │      ╰─ its result is still needed
+       │            ╰─ by this operation
+     Help: carry the rest in an accumulator: `@acc(r = 1)`, then `fact(n - 1, r=…)`
+    ```
+    The help must not invent the new expression: moving `n * …` is only valid for associative operations.
+13. `@acc` does not imply `@tail` (tree functions need non-tail calls; plan Q3).
+
+#### Reading and returning
+14. **U** Only the fn reads accumulators, by plain name. Lambdas and local fns inside capture the current value (D5); an escaping lambda keeps it.
+15. **U** Nothing is returned automatically. Several: `-> (int, int)` and `(a, b)`, or a record. `let (x, y) = …` does not exist (S5), so callers
+    write `r[0]`. Destructuring `let` is the natural companion, separate work.
+16. Immutable within one call (S5). `let a = …` may shadow one; the keyword `a=` still names the accumulator.
+
+#### More examples
+```
+@tail
+@acc(r = 1)
+fn fact(n: int) -> int = if n <= 1 then r else fact(n - 1, r=r * n)
+
+@acc(i = 0, total = 0, top: int | none = none)
+fn stats(xs: list[int]) -> (int, int | none)
+    if i == len(xs): (total, top)
+    else: stats(xs, i=i + 1, total=total + xs[i], top=larger(top, xs[i]))
+
+@acc(out = [])
+fn read_all() -> list[str]                     # `import io`
+    match io::read_line():
+        none ~> out
+        s ~> read_all(out=out->append(s))
+
+def tree as
+    v: int
+    left: tree | none = none
+    right: tree | none = none
+    @acc(total = 0)
+    fn sum() -> int
+        let t = total + self.v
+        let l = match self.left:
+            x: tree ~> x->sum(total=t)         # not a tail call: names every accumulator
+            _ ~> t
+        match self.right:
+            x: tree ~> x->sum(total=l)         # tail call
+            _ ~> l
+```
 
 ## Implementation notes from M1 (PROVISIONAL, chosen while building the lexer; not yet confirmed by the user)
 - Indentation: spaces only; a tab inside indentation = E0006. Any consistent width; dedent must return to an earlier level (E0003).
@@ -302,19 +391,19 @@ Lines marked PROVISIONAL are agent defaults, approved with the plan but not chos
 - A lambda bound by `let` is named after the binding in traces (`<fn sq/1>`); other lambdas `<lambda@line:col>`, partials `<partial f@line:col>`.
 
 ## Implementation notes from M7 (PROVISIONAL, chosen while building; not yet confirmed by the user)
-- A string ends on its line (no multi-line `"…"`; triple quotes stay provisional, S12). An interpolation `{…}` must also close on its line.
-- Escapes: `\n \t \r \0 \" \\ \{ \} \u{…}` (1–6 hex digits); any other `\x` is an error. A lone `}` in string text is a literal `}` (only `{` must be escaped).
-- Raw strings `r"…"` have no escapes at all, so they cannot contain `"`.
-- `print(x, end="\n")`: keyword `end` (Python); strings print without quotes, but show quoted inside other values and in error messages (`left: "a"`).
+- A string ends on its line (no multi-line `'…'`; triple quotes stay provisional, S12). An interpolation `{…}` must also close on its line.
+- Escapes: `\n \t \r \0 \' \\ \{ \} \u{…}` (1–6 hex digits); any other `\x` is an error. A lone `}` in string text is a literal `}` (only `{` must be escaped).
+- Raw strings `r'…'` have no escapes at all, so they cannot contain `'`.
+- `print(x, end='\n')`: keyword `end` (Python); strings print without quotes, but show quoted inside other values and in error messages (`left: 'a'`).
 - `?` binds like a call (`1 + f(x)?` = `1 + (f(x)?)`); after a pipe stage it applies to the whole stage (S10).
 - A top-level line whose value is an `Err` stops the program (unhandled Err), as if it ended with `?`; other values of top-level lines are discarded.
 - `or_else(x, default)`: `default` when `x` is `none` or an `Err`, the inner value of an `Ok`, else `x`. `unwrap(x)`: inner value of `Ok`, error for `Err`/`none`, else `x`.
-- `parse_int(s)` / `parse_float(s)` ignore surrounding whitespace and return `none` when `s` is not a number. `read_file`/`write_file` errors are `Err("cannot read \"path\": file not found")`-style messages (str payload until the `error` record exists).
+- `parse_int(s)` / `parse_float(s)` ignore surrounding whitespace and return `none` when `s` is not a number. `read_file`/`write_file` errors are `Err('cannot read \'path\': file not found')`-style messages (str payload until the `error` record exists).
 
 ## Implementation notes from M8 (PROVISIONAL unless marked user-confirmed)
 - Lists: `[1, 2,]` trailing comma allowed; literals and comprehensions may span lines (brackets). `xs[i]` only with `0 <= i < len` (no negative indexing; Q-S22 still open); out of range = runtime error naming the path (`rows[r][3]: index out of range (len 2)`).
 - `+` on lists makes a new list; `==` compares element by element (elements of different types are an error, as outside lists); lists cannot be ordered with `<`.
-- USER-CONFIRMED: `x not in xs` (Python); `in` on strings is a substring test (`"err" in line`); `len(s)` counts characters like `str_len`.
+- USER-CONFIRMED: `x not in xs` (Python); `in` on strings is a substring test (`'err' in line`); `len(s)` counts characters like `str_len`.
 - `in` / `not in` do not chain with comparisons or each other (`a < b in c`, `a in b == c` are errors asking for parentheses); Python's chaining could be added later.
 - Comprehension loop target is a single name (or `_`); `for (a, b) in …` waits for tuples/patterns.
 - USER-CONFIRMED: `?` directly inside a comprehension (element, `if`, or a later `for`'s list) is a compile error (E0208): it would only leave the comprehension's hidden function. The first `for`'s list is evaluated outside and may use `?`.
@@ -329,18 +418,18 @@ import json
 
 def Disk as
     host: str
-    mount: str = "/"
+    mount: str = '/'
     used_pct: int
 
 fn grade(p: int) -> str
-    if p > 90: "crit"
-    elif p > 80: "warn"
-    else: "ok"
+    if p > 90: 'crit'
+    elif p > 80: 'warn'
+    else: 'ok'
 
 fn read_pct(path: str) -> int ! error
-    let text = read_file(path) |> context("reading {path}")?
+    let text = read_file(path) |> context('reading {path}')?
     match parse_int(trim(text)):
-        none ~> Err(error("not a number: {text}"))
+        none ~> Err(error('not a number: {text}'))
         p ~> Ok(p)
 
 fn sum_sq_even(xs: list[int]) -> int =
@@ -352,23 +441,23 @@ def Event as
 
 fn parse_line(host: str, line: str) -> Disk | none
     match line:
-        re"(?<pct>\d+)% (?<mnt>\S+)$" ~> Disk(host=host, mount=mnt, used_pct=int(pct))
+        re'(?<pct>\d+)% (?<mnt>\S+)$' ~> Disk(host=host, mount=mnt, used_pct=int(pct))
         _ ~> none
 
-fn df(host: str, mount: str = "/") -> list[Disk] ! error   # io inferred (S22)
+fn df(host: str, mount: str = '/') -> list[Disk] ! error   # io inferred (S22)
     let out = run(`ssh {host} df -P {mount}`, timeout=10)?   # argv-safe (S23)
     let rows = out.stdout |> lines |> drop(1)
     rows |> filter_map(parse_line(host, _)) |> Ok          # filter_map provisional (Q-S26)
-let disks = [Disk(host="nas", used_pct=91), Disk(host="pi", used_pct=40)]
+let disks = [Disk(host='nas', used_pct=91), Disk(host='pi', used_pct=40)]
 let bumped = Disk(**disks[0], used_pct=95)             # copy-update via spread
 let full = disks |> filter(d => d.used_pct > 85)
-let status = if len(full) > 0 then "alert" else "ok"
+let status = if len(full) > 0 then 'alert' else 'ok'
 let ratio = len(full) / len(disks)          # 0.5, float
-full |> each(d => print("Disk {d.mount} on {d.host}: {grade(d.used_pct)}"))
+full |> each(d => print('Disk {d.mount} on {d.host}: {grade(d.used_pct)}'))
 let usage = {d.host: d.used_pct for d in disks}        # dict comprehension
-let cfg = json.parse(read_file("cfg.json")?)?          # needs `import json` (post-MVP)
+let cfg = json.parse(read_file('cfg.json')?)?          # needs `import json` (post-MVP)
 let port = cfg.server.port                             # .key sugar on dicts
-let limit = read_pct("/etc/valo/limit")?    # unhandled Err → exit 1 with chain
+let limit = read_pct('/etc/valo/limit')?    # unhandled Err → exit 1 with chain
 ```
 
 ## Open questions for next rounds

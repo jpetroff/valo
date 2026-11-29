@@ -279,7 +279,7 @@ pub fn unguarded_cycle(id: TypeId, table: &[TypeDesc]) -> Option<Vec<TypeId>> {
     search(id, id, table, &mut Vec::new())
 }
 
-/// The value of a literal initialiser (`3`, `-2.5`, `"a"`, `none`, `()`,
+/// The value of a literal initialiser (`3`, `-2.5`, `'a'`, `none`, `()`,
 /// `true`), for the compile-time annotation check E0401.
 pub fn literal_value(e: &Expr) -> Option<Value> {
     Some(match &e.kind {

@@ -1,0 +1,10 @@
+error[R0204]: accumulator x of f: expected int, got str ('a')
+   ╭─[ start_type.vl:2:6 ]
+   │
+ 2 │ @acc(x: int = y)
+   │      ───┬──  
+   │         ╰──── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: f      at start_type.vl:2:6
+  1: <main> at start_type.vl:5:7

@@ -1,7 +1,7 @@
 error[R0210]: no clause of sign accepts (int (-1))
    ╭─[ no_clause.vl:1:9 ]
    │
- 1 │ fn sign(n: int, why: str = "w") -> str
+ 1 │ fn sign(n: int, why: str = 'w') -> str
    │         ┬  
    │         ╰── no pattern matches
 ───╯

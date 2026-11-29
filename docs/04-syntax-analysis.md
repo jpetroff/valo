@@ -94,7 +94,7 @@ pub enum ExprKind {
     Call { callee: Box<Expr>, args: Vec<Arg>, piped: Option<usize> }, // f(a, k=b)
     Pipe { op_span: Span, lhs: Box<Expr>, rhs: Box<Expr> },           // x |> f
     Lambda(Box<Lambda>),                                              // x => e (M6)
-    Str(String), Interp(Vec<StrPart>),                                // "text", "a {x}" (M7)
+    Str(String), Interp(Vec<StrPart>),                                // 'text', 'a {x}' (M7)
     None, Try(Box<Expr>),                                             // none, e? (M7)
     List(Vec<Expr>), Index { base: Box<Expr>, index: Box<Expr> },     // [a, b], xs[i] (M8)
     In { op_span: Span, item: Box<Expr>, coll: Box<Expr>, negated: bool }, // x (not) in xs
@@ -114,6 +114,10 @@ is a keyword, no other parameter can have this name. The name of a method may be
 an operator (C3, `operator_name`). `x->f(a)` is
 `ExprKind::MethodCall`; `desugar.rs` treats it like a call in pipes and partials.
 `Arg::Spread` is the `**d` of a constructor call.
+
+Decorators (S31) are part of the `FnDef` they stand above: `tail: Option<Span>` and
+`accs: Vec<Param>`, whose `default` is the start value. They are declarations for the
+compiler, not functions that wrap functions as in Python.
 
 Type annotations have their own small tree, `TypeExpr` (`int`, `list[int]`,
 `int | none`, `T ! err`, `(int, int) -> int`, tuples, `()`); it is printed
@@ -155,7 +159,9 @@ return it).
 
 ```text
 program := ( NEWLINE | DEDENT | item )* EOF                    Parser::program
-item    := ( let_binding | fn_def | expr ) ( NEWLINE | EOF )   Parser::item
+item    := ( let_binding | decorators fn_def | expr ) ( NEWLINE | EOF )   Parser::item
+decorators := ( '@' NAME ( '(' acc, … ')' )? NEWLINE )*        Parser::decorators
+acc     := NAME ( ':' type )? '=' expr                         Parser::acc
 let_binding := 'let' NAME ( ':' type )? '=' expr               Parser::let_binding
 fn_def  := 'fn' NAME ( '[' NAME, … ']' )? '(' params ')' ( '->' type )?
            ( '=' expr | '=' NEWLINE INDENT expr DEDENT | NEWLINE INDENT block )
@@ -169,6 +175,11 @@ S19) and must come after the required ones (E0423).
 Every parameter and the return type need an annotation (syntax.md S13). A
 missing one is reported as E0410 but parsing goes on, so one run lists all of
 them. Trailing commas are allowed in parameter and argument lists.
+
+`decorators` is tried first for every item and method. What follows decides: if it is
+no `fn`, the decorator is E0803, and the item is parsed all the same. The lines of a
+decorated fn may have blank lines and comments between them, which are no tokens;
+an `INDENT` or `DEDENT` there means that the decorator stands at another indentation.
 
 A `fn` block body has no `:`: the header line ends and the indented block
 follows. A `:` after the header is E0101 ("`fn` bodies do not use `:`"; the
@@ -260,7 +271,7 @@ with `expr(0)`; a string without `{…}` becomes `ExprKind::Str(text)`, one
 with interpolation `ExprKind::Interp(parts)`:
 
 ```text
-"a {x + 1} b {f("in {y}")}"   →   (interp "a " (+ x 1) " b " (call f (interp "in " y)))
+'a {x + 1} b {f('in {y}')}'   →   (interp 'a ' (+ x 1) ' b ' (call f (interp 'in ' y)))
 ```
 
 **`none` and `?`** (M7). `none` is a literal (`ExprKind::None`). Postfix
@@ -293,7 +304,7 @@ it a comprehension. `.name` is a postfix row like `[`; the name may be a keyword
 [x * 2 for x in xs if x > 0]   →   (comp (* x 2) (for x xs) (if (> x 0)))
 rows[i][j + 1]                 →   (index (index rows i) (+ j 1))
 cfg.server.port                →   (. (. cfg server) port)
-{"a": 1, k: (2,)}              →   (dict "a": 1 k: (tuple 2))
+{'a': 1, k: (2,)}              →   (dict 'a': 1 k: (tuple 2))
 ```
 
 **Comparison chains.** When the loop meets a comparison operator it calls
@@ -443,6 +454,8 @@ the next line.
 | E0105 | expression nested too deeply | 150 nested parentheses |
 | E0410 | missing parameter or return annotation | `fn f(x) -> int = x` |
 | E0423 | required parameter after a defaulted one | `fn f(a: int = 1, b: int) -> int = b` |
+| E0803 | unknown, repeated or misplaced decorator | `@tail` above a `let` |
+| E0804 | malformed `@acc` | `@acc(a)` (no start value) |
 | E0009 | valid syntax, not supported yet | `[x for (x, y) in ps]`, `def disk as …` |
 
 ## 4.5 Where to change things
@@ -455,6 +468,7 @@ the next line.
 | postfix forms (`.field`, `?`) | a row in the `Parser::expr` table with a high `l_bp`, like calls (`Infix::Call`, `call_args`) |
 | import syntax | `Parser::import`, `import_path`; what an import finds: `modules.rs` |
 | new statements (`def`) | `Parser::item`: dispatch on the first token, as for `let` and `fn` |
+| decorators | `Parser::decorators`, `decorate`, and the fields of `FnDef` |
 | type annotation syntax | `type_expr` → `type_result` → `type_union` → `type_primary` (one function per precedence level) |
 | a construct with an indented body | after its `:`, call `branch` (as `if_block_rest` does), or check for `NEWLINE INDENT` and call `block` directly (as `fn_def` does) |
 | a new rewrite of syntax into simpler syntax | `desugar.rs` |

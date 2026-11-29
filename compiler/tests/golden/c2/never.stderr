@@ -27,7 +27,7 @@ error[E0404]: parameter n of f: expected int, got list[int]
 error[E0404]: parameter n of f: expected int, got str
    ╭─[ never.vl:9:3 ]
    │
- 9 │ f("a{s}")
+ 9 │ f('a{s}')
    │   ───┬──  
    │      ╰──── this is str
    │
@@ -132,7 +132,7 @@ error[E0404]: parameter x of len: expected list[any] | tuple | dict[any, any] | 
 error[E0404]: `**` in disk(…): expected disk, got dict[str, str]
     ╭─[ never.vl:20:6 ]
     │
- 20 │ disk(**{"host": s})
+ 20 │ disk(**{'host': s})
     │      ──────┬──────  
     │            ╰──────── this is dict[str, str]
 ────╯

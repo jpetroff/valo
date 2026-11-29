@@ -287,13 +287,13 @@ sends `evaluate`, which looks it up the same way (locals, then captures,
 then globals).
 
 Values are shown as they would appear inside other values: strings quoted
-(`"a\tb"`, `Value::repr`), results as `ok(1)` / `err("x")`. When a run
+(`'a\tb'`, `Value::repr`), results as `ok(1)` / `err('x')`. When a run
 stops at an unhandled `err` (R0601), the exception text adds the `err`'s
 context messages and origin.
 
 Lists (M8), tuples, dicts (C0) and records (C1) can be expanded: a non-empty one gets a `variablesReference`
 of its own (`LIST_REF_BASE + k`, valid until the program resumes), whose
-children are its elements `[0]`, `[1]`, … (`["key"]`, … for a dict, the fields of a record, `value` for a class). Methods are not listed as globals;
+children are its elements `[0]`, `[1]`, … (`['key']`, … for a dict, the fields of a record, `value` for a class). Methods are not listed as globals;
 `self` is a local of a method. When a callback of `map` (or
 another built-in) is running, the Call Stack shows a grey `<native map>`
 label between the callback and its caller (`VmView::natives_called_by`),
@@ -331,6 +331,10 @@ Consequences worth knowing:
 - Tail calls (M5) replace the frame without changing the depth, so stepping
   over a tail call lands in the callee: the caller really is gone, and the
   Call Stack shows `… 1 tail call elided …` in its place.
+- A fn that calls itself in tail position jumps back to its body (`LOOP`, A3). Its
+  line starts there (`Proto::loop_start`), so a breakpoint on a one-line fn stops on
+  every step. Accumulators are shown like parameters. If an argument of such a call
+  fails, a value that was already moved out of its register (`TAKE`) shows as `()`.
 - Imported modules run before the main file (chapter 7). Breakpoints and
   steps work in them; *stop on entry* waits for the first line of the main
   file. In a module's frame a name means the module's own global

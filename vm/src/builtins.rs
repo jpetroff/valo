@@ -516,7 +516,7 @@ fn str_arg<'v>(native: &str, v: &'v Value) -> Result<&'v str, RuntimeError> {
     }
 }
 
-/// `print(x, end="\n")`: write `x` (Display form: strings without quotes)
+/// `print(x, end='\n')`: write `x` (Display form: strings without quotes)
 /// followed by `end`; returns `()`.
 fn native_print(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     let end = match &args[1] {
@@ -673,7 +673,7 @@ fn native_read_line(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, Runtime
     }
 }
 
-/// `fs::read(path)`: `ok(content)` or `err("cannot read …: reason")`.
+/// `fs::read(path)`: `ok(content)` or `err('cannot read …: reason')`.
 fn native_read_file(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     let path = str_arg("fs::read", &args[0])?;
     match vm.host().read_file(path) {
@@ -685,7 +685,7 @@ fn native_read_file(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeE
     }
 }
 
-/// `fs::write(path, content)`: `ok(())` or `err("cannot write …: reason")`.
+/// `fs::write(path, content)`: `ok(())` or `err('cannot write …: reason')`.
 fn native_write_file(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     let path = str_arg("fs::write", &args[0])?;
     let content = str_arg("fs::write", &args[1])?;
@@ -973,7 +973,7 @@ fn native_values(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeErr
 
 // ---- C4: JSON ---------------------------------------------------------------
 
-/// `json::parse(text)`: `ok(value)` or `err("invalid JSON at 1:5: …")`.
+/// `json::parse(text)`: `ok(value)` or `err('invalid JSON at 1:5: …')`.
 fn native_json_parse(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     match json::parse(str_arg("json::parse", &args[0])?) {
         Ok(v) => Ok(Value::Ok(Rc::new(v))),

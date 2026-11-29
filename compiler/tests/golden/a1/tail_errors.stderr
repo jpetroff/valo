@@ -1,0 +1,178 @@
+error[E0801]: `logic` is `@tail`, but this call is not the last thing it does
+   ╭─[ tail_errors.vl:4:38 ]
+   │
+ 4 │ fn logic(n: int) -> bool = n == 0 or logic(n - 1) and logic(n - 2)
+   │                                      ──────┬───── ────────┬───────  
+   │                                            ╰──────────────────────── its result is still needed
+   │                                                           │         
+   │                                                           ╰───────── by this operation
+   │ 
+   │ Help: make the call the last thing the fn does, or remove `@tail`
+───╯
+error[E0801]: `logic` is `@tail`, but this call is not the last thing it does
+   ╭─[ tail_errors.vl:4:55 ]
+   │
+ 4 │ fn logic(n: int) -> bool = n == 0 or logic(n - 1) and logic(n - 2)
+   │                                      ────────┬─────── ──────┬─────  
+   │                                              ╰────────────────────── by this operation
+   │                                                             │       
+   │                                                             ╰─────── its result is still needed
+   │ 
+   │ Help: make the call the last thing the fn does, or remove `@tail`
+───╯
+error[E0801]: `argument` is `@tail`, but this call is not the last thing it does
+   ╭─[ tail_errors.vl:7:55 ]
+   │
+ 7 │ fn argument(n: int) -> int = if n == 0 then 0 else id(argument(n - 1))
+   │                                                    ─┬ ───────┬───────  
+   │                                                     ╰────────────────── as an argument of this call
+   │                                                              │         
+   │                                                              ╰───────── its result is still needed
+   │ 
+   │ Help: make the call the last thing the fn does, or remove `@tail`
+───╯
+error[E0801]: `bound` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:11:13 ]
+    │
+ 11 │     let r = bound(n - 1)
+    │         ┬   ──────┬─────  
+    │         ╰───────────────── by this `let`
+    │                   │       
+    │                   ╰─────── its result is still needed
+    │ 
+    │ Help: make the call the last thing the fn does, or remove `@tail`
+────╯
+error[E0801]: `guarded` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:17:12 ]
+    │
+ 17 │     | n if guarded(n - 1) == 0 ~> 1
+    │            ───────┬────── ─┬  
+    │                   ╰─────────── its result is still needed
+    │                            │  
+    │                            ╰── by this comparison
+    │ 
+    │ Help: make the call the last thing the fn does, or remove `@tail`
+────╯
+error[E0801]: `tried` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:21:59 ]
+    │
+ 21 │ fn tried(n: int) -> int ! err = if n == 0 then ok(0) else tried(n - 1)?
+    │                                                           ──────┬─────┬  
+    │                                                                 ╰──────── its result is still needed
+    │                                                                       │  
+    │                                                                       ╰── by this `?`
+    │ 
+    │ Help: drop the `?`: the result of `tried` can be returned as it is
+────╯
+error[E0801]: `in_lambda` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:24:56 ]
+    │
+ 24 │ fn in_lambda(n: int) -> list[int] = map(range(n), k => in_lambda(k))
+    │                                                        ──────┬─────  
+    │                                                              ╰─────── a call inside a lambda is no tail call of `in_lambda`
+    │ 
+    │ Help: make the call the last thing the fn does, or remove `@tail`
+────╯
+error[E0801]: `in_list` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:27:36 ]
+    │
+ 27 │ fn in_list(n: int) -> list[any] = [in_list(k) for k in range(n)]
+    │                                    ─────┬────  
+    │                                         ╰────── a call inside a comprehension is no tail call of `in_list`
+    │ 
+    │ Help: make the call the last thing the fn does, or remove `@tail`
+────╯
+error[E0801]: `partial` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:30:38 ]
+    │
+ 30 │ fn partial(n: int) -> (int -> int) = partial(_)
+    │                                      ─────┬────  
+    │                                           ╰────── a call inside a partial is no tail call of `partial`
+    │ 
+    │ Help: make the call the last thing the fn does, or remove `@tail`
+────╯
+error[E0801]: `in_local` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:34:27 ]
+    │
+ 34 │     fn g(k: int) -> int = in_local(k)
+    │                           ─────┬─────  
+    │                                ╰─────── a call inside a local fn is no tail call of `in_local`
+    │ 
+    │ Help: make the call the last thing the fn does, or remove `@tail`
+────╯
+error[E0801]: `default` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:38:29 ]
+    │
+ 38 │ fn default(n: int, k: int = default(0)) -> int = k
+    │                             ─────┬────  
+    │                                  ╰────── it runs before the body
+    │ 
+    │ Help: make the call the last thing the fn does, or remove `@tail`
+────╯
+error[E0801]: `cond` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:41:29 ]
+    │
+ 41 │ fn cond(n: int) -> int = if cond(n - 1) == 0 then 1 else -cond(n)
+    │                             ─────┬───── ─┬  
+    │                                  ╰────────── its result is still needed
+    │                                          │  
+    │                                          ╰── by this comparison
+    │ 
+    │ Help: make the call the last thing the fn does, or remove `@tail`
+────╯
+error[E0801]: `cond` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:41:59 ]
+    │
+ 41 │ fn cond(n: int) -> int = if cond(n - 1) == 0 then 1 else -cond(n)
+    │                                                           ───┬───  
+    │                                                              ╰───── its result is still needed
+    │ 
+    │ Help: make the call the last thing the fn does, or remove `@tail`
+────╯
+error[E0801]: `twice` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:45:5 ]
+    │
+ 45 │     twice(n - 1)
+    │     ──────┬─────  
+    │           ╰─────── its result is dropped, and more lines follow
+    │ 
+    │ Help: make the call the last thing the fn does, or remove `@tail`
+────╯
+error[E0801]: `twice` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:46:11 ]
+    │
+ 46 │     match twice(n):
+    │           ────┬───  
+    │               ╰───── its result is matched
+    │ 
+    │ Help: make the call the last thing the fn does, or remove `@tail`
+────╯
+error[E0801]: `twice` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:47:15 ]
+    │
+ 47 │         0 ~> [twice(1)][0]
+    │               ────┬───  
+    │                   ╰───── its result goes into a larger value
+    │ 
+    │ Help: make the call the last thing the fn does, or remove `@tail`
+────╯
+error[E0801]: `twice` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:48:20 ]
+    │
+ 48 │         _ ~> len('{twice(2)}')
+    │                    ────┬───  
+    │                        ╰───── its result goes into a string
+    │ 
+    │ Help: make the call the last thing the fn does, or remove `@tail`
+────╯
+error[E0801]: `tree->size` is `@tail`, but this call is not the last thing it does
+    ╭─[ tail_errors.vl:53:28 ]
+    │
+ 53 │     fn size() -> int = 1 + self.kids[0]->size()
+    │                        ─┬─ ──────────┬─────────  
+    │                         ╰──────────────────────── by this operation
+    │                                      │           
+    │                                      ╰─────────── its result is still needed
+    │ 
+    │ Help: carry the rest in an accumulator: `@acc(r = …)`, then `…->size(r=…)`
+────╯

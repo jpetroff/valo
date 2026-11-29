@@ -1,5 +1,5 @@
 fn half(n: int) -> int ! err =
-    if n % 2 == 0 then ok(n // 2) else err("odd: {n}")
+    if n % 2 == 0 then ok(n // 2) else err('odd: {n}')
 fn quarter(n: int) -> int ! err
     let h = half(n)?
     half(h)

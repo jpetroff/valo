@@ -1,0 +1,6 @@
+# A wrong argument is the error, not the start value that uses it.
+@acc(first = xs[0])
+fn head(xs: list[int]) -> int = first
+fn call(f: any, x: any) -> any = f(x)
+print(call(head, [7]))
+print(call(head, 5))

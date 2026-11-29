@@ -100,7 +100,7 @@ Implemented so far (M1–M3):
 Declared for later: `CALL`,
 `CLOSURE` (M4); `TAILCALL` (M5); `GETUPVAL`, `GETSELF` (M6); `CONCAT`,
 `LOADNONE`, `TRY` (M7); `NEWLIST`, `INDEX` (M8); `NEWTUPLE`, `NEWDICT`,
-`GETFIELD` (C0); `NEWOBJ` (C1); `METHOD` (C2); `LOADMISSING`, `JMPIFSET` (M4b); `CHECKTYPE` (M10). The
+`GETFIELD` (C0); `NEWOBJ` (C1); `METHOD` (C2); `CALLOWN`, `TAILOWN` (A2); `TAKE`, `LOOP` (A3); `LOADMISSING`, `JMPIFSET` (M4b); `CHECKTYPE` (M10). The
 full table with semantics is in `.memory/plan-mvp.md` §2.2.
 
 `CHECKTYPE A Bx` (M10) checks `R[A]` against `proto.checks[Bx]`, a
@@ -128,6 +128,7 @@ at runtime (M4+) a *closure* pairs a prototype with captured values.
 pub struct Proto {
     pub name: Rc<str>,          // "<main>", a function name, "<lambda@3:9>"
     pub arity: u8,              // number of parameters (0 for <main>)
+    pub accs: u8,               // number of accumulators, after the parameters (A2)
     pub num_regs: u8,           // registers the frame needs (computed by codegen)
     pub code: Vec<Instr>,       // the instructions
     pub consts: Vec<Const>,     // the constant pool

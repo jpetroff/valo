@@ -43,10 +43,10 @@ error[E0424]: `add` has no parameter named `c`
    │ 
    │ Help: `add` takes no keyword arguments
 ───╯
-error[E0401]: parameter a of add: expected int | float, got str ("x")
+error[E0401]: parameter a of add: expected int | float, got str ('x')
    ╭─[ calls.vl:6:5 ]
    │
- 6 │ add("x", 2)
+ 6 │ add('x', 2)
    │     ─┬─  
    │      ╰─── this is str
    │

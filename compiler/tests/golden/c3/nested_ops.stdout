@@ -1,7 +1,7 @@
 cart of 6.0
-{"cart": cart of 6.0}
+{'cart': cart of 6.0}
 4.50
 6.0
-err("too little: 0.1")
+err('too little: 0.1')
 true
 1000.0

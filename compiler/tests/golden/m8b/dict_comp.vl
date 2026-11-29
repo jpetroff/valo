@@ -1,7 +1,7 @@
-let hosts = ["nas", "pi", "router"]
+let hosts = ['nas', 'pi', 'router']
 print({h: len(h) for h in hosts})
 print({h: i for h in hosts if len(h) > 2 for i in range(2)})
-print([(h, p) for h in ["a", "b"] for p in [1, 2]])
+print([(h, p) for h in ['a', 'b'] for p in [1, 2]])
 # User bindings do not change what a comprehension calls.
 let dict = 0
 let map = 1

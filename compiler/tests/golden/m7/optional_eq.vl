@@ -1,5 +1,5 @@
-let found = int::parse("5")
-let missing = int::parse("five")
+let found = int::parse('5')
+let missing = int::parse('five')
 print(found == none)
 print(missing == none)
 print(none == none)

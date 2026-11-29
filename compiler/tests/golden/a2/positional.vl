@@ -1,0 +1,6 @@
+@acc(a = 0, b = 1)
+fn fib(n: int) -> int
+    | 0 ~> a
+    | n ~> fib(n - 1, a=b, b=a + b)
+fn call(f: any) -> any = f(10, 1)
+print(call(fib))

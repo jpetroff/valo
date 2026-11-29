@@ -35,20 +35,20 @@
 //! | change line-continuation rules               | `Lexer::line_start` (pipe-continuation case) and `Lexer::run` (`'\n'` arm) |
 //! | change a lexical error message               | search for the code, e.g. `"E0010"`                  |
 //!
-//! Lexical error codes: E0001 unexpected character, E0002 integer out of
-//! range, E0003 bad dedent, E0004 unterminated string, E0005 invalid escape,
-//! E0006 tab in indentation, E0007 unterminated interpolation, E0008 empty
-//! interpolation `{}`, E0009 syntax not supported yet, E0010 malformed
-//! number.
+//! Lexical error codes: E0001 unexpected character (also a `"`, see
+//! `Lexer::double_quoted`), E0002 integer out of range, E0003 bad dedent,
+//! E0004 unterminated string, E0005 invalid escape, E0006 tab in indentation,
+//! E0007 unterminated interpolation, E0008 empty interpolation `{}`, E0009
+//! syntax not supported yet, E0010 malformed number.
 //!
 //! ## Strings (M7, syntax.md S12, plan D25)
 //!
-//! `"a {x + 1} b"` becomes `STR_START STR_TEXT("a ") INTERP_START x + 1
-//! INTERP_END STR_TEXT(" b") STR_END`. Between `INTERP_START` and
+//! `'a {x + 1} b'` becomes `STR_START STR_TEXT('a ') INTERP_START x + 1
+//! INTERP_END STR_TEXT(' b') STR_END`. Between `INTERP_START` and
 //! `INTERP_END` the lexer is in normal mode, so any expression — even
 //! another string — can appear; a stack of open interpolations
 //! (`Lexer::interps`) tells which `}` ends one. Escapes are decoded here;
-//! `r"…"` has none and no interpolation.
+//! `r'…'` has none and no interpolation.
 //!
 //! PROVISIONAL-SYNTAX (recorded in `.memory/syntax.md`): indentation uses
 //! spaces only (a tab in indentation is E0006); `_` digit separators are
@@ -145,7 +145,7 @@ struct Lexer<'a> {
     interps: Vec<Interp>,
 }
 
-/// An open interpolation `"…{expr}…"`.
+/// An open interpolation `'…{expr}…'`.
 #[derive(Debug, Clone, Copy)]
 struct Interp {
     /// Bracket depth outside the interpolation (`depth` is one more while
@@ -155,6 +155,8 @@ struct Interp {
     string_start: usize,
     /// Byte offset of the `{`.
     brace: usize,
+    /// The quote that ends the string: `'` (or `"`, see `double_quoted`).
+    quote: char,
 }
 
 // RUST: `impl Lexer<'_>` — methods for any lifetime; `'_` means "some
@@ -390,7 +392,7 @@ impl Lexer<'_> {
                 self.depth = i.depth;
                 self.pos += 1;
                 self.push(TokenKind::InterpEnd, start);
-                return self.string_body(i.string_start);
+                return self.string_body(i.string_start, i.quote);
             }
             '}' => (TokenKind::RBrace, 1),
             ',' => (TokenKind::Comma, 1),
@@ -412,7 +414,9 @@ impl Lexer<'_> {
             '|' if two(self, "|>") => (TokenKind::PipeGt, 2),
             '|' => (TokenKind::Bar, 1),
             '?' => (TokenKind::Question, 1),
-            '"' => return self.string(1, false),
+            '@' => (TokenKind::At, 1),
+            '\'' => return self.string(1, false, '\''),
+            '"' => return self.double_quoted(1, false),
             '`' => return self.quoted(0, '`', "command literals"),
             other => {
                 // RUST: `len_utf8()` — a char may take 1–4 bytes in UTF-8.
@@ -465,7 +469,7 @@ impl Lexer<'_> {
             }
             self.pos += c.len_utf8();
             if c == '\\' {
-                // Skip the escaped character so `\"` does not end the literal.
+                // Skip the escaped character so `\'` does not end the literal.
                 if let Some(n) = self.peek().filter(|n| *n != '\n') {
                     self.pos += n.len_utf8();
                 }
@@ -485,23 +489,40 @@ impl Lexer<'_> {
 
     // ---- strings (M7, syntax.md S12, plan D25) ---------------------------
 
-    /// A string literal whose opening (`"` or `r"`) is `open_len` bytes at
-    /// `pos`. A raw string has no escapes and no interpolation.
-    fn string(&mut self, open_len: usize, raw: bool) {
+    /// A string literal whose opening (`'` or `r'`) is `open_len` bytes at
+    /// `pos`; `quote` ends it. A raw string has no escapes and no
+    /// interpolation.
+    fn string(&mut self, open_len: usize, raw: bool, quote: char) {
         let start = self.pos;
         self.pos += open_len;
         self.push(TokenKind::StrStart, start);
         if raw {
-            self.raw_body(start)
+            self.raw_body(start, quote)
         } else {
-            self.string_body(start)
+            self.string_body(start, quote)
         }
     }
 
-    /// Text of a normal string, from `pos` up to the closing `"` (emits
+    /// E0001: a string in double quotes (`"…"`, `r"…"`), which valo does not
+    /// have. It is still lexed as a string, so this is the only error.
+    fn double_quoted(&mut self, open_len: usize, raw: bool) {
+        let start = self.pos;
+        self.diags.push(
+            Diagnostic::new(
+                "E0001",
+                "unexpected character `\"`",
+                Span::new(start, start + open_len),
+            )
+            .label("strings are written in single quotes")
+            .help("write `'…'`; a `'` inside the string is `\\'`"),
+        );
+        self.string(open_len, raw, '"');
+    }
+
+    /// Text of a normal string, from `pos` up to the closing quote (emits
     /// `StrText`, `StrEnd`) or to a `{` (emits `InterpStart` and returns:
     /// the expression is lexed as ordinary tokens, see `interps`).
-    fn string_body(&mut self, string_start: usize) {
+    fn string_body(&mut self, string_start: usize, quote: char) {
         let mut text = String::new();
         let mut text_start = self.pos;
         loop {
@@ -509,7 +530,7 @@ impl Lexer<'_> {
                 return self.unterminated(string_start, text, text_start);
             };
             match c {
-                '"' => {
+                c if c == quote => {
                     self.flush_text(&mut text, text_start);
                     let q = self.pos;
                     self.pos += 1;
@@ -544,6 +565,7 @@ impl Lexer<'_> {
                         depth: self.depth,
                         string_start,
                         brace,
+                        quote,
                     });
                     self.depth += 1;
                     return;
@@ -556,15 +578,15 @@ impl Lexer<'_> {
         }
     }
 
-    /// Text of a raw string `r"…"` up to the closing `"`: no escapes, no
-    /// interpolation (so it cannot contain `"`).
-    fn raw_body(&mut self, string_start: usize) {
+    /// Text of a raw string `r'…'` up to the closing `'`: no escapes, no
+    /// interpolation (so it cannot contain `'`).
+    fn raw_body(&mut self, string_start: usize, quote: char) {
         let text_start = self.pos;
         let rest = &self.src[self.pos..];
-        let end = rest.find(['"', '\n']).unwrap_or(rest.len());
+        let end = rest.find([quote, '\n']).unwrap_or(rest.len());
         let mut text = rest[..end].to_string();
         self.pos += end;
-        if self.peek() != Some('"') {
+        if self.peek() != Some(quote) {
             return self.unterminated(string_start, std::mem::take(&mut text), text_start);
         }
         self.flush_text(&mut text, text_start);
@@ -585,8 +607,8 @@ impl Lexer<'_> {
     fn unterminated(&mut self, string_start: usize, mut text: String, text_start: usize) {
         self.flush_text(&mut text, text_start);
         self.push(TokenKind::StrEnd, self.pos);
-        // Inside an unclosed `{…}`, the `"` that started this string was
-        // most likely meant to close the outer one (`"a {x"`): only the
+        // Inside an unclosed `{…}`, the `'` that started this string was
+        // most likely meant to close the outer one (`'a {x'`): only the
         // interpolation is reported (E0007, at the end of the line).
         if !self.interps.is_empty() {
             return;
@@ -597,13 +619,13 @@ impl Lexer<'_> {
                 "unterminated string",
                 Span::new(string_start, self.pos),
             )
-            .label("this string has no closing `\"` on its line")
+            .label("this string has no closing quote on its line")
             .help("strings end on the line where they start; write `\\n` for a line break"),
         );
     }
 
     /// One escape sequence after `\\` (at `pos`), decoded into `text`:
-    /// `\\n \\t \\r \\0 \\" \\\\ \\{ \\} \\u{1F600}`; anything else is E0005.
+    /// `\\n \\t \\r \\0 \\' \\\\ \\{ \\} \\u{1F600}`; anything else is E0005.
     fn escape(&mut self, text: &mut String) {
         let start = self.pos;
         self.pos += 1;
@@ -616,7 +638,7 @@ impl Lexer<'_> {
             't' => '\t',
             'r' => '\r',
             '0' => '\0',
-            '"' => '"',
+            '\'' => '\'',
             '\\' => '\\',
             '{' => '{',
             '}' => '}',
@@ -640,7 +662,7 @@ impl Lexer<'_> {
     fn unicode_escape(&mut self) -> Option<char> {
         let rest = &self.src[self.pos..];
         let body = rest.strip_prefix('{')?;
-        let close = body.find(['}', '"', '\n'])?;
+        let close = body.find(['}', '\'', '\n'])?;
         if !body[close..].starts_with('}') {
             return None;
         }
@@ -661,7 +683,7 @@ impl Lexer<'_> {
                 Span::new(start, self.pos),
             )
             .label(what.to_string())
-            .help("valid escapes: \\n \\t \\r \\0 \\\" \\\\ \\{ \\} \\u{…}; use a raw string r\"…\" for backslashes"),
+            .help("valid escapes: \\n \\t \\r \\0 \\' \\\\ \\{ \\} \\u{…}; use a raw string r'…' for backslashes"),
         );
     }
 
@@ -697,14 +719,20 @@ impl Lexer<'_> {
             }
         }
         let text = &self.src[start..self.pos];
-        // `r"..."` and `re"..."` are string-like literals, not names.
+        // `r'...'` and `re'...'` are string-like literals, not names.
+        if self.peek() == Some('\'') && text == "r" {
+            self.pos = start;
+            return self.string(2, true, '\'');
+        }
         if self.peek() == Some('"') && text == "r" {
             self.pos = start;
-            return self.string(2, true);
+            return self.double_quoted(2, true);
         }
-        if self.peek() == Some('"') && text == "re" {
+        if let Some(q @ ('\'' | '"')) = self.peek()
+            && text == "re"
+        {
             self.pos = start;
-            return self.quoted(text.len(), '"', "regex literals");
+            return self.quoted(text.len(), q, "regex literals");
         }
         let kind = match Keyword::lookup(text) {
             Some(k) => TokenKind::Kw(k),
@@ -932,6 +960,14 @@ mod tests {
     }
 
     #[test]
+    fn decorators() {
+        assert_eq!(
+            kinds("@tail\n@acc(a,\n b)"),
+            "@ tail NEWLINE @ acc ( a , b ) NEWLINE EOF"
+        );
+    }
+
+    #[test]
     fn pipe_continues_line() {
         assert_eq!(
             kinds("xs\n    |> f\n    |> g\n1"),
@@ -985,15 +1021,25 @@ mod tests {
         assert_eq!(codes("9223372036854775807"), Vec::<&str>::new());
         assert_eq!(codes("a:\n    b\n  c"), ["E0003"]);
         assert_eq!(codes("a:\n\tb"), ["E0006"]);
-        assert_eq!(codes("`ls` re\"y\" a =~ b !~ c"), ["E0009"; 4]);
-        assert!(codes("\"hi {x}\" r\"\\d{2}\"").is_empty());
-        assert_eq!(codes("\"abc"), ["E0004"]);
-        assert_eq!(codes("r\"abc\nx"), ["E0004"]);
-        assert_eq!(codes("\"a\\qb\" \"\\u{110000}\" \"\\u{}\""), ["E0005"; 3]);
-        assert_eq!(codes("\"a {x\nb"), ["E0007"]);
-        assert_eq!(codes("\"a {x"), ["E0007"]);
-        assert_eq!(codes("\"a {} b { } c\""), ["E0008"; 2]);
+        assert_eq!(codes("`ls` re'y' a =~ b !~ c"), ["E0009"; 4]);
+        assert!(codes("'hi {x}' r'\\d{2}'").is_empty());
+        assert_eq!(codes("'abc"), ["E0004"]);
+        assert_eq!(codes("r'abc\nx"), ["E0004"]);
+        assert_eq!(codes("'a\\qb' '\\u{110000}' '\\u{}'"), ["E0005"; 3]);
+        assert_eq!(codes("'a {x\nb"), ["E0007"]);
+        assert_eq!(codes("'a {x"), ["E0007"]);
+        assert_eq!(codes("'a {} b { } c'"), ["E0008"; 2]);
         assert_eq!(codes("007 1__0 12ab 0x"), ["E0010"; 4]);
+    }
+
+    // `"…"` is one error per string, whatever it holds.
+    #[test]
+    fn double_quotes() {
+        assert_eq!(codes("\"it's\" + 'a \"b\" c'"), ["E0001"]);
+        assert_eq!(codes("r\"\\d\""), ["E0001"]);
+        assert_eq!(codes("\"a {f('x')} b\""), ["E0001"]);
+        assert_eq!(codes("\"a {f(\"x\")} b\""), ["E0001"; 2]);
+        assert_eq!(codes("'a\\\"b'"), ["E0005"]);
     }
 
     // Snapshot: src/snapshots/valo_compiler__lexer__tests__strings.snap
@@ -1002,7 +1048,7 @@ mod tests {
         // Escapes, a raw string, an interpolation holding a nested string
         // with its own interpolation, and a dict-like `{…}` inside one.
         insta::assert_snapshot!(lex_dump(
-            "\"a\\t\\\"b\\u{e9} \\{x\\}\"\nr\"\\d{2}\"\n\"{n + 1} and {\"in{m}\"}!\"\n\"{ f({1: 2}) }\""
+            "'a\\t\\'b\"\\u{e9} \\{x\\}'\nr'\\d{2}'\n'{n + 1} and {'in{m}'}!'\n'{ f({1: 2}) }'"
         ));
     }
 

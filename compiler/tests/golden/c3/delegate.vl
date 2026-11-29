@@ -5,12 +5,12 @@ def stack as list[int]
 def safe as dict[str, int]
     fn get(key: str) -> int = if key in self then self[key] else 0
 def word as str
-    fn shout() -> str = "{self->trim()}!"
+    fn shout() -> str = '{self->trim()}!'
 def outer as stack
     fn one() -> int = 1
 let s = stack([1])->push(2)
 print((s->reverse(), s->len(), len(s)))
-print((safe({"a": 1})->get("a"), safe({"a": 1})->get("b"), safe({"a": 1})->keys()))
-print((word(" hi ")->shout(), word("a b")->split(" "), word("abc")->len()))
+print((safe({'a': 1})->get('a'), safe({'a': 1})->get('b'), safe({'a': 1})->keys()))
+print((word(' hi ')->shout(), word('a b')->split(' '), word('abc')->len()))
 fn length(x: any) -> any = x->len()
 print((length(s), length(outer(s)), len(outer(s)), outer(s)->push(3)->reverse()))

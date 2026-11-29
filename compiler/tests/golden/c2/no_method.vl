@@ -1,5 +1,5 @@
 def cat as
     name: str
-    fn say() -> str = "meow"
+    fn say() -> str = 'meow'
 fn f(x: any) -> any = x->sya()
-print(f(cat(name="a")))
+print(f(cat(name='a')))

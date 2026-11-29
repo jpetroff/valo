@@ -62,7 +62,7 @@ fn check_dumps_bytecode() {
 fn write_failure_is_r0501() {
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli");
     std::fs::create_dir_all(&dir).expect("mkdir");
-    std::fs::write(dir.join("p.vl"), "print(\"hello\")\n").expect("write");
+    std::fs::write(dir.join("p.vl"), "print('hello')\n").expect("write");
     let full = std::fs::OpenOptions::new()
         .write(true)
         .open("/dev/full")

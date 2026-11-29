@@ -1,4 +1,4 @@
 import json
-fn read(text: str) -> json ! err = ok(json::new(text) |> context("reading the config")?)
-print(read("\{\}")?)
-print(read("\{")?)
+fn read(text: str) -> json ! err = ok(json::new(text) |> context('reading the config')?)
+print(read('\{\}')?)
+print(read('\{')?)

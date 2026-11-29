@@ -2,7 +2,7 @@ fn f(x: any, limit: int) -> int
     match x:
         1 ~> 1
         1 ~> 2
-        "a" ~> 3
+        'a' ~> 3
         n: int ~> 4
         2 ~> 5
         -3 ~> 5
@@ -17,7 +17,7 @@ fn f(x: any, limit: int) -> int
         ok(ok(_)) ~> 13
         err(e) ~> 14
         r: int ! err ~> 15
-        err("x") if x == none ~> 16
+        err('x') if x == none ~> 16
         b if b == true ~> 17
         false ~> 18
         limit ~> 19

@@ -16,6 +16,7 @@
 //! | hover             | `Analysis::hover`           | `Use`, `Sig::label`, `##` lines |
 //! | go to definition  | `Analysis::definition`      | `Use`, `GlobalInfo`, `DefInfo` |
 //! | signature help    | `Analysis::signature_help`  | the tokens before the cursor |
+//! | completion        | `Analysis::completion`      | the same: keyword arguments |
 //!
 //! Built-in functions have no source file to jump to; their types and
 //! documentation come from the compiler's headers (`headers.rs`).
@@ -31,8 +32,9 @@
 //! | find what the cursor is on          | `word_at`, `Analysis::target`      |
 
 use lsp_types::{
-    Documentation, Hover, HoverContents, Location, MarkupContent, MarkupKind, ParameterInformation,
-    ParameterLabel, Range, SignatureHelp, SignatureInformation,
+    CompletionItem, CompletionItemKind, Documentation, Hover, HoverContents, Location,
+    MarkupContent, MarkupKind, ParameterInformation, ParameterLabel, Range, SignatureHelp,
+    SignatureInformation,
 };
 use valo_compiler::headers;
 use valo_compiler::lexer::lex;
@@ -135,16 +137,7 @@ impl Analysis {
     /// The signature of the call around byte `offset` of `text`.
     pub fn signature_help(&self, text: &str, offset: usize) -> Option<SignatureHelp> {
         let call = open_call(text, offset)?;
-        // While a call is being typed, the text is rarely the analysed one.
-        let res = self.target(text, &call.callee).or_else(|| {
-            let local = self.resolved.locals.iter().enumerate().rev();
-            let mut before = local
-                .filter(|(_, l)| l.name == call.callee.name && (l.span.start as usize) < offset);
-            before.find_map(|(i, _)| {
-                let res = Res::Local(BindingId(i as u32));
-                self.resolved.sig(res).map(|_| res)
-            })
-        })?;
+        let res = self.callee(text, &call, offset)?;
         let sig = self.resolved.sig(res)?;
         let active = match &call.keyword {
             Some(k) => sig.params.iter().position(|p| p.name == *k),
@@ -178,6 +171,44 @@ impl Analysis {
             active_signature: Some(0),
             active_parameter: Some(active),
         })
+    }
+
+    /// What the call around byte `offset` calls. While it is being typed, the
+    /// text is rarely the analysed one.
+    fn callee(&self, text: &str, call: &OpenCall, offset: usize) -> Option<Res> {
+        self.target(text, &call.callee).or_else(|| {
+            let local = self.resolved.locals.iter().enumerate().rev();
+            let mut before = local
+                .filter(|(_, l)| l.name == call.callee.name && (l.span.start as usize) < offset);
+            before.find_map(|(i, _)| {
+                let res = Res::Local(BindingId(i as u32));
+                self.resolved.sig(res).map(|_| res)
+            })
+        })
+    }
+
+    /// The keyword arguments that may be written at byte `offset` of `text`:
+    /// parameters with a default, and in an own call the accumulators (S31).
+    pub fn completion(&self, text: &str, offset: usize) -> Option<Vec<CompletionItem>> {
+        let call = open_call(text, offset)?;
+        if call.keyword.is_some() {
+            return None;
+        }
+        let sig = self.resolved.sig(self.callee(text, &call, offset)?)?;
+        let name = call.callee.name.trim_start_matches("->");
+        let own = enclosing_fns(text, offset).iter().any(|f| f == name);
+        let accs = if own { &sig.accs[..] } else { &[] };
+        let params = sig.params.iter().skip(sig.positional);
+        let items = params
+            .map(|p| (p, "parameter"))
+            .chain(accs.iter().map(|a| (a, "accumulator")))
+            .map(|(p, what)| CompletionItem {
+                label: format!("{}=", p.name),
+                kind: Some(CompletionItemKind::FIELD),
+                detail: Some(what.to_string()),
+                ..CompletionItem::default()
+            });
+        Some(items.collect())
     }
 
     /// The type made by `def` that a word refers to: in an annotation, where
@@ -368,6 +399,10 @@ fn word_of(tokens: &[Token], i: usize) -> Option<Word> {
         _ => i,
     };
     let name = ident(last)?;
+    // `@acc` names no value.
+    if last >= 1 && tokens[last - 1].kind == TokenKind::At {
+        return None;
+    }
     if last >= 2 && colons(last - 1) {
         let namespace = ident(last - 2)?;
         return Some(Word {
@@ -406,6 +441,27 @@ fn word_at(text: &str, offset: usize) -> Option<Word> {
                 .position(|t| touches(t) && t.kind == TokenKind::ColonColon)
         })?;
     word_of(&tokens, i)
+}
+
+/// The names of the fns around byte `offset` of `text`: the lines above that
+/// are indented less, and the line itself. Works for half-typed code.
+fn enclosing_fns(text: &str, offset: usize) -> Vec<String> {
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let mut out = Vec::new();
+    let mut deepest = usize::MAX;
+    for line in text[..offset].lines().rev() {
+        if line.trim().is_empty() || indent(line) >= deepest {
+            continue;
+        }
+        deepest = indent(line);
+        let words: Vec<&str> = line
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .filter(|w| !w.is_empty())
+            .collect();
+        let fn_at = words.iter().take(3).position(|w| *w == "fn");
+        out.extend(fn_at.and_then(|i| words.get(i + 1)).map(|n| n.to_string()));
+    }
+    out
 }
 
 /// A call whose `)` comes after the cursor (or not at all yet).
@@ -532,7 +588,7 @@ mod tests {
         assert_eq!(call("f([1, 2, ^3])"), some("f", 0, None));
         assert_eq!(call("m::f(1, (2 + ^3))"), some("m::f", 1, None));
         assert_eq!(call("f(1, end=^)"), some("f", 1, Some("end")));
-        assert_eq!(call("print(\"{f(1, ^)}\")"), some("f", 1, None));
+        assert_eq!(call("print('{f(1, ^)}')"), some("f", 1, None));
         // A piped value is the first argument, unless `_` says otherwise.
         assert_eq!(call("x |> f(^)"), some("f", 1, None));
         assert_eq!(call("x |> f(1, _, ^)"), some("f", 2, None));
@@ -542,6 +598,27 @@ mod tests {
         assert_eq!(call("fn f(a: ^int) -> int = a"), None);
         // An unclosed bracket on an earlier line.
         assert_eq!(call("f(1\nlet x = ^2"), None);
+    }
+
+    #[test]
+    fn decorators_are_no_calls() {
+        assert_eq!(call("@acc(a = ^0)"), None);
+        assert_eq!(call("@acc(a = f(^0))"), some("f", 0, None));
+        assert!(word_at("@acc(a = 0)", 2).is_none());
+        assert!(word_at("@acc(a = 0)", 5).is_some());
+    }
+
+    #[test]
+    fn enclosing() {
+        let fns = |src: &str| {
+            let at = src.find('^').unwrap();
+            enclosing_fns(&src.replace('^', ""), at)
+        };
+        assert_eq!(fns("fn f() -> int\n    1\nfn g() -> int =\n    g(^"), ["g"]);
+        let src = "pub fn f() -> int\n    fn g() -> int\n        1\n\n    let x = 1\n    f(^)";
+        assert_eq!(fns(src), ["f"]);
+        assert_eq!(fns("fn f() -> int\n    fn g() -> int = f(^"), ["g", "f"]);
+        assert!(fns("fn f() -> int\n    1\nf(^").is_empty());
     }
 
     #[test]

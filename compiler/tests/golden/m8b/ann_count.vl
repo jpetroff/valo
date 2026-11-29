@@ -1,4 +1,4 @@
 let a: dict[str] = {}
 let b: dict = {}
-let c: (int, strr) = (1, "a")
+let c: (int, strr) = (1, 'a')
 let d: int = 1

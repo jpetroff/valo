@@ -1,6 +1,6 @@
 fn load(s: str) -> int ! err
     let n = int::parse(s)
-    if n == none then err("bad port {s}") else ok(n)
+    if n == none then err('bad port {s}') else ok(n)
 
-let _ = print("loading")
-pub let port = load("8o")?
+let _ = print('loading')
+pub let port = load('8o')?

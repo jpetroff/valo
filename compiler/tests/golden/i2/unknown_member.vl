@@ -1,4 +1,4 @@
-print(int::prase("1"))
+print(int::prase('1'))
 print(int::round(1.5))
 print(list::len([1]))
 print(err::of(1))

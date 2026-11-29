@@ -137,7 +137,7 @@ impl Desugar {
     }
 
     fn fn_def(&mut self, d: &mut FnDef) {
-        for p in &mut d.params {
+        for p in d.params.iter_mut().chain(&mut d.accs) {
             if let Some(e) = &mut p.default {
                 self.expr(e);
             }

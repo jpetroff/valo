@@ -33,6 +33,7 @@
 use std::fmt;
 
 use crate::span::Span;
+use valo_vm::value::quote;
 
 /// Reserved words (syntax.md S2–S25).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -203,7 +204,9 @@ pub enum TokenKind {
     Bang,
     /// `?` (error propagation)
     Question,
-    /// Opening `"` (or `r"`) of a string literal (M7). A string is
+    /// `@` (decorators, S31)
+    At,
+    /// Opening `'` (or `r'`) of a string literal (M7). A string is
     /// `StrStart (StrText | InterpStart <tokens> InterpEnd)* StrEnd`.
     StrStart,
     /// Literal text inside a string, escapes already decoded.
@@ -212,7 +215,7 @@ pub enum TokenKind {
     InterpStart,
     /// `}` closing an interpolated expression.
     InterpEnd,
-    /// Closing `"` of a string literal.
+    /// Closing `'` of a string literal.
     StrEnd,
     /// End of a logical line.
     Newline,
@@ -252,7 +255,7 @@ impl fmt::Display for TokenKind {
             TokenKind::Int(n) => return write!(f, "{n}"),
             TokenKind::Float(x) => return write!(f, "{x:?}"),
             TokenKind::Ident(s) => return f.write_str(s),
-            TokenKind::StrText(s) => return write!(f, "STR_TEXT({s:?})"),
+            TokenKind::StrText(s) => return write!(f, "STR_TEXT({})", quote(s)),
             TokenKind::Kw(k) => k.as_str(),
             TokenKind::Plus => "+",
             TokenKind::Minus => "-",
@@ -285,6 +288,7 @@ impl fmt::Display for TokenKind {
             TokenKind::Bar => "|",
             TokenKind::Bang => "!",
             TokenKind::Question => "?",
+            TokenKind::At => "@",
             TokenKind::StrStart => "STR_START",
             TokenKind::InterpStart => "INTERP_START",
             TokenKind::InterpEnd => "INTERP_END",

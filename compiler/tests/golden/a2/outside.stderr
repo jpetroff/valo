@@ -1,0 +1,180 @@
+error[E0424]: `fib` has no parameter named `a`
+   ╭─[ outside.vl:6:15 ]
+   │
+ 6 │ print(fib(10, a=100))
+   │               ┬  
+   │               ╰── unknown keyword
+   │
+   ├─[ outside.vl:6:15 ]
+   │
+ 3 │ fn fib(n: int) -> int
+   │    ─┬─  
+   │     ╰─── defined here
+   │ 
+   │ Help: `a` is an accumulator of `fib`; only `fib` sets it
+───╯
+error[E0205]: `fib` takes 1 argument but 2 were given
+   ╭─[ outside.vl:7:7 ]
+   │
+ 7 │ print(fib(10, 1))
+   │       ─────┬────  
+   │            ╰────── called with 2 arguments
+   │
+   ├─[ outside.vl:7:7 ]
+   │
+ 3 │ fn fib(n: int) -> int
+   │    ─┬─  
+   │     ╰─── defined here
+───╯
+error[E0424]: `fib` has no parameter named `b`
+   ╭─[ outside.vl:9:13 ]
+   │
+ 9 │ print(g(10, b=2))
+   │             ┬  
+   │             ╰── unknown keyword
+   │
+   ├─[ outside.vl:9:13 ]
+   │
+ 3 │ fn fib(n: int) -> int
+   │    ─┬─  
+   │     ╰─── defined here
+   │ 
+   │ Help: `b` is an accumulator of `fib`; only `fib` sets it
+───╯
+error[E0424]: `lib::triangle` has no parameter named `r`
+    ╭─[ outside.vl:10:24 ]
+    │
+ 10 │ print(lib::triangle(4, r=1))
+    │                        ┬  
+    │                        ╰── unknown keyword
+    │
+    ├─[ lib.vl:2:8 ]
+    │
+  2 │ pub fn triangle(n: int) -> int
+    │        ────┬───  
+    │            ╰───── defined here
+    │ 
+    │ Help: `r` is an accumulator of `lib::triangle`; only `lib::triangle` sets it
+────╯
+error[E0424]: `lib::counter->run` has no parameter named `at`
+    ╭─[ outside.vl:11:36 ]
+    │
+ 11 │ print(lib::counter(step=2)->run(3, at=1))
+    │                                    ─┬  
+    │                                     ╰── unknown keyword
+    │
+    ├─[ lib.vl:9:8 ]
+    │
+  9 │     fn run(n: int) -> int
+    │        ─┬─  
+    │         ╰─── defined here
+    │ 
+    │ Help: `at` is an accumulator of `lib::counter->run`; only `lib::counter->run` sets it
+────╯
+error[E0424]: `fib` has no parameter named `a`
+    ╭─[ outside.vl:12:34 ]
+    │
+ 12 │ fn other(n: int) -> int = fib(n, a=1)
+    │                                  ┬  
+    │                                  ╰── unknown keyword
+    │
+    ├─[ outside.vl:12:34 ]
+    │
+  3 │ fn fib(n: int) -> int
+    │    ─┬─  
+    │     ╰─── defined here
+    │ 
+    │ Help: `a` is an accumulator of `fib`; only `fib` sets it
+────╯
+error[E0201]: undefined name `a`
+    ╭─[ outside.vl:13:7 ]
+    │
+ 13 │ print(a)
+    │       ┬  
+    │       ╰── not found in this scope
+    │ 
+    │ Help: did you mean `g`?
+────╯
+error[E0422]: keyword arguments need a method known at compile time
+    ╭─[ outside.vl:14:39 ]
+    │
+ 14 │ fn dynamic(x: any) -> any = x->run(1, at=2)
+    │                                       ─┬  
+    │                                        ╰── the type before `->` is not known here
+    │ 
+    │ Help: give the value a type: `let x: … = …`, or an annotated parameter
+────╯
+error[E0421]: `k` has a default and must be passed by name
+    ╭─[ outside.vl:19:23 ]
+    │
+ 19 │     | 0 ~> own(n - 1, a + 1)
+    │                       ──┬──  
+    │                         ╰──── passed by position as parameter 2
+    │ 
+    │ Help: write `k=…`: parameters with a default are keyword-only
+────╯
+error[E0425]: keyword argument `a` is given twice
+    ╭─[ outside.vl:20:28 ]
+    │
+ 20 │     | 1 ~> own(n - 1, a=1, a=2)
+    │                         ┬  ┬  
+    │                         ╰───── first time
+    │                            │  
+    │                            ╰── second time
+────╯
+error[E0424]: `own` has no parameter named `aa`
+    ╭─[ outside.vl:21:23 ]
+    │
+ 21 │     | 2 ~> own(n - 1, aa=1)
+    │                       ─┬  
+    │                        ╰── unknown keyword
+    │
+    ├─[ outside.vl:21:23 ]
+    │
+ 18 │ fn own(n: int, k: int = 1) -> int
+    │    ─┬─  
+    │     ╰─── defined here
+    │ 
+    │ Help: did you mean `a`?
+────╯
+error[E0205]: `own` takes 1 positional argument but 0 were given
+    ╭─[ outside.vl:22:12 ]
+    │
+ 22 │     | 3 ~> own(a=2)
+    │            ────┬───  
+    │                ╰───── called with 0 positional arguments
+    │
+    ├─[ outside.vl:22:12 ]
+    │
+ 18 │ fn own(n: int, k: int = 1) -> int
+    │    ─┬─  
+    │     ╰─── defined here
+    │ 
+    │ Help: to fix only some arguments, use a partial: `own(_)`
+────╯
+error[E0424]: `own` has no parameter named `kk`
+    ╭─[ outside.vl:23:23 ]
+    │
+ 23 │     | _ ~> own(n - 1, kk=2)
+    │                       ─┬  
+    │                        ╰── unknown keyword
+    │
+    ├─[ outside.vl:23:23 ]
+    │
+ 18 │ fn own(n: int, k: int = 1) -> int
+    │    ─┬─  
+    │     ╰─── defined here
+    │ 
+    │ Help: did you mean `k`?
+────╯
+error[E0205]: `own2` takes 1 argument but 3 were given
+    ╭─[ outside.vl:26:26 ]
+    │
+ 26 │ fn own2(n: int) -> int = own2(n - 1, b, a + b)
+    │    ──┬─                  ──────────┬──────────  
+    │      ╰────────────────────────────────────────── defined here
+    │                                    │            
+    │                                    ╰──────────── called with 3 arguments
+    │ 
+    │ Help: accumulators are passed by name: `a=…`, `b=…`
+────╯
