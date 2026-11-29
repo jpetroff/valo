@@ -270,6 +270,94 @@ Lines marked PROVISIONAL are agent defaults, approved with the plan but not chos
 - PROVISIONAL (C3): flat `flat_map`, `dict` stay; `str`/`len` with required parameters are no hooks; `int(x)`/`float(x)` read a wrapped number.
 - PROVISIONAL: `_` and pipes see declared arguments only: `data->get(_)`, `k |> data->get()`; `_->m()` unsupported.
 
+## Round 8 — 2026-11-29 (milestones in `plan-stage-3.md`)
+
+### S31 Accumulators (`@acc`) and checked tail recursion (`@tail`) — DECIDED
+Marks: **U** = chosen by the user, **D** = agent default, approved with the plan (2026-11-29) but not chosen one by one.
+Decorators are compile-time declarations, not functions that wrap functions; the set is closed. A declaration line in the body and `recur` are rejected.
+
+```
+decorated := (decorator NEWLINE)+ ('pub')? 'fn' …            # same indentation as the fn
+decorator := '@' 'tail' | '@' 'acc' '(' acc (',' acc)* ','? ')'
+acc       := NAME (':' type)? '=' expr
+```
+#### Declaration
+1. **D** One decorator per line, any order, each at most once, directly above the fn (no blank line rule; comments and `##` may stand between).
+   Line breaks are free inside `( )`. `acc` and `tail` are ordinary names elsewhere (goldens use `acc` as a parameter and a type). No new keyword; new token `@`.
+2. **U** Declared with `@acc(…)` above the fn. An accumulator is not a parameter: not in the signature, fn type, hover, arity, `_` or overload choice. It works with all bodies:
+   `= expr`, block, `|` clauses.
+3. **D** The start value is required. It runs on **each outside call**, left to right, after parameter defaults and checks, in the scope
+   of the fn: it may use parameters, `self` and earlier accumulators. The type is optional, as for `let`; if given, checked on every call (D13).
+4. **D** Allowed on top-level, local and `pub` fns and methods. Not on `overload` families (the dispatcher passes public arguments only; E0803,
+   help: "put the loop in a helper fn"), std headers, `def`, `let`, lambdas. Clashes with parameters or each other: E0207. `_`: E0804.
+
+#### Own calls
+5. **U/D** An **own call** is a direct call that resolves to the enclosing fn: `fib(…)`, piped `x |> fib(…)`, also from lambdas, comprehensions and
+   local fns written inside it. In a method `m` of type `t`: `x->m(…)` if `x` is known to be a `t` (C2).
+   Everything else is an **outside call** and starts fresh: other functions, other modules, values (`let g = fib`, `map(xs, fib)`), unknown receivers.
+6. **U** Own calls may set accumulators by keyword. From outside that is E0424 with the help "`a` is an accumulator of `fib`; only `fib` sets it".
+7. **D** **Tail own call:** an omitted accumulator keeps its current value. `fib(n - 1)` continues.
+8. **D** **Any other own call** must name **every** accumulator, else E0802. Both readings are plausible there (start over, or carry on), so
+   the author writes which. Moving a call in or out of tail position can thus give an error, but never changes the result silently.
+   To start over: pass start values (`fib(3, a=0, b=1)`) or call through a value (`let g = fib`).
+9. **D** Arguments are evaluated as in any call, with the OLD values, then the callee gets its own: `a=b, b=a + b` is correct in any order.
+   Ordinary defaulted parameters are unchanged: omitted = default again (S19).
+10. Own calls in lambdas are never tail calls of the fn, so they name everything. Useful for passing state **down** a tree:
+    `map(kids, k => walk(k, depth=depth + 1))`. A partial `fib(_, a=a, b=b)` is an own call too.
+11. Tail positions are those of M5 (`FuncState::expr_at`): body, `if` branches, `match`/clause arms, last line of a block. Not: operands (also right of
+    `and`/`or`), call arguments, literals, conditions, guards, `let`, `f(…)?`, defaults, start values.
+
+#### `@tail`
+12. **D** Every own call in the fn must be a tail call, else E0801. Works without `@acc`. No run-time meaning: tail calls are already guaranteed.
+    ```
+    error[E0801]: `fact` is `@tail`, but this call is not the last thing it does
+     3 │     else: n * fact(n - 1)
+       │           ─── ────┬─────
+       │            │      ╰─ its result is still needed
+       │            ╰─ by this operation
+     Help: carry the rest in an accumulator: `@acc(r = 1)`, then `fact(n - 1, r=…)`
+    ```
+    The help must not invent the new expression: moving `n * …` is only valid for associative operations.
+13. `@acc` does not imply `@tail` (tree functions need non-tail calls; plan Q3).
+
+#### Reading and returning
+14. **U** Only the fn reads accumulators, by plain name. Lambdas and local fns inside capture the current value (D5); an escaping lambda keeps it.
+15. **U** Nothing is returned automatically. Several: `-> (int, int)` and `(a, b)`, or a record. `let (x, y) = …` does not exist (S5), so callers
+    write `r[0]`. Destructuring `let` is the natural companion, separate work.
+16. Immutable within one call (S5). `let a = …` may shadow one; the keyword `a=` still names the accumulator.
+
+#### More examples
+```
+@tail
+@acc(r = 1)
+fn fact(n: int) -> int = if n <= 1 then r else fact(n - 1, r=r * n)
+
+@acc(i = 0, total = 0, top: int | none = none)
+fn stats(xs: list[int]) -> (int, int | none)
+    if i == len(xs): (total, top)
+    else: stats(xs, i=i + 1, total=total + xs[i], top=larger(top, xs[i]))
+
+@acc(out = [])
+fn read_all() -> list[str]                     # `import io`
+    match io::read_line():
+        none ~> out
+        s ~> read_all(out=out->append(s))
+
+def tree as
+    v: int
+    left: tree | none = none
+    right: tree | none = none
+    @acc(total = 0)
+    fn sum() -> int
+        let t = total + self.v
+        let l = match self.left:
+            x: tree ~> x->sum(total=t)         # not a tail call: names every accumulator
+            _ ~> t
+        match self.right:
+            x: tree ~> x->sum(total=l)         # tail call
+            _ ~> l
+```
+
 ## Implementation notes from M1 (PROVISIONAL, chosen while building the lexer; not yet confirmed by the user)
 - Indentation: spaces only; a tab inside indentation = E0006. Any consistent width; dedent must return to an earlier level (E0003).
 - Integer literals: decimal, `0x`/`0o`/`0b` (Python); `_` separators only between digits (`1_000`, not `1__0`/`_1`/`1_`); decimal leading zeros rejected (`007` = E0010, hint `0o`), `0`/`00` allowed (Python).
