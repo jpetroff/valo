@@ -414,6 +414,7 @@ impl Lexer<'_> {
             '|' if two(self, "|>") => (TokenKind::PipeGt, 2),
             '|' => (TokenKind::Bar, 1),
             '?' => (TokenKind::Question, 1),
+            '@' => (TokenKind::At, 1),
             '\'' => return self.string(1, false, '\''),
             '"' => return self.double_quoted(1, false),
             '`' => return self.quoted(0, '`', "command literals"),
@@ -956,6 +957,14 @@ mod tests {
     #[test]
     fn brackets_join_lines() {
         assert_eq!(kinds("(1 +\n   2)\n3"), "( 1 + 2 ) NEWLINE 3 NEWLINE EOF");
+    }
+
+    #[test]
+    fn decorators() {
+        assert_eq!(
+            kinds("@tail\n@acc(a,\n b)"),
+            "@ tail NEWLINE @ acc ( a , b ) NEWLINE EOF"
+        );
     }
 
     #[test]

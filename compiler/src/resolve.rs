@@ -120,7 +120,7 @@ use valo_vm::suggest::suggest;
 use valo_vm::value::Value;
 
 use crate::ast::{
-    Arg, Arm, Binding, DefBody, Expr, ExprKind, FnDef, Import, ImportName, ImportWhat, Item,
+    Arg, Arm, BinOp, Binding, DefBody, Expr, ExprKind, FnDef, Import, ImportName, ImportWhat, Item,
     Lambda, LambdaOrigin, Match, NodeId, Param, Path, Pattern, PatternKind, SELF, StrPart, TypeDef,
     TypeExpr, TypeKind,
 };
@@ -292,6 +292,10 @@ pub struct Resolved {
     /// `MethodCall` node → the slot of its method (C2). Calls not listed find
     /// their method when they run.
     pub methods: HashMap<NodeId, GlobalId>,
+    /// The **own calls** (S31): calls of a fn inside itself, also from a
+    /// lambda or local fn there. `true`: a tail call, whose frame is that of
+    /// the running fn.
+    pub own_calls: HashMap<NodeId, bool>,
 }
 
 /// A type made by `def`, for diagnostics and editors.
@@ -638,6 +642,7 @@ pub fn resolve_all(modules: &[Module]) -> (Resolved, Vec<Diagnostic>) {
         funcs: vec![FnScope::default()],
         fn_ctx: None,
         literals: HashMap::new(),
+        pos: Pos::Used(Used::new("")),
         fields: HashMap::new(),
         expr_types: HashMap::new(),
         local_types: HashMap::new(),
@@ -673,6 +678,67 @@ struct FnScope {
     /// A step of a list comprehension (M8): a `?` directly inside would
     /// only leave this hidden lambda, so it is E0208.
     comprehension: bool,
+    /// The fn itself, for its own calls (S31); `None` for a lambda.
+    own: Option<OwnFn>,
+    /// What it is called in messages: `lambda`.
+    what: &'static str,
+}
+
+/// A fn whose body is being resolved (S31).
+#[derive(Debug, Clone)]
+struct OwnFn {
+    /// How a name refers to it.
+    key: SigKey,
+    /// Whether it is `@tail`.
+    tail: bool,
+}
+
+/// Where an expression stands in its function (S31). The tail positions are
+/// those of `FuncState::expr_at`, which checks that both agree.
+#[derive(Debug, Clone, Copy)]
+enum Pos {
+    /// Its value is the result of the function (M5).
+    Tail,
+    /// Something is done with its value.
+    Used(Used),
+}
+
+/// Why an expression is not in tail position.
+#[derive(Debug, Clone, Copy)]
+struct Used {
+    /// What happens to its value.
+    why: &'static str,
+    /// What does it.
+    by: Option<(Span, &'static str)>,
+    how: How,
+}
+
+/// What is done with a value, as far as a message depends on it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum How {
+    /// An operand of this arithmetic.
+    Operand(BinOp),
+    /// `?`.
+    Try,
+    Other,
+}
+
+impl Used {
+    const fn new(why: &'static str) -> Used {
+        Used {
+            why,
+            by: None,
+            how: How::Other,
+        }
+    }
+
+    /// Its result is needed for what is at `span`.
+    fn by(span: Span, what: &'static str) -> Used {
+        Used {
+            by: Some((span, what)),
+            ..Used::new("its result is still needed")
+        }
+    }
 }
 
 /// Key of a known signature: a global slot or a local binding.
@@ -732,6 +798,8 @@ struct Resolver {
     fn_ctx: Option<FnCtx>,
     /// Literals bound by a `_` partial (`$a0`), for E0401.
     literals: HashMap<BindingId, (Value, Span)>,
+    /// Where the expression being resolved stands (S31).
+    pos: Pos,
     /// The fields of each record, with their types.
     fields: HashMap<TypeId, Vec<(String, Type)>>,
     /// What expressions and bindings are known to be (C2). Never `any` or a
@@ -1153,6 +1221,18 @@ impl Resolver {
     /// dispatch and its signature.
     fn family(&mut self, g: GlobalId, members: &[&FnDef]) {
         let first = members[0];
+        for (d, span) in members.iter().filter_map(|d| Some((d, d.tail?))) {
+            self.diags.push(
+                Diagnostic::new(
+                    "E0803",
+                    format!("`@tail` on a member of the overload family `{}`", d.name),
+                    span,
+                )
+                .label("not allowed here")
+                .with(d.name_span, "this fn is overloaded")
+                .help("put the loop in a helper fn"),
+            );
+        }
         let shape = |d: &FnDef| -> Vec<(String, bool)> {
             let param = |p: &Param| (p.name.clone(), p.default.is_some());
             d.params.iter().map(param).collect()
@@ -1621,7 +1701,9 @@ impl Resolver {
     /// `top_level`: the item is a line of the file itself, not of a block.
     fn item(&mut self, item: &Item, top_level: bool) {
         match item {
-            Item::Expr(e) => self.expr(e),
+            Item::Expr(e) => {
+                self.used(e, Used::new("its result is dropped, and more lines follow"))
+            }
             Item::Let(b) => self.binding(b, top_level),
             Item::Fn(d) if top_level => self.fn_def(d, None),
             Item::Fn(d) => {
@@ -1647,7 +1729,12 @@ impl Resolver {
         if let Some(t) = &b.ann {
             self.check_type(t);
         }
-        self.expr(&b.init);
+        let used = if b.name.starts_with('$') {
+            Used::new("its result is an argument")
+        } else {
+            Used::by(b.name_span, "by this `let`")
+        };
+        self.used(&b.init, used);
         // `let g = f` gives `g` the signature of `f`; `let g = x => …` and
         // `let g = f(1, _)` the lambda's.
         let sig = self.sig_of(&b.init, b);
@@ -1723,6 +1810,8 @@ impl Resolver {
         });
         self.funcs.push(FnScope {
             self_name: local.map(|b| (d.name.clone(), b)),
+            own: self.own_fn(d),
+            what: if local.is_some() { "local fn" } else { "fn" },
             ..FnScope::default()
         });
         for (i, (name, span)) in d.type_params.iter().enumerate() {
@@ -1745,7 +1834,7 @@ impl Resolver {
         if let Some(t) = &d.ret {
             self.check_type(t);
         }
-        self.expr(&d.body);
+        self.expr_at(&d.body, Pos::Tail);
         let f = self.funcs.pop().expect("pushed above");
         if local.is_some() {
             self.out.captures.insert(
@@ -1794,7 +1883,7 @@ impl Resolver {
                 self.check_type(t);
             }
             if let Some(default) = &p.default {
-                self.expr(default);
+                self.used(default, Used::new("it runs before the body"));
             }
             if p.name == "_" {
                 self.out.lets.insert(p.id, None);
@@ -2031,8 +2120,8 @@ impl Resolver {
     /// the method: its arguments are checked like those of a fn. Otherwise it
     /// is found when the call runs, and takes no keyword arguments.
     fn method_call(&mut self, e: &Expr, recv: &Expr, name: &str, name_span: Span, args: &[Arg]) {
-        self.expr(recv);
-        self.args(args);
+        self.used(recv, Used::by(name_span, "by this method call"));
+        self.args(args, name_span);
         let found = match self.type_of(recv) {
             Some(t) => self.method_of(t, name),
             None => Member::Unknown,
@@ -2057,6 +2146,7 @@ impl Resolver {
                 // found when the call runs.
                 if depth == 0 {
                     self.out.methods.insert(e.id, g);
+                    self.own_call(e, SigKey::Global(g), args);
                 }
             }
             Member::Missing => {
@@ -2086,12 +2176,14 @@ impl Resolver {
     }
 
     /// Resolve the arguments of a call.
-    fn args(&mut self, args: &[Arg]) {
+    fn args(&mut self, args: &[Arg], callee: Span) {
         for a in args {
             match a {
                 Arg::Positional(x)
                 | Arg::Keyword { value: x, .. }
-                | Arg::Spread { value: x, .. } => self.expr(x),
+                | Arg::Spread { value: x, .. } => {
+                    self.used(x, Used::by(callee, "as an argument of this call"));
+                }
                 // `desugar.rs` has turned every `_` into a lambda parameter.
                 Arg::Placeholder(_) => unreachable!("placeholders are removed by desugar.rs"),
             }
@@ -2112,11 +2204,16 @@ impl Resolver {
         });
         self.funcs.push(FnScope {
             comprehension: l.origin == LambdaOrigin::Comprehension,
+            what: match l.origin {
+                LambdaOrigin::Source => "lambda",
+                LambdaOrigin::Partial(_) => "partial",
+                LambdaOrigin::Comprehension => "comprehension",
+            },
             ..FnScope::default()
         });
         self.func().scopes.push(Scope::default());
         self.params(&l.params, "parameter", "lambda");
-        self.expr(&l.body);
+        self.expr_at(&l.body, Pos::Tail);
         let f = self.funcs.pop().expect("pushed above");
         self.out.captures.insert(
             e.id,
@@ -2135,8 +2232,20 @@ impl Resolver {
     }
 
     /// Resolve an expression, and find out what it is known to be.
+    /// Its value is not the result of the function.
     fn expr(&mut self, e: &Expr) {
+        self.used(e, Used::new("its result is still needed"));
+    }
+
+    /// `expr`, saying what becomes of the value.
+    fn used(&mut self, e: &Expr, used: Used) {
+        self.expr_at(e, Pos::Used(used));
+    }
+
+    fn expr_at(&mut self, e: &Expr, pos: Pos) {
+        let outer = std::mem::replace(&mut self.pos, pos);
         self.expr_kind(e);
+        self.pos = outer;
         if let Some(t) = self.infer(e).filter(|t| !t.accepts_all()) {
             self.expr_types.insert(e.id, t);
         }
@@ -2144,6 +2253,7 @@ impl Resolver {
 
     /// EXTEND: every new `ExprKind` with children recurses here.
     fn expr_kind(&mut self, e: &Expr) {
+        let pos = self.pos;
         match &e.kind {
             ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Bool(_) | ExprKind::Unit => {}
             ExprKind::Name(name) => {
@@ -2157,14 +2267,33 @@ impl Resolver {
             ExprKind::Unary { operand, .. }
             | ExprKind::Not(operand)
             | ExprKind::Assert(operand) => self.expr(operand),
-            ExprKind::Binary { lhs, rhs, .. } | ExprKind::Logic { lhs, rhs, .. } => {
-                self.expr(lhs);
-                self.expr(rhs);
+            ExprKind::Binary {
+                op,
+                op_span,
+                lhs,
+                rhs,
+            } => {
+                for (x, other) in [(lhs, rhs), (rhs, lhs)] {
+                    let used = Used {
+                        how: How::Operand(*op),
+                        ..Used::by(op_span.to(other.span), "by this operation")
+                    };
+                    self.used(x, used);
+                }
+            }
+            ExprKind::Logic {
+                op_span, lhs, rhs, ..
+            } => {
+                for (x, other) in [(lhs, rhs), (rhs, lhs)] {
+                    let rest = op_span.to(other.span);
+                    self.used(x, Used::by(rest, "by this operation"));
+                }
             }
             ExprKind::Compare { first, rest } => {
-                self.expr(first);
-                for link in rest {
-                    self.expr(&link.rhs);
+                let op = |i: usize| Used::by(rest[i].op_span, "by this comparison");
+                self.used(first, op(0));
+                for (i, link) in rest.iter().enumerate() {
+                    self.used(&link.rhs, op(i));
                 }
             }
             ExprKind::If {
@@ -2172,9 +2301,9 @@ impl Resolver {
                 then_br,
                 else_br,
             } => {
-                self.expr(cond);
-                self.expr(then_br);
-                self.expr(else_br);
+                self.used(cond, Used::new("its result is a condition"));
+                self.expr_at(then_br, pos);
+                self.expr_at(else_br, pos);
             }
             ExprKind::Match(m) => self.match_expr(m),
             ExprKind::Block(items) => {
@@ -2189,8 +2318,11 @@ impl Resolver {
                     names: Vec::new(),
                     later_fns,
                 });
-                for item in items {
-                    self.item(item, false);
+                for (i, item) in items.iter().enumerate() {
+                    match item {
+                        Item::Expr(x) if i + 1 == items.len() => self.expr_at(x, pos),
+                        _ => self.item(item, false),
+                    }
                 }
                 self.func().scopes.pop();
             }
@@ -2205,36 +2337,40 @@ impl Resolver {
             ExprKind::Lambda(l) => self.lambda(e, l),
             ExprKind::Str(_) | ExprKind::None => {}
             ExprKind::Try(x) => {
+                // The `?` is the last character of the node.
+                let q = Span {
+                    start: e.span.end.saturating_sub(1),
+                    end: e.span.end,
+                };
                 if self.func().comprehension {
-                    // The `?` is the last character of the node.
-                    let q = Span {
-                        start: e.span.end.saturating_sub(1),
-                        end: e.span.end,
-                    };
                     self.diags.push(
                         Diagnostic::new("E0208", "`?` inside a comprehension", q)
                             .label("this would only leave the comprehension's hidden function, not the enclosing fn")
                             .help("build the list of results first and check it afterwards (e.g. filter(rs, is_err)), or loop with a recursive fn, where `?` returns from that fn"),
                     );
                 }
-                self.expr(x)
+                let used = Used {
+                    how: How::Try,
+                    ..Used::by(q, "by this `?`")
+                };
+                self.used(x, used)
             }
             ExprKind::Interp(parts) => {
                 for p in parts {
                     if let StrPart::Expr(x) = p {
-                        self.expr(x);
+                        self.used(x, Used::new("its result goes into a string"));
                     }
                 }
             }
             ExprKind::List(items) | ExprKind::Tuple(items) => {
                 for x in items {
-                    self.expr(x);
+                    self.used(x, Used::new("its result goes into a larger value"));
                 }
             }
             ExprKind::Dict(entries) => {
                 for (k, v) in entries {
-                    self.expr(k);
-                    self.expr(v);
+                    self.used(k, Used::new("its result goes into a dict"));
+                    self.used(v, Used::new("its result goes into a dict"));
                 }
             }
             ExprKind::Field {
@@ -2242,7 +2378,7 @@ impl Resolver {
                 name,
                 name_span,
             } => {
-                self.expr(base);
+                self.used(base, Used::by(*name_span, "to read this field"));
                 if let Some(t) = self.type_of(base).cloned() {
                     if self.field_of(&t, name) == Member::Missing {
                         self.no_member(&t, name, *name_span, false);
@@ -2263,8 +2399,9 @@ impl Resolver {
 
     /// A `match`: each arm is a scope that holds the names its patterns bind.
     fn match_expr(&mut self, m: &Match) {
+        let pos = self.pos;
         for s in &m.subjects {
-            self.expr(s);
+            self.used(s, Used::new("its result is matched"));
         }
         // After a misspelled type, coverage means nothing.
         let mut bad_type = false;
@@ -2283,9 +2420,9 @@ impl Resolver {
                 }
             }
             if let Some(g) = &arm.guard {
-                self.expr(g);
+                self.used(g, Used::new("its result decides a guard"));
             }
-            self.expr(&arm.body);
+            self.expr_at(&arm.body, pos);
             self.func().scopes.pop();
         }
     }
@@ -2371,7 +2508,7 @@ impl Resolver {
             ExprKind::Path(p) => self.path(callee, p),
             _ => self.expr(callee),
         }
-        self.args(args);
+        self.args(args, callee.span);
         let sig = match callee.kind {
             ExprKind::Name(_) | ExprKind::Path(_) => self
                 .out
@@ -2381,6 +2518,9 @@ impl Resolver {
                 .copied(),
             _ => None,
         };
+        if let Some(&res) = self.out.names.get(&callee.id) {
+            self.own_call(e, sig_key(res), args);
+        }
         match sig {
             Some(i) => {
                 // Name the callee as this file does: `json::new`, or an
@@ -2416,6 +2556,72 @@ impl Resolver {
                 }
             }
         }
+    }
+
+    /// What its own calls need to know about fn `d` (S31). The members of an
+    /// overload family have none: their name is that of the dispatcher.
+    fn own_fn(&self, d: &FnDef) -> Option<OwnFn> {
+        let res = self.out.lets.get(&d.id).copied().flatten()?;
+        let sig = self.out.sig(res)?;
+        sig.overloads.is_empty().then(|| OwnFn {
+            key: sig_key(res),
+            tail: d.tail.is_some(),
+        })
+    }
+
+    /// Record call `e` of `key` if it is an own call (S31): the callee is a fn
+    /// around it. E0801 if it must be a tail call and is none.
+    fn own_call(&mut self, e: &Expr, key: SigKey, args: &[Arg]) {
+        let is_own = |f: &FnScope| f.own.as_ref().is_some_and(|o| o.key == key);
+        let Some(level) = self.funcs.iter().rposition(is_own) else {
+            return;
+        };
+        let inner = self.funcs.get(level + 1).map(|f| f.what);
+        let tail = inner.is_none() && matches!(self.pos, Pos::Tail);
+        self.out.own_calls.insert(e.id, tail);
+        if tail || !self.funcs[level].own.as_ref().is_some_and(|o| o.tail) {
+            return;
+        }
+        let name = match self.out.known.get(&key) {
+            Some(&i) => self.out.sigs[i].name.clone(),
+            None => return,
+        };
+        let d = Diagnostic::new(
+            "E0801",
+            format!("`{name}` is `@tail`, but this call is not the last thing it does"),
+            e.span,
+        );
+        let general = "make the call the last thing the fn does, or remove `@tail`";
+        self.diags.push(match (inner, self.pos) {
+            (Some(what), _) => d
+                .label(format!(
+                    "a call inside a {what} is no tail call of `{name}`"
+                ))
+                .help(general),
+            (None, Pos::Used(used)) => {
+                let d = d.label(used.why);
+                let d = match used.by {
+                    Some((span, text)) => d.with(span, text),
+                    None => d,
+                };
+                match used.how {
+                    How::Operand(op) => {
+                        // The new value is the author's: moving `n * …` into the
+                        // call is right only for associative operations.
+                        let start = if op == BinOp::Mul { "1" } else { "…" };
+                        let call = short_call(&name, e, args, "r=…");
+                        d.help(format!(
+                            "carry the rest in an accumulator: `@acc(r = {start})`, then `{call}`"
+                        ))
+                    }
+                    How::Try => d.help(format!(
+                        "drop the `?`: the result of `{name}` can be returned as it is"
+                    )),
+                    How::Other => d.help(general),
+                }
+            }
+            (None, Pos::Tail) => unreachable!("returned above"),
+        });
     }
 
     /// E0009: `**` in a call of something else than a constructor.
@@ -3404,6 +3610,38 @@ fn not_exported(
 }
 
 /// Source span of a call argument.
+/// A call as it is written, with one more argument; what is not short is `…`.
+fn short_call(name: &str, e: &Expr, args: &[Arg], more: &str) -> String {
+    fn atom(e: &Expr) -> String {
+        match &e.kind {
+            ExprKind::Name(n) if !n.starts_with('$') => n.clone(),
+            ExprKind::Int(n) => n.to_string(),
+            ExprKind::Field { base, name, .. } => format!("{}.{name}", atom(base)),
+            _ => "…".to_string(),
+        }
+    }
+    let value = |x: &Expr| match &x.kind {
+        ExprKind::Binary { op, lhs, rhs, .. } => {
+            format!("{} {} {}", atom(lhs), op.as_str(), atom(rhs))
+        }
+        _ => atom(x),
+    };
+    let callee = match &e.kind {
+        ExprKind::MethodCall { recv, name, .. } => format!("{}->{name}", atom(recv)),
+        _ => name.to_string(),
+    };
+    let mut list: Vec<String> = args
+        .iter()
+        .map(|a| match a {
+            Arg::Positional(x) => value(x),
+            Arg::Keyword { name, value: x, .. } => format!("{name}={}", value(x)),
+            Arg::Placeholder(_) | Arg::Spread { .. } => "…".to_string(),
+        })
+        .collect();
+    list.push(more.to_string());
+    format!("{callee}({})", list.join(", "))
+}
+
 fn arg_span(a: &Arg) -> Span {
     match a {
         Arg::Positional(x) | Arg::Keyword { value: x, .. } => x.span,

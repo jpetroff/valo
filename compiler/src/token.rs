@@ -204,6 +204,8 @@ pub enum TokenKind {
     Bang,
     /// `?` (error propagation)
     Question,
+    /// `@` (decorators, S31)
+    At,
     /// Opening `'` (or `r'`) of a string literal (M7). A string is
     /// `StrStart (StrText | InterpStart <tokens> InterpEnd)* StrEnd`.
     StrStart,
@@ -286,6 +288,7 @@ impl fmt::Display for TokenKind {
             TokenKind::Bar => "|",
             TokenKind::Bang => "!",
             TokenKind::Question => "?",
+            TokenKind::At => "@",
             TokenKind::StrStart => "STR_START",
             TokenKind::InterpStart => "INTERP_START",
             TokenKind::InterpEnd => "INTERP_END",

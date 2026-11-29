@@ -1,0 +1,7 @@
+@tail
+fn f(n: int) -> int = n
+overload fn f(n: str) -> str = n
+
+fn g(n: int) -> int = n
+@tail
+overload fn g(n: str) -> str = n

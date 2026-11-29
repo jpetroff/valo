@@ -1,0 +1,24 @@
+error[E0803]: `@tail` on a member of the overload family `f`
+   ╭─[ decorator_overload.vl:1:1 ]
+   │
+ 1 │ @tail
+   │ ──┬──  
+   │   ╰──── not allowed here
+ 2 │ fn f(n: int) -> int = n
+   │    ┬  
+   │    ╰── this fn is overloaded
+   │ 
+   │ Help: put the loop in a helper fn
+───╯
+error[E0803]: `@tail` on a member of the overload family `g`
+   ╭─[ decorator_overload.vl:6:1 ]
+   │
+ 6 │ @tail
+   │ ──┬──  
+   │   ╰──── not allowed here
+ 7 │ overload fn g(n: str) -> str = n
+   │             ┬  
+   │             ╰── this fn is overloaded
+   │ 
+   │ Help: put the loop in a helper fn
+───╯

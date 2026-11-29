@@ -1,0 +1,132 @@
+error[E0803]: there is no decorator `@tial`
+   ╭─[ decorators.vl:1:1 ]
+   │
+ 1 │ @tial
+   │ ──┬──  
+   │   ╰──── unknown
+   │ 
+   │ Help: did you mean `@tail`?
+───╯
+error[E0803]: `@tail` is given twice
+   ╭─[ decorators.vl:5:1 ]
+   │
+ 5 │ @tail
+   │ ──┬──  
+   │   ╰──── second time
+   │
+   ├─[ decorators.vl:5:1 ]
+   │
+ 4 │ @tail
+   │ ──┬──  
+   │   ╰──── first time
+───╯
+error[E0803]: `@tail` takes no arguments
+   ╭─[ decorators.vl:8:6 ]
+   │
+ 8 │ @tail(1)
+   │ ──┬───┬─  
+   │   ╰─────── the decorator
+   │       │   
+   │       ╰─── remove these
+───╯
+error[E0803]: `@tail` does not stand above a fn
+    ╭─[ decorators.vl:11:1 ]
+    │
+ 11 │ @tail
+    │ ──┬──  
+    │   ╰──── only a `fn` can have this decorator
+ 12 │ let d = 1
+    │     ┬  
+    │     ╰── this is a `let`
+────╯
+error[E0803]: `@tail` does not stand above a fn
+    ╭─[ decorators.vl:14:1 ]
+    │
+ 14 │ @tail
+    │ ──┬──  
+    │   ╰──── only a `fn` can have this decorator
+ 15 │ def e as int
+    │     ┬  
+    │     ╰── this is a type
+────╯
+error[E0803]: `@tail` does not stand above a fn
+    ╭─[ decorators.vl:17:1 ]
+    │
+ 17 │ @tail
+    │ ──┬──  
+    │   ╰──── only a `fn` can have this decorator
+ 18 │ print(1)
+    │ ────┬───  
+    │     ╰───── this is an expression
+────╯
+error[E0803]: expected a decorator after `@`, found keyword `fn`
+    ╭─[ decorators.vl:20:1 ]
+    │
+ 20 │ @ fn f() -> int = 1
+    │ ┬  
+    │ ╰── no name here
+    │ 
+    │ Help: the decorators are `@tail`
+────╯
+error[E0803]: `@tail` needs a line of its own
+    ╭─[ decorators.vl:22:7 ]
+    │
+ 22 │ @tail fn g() -> int = 1
+    │ ──┬── ─┬  
+    │   ╰─────── the decorator
+    │        │  
+    │        ╰── this starts on the same line
+────╯
+error[E0803]: there is no decorator `@memo`
+    ╭─[ decorators.vl:24:1 ]
+    │
+ 24 │ @memo(size=3)
+    │ ──┬──  
+    │   ╰──── unknown
+    │ 
+    │ Help: the decorators are `@tail`
+────╯
+error[E0803]: `@tail` is indented less than the line below it
+    ╭─[ decorators.vl:27:1 ]
+    │
+ 27 │ @tail
+    │ ──┬──  
+    │   ╰──── this decorator
+    │ 
+    │ Help: a decorator has the same indentation as its fn
+────╯
+error[E0803]: `@tail` does not stand above a fn
+    ╭─[ decorators.vl:32:5 ]
+    │
+ 32 │     @tail
+    │     ──┬──  
+    │       ╰──── no fn follows
+    │ 
+    │ Help: a decorator stands directly above its fn, with the same indentation
+────╯
+error[E0803]: `@tail` does not stand above a fn
+    ╭─[ decorators.vl:36:5 ]
+    │
+ 36 │     @tail
+    │     ──┬──  
+    │       ╰──── only a `fn` can have this decorator
+ 37 │     x: int
+    │     ┬  
+    │     ╰── this is not a `fn`
+────╯
+error[E0101]: expected an expression, found `@`
+    ╭─[ decorators.vl:41:9 ]
+    │
+ 41 │ let n = @tail x => x
+    │         ┬  
+    │         ╰── expected an expression here
+────╯
+error[E0803]: `@tail` does not stand above a fn
+    ╭─[ decorators.vl:43:1 ]
+    │
+ 43 │ @tail
+    │ ──┬──  
+    │   ╰──── no fn follows
+    │ 
+    │ Help: a decorator stands directly above its fn, with the same indentation
+────╯

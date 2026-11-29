@@ -1,6 +1,6 @@
 # valo plan: accumulators (`@acc`) and checked tail recursion (`@tail`)
 
-For implementing agents. Status: APPROVED by the user 2026-11-29 (revision 2, all §10 defaults accepted). A0 done.
+For implementing agents. Status: APPROVED by the user 2026-11-29 (revision 2, all §10 defaults accepted). A0–A1 done.
 
 - Assumes `plan-stage-2.md` (I0–C4) is done. Checked on branch `i0-c4` (content of 329d7cc), debug build.
 - First step (A0): copy §3 to `decisions-syntax.md` as "Round 8, S31". That file then owns the syntax and this one the milestones.
@@ -219,7 +219,11 @@ Desugaring runs first: pipes are calls, comprehensions and partials are lambdas.
 ### A0 Syntax record — DONE 2026-11-29
 Write S31 in `decisions-syntax.md` (Round 8). No code.
 
-### A1 Decorators and `@tail`
+### A1 Decorators and `@tail` — DONE 2026-11-29
+- Notes: `Resolved.own_calls` (call node → is it a tail call); members of overload families have no own calls (`Resolver::own_fn`), `@tail` there is
+  E0803 from `Resolver::family`. `Pos` / `Used` in `resolve.rs` carry the tail context and the reason; the resolver has no source text, so the help
+  writes the call from the tree (`short_call`, long parts as `…`). The start value is suggested only for `*` (`1`), else `…`.
+- `@tail` inside a block without a fn, at the end of the file, indented differently or on the line of the fn: E0803. `let n = @tail x => x`: E0101.
 - `token.rs`/`lexer.rs`: `@`. `ast.rs`: `FnDef.tail: Option<Span>`, Display. `parser.rs`: `item` (before `pub`) and `method` (before `fn`), collect decorators,
   then NEWLINE and the fn; E0803 for unknown (did-you-mean), repeated, wrong target or arguments. `Parser::block` items too (local fns).
 - `resolve.rs`: own calls (5.1), tail context (5.4), E0801. No codegen or VM change.

@@ -119,6 +119,9 @@ pub const E_CODES: &[(&str, &str)] = &[
     ("E0702", "`self` declared, or used outside of a method"),
     ("E0703", "unknown method or field of a known type"),
     ("E0704", "wrong arguments of a constructor"),
+    // recursion
+    ("E0801", "own call in a `@tail` fn that is not a tail call"),
+    ("E0803", "unknown, repeated or misplaced decorator"),
 ];
 
 /// Codes in `E_CODES` that are no longer produced.

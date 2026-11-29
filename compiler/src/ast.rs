@@ -22,7 +22,8 @@
 //!     ::Def(TypeDef)                     `def name as type`, or indented fields (C1)
 //! TypeDef { id, name, body: DefBody::{Alias(TypeExpr), Record(Vec<Param>), Class(Param)},
 //!           methods: Vec<FnDef>, span, public }
-//! FnDef { id, name, type_params, params: Vec<Param>, ret, body: Expr, span, public }
+//! FnDef { id, name, type_params, params: Vec<Param>, ret, body: Expr, span, public,
+//!         tail: Option<Span> }           `@tail` above it (S31)
 //! Param { id, name, span, ann: Option<TypeExpr>, default: Option<Expr> }
 //! Expr { id: NodeId, span: Span, kind: ExprKind }
 //! ExprKind::Int(i64) | Float(f64) | Bool(bool) | Unit
@@ -268,6 +269,8 @@ pub struct FnDef {
     /// Span of `overload` (O1, S29): a further member of the family of the
     /// `fn` of this name.
     pub overload: Option<Span>,
+    /// Span of the decorator `@tail` (S31): every own call must be a tail call.
+    pub tail: Option<Span>,
     /// Without a body (only in the files of `std/`): declares a function
     /// written in Rust. `body` is a placeholder.
     pub native: bool,
@@ -1059,8 +1062,11 @@ impl fmt::Display for Param {
 }
 
 impl fmt::Display for FnDef {
-    /// `(fn name [T] ((x : int)) -> int body)`.
+    /// `(fn name [T] ((x : int)) -> int body)`; `(@tail (fn …))`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.tail.is_some() {
+            f.write_str("(@tail ")?;
+        }
         if self.overload.is_some() {
             f.write_str("(overload ")?;
         }
@@ -1081,7 +1087,7 @@ impl fmt::Display for FnDef {
             write!(f, " -> {r}")?;
         }
         write!(f, " {})", self.body)?;
-        if self.overload.is_some() {
+        for _ in [self.overload, self.tail].into_iter().flatten() {
             f.write_str(")")?;
         }
         Ok(())

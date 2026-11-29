@@ -1,0 +1,43 @@
+@tial
+fn a() -> int = 1
+
+@tail
+@tail
+fn b() -> int = 1
+
+@tail(1)
+fn c() -> int = 1
+
+@tail
+let d = 1
+
+@tail
+def e as int
+
+@tail
+print(1)
+
+@ fn f() -> int = 1
+
+@tail fn g() -> int = 1
+
+@memo(size=3)
+fn h() -> int = 1
+
+@tail
+    fn i() -> int = 1
+
+fn j() -> int
+    let x = 1
+    @tail
+fn k() -> int = 1
+
+def l as
+    @tail
+    x: int
+    @tail
+    fn m() -> int = 1
+
+let n = @tail x => x
+
+@tail
