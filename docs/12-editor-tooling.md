@@ -232,9 +232,11 @@ The library does all protocol work. When the server gains a feature (say
 `definitionProvider`), VS Code's "Go to Definition" starts working without
 any change to the client.
 
-Setting `"valo.trace.server": "verbose"` logs every message to the
-**Valo Language Server** output channel — the best way to watch §12.2
-happen.
+To log every message to the **Valo Language Server** output channel — the
+best way to watch §12.2 happen — set that channel's log level to *Trace*
+(command **Developer: Set Log Level…**) and `"valo.trace.server"` to
+`"verbose"`. The log level turns the trace on; the setting adds the message
+contents to it.
 
 ## 12.6 What comes next
 
@@ -273,7 +275,7 @@ exists:
 
 ## 12.8 Exercises
 
-1. Turn on `"valo.trace.server": "verbose"`, open a file, type one character
+1. Turn on the verbose trace (§12.5), open a file, type one character
    and find the `didChange` and `publishDiagnostics` messages in the output.
    How big is `didChange` for a 500-line file, and what would
    `TextDocumentSyncKind::INCREMENTAL` change?

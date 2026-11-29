@@ -19,7 +19,8 @@ cargo install --path tooling/dap
 ```
 
 Settings: `valo.server.path` (path to `valo-lsp`), `valo.trace.server`
-(log LSP traffic), `valo.debugger.path` (path to `valo-dap`),
+(detail of the LSP trace, logged while the output channel's log level is
+Trace), `valo.debugger.path` (path to `valo-dap`),
 `valo.trace.debugger` (log DAP traffic). Commands: **Valo: Restart Language
 Server**, **Valo: Run File**, **Valo: Debug File**.
 

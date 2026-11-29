@@ -61,7 +61,7 @@
             "verbose"
           ],
           "default": "off",
-          "markdownDescription": "Log every LSP message between VS Code and `valo-lsp` to the **Valo Language Server** output channel (for learning and debugging)."
+          "markdownDescription": "How much of each LSP message to log (for learning and debugging): `verbose` includes the message contents; `off` and `messages` log one line per message. Logging happens only while the log level of the **Valo Language Server** output channel is *Trace* (command **Developer: Set Log Level…**)."
         },
         "valo.debugger.path": {
           "type": "string",
