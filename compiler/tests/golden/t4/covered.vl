@@ -1,0 +1,11 @@
+fn f(s: str) -> str
+    match s:
+        'a{x}' ~> x
+        'abc' ~> 'never'
+        'a{y}' ~> y
+        'b' ~> 'b'
+        '{all}' ~> all
+        'c{x}' ~> x
+        re'd' ~> 'd'
+        _: str ~> 'e'
+print(f('abc'))

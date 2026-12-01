@@ -36,7 +36,7 @@
 use std::rc::Rc;
 
 use crate::opcode::Instr;
-use crate::text::Re;
+use crate::text::{Re, TextPattern};
 
 /// Half-open range `[start, end)` of source positions, within one file.
 ///
@@ -125,6 +125,9 @@ pub struct Proto {
     /// Annotation checks (M10): `CHECKTYPE A Bx` checks `R[A]` against
     /// `checks[Bx]` (parameters in the prologue, annotated `let`s).
     pub checks: Vec<TypeCheck>,
+    /// Text patterns (S34): `MATCHTEXT A Bx` tests `R[A]` against
+    /// `patterns[Bx]`.
+    pub patterns: Vec<TextPattern>,
     /// Declared return type (M10); `RETURN` checks the result against it,
     /// also after tail calls (`Frame::ret_checks`).
     pub ret_type: Option<Type>,
@@ -635,6 +638,7 @@ impl ProtoBuilder {
                 locals: Vec::new(),
                 upvals: Vec::new(),
                 checks: Vec::new(),
+                patterns: Vec::new(),
                 ret_type: None,
                 overloads: Vec::new(),
                 is_method: false,

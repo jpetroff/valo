@@ -582,6 +582,98 @@ pub fn captures(_vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
     Ok(Value::List(Rc::new(c.iter().map(group).collect())))
 }
 
+/// What the text in a hole `{n: int}` must be, and becomes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HoleType {
+    /// Any text.
+    Str,
+    /// What `int::parse` reads.
+    Int,
+    /// What `float::parse` reads.
+    Float,
+}
+
+impl HoleType {
+    /// The value of a hole, if `s` fits.
+    fn value(self, s: &str) -> Option<Value> {
+        Some(match self {
+            HoleType::Str => Value::Str(s.into()),
+            HoleType::Int => Value::Int(s.trim().parse().ok()?),
+            HoleType::Float => Value::Float(s.trim().parse().ok()?),
+        })
+    }
+}
+
+/// A text pattern of a `match` (S34): `MATCHTEXT`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TextPattern {
+    /// `'GET {path} HTTP/{v}'`: the fixed texts around the holes. They are one
+    /// more than the holes; those between two holes are not empty.
+    Holes {
+        /// The fixed texts.
+        texts: Vec<String>,
+        /// What may stand between them.
+        holes: Vec<HoleType>,
+    },
+    /// `re'…'`: the first match, and these groups of it.
+    Regex {
+        /// The regex.
+        re: Re,
+        /// The numbers of its named groups.
+        groups: Vec<usize>,
+    },
+}
+
+impl TextPattern {
+    /// The values of the holes or groups, if `s` fits.
+    ///
+    /// A hole takes as little text as possible, the last one the rest. As the
+    /// fixed start and end are cut off first, this finds a way to fill untyped
+    /// holes if there is one, without going back.
+    pub fn values(&self, s: &str) -> Option<Vec<Value>> {
+        match self {
+            TextPattern::Holes { texts, holes } => {
+                let (head, tail) = (texts.first()?, texts.last()?);
+                let mut rest = s.strip_prefix(head.as_str())?;
+                rest = rest.strip_suffix(tail.as_str())?;
+                let mut out = Vec::with_capacity(holes.len());
+                for (i, hole) in holes.iter().enumerate() {
+                    let text = if i + 1 == holes.len() {
+                        rest
+                    } else {
+                        let (text, after) = rest.split_once(texts[i + 1].as_str())?;
+                        rest = after;
+                        text
+                    };
+                    out.push(hole.value(text)?);
+                }
+                Some(out)
+            }
+            TextPattern::Regex { re, groups } => {
+                if groups.is_empty() {
+                    return re.0.is_match(s).then(Vec::new);
+                }
+                let c = re.0.captures(s)?;
+                let group = |i: &usize| match c.get(*i) {
+                    Some(m) => Value::Str(m.as_str().into()),
+                    None => Value::None,
+                };
+                Some(groups.iter().map(group).collect())
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for TextPattern {
+    /// `'GET {} HTTP/{}'`, for the disassembler.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TextPattern::Holes { texts, .. } => write!(f, "'{}'", texts.join("{}")),
+            TextPattern::Regex { re, .. } => write!(f, "re'{}'", re.source()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -598,6 +690,36 @@ mod tests {
             prop_assert_eq!(char_slice(&s, from, to), want);
             let one = char_at(&s, a as i64).ok();
             prop_assert_eq!(one, chars.get(a).map(|c| Value::Str(c.to_string().into())));
+        }
+
+        // The same texts fit a pattern with holes and a regex.
+        #[test]
+        fn holes_match_like_a_regex(
+            s in "[ab-]{0,12}",
+            texts in (
+                "[ab-]{0,2}",
+                proptest::collection::vec("[ab-]{1,2}", 0..3),
+                "[ab-]{0,2}",
+            ),
+        ) {
+            let (head, middle, tail) = texts;
+            let texts: Vec<String> =
+                [vec![head], middle, vec![tail]].concat();
+            let source: Vec<String> = texts.iter().map(|t| regex::escape(t)).collect();
+            let re = regex::Regex::new(&format!("^{}$", source.join("(.*?)"))).unwrap();
+            let holes = vec![HoleType::Str; texts.len() - 1];
+            let values = TextPattern::Holes { texts: texts.clone(), holes }.values(&s);
+            prop_assert_eq!(values.is_some(), re.is_match(&s));
+            if let Some(values) = values {
+                let filled: Vec<&str> =
+                    values.iter().filter_map(str_of).map(|t| &**t).collect();
+                let mut back = texts[0].clone();
+                for (t, hole) in texts[1..].iter().zip(&filled) {
+                    back += hole;
+                    back += t;
+                }
+                prop_assert_eq!(back, s);
+            }
         }
 
         // The pieces of a text make up the text.

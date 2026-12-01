@@ -80,6 +80,7 @@
 use std::fmt::{self, Write as _};
 
 use crate::span::Span;
+use valo_vm::text::{HoleType, Re, TextPattern};
 use valo_vm::value::quote;
 
 /// Unique id of an AST node within one program.
@@ -529,6 +530,91 @@ pub enum PatternKind {
     Ok(Box<Pattern>),
     /// `err(p)`: an err whose payload fits `p`.
     Err(Box<Pattern>),
+    /// `'GET {path}'`, `re'(?<n>\d+)'`: a str of this form (S34).
+    Text(TextPat),
+}
+
+/// A text pattern.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextPat {
+    /// What the text must look like.
+    pub source: TextSource,
+    /// The holes, or the named groups of a regex, in order.
+    pub holes: Vec<Hole>,
+}
+
+/// What a text pattern is written as.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TextSource {
+    /// The fixed texts around the holes (one more than the holes).
+    Texts(Vec<String>),
+    /// A regex, and the numbers of its named groups.
+    Regex(String, Vec<usize>),
+}
+
+/// A part of a text that a pattern takes out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Hole {
+    /// Node id; the resolver records the local that the hole binds.
+    pub id: NodeId,
+    /// Span of the name or `_`.
+    pub span: Span,
+    /// The name it is bound to (`None`: `_`).
+    pub name: Option<String>,
+    /// What the text must be.
+    pub ty: HoleType,
+    /// A group that may take no part in a match: then the value is `none`.
+    pub optional: bool,
+}
+
+impl TextPat {
+    /// The pattern as the VM matches it (`None` after E0011).
+    pub fn compile(&self) -> Option<TextPattern> {
+        Some(match &self.source {
+            TextSource::Texts(texts) => TextPattern::Holes {
+                texts: texts.clone(),
+                holes: self.holes.iter().map(|h| h.ty).collect(),
+            },
+            TextSource::Regex(source, groups) => TextPattern::Regex {
+                re: Re::new(source).ok()?,
+                groups: groups.clone(),
+            },
+        })
+    }
+}
+
+impl fmt::Display for TextPat {
+    /// `(text 'GET ' path ' HTTP/' (v : float))`, `(text re'(?<n>a)' n)`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let hole = |h: &Hole| {
+            let name = h.name.as_deref().unwrap_or("_");
+            match h.ty {
+                HoleType::Str => name.to_string(),
+                HoleType::Int => format!("({name} : int)"),
+                HoleType::Float => format!("({name} : float)"),
+            }
+        };
+        f.write_str("(text")?;
+        match &self.source {
+            TextSource::Texts(texts) => {
+                for (i, t) in texts.iter().enumerate() {
+                    if !t.is_empty() {
+                        write!(f, " {}", quote(t))?;
+                    }
+                    if let Some(h) = self.holes.get(i) {
+                        write!(f, " {}", hole(h))?;
+                    }
+                }
+            }
+            TextSource::Regex(source, _) => {
+                write!(f, " re'{source}'")?;
+                for h in &self.holes {
+                    write!(f, " {}", hole(h))?;
+                }
+            }
+        }
+        f.write_str(")")
+    }
 }
 
 impl fmt::Display for Pattern {
@@ -543,6 +629,7 @@ impl fmt::Display for Pattern {
             }
             PatternKind::Ok(p) => write!(f, "(ok {p})"),
             PatternKind::Err(p) => write!(f, "(err {p})"),
+            PatternKind::Text(t) => write!(f, "{t}"),
         }
     }
 }

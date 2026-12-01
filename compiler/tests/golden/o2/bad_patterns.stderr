@@ -62,14 +62,16 @@ error[E0009]: `|` in patterns is not supported yet
     │ 
     │ Help: write one arm for each pattern; for types, `n: int | none` works
 ────╯
-error[E0101]: a string pattern cannot interpolate
-    ╭─[ bad_patterns.vl:11:5 ]
+error[E0606]: in a pattern, `{…}` can only hold a name
+    ╭─[ bad_patterns.vl:11:10 ]
     │
- 11 │     'a{x}' ~> 1
-    │     ───┬──  
-    │        ╰──── not a fixed text
+ 11 │     'a{x + 1}' ~> 1
+    │       ┬  ┬  
+    │       ╰───── in the hole starting here
+    │          │  
+    │          ╰── not a hole
     │ 
-    │ Help: use a guard: `s if s == '…' ~> …`
+    │ Help: write `{name}`, `{_}` or `{name: int}`; to compare with a computed text, use a guard: `s if s == '…' ~> …`
 ────╯
 error[E0101]: expected `~>`, found `::`
     ╭─[ bad_patterns.vl:12:8 ]

@@ -11,10 +11,11 @@
 
 use valo_vm::chunk::{Type, TypeDesc};
 use valo_vm::signature::TypeEnv;
+use valo_vm::text::HoleType;
 use valo_vm::value::Value;
 use valo_vm::vm::{find_mismatch, values_equal};
 
-use crate::ast::{Arm, Pattern, PatternKind};
+use crate::ast::{Arm, Pattern, PatternKind, TextPat, TextSource};
 use crate::types::{Types, literal_value};
 
 /// Whether a pattern matches every value.
@@ -22,7 +23,10 @@ pub fn is_irrefutable(p: &Pattern, types: Types<'_>) -> bool {
     match &p.kind {
         PatternKind::Wild | PatternKind::Bind(_) => true,
         PatternKind::Type { ty, .. } => types.lower(ty).accepts_all(),
-        PatternKind::Literal(_) | PatternKind::Ok(_) | PatternKind::Err(_) => false,
+        PatternKind::Literal(_)
+        | PatternKind::Ok(_)
+        | PatternKind::Err(_)
+        | PatternKind::Text(_) => false,
     }
 }
 
@@ -58,6 +62,12 @@ fn covers(p: &Pattern, q: &Pattern, types: Types<'_>) -> bool {
             }
             _ => false,
         },
+        (K::Text(a), K::Text(b)) if same_text(a, b) => true,
+        (K::Text(a), _) if any_str(a) => pattern_fits(&Type::Str, q, types),
+        (K::Text(a), K::Literal(b)) => match literal_value(b) {
+            Some(Value::Str(s)) => a.compile().is_some_and(|p| p.values(&s).is_some()),
+            _ => false,
+        },
         (K::Type { ty, .. }, _) => pattern_fits(&types.lower(ty), q, types),
         // `none` and `()` are the only values of their types.
         (K::Literal(a), K::Type { ty, .. }) => matches!(
@@ -66,6 +76,18 @@ fn covers(p: &Pattern, q: &Pattern, types: Types<'_>) -> bool {
         ),
         _ => false,
     }
+}
+
+/// Whether two text patterns match the same texts (false if unsure).
+fn same_text(a: &TextPat, b: &TextPat) -> bool {
+    let types = |t: &TextPat| t.holes.iter().map(|h| h.ty).collect::<Vec<_>>();
+    a.source == b.source && types(a) == types(b)
+}
+
+/// `'{x}'`: whether a text pattern matches every str.
+fn any_str(t: &TextPat) -> bool {
+    matches!(&t.source, TextSource::Texts(texts) if texts.iter().all(String::is_empty))
+        && t.holes.iter().all(|h| h.ty == HoleType::Str)
 }
 
 /// Whether every value that `q` matches is of type `t`.
@@ -82,6 +104,7 @@ fn pattern_fits(t: &Type, q: &Pattern, types: Types<'_>) -> bool {
             find_mismatch(&v, t, TypeEnv::of(types.table), &mut Vec::new()).is_none()
         }),
         PatternKind::Type { ty, .. } => type_fits(t, &types.lower(ty), types.table, MAX_STEPS),
+        PatternKind::Text(_) => type_fits(t, &Type::Str, types.table, MAX_STEPS),
         PatternKind::Ok(inner) => members(t).any(|m| match m {
             Type::Result(ok, _) => pattern_fits(ok, inner, types),
             Type::Named(..) => m.alias(types.table).is_some() && pattern_fits(m, q, types),

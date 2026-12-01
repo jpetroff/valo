@@ -162,6 +162,7 @@ fn proto(out: &mut String, program: &Program, p: &Proto, depth: usize) {
                 .types
                 .get(instr.bx() as usize)
                 .map(|t| t.name.to_string()),
+            OpCode::MATCHTEXT => p.patterns.get(instr.bx() as usize).map(|t| t.to_string()),
             OpCode::CHECKTYPE | OpCode::ISTYPE => p
                 .checks
                 .get(instr.bx() as usize)

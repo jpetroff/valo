@@ -231,6 +231,9 @@ opcodes! {
     /// The running fn calls itself: `R[0..B] = R[A..A+B]`, `()` in all other
     /// registers. A `JMP` to the first instruction of the body follows (A3).
     LOOP = 49, AB;
+    /// If `R[A]` is a str that fits `patterns[Bx]`: `R[A], R[A+1], …` = its
+    /// holes, and skip the next instruction (T4).
+    MATCHTEXT = 50, ABx;
 }
 
 // RUST: implementing `fmt::Display` makes `OpCode` usable in `format!("{op}")`.

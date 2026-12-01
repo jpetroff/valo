@@ -1,0 +1,24 @@
+get /a b v1.6
+other
+post /f with a=1
+post /f?
+post /f
+count 42
+other
+brackets
+brackets
+other
+literal
+empty
+b-x
+['root', 'parent/sub']
+['a', 'b', 'cXd']
+no overlap
+üé
+inner
+outer
+pair k v, five, other
+42bc-
+['a', 'b']
+AB
+x

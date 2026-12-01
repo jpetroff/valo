@@ -86,7 +86,7 @@
 //!
 //! Syntax error codes: E0101 unexpected token, E0102 `if` without `else`,
 //! E0103 unclosed `(`, E0104 block ends with a `let`/`fn`, E0105 nesting too
-//! deep, E0410 missing parameter or return annotation (S13), E0423 required
+//! deep, E0410 missing parameter or return annotation (S13), E0606 text pattern, E0423 required
 //! parameter after a defaulted one (S19), E0803 and E0804 decorators
 //! (S31), E0009 construct not supported yet.
 //!
@@ -99,11 +99,14 @@
 //! - nested or-patterns: `TokenKind::Kw(Keyword::And | Keyword::Or)` (*Pattern matching*).
 //! - `.clone()` of a token to keep it while advancing (*Ownership and borrowing*).
 
+use regex_syntax::ast::{Ast, GroupKind, RepetitionKind, RepetitionRange};
+use valo_vm::text::HoleType;
+
 use crate::ast::{
-    Arg, Arm, BinOp, Binding, Clause, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Import,
+    Arg, Arm, BinOp, Binding, Clause, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Hole, Import,
     ImportName, ImportPath, ImportWhat, Item, Lambda, LambdaOrigin, LogicOp, Match, NodeId, Param,
-    Path, Pattern, PatternKind, Program, SELF, StrPart, TextOp, TypeDef, TypeExpr, TypeKind,
-    UnaryOp,
+    Path, Pattern, PatternKind, Program, SELF, StrPart, TextOp, TextPat, TextSource, TypeDef,
+    TypeExpr, TypeKind, UnaryOp,
 };
 use crate::diagnostic::Diagnostic;
 use crate::span::Span;
@@ -2950,11 +2953,15 @@ impl Parser<'_> {
                     (t.span, name.map_or(PatternKind::Wild, PatternKind::Bind))
                 }
             }
+            (TokenKind::StrStart, _) => self.string_pattern()?,
+            (TokenKind::Regex(source), _) => {
+                self.bump();
+                (t.span, self.regex_pattern(source, t.span))
+            }
             (TokenKind::LParen, Some(TokenKind::RParen))
             | (
                 TokenKind::Int(_)
                 | TokenKind::Float(_)
-                | TokenKind::StrStart
                 | TokenKind::Kw(Keyword::True | Keyword::False | Keyword::None),
                 _,
             )
@@ -2995,20 +3002,149 @@ impl Parser<'_> {
         })
     }
 
+    /// A string in a pattern: fixed text, or text with holes (S34):
+    ///
+    /// ```text
+    /// hole := '{' (NAME | '_') (':' ('int' | 'float' | 'str'))? '}'
+    /// ```
+    fn string_pattern(&mut self) -> PResult<(Span, PatternKind)> {
+        let open = self.bump().span;
+        let mut texts = vec![String::new()];
+        let mut holes: Vec<Hole> = Vec::new();
+        let mut last = None;
+        let end = loop {
+            let t = self.bump();
+            match t.kind {
+                TokenKind::StrText(text) => {
+                    texts.last_mut().expect("never empty").push_str(&text);
+                }
+                TokenKind::StrEnd => break t.span,
+                _ => {
+                    let hole = self.hole(t.span)?;
+                    if let Some(before) = last
+                        && texts.last().is_some_and(String::is_empty)
+                    {
+                        self.error(
+                            Diagnostic::new(
+                                "E0606",
+                                "two holes without text between them",
+                                hole.span,
+                            )
+                            .label("it is not clear where this one starts")
+                            .with(before, "the hole before it"),
+                        );
+                    }
+                    last = Some(hole.span);
+                    holes.push(hole);
+                    texts.push(String::new());
+                }
+            }
+        };
+        let span = open.to(end);
+        let kind = if holes.is_empty() {
+            PatternKind::Literal(Expr {
+                id: self.id(),
+                span,
+                kind: ExprKind::Str(texts.concat()),
+            })
+        } else {
+            PatternKind::Text(TextPat {
+                source: TextSource::Texts(texts),
+                holes,
+            })
+        };
+        Ok((span, kind))
+    }
+
+    /// A hole after its `{` (at `open`).
+    fn hole(&mut self, open: Span) -> PResult<Hole> {
+        let t = self.peek().clone();
+        let name = match &t.kind {
+            TokenKind::Ident(n) => n.clone(),
+            _ => return Err(self.bad_hole(open, &t)),
+        };
+        self.bump();
+        let mut ty = HoleType::Str;
+        if self.peek().kind == TokenKind::Colon {
+            self.bump();
+            let at = self.bump();
+            ty = match &at.kind {
+                TokenKind::Ident(n) if n == "int" => HoleType::Int,
+                TokenKind::Ident(n) if n == "float" => HoleType::Float,
+                TokenKind::Ident(n) if n == "str" => HoleType::Str,
+                _ => {
+                    return Err(self.error(
+                        Diagnostic::new("E0606", "a hole cannot have this type", at.span)
+                            .label("expected `int`, `float` or `str`"),
+                    ));
+                }
+            };
+        }
+        let close = self.peek().clone();
+        if close.kind != TokenKind::InterpEnd {
+            return Err(self.bad_hole(open, &close));
+        }
+        self.bump();
+        Ok(Hole {
+            id: self.id(),
+            span: t.span,
+            name: (name != "_").then_some(name),
+            ty,
+            optional: false,
+        })
+    }
+
+    /// E0606 for what is no hole, at the token `at`.
+    fn bad_hole(&mut self, open: Span, at: &Token) -> Failed {
+        self.error(
+            Diagnostic::new("E0606", "in a pattern, `{…}` can only hold a name", at.span)
+                .label("not a hole")
+                .with(open, "in the hole starting here")
+                .help("write `{name}`, `{_}` or `{name: int}`; to compare with a computed text, use a guard: `s if s == '…' ~> …`"),
+        )
+    }
+
+    /// A regex in a pattern (S24): its named groups are the holes.
+    fn regex_pattern(&mut self, source: &str, span: Span) -> PatternKind {
+        // (Not valid: E0011 was reported.)
+        let groups = named_groups(source);
+        let mut holes = Vec::with_capacity(groups.len());
+        // After `re'`.
+        let base = span.start as usize + 3;
+        for g in &groups {
+            let at = Span::new(base + g.start, base + g.start + g.name.len());
+            if !is_name(&g.name) {
+                self.error(
+                    Diagnostic::new(
+                        "E0606",
+                        format!("the group `{}` cannot be a name", g.name),
+                        at,
+                    )
+                    .label("this name would be bound in the arm")
+                    .help("rename the group, or write `(?:…)` or `(…)` to bind nothing"),
+                );
+            }
+            holes.push(Hole {
+                id: self.id(),
+                span: at,
+                name: Some(g.name.clone()),
+                ty: HoleType::Str,
+                optional: g.optional,
+            });
+        }
+        let numbers = groups.iter().map(|g| g.number).collect();
+        PatternKind::Text(TextPat {
+            source: TextSource::Regex(source.to_string(), numbers),
+            holes,
+        })
+    }
+
     /// A literal in a pattern (the current token starts one).
     fn pattern_literal(&mut self) -> PResult<Expr> {
         let t = self.bump();
         if t.kind != TokenKind::Minus {
             self.pos -= 1;
-            let literal = self.prefix()?;
-            if let ExprKind::Interp(_) = literal.kind {
-                return Err(self.error(
-                    Diagnostic::new("E0101", "a string pattern cannot interpolate", literal.span)
-                        .label("not a fixed text")
-                        .help("use a guard: `s if s == '…' ~> …`"),
-                ));
-            }
-            return Ok(literal);
+            return self.prefix();
         }
         let operand = self.prefix()?;
         Ok(Expr {
@@ -3455,6 +3591,65 @@ fn backslash_at_end(at: Span) -> Diagnostic {
     Diagnostic::new("E0101", "expected an expression, found end of line", at)
         .label("the right operand is missing")
         .help("a `\\` does not continue a line; put the expression in brackets, or start the next line with `|>`")
+}
+
+/// Whether `s` can be the name of a local.
+fn is_name(s: &str) -> bool {
+    let mut chars = s.chars();
+    let start = chars.next().is_some_and(|c| c.is_alphabetic() || c == '_');
+    start
+        && s != "_"
+        && chars.all(|c| c.is_alphanumeric() || c == '_')
+        && Keyword::lookup(s).is_none()
+}
+
+/// A named group of a regex.
+struct Group {
+    name: String,
+    /// Byte offset of the name.
+    start: usize,
+    number: usize,
+    /// It may take no part in a match.
+    optional: bool,
+}
+
+/// The named groups of a regex, in order.
+fn named_groups(source: &str) -> Vec<Group> {
+    fn walk(ast: &Ast, optional: bool, out: &mut Vec<Group>) {
+        match ast {
+            Ast::Repetition(r) => {
+                let least = match &r.op.kind {
+                    RepetitionKind::ZeroOrOne | RepetitionKind::ZeroOrMore => 0,
+                    RepetitionKind::OneOrMore => 1,
+                    RepetitionKind::Range(
+                        RepetitionRange::Exactly(n)
+                        | RepetitionRange::AtLeast(n)
+                        | RepetitionRange::Bounded(n, _),
+                    ) => *n,
+                };
+                walk(&r.ast, optional || least == 0, out);
+            }
+            Ast::Group(g) => {
+                if let GroupKind::CaptureName { name, .. } = &g.kind {
+                    out.push(Group {
+                        name: name.name.clone(),
+                        start: name.span.start.offset,
+                        number: name.index as usize,
+                        optional,
+                    });
+                }
+                walk(&g.ast, optional, out);
+            }
+            Ast::Alternation(a) => a.asts.iter().for_each(|x| walk(x, true, out)),
+            Ast::Concat(c) => c.asts.iter().for_each(|x| walk(x, optional, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    if let Ok(ast) = regex_syntax::ast::parse::Parser::new().parse(source) {
+        walk(&ast, false, &mut out);
+    }
+    out
 }
 
 // Tests: `cargo test -p valo-compiler parser`.

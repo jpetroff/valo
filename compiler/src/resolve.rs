@@ -123,6 +123,7 @@ pub use valo_vm::chunk::TypeId;
 use valo_vm::chunk::{FnSig, NativeId, RecordType, Type, TypeBody, TypeDesc};
 use valo_vm::signature::fn_fits;
 use valo_vm::suggest::suggest;
+use valo_vm::text::HoleType;
 use valo_vm::value::Value;
 
 use crate::ast::{
@@ -2573,6 +2574,20 @@ impl Resolver {
     fn pattern(&mut self, p: &Pattern, ty: Option<Type>) {
         let (name, span, ann) = match &p.kind {
             PatternKind::Wild | PatternKind::Literal(_) => return,
+            PatternKind::Text(t) => {
+                for h in &t.holes {
+                    let ty = match h.ty {
+                        HoleType::Str if h.optional => Type::Union(vec![Type::Str, Type::None]),
+                        HoleType::Str => Type::Str,
+                        HoleType::Int => Type::Int,
+                        HoleType::Float => Type::Float,
+                    };
+                    if let Some(name) = &h.name {
+                        self.pattern_name(h.id, name, h.span, None, Some(ty));
+                    }
+                }
+                return;
+            }
             PatternKind::Err(inner) => return self.pattern(inner, None),
             PatternKind::Ok(inner) => {
                 let ty = ty.and_then(|t| match head(&t, &self.out.types) {
@@ -2591,7 +2606,20 @@ impl Resolver {
                 (name.as_ref(), *name_span, Some(ty))
             }
         };
-        let Some(name) = name else { return };
+        if let Some(name) = name {
+            self.pattern_name(p.id, name, span, ann, ty);
+        }
+    }
+
+    /// Declare a name that a pattern binds: `lets[id]`.
+    fn pattern_name(
+        &mut self,
+        id: NodeId,
+        name: &str,
+        span: Span,
+        ann: Option<&TypeExpr>,
+        ty: Option<Type>,
+    ) {
         let names = &self.scope().names;
         let first = names.iter().find(|(n, _)| n == name).map(|(_, b)| *b);
         if let Some(first) = first {
@@ -2602,14 +2630,14 @@ impl Resolver {
                     .with(first_span, "first time"),
             );
         }
-        let id = self.new_local(name, span, ann, false);
+        let local = self.new_local(name, span, ann, false);
         let ty = match ann {
             Some(t) => Some(self.out.types().lower(t)),
             None => ty,
         };
-        self.local_is(id, ty);
-        self.out.lets.insert(p.id, Some(Res::Local(id)));
-        self.scope().names.push((name.clone(), id));
+        self.local_is(local, ty);
+        self.out.lets.insert(id, Some(Res::Local(local)));
+        self.scope().names.push((name.to_string(), local));
     }
 
     /// E0604: every value the arm at `span` matches is taken by `first`.

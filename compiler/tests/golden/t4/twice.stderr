@@ -1,0 +1,9 @@
+error[E0207]: `x` is bound twice in one arm
+   ╭─[ twice.vl:2:11 ]
+   │
+ 2 │     '{x} {x}' ~> print(x)
+   │       ┬   ┬  
+   │       ╰────── first time
+   │           │  
+   │           ╰── second time
+───╯

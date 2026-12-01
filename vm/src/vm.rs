@@ -535,6 +535,25 @@ impl<'h> Vm<'h> {
                         self.frame_mut().pc += 1;
                     }
                 }
+                // A text pattern (S34): skip the next instruction if the str
+                // fits. Any other value does not.
+                OpCode::MATCHTEXT => {
+                    let pattern = proto
+                        .patterns
+                        .get(instr.bx() as usize)
+                        .ok_or_else(|| internal("text pattern index out of range"))?;
+                    let values = match &self.stack[ra] {
+                        Value::Str(s) => pattern.values(s),
+                        _ => None,
+                    };
+                    if let Some(values) = values {
+                        for (i, v) in values.into_iter().enumerate() {
+                            let slot = self.stack.get_mut(ra + i);
+                            *slot.ok_or_else(|| internal("register out of range"))? = v;
+                        }
+                        self.frame_mut().pc += 1;
+                    }
+                }
                 OpCode::TAILCALL | OpCode::TAILOWN => {
                     let own = op == OpCode::TAILOWN;
                     if let Some(result) = self.tail_call(ra, instr.b() as usize, own)? {

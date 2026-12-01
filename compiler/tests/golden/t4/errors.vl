@@ -1,0 +1,11 @@
+fn f(s: str, n: int) -> str
+    match s:
+        '{a}{b}' ~> a
+        '{n + 1}x' ~> 'e'
+        '{n: list}x' ~> 'e'
+        '{n: int | none}x' ~> 'e'
+        '{f(x)}' ~> 'e'
+        're: {a} {a}' ~> a
+        re'(?<if>a)(?<_>b)(?<a.b>c)' ~> 'e'
+        _ ~> '-'
+print(f('a', 1))
