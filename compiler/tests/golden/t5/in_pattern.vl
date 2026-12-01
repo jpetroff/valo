@@ -1,0 +1,3 @@
+match 'a5':
+    'a{n:>3}' ~> print(n)
+    _ ~> print('no')

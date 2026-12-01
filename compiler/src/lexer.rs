@@ -39,7 +39,7 @@
 //! `Lexer::double_quoted`), E0002 integer out of range, E0003 bad dedent,
 //! E0004 unterminated string, E0005 invalid escape, E0006 tab in indentation,
 //! E0007 unterminated interpolation, E0008 empty interpolation `{}`, E0009
-//! syntax not supported yet, E0010 malformed number, E0011 invalid regex.
+//! syntax not supported yet, E0010 malformed number, E0011 invalid regex, E0012 malformed format spec.
 //!
 //! ## Strings (M7, syntax.md S12, plan D25)
 //!
@@ -68,6 +68,7 @@
 use crate::diagnostic::Diagnostic;
 use crate::span::{SourceFile, Span};
 use crate::token::{Keyword, Token, TokenKind};
+use valo_vm::format::FormatSpec;
 use valo_vm::text::Re;
 
 /// Lexer output. Tokens always end with `EOF`, even when there are errors.
@@ -116,6 +117,13 @@ pub fn lex(src: &str) -> Lexed {
         tokens: lx.tokens,
         diags: lx.diags,
     }
+}
+
+/// E0012 for what stands after the `:` of an interpolation.
+pub fn bad_format(span: Span) -> Diagnostic {
+    Diagnostic::new("E0012", "this is not a format", span)
+        .label("a format starts here")
+        .help("a format is [[fill]<>^][+][0][width][,][.digits][x X b o e %], e.g. `>8` or `,.2`")
 }
 
 /// E0011 if `text`, at byte `at`, is not a regex.
@@ -391,6 +399,12 @@ impl Lexer<'_> {
         if c.is_alphabetic() || c == '_' {
             return self.ident();
         }
+        if c == ':'
+            && let Some(spec) = self.format_spec()
+        {
+            self.pos += 1 + spec.len();
+            return self.push(TokenKind::Format(spec), start);
+        }
         // RUST: a closure; `two(self, "->")` checks for a 2-character operator.
         let two = |s: &Self, t: &str| s.starts_with(t);
         // "Maximal munch": always try the longest spelling first, so `**` is
@@ -480,6 +494,33 @@ impl Lexer<'_> {
             self.depth = self.depth.saturating_sub(1);
         }
         self.push(kind, start);
+    }
+
+    /// The format spec after the `:` here (S34): in an interpolation, outside of
+    /// all its brackets, if the spec is complete and followed by the `}`.
+    ///
+    /// The `:` of a block-form `if` or `elif` is never followed by that: an
+    /// `else` must come first. The one of an `else` is told by the token
+    /// before it: `'{if c: 1 else:2}'`.
+    fn format_spec(&mut self) -> Option<String> {
+        let interp = self.interps.last()?;
+        let last = self.tokens.last().map(|t| &t.kind);
+        if interp.depth + 1 != self.depth || last == Some(&TokenKind::Kw(Keyword::Else)) {
+            return None;
+        }
+        let rest = &self.src[self.pos + 1..];
+        let spec = &rest[..rest.find(['}', '\n'])?];
+        let closed = rest[spec.len()..].starts_with('}');
+        if !closed || FormatSpec::parse(spec).is_some() {
+            return closed.then(|| spec.to_string());
+        }
+        // No expression starts like this: it is meant as a format.
+        if spec.starts_with(['<', '>', '^', '+', '.', ',']) {
+            self.diags
+                .push(bad_format(Span::new(self.pos, self.pos + 1 + spec.len())));
+            return Some(spec.to_string());
+        }
+        None
     }
 
     /// E0101 for a match operator of another language. It becomes `\?`, so the

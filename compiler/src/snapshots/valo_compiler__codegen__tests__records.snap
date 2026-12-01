@@ -4,15 +4,15 @@ expression: "disasm(\"def disk as\\n    host: str\\n    mount: any = '/'\\n    u
 ---
 function <main> arity=0 regs=5 consts=3 protos=1   ; t.vl:1:1
   0000  [1:5]   CLOSURE   0 0      ; <fn disk/3>
-  0001  [1:5]   SETGLOBAL 0 70     ; disk
-  0002  [6:9]   GETGLOBAL 0 70     ; disk
+  0001  [1:5]   SETGLOBAL 0 71     ; disk
+  0002  [6:9]   GETGLOBAL 0 71     ; disk
   0003  [6:19]  LOADI     3 1
   0004  [6:27]  LOADK     1 0      ; 'nas'
   0005  [6:9]   LOADMISSING 2
   0006  [6:9]   CALL      0 3
-  0007  [6:5]   SETGLOBAL 0 71     ; d
-  0008  [7:1]   GETGLOBAL 0 70     ; disk
-  0009  [7:8]   GETGLOBAL 4 71     ; d
+  0007  [6:5]   SETGLOBAL 0 72     ; d
+  0008  [7:1]   GETGLOBAL 0 71     ; disk
+  0009  [7:8]   GETGLOBAL 4 72     ; d
   0010  [7:6]   CHECKTYPE 4 0      ; `**` in disk(…): disk
   0011  [7:16]  LOADI     3 2
   0012  [7:6]   MOVE      1 4

@@ -57,6 +57,7 @@ pub const E_CODES: &[(&str, &str)] = &[
     ("E0009", "syntax not supported yet"),
     ("E0010", "malformed number literal"),
     ("E0011", "invalid regex"),
+    ("E0012", "malformed format spec"),
     // parser
     ("E0101", "unexpected token"),
     ("E0102", "`if` without `else`"),

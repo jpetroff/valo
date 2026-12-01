@@ -109,6 +109,7 @@ use crate::ast::{
     TypeExpr, TypeKind, UnaryOp,
 };
 use crate::diagnostic::Diagnostic;
+use crate::lexer::bad_format;
 use crate::span::Span;
 use crate::token::{Keyword, Token, TokenKind};
 use valo_vm::suggest::suggest;
@@ -3355,7 +3356,8 @@ impl Parser<'_> {
             match t.kind {
                 TokenKind::StrText(text) => parts.push(StrPart::Text(text)),
                 TokenKind::InterpStart => {
-                    let e = self.expr(0)?;
+                    let value = self.expr(0)?;
+                    let e = self.formatted(value)?;
                     if self.peek().kind != TokenKind::InterpEnd {
                         let at = self.peek().clone();
                         return Err(self.error(
@@ -3396,6 +3398,27 @@ impl Parser<'_> {
             span,
             kind,
         })
+    }
+
+    /// An interpolated `value` with the format spec that follows it, if any.
+    fn formatted(&mut self, value: Expr) -> PResult<Expr> {
+        let t = self.peek().clone();
+        match t.kind {
+            TokenKind::Format(spec) => {
+                self.bump();
+                Ok(Expr {
+                    id: self.id(),
+                    span: value.span.to(t.span),
+                    kind: ExprKind::Format {
+                        value: Box::new(value),
+                        spec,
+                        spec_span: t.span,
+                    },
+                })
+            }
+            TokenKind::Colon => Err(self.error(bad_format(t.span))),
+            _ => Ok(value),
+        }
     }
 
     /// `(first,` … (S14, C0): the rest of a tuple, whose `(` is at `open`; the

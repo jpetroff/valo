@@ -16,6 +16,7 @@
 //!                      ($p0) => f($a0, $p0, k=$a1)   when the partial is built
 //!
 //! x in xs        →   list->contains(xs, x)   x evaluated first; `not in` → not(…)
+//! '{x:>8}'       →   '{str::format(x, '>8')}'  (S34)
 //! x[a:b]         →   list->slice(x, a, b)    `none` for a bound that is left out (S34)
 //! s \ p          →   str->split(s, p)        and the other text operators (S34)
 //! [e for x in xs if c]  →  map(filter(xs, x => c), x => e)
@@ -177,6 +178,7 @@ impl Desugar {
             ExprKind::In { .. } => self.membership(e),
             ExprKind::Text { .. } => self.text_op(e),
             ExprKind::Slice { .. } => self.slice(e),
+            ExprKind::Format { .. } => self.format(e),
             ExprKind::Comprehension { .. } => self.comprehension(e),
             _ => {}
         }
@@ -252,6 +254,20 @@ impl Desugar {
             });
         }
         e.kind = self.builtin_call(e.span, SLICE, args, None);
+    }
+
+    /// `x:spec` in an interpolation → `str::format(x, 'spec')` (S34).
+    fn format(&mut self, e: &mut Expr) {
+        let ExprKind::Format {
+            value,
+            spec,
+            spec_span,
+        } = std::mem::replace(&mut e.kind, ExprKind::Unit)
+        else {
+            unreachable!("checked by the caller");
+        };
+        let spec = self.node(spec_span, ExprKind::Str(spec));
+        e.kind = self.builtin_call(e.span, "str::format", vec![*value, spec], None);
     }
 
     /// A comprehension (S15, D27), built from the innermost clause out:
@@ -635,7 +651,7 @@ impl Desugar {
             }
             ExprKind::Lambda(l) => self.expr(&mut l.body),
             ExprKind::Str(_) | ExprKind::Regex(_) | ExprKind::None => {}
-            ExprKind::Try(x) => self.expr(x),
+            ExprKind::Try(x) | ExprKind::Format { value: x, .. } => self.expr(x),
             ExprKind::List(items) | ExprKind::Tuple(items) => {
                 for x in items {
                     self.expr(x);

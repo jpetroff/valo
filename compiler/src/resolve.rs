@@ -2533,6 +2533,7 @@ impl Resolver {
             ExprKind::In { .. }
             | ExprKind::Text { .. }
             | ExprKind::Slice { .. }
+            | ExprKind::Format { .. }
             | ExprKind::Comprehension { .. } => {
                 unreachable!("removed by desugar.rs")
             }

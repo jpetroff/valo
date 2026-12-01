@@ -834,6 +834,15 @@ pub enum ExprKind {
         /// Where it ends (exclusive).
         to: Option<Box<Expr>>,
     },
+    /// `x:spec` in `'{x:>8}'` (S34); only before desugaring.
+    Format {
+        /// The value.
+        value: Box<Expr>,
+        /// A valid spec.
+        spec: String,
+        /// Where it is, with its `:`.
+        spec_span: Span,
+    },
     /// Text operator `s \ p` (S34); only before desugaring.
     Text {
         /// Operator.
@@ -1010,6 +1019,7 @@ impl Expr {
             | ExprKind::Not(x)
             | ExprKind::Assert(x)
             | ExprKind::Try(x)
+            | ExprKind::Format { value: x, .. }
             | ExprKind::Field { base: x, .. } => f(x),
             ExprKind::Binary { lhs: a, rhs: b, .. }
             | ExprKind::Logic { lhs: a, rhs: b, .. }
@@ -1139,6 +1149,7 @@ impl fmt::Display for Expr {
             ExprKind::Regex(text) => write!(f, "re'{text}'"),
             ExprKind::None => f.write_str("none"),
             ExprKind::Try(e) => write!(f, "(? {e})"),
+            ExprKind::Format { value, spec, .. } => write!(f, "(format {value} {})", quote(spec)),
             ExprKind::Interp(parts) => {
                 f.write_str("(interp")?;
                 for p in parts {

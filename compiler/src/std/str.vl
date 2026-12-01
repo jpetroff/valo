@@ -3,6 +3,9 @@
 ## Whether `x` is a str.
 pub fn is(x: any) -> bool
 
+## `x` in the format `spec`, as in `'{x:>8}'`.
+pub fn format(x: any, spec: str) -> str
+
 pub def str
     ## The number of characters.
     fn len() -> int

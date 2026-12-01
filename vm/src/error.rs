@@ -442,6 +442,24 @@ impl RuntimeError {
         .help("write `$$` for a `$`, and r'${1}a' (raw) for group 1 before an `a`")
     }
 
+    /// R0206 a format spec made at run time is malformed.
+    pub fn bad_format(spec: &str) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::NativeArgType,
+            format!("{} is not a format", quote(spec)),
+        )
+        .help("a format is [[fill]<>^][+][0][width][,][.digits][x X b o e %]")
+    }
+
+    /// R0206 a format does not fit the value.
+    pub fn format_value(spec: &str, v: &Value, why: &str) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::NativeArgType,
+            format!("the format `{spec}` does not fit {}", v.describe()),
+        )
+        .help(why)
+    }
+
     /// R0206 a key of `s \/ {…}` is not a str.
     pub fn rewrite_key(got: &Value) -> RuntimeError {
         RuntimeError::new(

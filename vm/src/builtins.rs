@@ -45,6 +45,7 @@ use std::sync::OnceLock;
 
 use crate::chunk::NativeId;
 use crate::error::RuntimeError;
+use crate::format;
 use crate::json;
 use crate::text;
 use crate::value::{Dict, ErrVal, Value, quote};
@@ -601,6 +602,13 @@ pub static NATIVES: &[NativeDef] = &[
         params: &[req("self"), req("a"), req("b")],
         effect: false,
         f: text::slice,
+    },
+    // ---- T5: format specs ----
+    NativeDef {
+        name: "str::format",
+        params: &[req("x"), req("spec")],
+        effect: false,
+        f: format::format,
     },
 ];
 

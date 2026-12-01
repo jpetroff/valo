@@ -1,0 +1,27 @@
+error[E0012]: this is not a format
+   ╭─[ malformed2.vl:2:10 ]
+   │
+ 2 │ print('{x:foo}')
+   │          ┬  
+   │          ╰── a format starts here
+   │ 
+   │ Help: a format is [[fill]<>^][+][0][width][,][.digits][x X b o e %], e.g. `>8` or `,.2`
+───╯
+error[E0012]: this is not a format
+   ╭─[ malformed2.vl:3:10 ]
+   │
+ 3 │ print('{x: 8}')
+   │          ┬  
+   │          ╰── a format starts here
+   │ 
+   │ Help: a format is [[fill]<>^][+][0][width][,][.digits][x X b o e %], e.g. `>8` or `,.2`
+───╯
+error[E0012]: this is not a format
+   ╭─[ malformed2.vl:4:10 ]
+   │
+ 4 │ print('{x:}')
+   │          ┬  
+   │          ╰── a format starts here
+   │ 
+   │ Help: a format is [[fill]<>^][+][0][width][,][.digits][x X b o e %], e.g. `>8` or `,.2`
+───╯

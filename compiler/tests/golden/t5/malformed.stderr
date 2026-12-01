@@ -1,0 +1,9 @@
+error[E0012]: this is not a format
+   ╭─[ malformed.vl:5:10 ]
+   │
+ 5 │ print('{x:>5q}')
+   │          ──┬─  
+   │            ╰─── a format starts here
+   │ 
+   │ Help: a format is [[fill]<>^][+][0][width][,][.digits][x X b o e %], e.g. `>8` or `,.2`
+───╯

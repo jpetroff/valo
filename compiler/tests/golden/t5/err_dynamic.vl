@@ -1,0 +1,1 @@
+print(str::format(5, 'q'))

@@ -1,0 +1,10 @@
+error[R0206]: the format `+` does not fit str ('a')
+   ╭─[ err_text.vl:1:9 ]
+   │
+ 1 │ print('{'a':+}')
+   │         ──┬──  
+   │           ╰──── wrong argument type
+───╯
+  help: only numbers take `+`, `0`, `,` and a kind
+stack trace (most recent call first):
+  0: <main> at err_text.vl:1:9

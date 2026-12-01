@@ -225,6 +225,8 @@ pub enum TokenKind {
     StrText(String),
     /// `{` opening an interpolated expression inside a string.
     InterpStart,
+    /// `:spec` before that `}` (S34): what stands after the `:`.
+    Format(String),
     /// `}` closing an interpolated expression.
     InterpEnd,
     /// Closing `'` of a string literal.
@@ -253,6 +255,7 @@ impl TokenKind {
             TokenKind::Regex(_) => "a regex".into(),
             TokenKind::StrText(_) => "string text".into(),
             TokenKind::InterpStart => "`{` in a string".into(),
+            TokenKind::Format(_) => "a format".into(),
             TokenKind::InterpEnd => "`}` in a string".into(),
             TokenKind::StrEnd => "end of string".into(),
             TokenKind::Newline => "end of line".into(),
@@ -271,6 +274,7 @@ impl fmt::Display for TokenKind {
             TokenKind::Float(x) => return write!(f, "{x:?}"),
             TokenKind::Ident(s) => return f.write_str(s),
             TokenKind::StrText(s) => return write!(f, "STR_TEXT({})", quote(s)),
+            TokenKind::Format(s) => return write!(f, "FORMAT({s})"),
             TokenKind::Regex(r) => return write!(f, "re'{r}'"),
             TokenKind::Kw(k) => k.as_str(),
             TokenKind::Plus => "+",
