@@ -12,9 +12,10 @@ For implementing agents. Status: APPROVED by the user 2026-12-01; T0–T6 done 2
 - Which groups of a regex pattern are optional comes from the `regex-syntax` tree (`named_groups`).
 - Adding natives shifts the global slots in the codegen/resolve snapshots; only the numbers may change.
 - Speed (release, min of 15–21, interleaved): `\` = `->split` (0.288 / 0.289 s for 10^6), 10^6 `\?` with a constant regex 0.186 s.
-  Tight loops got slower by 5–8 % against 091b20f (5·10^6 steps with `*`: 0.638 → 0.688 s; `+ -`: 0.635 → 0.671 s). Not the MUL arms (T1: 0.636 s) and not the
-  regex crate: T1 plus a dummy `Rc` variant in `Value` costs the same (0.685 s). It is the clone/drop glue of one more variant. Its place in the enum,
-  a cold `LOADK` path, an out-of-line drop and an out-of-line `MATCHTEXT` made no difference. Open.
+  One more `Rc` variant in `Value` had cost 5–8 % in tight loops (T1 plus a dummy variant: the same): the compiler stopped inlining the derived `clone` of
+  `MOVE`, and every register write called the drop glue. Now `Clone` is written by hand (plain values inline, `clone_shared` out of line; +-1 % of 091b20f)
+  and the dispatch loop writes scalars with `Value::store`, which skips the drop of a plain old value. Against 091b20f: `*` loop 0.636 → 0.525 s, `+ -` 0.634 → 0.520 s,
+  `fib(30)` 0.273 → 0.252 s, `->split` 0.270 → 0.259 s, list pipeline 0.235 → 0.230 s. A new plain variant belongs before `Str` and into `is_plain`.
 - Limits: hover does not work on a group name inside `re'…'` (only where it is used); `s[i]` on non-ASCII text is O(i).
 
 ## Context

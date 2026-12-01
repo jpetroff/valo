@@ -441,7 +441,7 @@ impl<'h> Vm<'h> {
             // ---- execute -----------------------------------------------
             // EXTEND: every new opcode gets an arm here.
             match op {
-                OpCode::LOADUNIT => self.stack[ra] = Value::Unit,
+                OpCode::LOADUNIT => self.stack[ra].store(Value::Unit),
                 OpCode::RETURN => {
                     // `mem::replace` moves the value out and leaves `Unit` behind.
                     let v = std::mem::replace(&mut self.stack[ra], Value::Unit);
@@ -477,11 +477,11 @@ impl<'h> Vm<'h> {
                             // Not traced: the frame is gone.
                             continue;
                         }
-                        other if lenient => self.stack[ra] = other,
+                        other if lenient => self.stack[ra].store(other),
                         other => return Err(RuntimeError::not_result(&other)),
                     }
                 }
-                OpCode::LOADNONE => self.stack[ra] = Value::None,
+                OpCode::LOADNONE => self.stack[ra].store(Value::None),
                 // Annotation check (M10): `R[A]` against `checks[Bx]`.
                 OpCode::CHECKTYPE => {
                     let check = proto
@@ -531,7 +531,7 @@ impl<'h> Vm<'h> {
                         _ => None,
                     };
                     if let Some(v) = payload {
-                        self.stack[ra] = v;
+                        self.stack[ra].store(v);
                         self.frame_mut().pc += 1;
                     }
                 }
@@ -622,7 +622,7 @@ impl<'h> Vm<'h> {
                         .get(instr.b() as usize)
                         .cloned()
                         .ok_or_else(|| internal("capture index out of range"))?;
-                    self.stack[ra] = v;
+                    self.stack[ra].store(v);
                 }
                 // The running closure itself: a local fn calling itself (M6).
                 OpCode::GETSELF => {
@@ -633,7 +633,7 @@ impl<'h> Vm<'h> {
                 OpCode::CALLOWN => self.call(ra, instr.b() as usize, true)?,
                 OpCode::TAKE => {
                     let v = self.take(base + instr.b() as usize, 1)?.next();
-                    self.stack[ra] = v.unwrap_or(Value::Unit);
+                    self.stack[ra].store(v.unwrap_or(Value::Unit));
                 }
                 // A tail call of the running fn by itself that stays in the
                 // frame. The old values must not live on in other registers:
@@ -655,7 +655,7 @@ impl<'h> Vm<'h> {
                     let frame = self.frame_mut();
                     frame.tail_calls = frame.tail_calls.saturating_add(1);
                 }
-                OpCode::LOADMISSING => self.stack[ra] = Value::Missing,
+                OpCode::LOADMISSING => self.stack[ra].store(Value::Missing),
                 // Callee prologue of a defaulted parameter: skip its default
                 // expression when the caller passed a value (M4b).
                 OpCode::JMPIFSET => {
@@ -668,7 +668,7 @@ impl<'h> Vm<'h> {
                         frame.pc = target as usize;
                     }
                 }
-                OpCode::LOADI => self.stack[ra] = Value::Int(instr.sbx() as i64),
+                OpCode::LOADI => self.stack[ra].store(Value::Int(instr.sbx() as i64)),
                 OpCode::LOADK => {
                     let k = proto
                         .consts
@@ -699,7 +699,7 @@ impl<'h> Vm<'h> {
                         Some(v) => v,
                         None => self.operator(op, at_bc(base, instr))?,
                     };
-                    self.stack[ra] = v;
+                    self.stack[ra].store(v);
                 }
                 OpCode::NEG => {
                     let v = match &self.stack[base + instr.b() as usize] {
@@ -715,12 +715,12 @@ impl<'h> Vm<'h> {
                         // binds it, here to `other`.
                         other => return Err(RuntimeError::cannot_negate(other)),
                     };
-                    self.stack[ra] = v;
+                    self.stack[ra].store(v);
                 }
                 // R[A] = R[B]. Cloning a `Value` copies at most an `Rc`.
                 OpCode::MOVE => {
                     let v = self.stack[base + instr.b() as usize].clone();
-                    self.stack[ra] = v;
+                    self.stack[ra].store(v);
                 }
                 OpCode::GETGLOBAL => {
                     let g = instr.bx() as usize;
@@ -734,7 +734,7 @@ impl<'h> Vm<'h> {
                         }
                         None => return Err(internal("global index out of range")),
                     };
-                    self.stack[ra] = v;
+                    self.stack[ra].store(v);
                 }
                 OpCode::SETGLOBAL => {
                     let v = self.stack[ra].clone();
@@ -744,12 +744,12 @@ impl<'h> Vm<'h> {
                         .ok_or_else(|| internal("global index out of range"))?;
                     *slot = Some(v);
                 }
-                OpCode::LOADBOOL => self.stack[ra] = Value::Bool(instr.b() != 0),
+                OpCode::LOADBOOL => self.stack[ra].store(Value::Bool(instr.b() != 0)),
                 OpCode::EQ | OpCode::NE => {
                     let b = &self.stack[base + instr.b() as usize];
                     let c = &self.stack[base + instr.c() as usize];
                     let eq = values_equal(b, c)?;
-                    self.stack[ra] = Value::Bool(eq == (op == OpCode::EQ));
+                    self.stack[ra].store(Value::Bool(eq == (op == OpCode::EQ)));
                 }
                 // `a > b` / `a >= b` are compiled as LT/LE with swapped operands.
                 OpCode::LT | OpCode::LE => {
@@ -759,14 +759,14 @@ impl<'h> Vm<'h> {
                         Ok(v) => Value::Bool(v),
                         Err(_) => self.operator(op, at_bc(base, instr))?,
                     };
-                    self.stack[ra] = v;
+                    self.stack[ra].store(v);
                 }
                 OpCode::NOT => {
                     let v = match &self.stack[base + instr.b() as usize] {
                         Value::Bool(b) => !b,
                         other => return Err(RuntimeError::not_needs_bool(other)),
                     };
-                    self.stack[ra] = Value::Bool(v);
+                    self.stack[ra].store(Value::Bool(v));
                 }
                 // Lua's `TEST A k`: if R[A] is not the bool B, skip the next
                 // instruction (always a JMP). So the JMP runs when R[A] == B.
@@ -858,7 +858,7 @@ impl<'h> Vm<'h> {
                     let b = &self.stack[base + instr.b() as usize];
                     let c = &self.stack[base + instr.c() as usize];
                     let v = index(b, c)?;
-                    self.stack[ra] = v;
+                    self.stack[ra].store(v);
                 }
                 OpCode::ECHO => {
                     let v = self.stack[ra].clone();

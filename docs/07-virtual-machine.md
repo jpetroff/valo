@@ -53,6 +53,9 @@ code point), and `CONCAT A B C` builds an interpolated string from
 shows a string as its text; inside other values and in messages
 (`left: 'a'`, the debugger) `Value::repr` quotes and escapes it.
 `Regex(Rc<Re>)` is a compiled regex (S24).
+`Value::clone` and `Value::store` (a register write) are written by hand: for a value
+without an `Rc` they are a comparison and a copy, with no call. Nearly every instruction
+does one or the other.
 `None` is the empty value (an optional is a plain value or `none`, no
 wrapper, S9); `Ok(Rc<Value>)` and `Err(Rc<ErrVal>)` are results (S10).
 `ErrVal` holds the payload plus its history — context messages, the
