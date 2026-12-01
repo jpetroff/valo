@@ -365,11 +365,11 @@ impl RuntimeError {
     /// R0201 text operator (S34) on operands it does not accept.
     pub fn text_operands(sym: &str, b: &Value, c: &Value) -> RuntimeError {
         let help = match sym {
-            "\\" => "`\\` splits a str by a str, or into pieces of n characters",
+            "\\" => "`\\` splits a str by a str or regex, or into pieces of n characters",
             "\\*" => "`\\*` joins a list of strs with a str or a list of strs",
-            "\\-" => "`\\-` removes a str from a str",
+            "\\-" => "`\\-` removes a str or regex from a str",
             "\\/" => "`\\/` replaces in a str: (what, to), or a dict {what: to, …}",
-            _ => "the left side is a str or a list of strs, the right side a str",
+            _ => "the left side is a str or a list of strs, the right side a str or regex",
         };
         RuntimeError::new(
             ErrorKind::TypeMismatch,
@@ -431,6 +431,15 @@ impl RuntimeError {
             ErrorKind::NativeArgType,
             format!("{what}, got {}", got.describe()),
         )
+    }
+
+    /// R0206 `$name` in a replacement names no group of the regex.
+    pub fn unknown_group(name: &str, source: &str) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::NativeArgType,
+            format!("re'{source}' has no group `{name}`"),
+        )
+        .help("write `$$` for a `$`, and r'${1}a' (raw) for group 1 before an `a`")
     }
 
     /// R0206 a key of `s \/ {…}` is not a str.

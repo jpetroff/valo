@@ -5,7 +5,7 @@ error[R0201]: unsupported operand types for `\`: str ('a') and bool (true)
    │                                 ──────┬──────  
    │                                       ╰──────── wrong operand type
 ───╯
-  help: `\` splits a str by a str, or into pieces of n characters
+  help: `\` splits a str by a str or regex, or into pieces of n characters
 stack trace (most recent call first):
   0: f      at method_args.vl:1:33
   1: <main> at method_args.vl:3:7

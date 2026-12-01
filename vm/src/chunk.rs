@@ -36,6 +36,7 @@
 use std::rc::Rc;
 
 use crate::opcode::Instr;
+use crate::text::Re;
 
 /// Half-open range `[start, end)` of source positions, within one file.
 ///
@@ -73,6 +74,8 @@ pub enum Const {
     /// String literal, or the text pieces of an interpolated string (M7).
     /// `LOADK` shares the `Rc`, so loading a string never copies it.
     Str(Rc<str>),
+    /// Regex literal, compiled once (S24).
+    Regex(Rc<Re>),
 }
 
 /// A compiled function.
@@ -182,6 +185,8 @@ pub enum Type {
     Bool,
     /// `str`.
     Str,
+    /// `regex`.
+    Regex,
     /// `none` (on its own, or as a member of `T | none`).
     None,
     /// `list[T]`: every element is checked (plan Q9).
@@ -291,6 +296,7 @@ impl Type {
             Type::Float => write!(f, "float"),
             Type::Bool => write!(f, "bool"),
             Type::Str => write!(f, "str"),
+            Type::Regex => write!(f, "regex"),
             Type::Named(_, n) => write!(f, "{n}"),
             Type::None => write!(f, "none"),
             Type::List(t) => {

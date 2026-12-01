@@ -659,6 +659,8 @@ pub enum ExprKind {
     },
     /// A lambda `x => e`, `(a, b: int) => e`, `() => e` (syntax.md S3; M6).
     Lambda(Box<Lambda>),
+    /// `re'…'` (S24): a valid regex.
+    Regex(String),
     /// A string literal without interpolation (escapes decoded; M7).
     Str(String),
     /// The empty value `none` (S9, M7).
@@ -903,6 +905,7 @@ impl Expr {
             | ExprKind::Name(_)
             | ExprKind::Path(_)
             | ExprKind::Str(_)
+            | ExprKind::Regex(_)
             | ExprKind::None
             | ExprKind::Lambda(_)
             | ExprKind::Builtin(_) => {}
@@ -1032,6 +1035,7 @@ impl fmt::Display for Expr {
             ExprKind::Pipe { lhs, rhs, .. } => write!(f, "(|> {lhs} {rhs})"),
             ExprKind::Text { op, lhs, rhs, .. } => write!(f, "({} {lhs} {rhs})", op.as_str()),
             ExprKind::Str(text) => f.write_str(&quote(text)),
+            ExprKind::Regex(text) => write!(f, "re'{text}'"),
             ExprKind::None => f.write_str("none"),
             ExprKind::Try(e) => write!(f, "(? {e})"),
             ExprKind::Interp(parts) => {

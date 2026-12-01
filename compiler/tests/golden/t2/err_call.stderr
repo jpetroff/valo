@@ -1,0 +1,9 @@
+error[R0201]: unsupported operand types for `+`: int (2) and regex (re'a')
+   ╭─[ err_call.vl:1:7 ]
+   │
+ 1 │ print('a'->split(re'a')->len() + re'a')
+   │       ────────────────┬───────────────  
+   │                       ╰───────────────── wrong operand type
+───╯
+stack trace (most recent call first):
+  0: <main> at err_call.vl:1:7

@@ -229,6 +229,8 @@ pub enum TokenKind {
     InterpEnd,
     /// Closing `'` of a string literal.
     StrEnd,
+    /// `re'…'` (S24): what stands between the quotes.
+    Regex(String),
     /// End of a logical line.
     Newline,
     /// Indentation increased.
@@ -248,6 +250,7 @@ impl TokenKind {
             TokenKind::Ident(s) => format!("name `{s}`"),
             TokenKind::Kw(k) => format!("keyword `{}`", k.as_str()),
             TokenKind::StrStart => "a string".into(),
+            TokenKind::Regex(_) => "a regex".into(),
             TokenKind::StrText(_) => "string text".into(),
             TokenKind::InterpStart => "`{` in a string".into(),
             TokenKind::InterpEnd => "`}` in a string".into(),
@@ -268,6 +271,7 @@ impl fmt::Display for TokenKind {
             TokenKind::Float(x) => return write!(f, "{x:?}"),
             TokenKind::Ident(s) => return f.write_str(s),
             TokenKind::StrText(s) => return write!(f, "STR_TEXT({})", quote(s)),
+            TokenKind::Regex(r) => return write!(f, "re'{r}'"),
             TokenKind::Kw(k) => k.as_str(),
             TokenKind::Plus => "+",
             TokenKind::Minus => "-",

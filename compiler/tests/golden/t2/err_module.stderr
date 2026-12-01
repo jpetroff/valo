@@ -1,0 +1,7 @@
+error[E0207]: a type cannot be called `regex`
+   ╭─[ err_module.vl:2:5 ]
+   │
+ 2 │ def regex as int
+   │     ──┬──  
+   │       ╰──── this is the name of a built-in type
+───╯

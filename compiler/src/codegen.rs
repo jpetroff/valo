@@ -98,6 +98,7 @@ use valo_vm::chunk::{
     Type, TypeCheck, TypeId, UpvalDesc, UpvalSrc,
 };
 use valo_vm::opcode::{Instr, MAX_SJ, MIN_SJ, OpCode};
+use valo_vm::text::Re;
 use valo_vm::value::Value;
 
 use crate::ast::{
@@ -627,6 +628,7 @@ enum ConstKey {
     Int(i64),
     Float(u64),
     Str(Rc<str>),
+    Regex(Rc<str>),
 }
 
 /// Registers are 8-bit operands.
@@ -804,6 +806,7 @@ impl<'r> FuncState<'r> {
             Const::Int(n) => ConstKey::Int(*n),
             Const::Float(x) => ConstKey::Float(x.to_bits()),
             Const::Str(t) => ConstKey::Str(Rc::clone(t)),
+            Const::Regex(r) => ConstKey::Regex(r.source().into()),
         };
         if let Some(&i) = self.consts.get(&key) {
             return i;
@@ -1060,6 +1063,14 @@ impl<'r> FuncState<'r> {
             ExprKind::Assert(inner) => self.assert(inner, dst),
             ExprKind::Lambda(l) => self.lambda(e, l, None, dst),
             ExprKind::Str(text) => self.load_str(text, dst, e.span),
+            ExprKind::Regex(text) => {
+                let k = match Re::new(text) {
+                    Ok(r) => self.constant(Const::Regex(Rc::new(r)), e.span),
+                    // Reported by the lexer.
+                    Err(_) => 0,
+                };
+                self.emit(Instr::abx(OpCode::LOADK, dst, k), e.span);
+            }
             ExprKind::None => self.emit(Instr::abc(OpCode::LOADNONE, dst, 0, 0), e.span),
             // `e?` (D26): unwrap an ok, or return the err from this function.
             ExprKind::Try(inner) => {

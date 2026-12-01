@@ -1,0 +1,10 @@
+error[R0206]: re'(a)' has no group `1st`
+   ╭─[ err_group_name.vl:1:7 ]
+   │
+ 1 │ print('a' \/ (re'(a)', '$1st'))
+   │       ────────────┬───────────  
+   │                   ╰───────────── wrong argument type
+───╯
+  help: write `$$` for a `$`, and r'${1}a' (raw) for group 1 before an `a`
+stack trace (most recent call first):
+  0: <main> at err_group_name.vl:1:7

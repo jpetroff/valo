@@ -5,6 +5,6 @@ error[R0201]: unsupported operand types for `\`: int (5) and str (',')
    │       ───┬───  
    │          ╰───── wrong operand type
 ───╯
-  help: `\` splits a str by a str, or into pieces of n characters
+  help: `\` splits a str by a str or regex, or into pieces of n characters
 stack trace (most recent call first):
   0: <main> at err_split_int.vl:1:7

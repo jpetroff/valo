@@ -570,6 +570,25 @@ pub static NATIVES: &[NativeDef] = &[
         effect: false,
         f: text::ends_with,
     },
+    // ---- T2: regex (S24) ----
+    NativeDef {
+        name: "regex::is",
+        params: &[req("x")],
+        effect: false,
+        f: |_, args| is(matches!(args[0], Value::Regex(_))),
+    },
+    NativeDef {
+        name: "regex::new",
+        params: &[req("source")],
+        effect: false,
+        f: native_regex_new,
+    },
+    NativeDef {
+        name: "str->captures",
+        params: &[req("self"), req("r")],
+        effect: false,
+        f: text::captures,
+    },
 ];
 
 /// The result of a type test `int::is(x)`.
@@ -1101,4 +1120,17 @@ fn native_lines(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeErro
     Ok(Value::List(Rc::new(
         s.lines().map(|l| Value::Str(l.into())).collect(),
     )))
+}
+
+// ---- T2: regex --------------------------------------------------------------
+
+/// `regex::new(source)`: a regex made at run time, or an err.
+fn native_regex_new(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    match text::Re::new(str_arg("regex::new", &args[0])?) {
+        Ok(r) => Ok(Value::Ok(Rc::new(Value::Regex(Rc::new(r))))),
+        Err(why) => {
+            let msg = format!("invalid regex: {why}");
+            Ok(new_err(vm, Value::Str(msg.into())))
+        }
+    }
 }

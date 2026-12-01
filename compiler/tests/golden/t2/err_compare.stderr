@@ -1,0 +1,10 @@
+error[R0205]: values of type regex cannot be ordered
+   ╭─[ err_compare.vl:1:7 ]
+   │
+ 1 │ print(re'a' < re'b')
+   │       ──────┬──────  
+   │             ╰──────── cannot be compared
+───╯
+  help: only int, float and str have an order
+stack trace (most recent call first):
+  0: <main> at err_compare.vl:1:7

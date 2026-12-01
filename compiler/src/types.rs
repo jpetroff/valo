@@ -27,9 +27,11 @@
 //! **Textbook chapter:** `docs/06-code-generation.md` (*Type annotations*).
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use valo_vm::chunk::{Type, TypeBody, TypeDesc, TypeId};
 use valo_vm::signature::TypeEnv;
+use valo_vm::text::Re;
 use valo_vm::value::Value;
 use valo_vm::vm::find_mismatch;
 
@@ -86,6 +88,7 @@ impl<'r> Types<'r> {
                 "float" => Type::Float,
                 "bool" => Type::Bool,
                 "str" => Type::Str,
+                "regex" => Type::Regex,
                 "none" => Type::None,
                 "any" => Type::Any,
                 // The error type of `T ! err` is not checked in the MVP; a
@@ -138,6 +141,7 @@ impl<'r> Types<'r> {
 pub fn builtin_name(t: &Type) -> Option<&'static str> {
     Some(match t {
         Type::Str => "str",
+        Type::Regex => "regex",
         Type::List(_) => "list",
         Type::Tuple(_) => "tuple",
         Type::Dict(..) => "dict",
@@ -292,6 +296,7 @@ pub fn literal_value(e: &Expr) -> Option<Value> {
         ExprKind::Float(x) => Value::Float(*x),
         ExprKind::Bool(b) => Value::Bool(*b),
         ExprKind::Str(s) => Value::Str(s.as_str().into()),
+        ExprKind::Regex(r) => Value::Regex(Rc::new(Re::new(r).ok()?)),
         ExprKind::None => Value::None,
         ExprKind::Unit => Value::Unit,
         ExprKind::Unary {

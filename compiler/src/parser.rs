@@ -3288,6 +3288,11 @@ impl Parser<'_> {
             TokenKind::Kw(Keyword::If) => self.if_expr(t),
             TokenKind::Kw(Keyword::Match) => self.match_expr(t),
             TokenKind::StrStart => self.string(t.span),
+            TokenKind::Regex(text) => Ok(Expr {
+                id: self.id(),
+                span: t.span,
+                kind: ExprKind::Regex(text),
+            }),
             TokenKind::LBracket => self.list(t.span),
             TokenKind::LBrace => self.dict(t.span),
             TokenKind::Kw(Keyword::None) => Ok(Expr {

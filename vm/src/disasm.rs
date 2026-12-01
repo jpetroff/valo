@@ -221,6 +221,7 @@ fn const_repr(k: &Const) -> String {
         Const::Int(n) => n.to_string(),
         Const::Float(x) => format!("{x:?}"),
         Const::Str(t) => quote(t),
+        Const::Regex(r) => format!("re'{}'", r.source()),
     }
 }
 
@@ -230,5 +231,6 @@ fn const_entry(k: &Const) -> String {
         Const::Int(n) => format!("int {n}"),
         Const::Float(x) => format!("float {x:?}"),
         Const::Str(t) => format!("str {}", quote(t)),
+        Const::Regex(r) => format!("regex re'{}'", r.source()),
     }
 }

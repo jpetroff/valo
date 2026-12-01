@@ -24,7 +24,7 @@ fn local() -> int
     fn inner(b: bool) -> bool = b
     inner(0)
     1
-print('a'->split(5), end=1)
+print('a'->split(true), end=1)
 float('1')
 print(is_ok(1))
 int::parse(1)

@@ -5,7 +5,7 @@ error[E0205]: `str->trim` takes 0 arguments but 1 was given
    │ ─────┬────  
    │      ╰────── called with 1 argument
 ───╯
-error[E0401]: parameter sep of str->split: expected str | int, got bool (true)
+error[E0401]: parameter sep of str->split: expected str | regex | int, got bool (true)
    ╭─[ method_errors.vl:4:10 ]
    │
  4 │ s->split(true)

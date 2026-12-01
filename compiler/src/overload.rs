@@ -46,6 +46,7 @@ pub enum Kind {
 /// arm in `Kinds::of`.
 const NAMES: &[&str] = &[
     "()", "int", "float", "bool", "str", "none", "list", "function", "result", "dict", "tuple",
+    "regex",
 ];
 
 impl Kinds {
@@ -81,6 +82,7 @@ impl Kinds {
             Type::Dict(..) => 9,
             // (A dispatcher still tests the number of elements.)
             Type::Tuple(_) => 10,
+            Type::Regex => 11,
         };
         Kinds::Some(BTreeSet::from([Kind::Builtin(builtin)]))
     }

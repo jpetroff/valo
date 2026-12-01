@@ -96,6 +96,7 @@ Rules → `.memory/decisions-syntax.md` Round 11 / S34 (note the S24 and S12 cha
 
 ### T2 Regex (S24, was M15)
 - Add `regex` 1.x to `vm` (MSRV 1.65; ours is 1.85; linear-time search) and `regex-syntax` to `compiler` for the error span. Compare release binary size before and after; record it.
+  Result: the release binary of `valo` grew from 2.21 to 3.66 MB (stripped, thin LTO).
 - `value.rs`: `Value::Regex(Rc<Re>)`; `Re` wraps `regex::Regex`, equal by source, shown as `re'…'`, not a dict key, not JSON. `chunk.rs`: `Const::Regex` (compiled once, shared by `LOADK`), `Type::Regex`.
 - Lexer: one token `REGEX(text)` instead of `quoted(…)`. Invalid → new **E0011** at the exact place. No `'` inside: help `\x27`.
 - Every match on `Value`/`Const`/`Type` gets an arm: `vm.rs` (`find_mismatch`, `values_equal`), `signature.rs`, `json.rs`, `disasm.rs`, `codegen.rs` (`ConstKey`, `constant`), `types.rs`, `overload.rs` (ranks), `resolve.rs` (`SCALAR_TYPES`), `tooling/dap/src/program.rs`. `headers.rs`: `std/regex.vl` with `regex::is`, `regex::new(s) -> regex ! err`.

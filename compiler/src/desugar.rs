@@ -612,7 +612,7 @@ impl Desugar {
                 }
             }
             ExprKind::Lambda(l) => self.expr(&mut l.body),
-            ExprKind::Str(_) | ExprKind::None => {}
+            ExprKind::Str(_) | ExprKind::Regex(_) | ExprKind::None => {}
             ExprKind::Try(x) => self.expr(x),
             ExprKind::List(items) | ExprKind::Tuple(items) => {
                 for x in items {

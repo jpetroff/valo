@@ -39,7 +39,7 @@
 //! `Lexer::double_quoted`), E0002 integer out of range, E0003 bad dedent,
 //! E0004 unterminated string, E0005 invalid escape, E0006 tab in indentation,
 //! E0007 unterminated interpolation, E0008 empty interpolation `{}`, E0009
-//! syntax not supported yet, E0010 malformed number.
+//! syntax not supported yet, E0010 malformed number, E0011 invalid regex.
 //!
 //! ## Strings (M7, syntax.md S12, plan D25)
 //!
@@ -68,6 +68,7 @@
 use crate::diagnostic::Diagnostic;
 use crate::span::{SourceFile, Span};
 use crate::token::{Keyword, Token, TokenKind};
+use valo_vm::text::Re;
 
 /// Lexer output. Tokens always end with `EOF`, even when there are errors.
 #[derive(Debug)]
@@ -115,6 +116,33 @@ pub fn lex(src: &str) -> Lexed {
         tokens: lx.tokens,
         diags: lx.diags,
     }
+}
+
+/// E0011 if `text`, at byte `at`, is not a regex.
+fn regex_error(text: &str, at: usize) -> Option<Diagnostic> {
+    let Err(e) = regex_syntax::parse(text) else {
+        // Valid, but it may be too large.
+        let why = Re::new(text).err()?;
+        let span = Span::new(at, at + text.len());
+        return Some(Diagnostic::new("E0011", "invalid regex", span).label(why));
+    };
+    let (why, span) = match &e {
+        regex_syntax::Error::Parse(e) => (e.kind().to_string(), *e.span()),
+        regex_syntax::Error::Translate(e) => (e.kind().to_string(), *e.span()),
+        _ => {
+            return Some(Diagnostic::new(
+                "E0011",
+                "invalid regex",
+                Span::new(at, at + text.len()),
+            ));
+        }
+    };
+    // An empty span covers the next character; at the end of the regex, the
+    // closing quote.
+    let start = span.start.offset;
+    let next = text[start..].chars().next().map_or(1, char::len_utf8);
+    let end = span.end.offset.max(start + next);
+    Some(Diagnostic::new("E0011", "invalid regex", Span::new(at + start, at + end)).label(why))
 }
 
 /// Lexer state while scanning one source text.
@@ -471,8 +499,7 @@ impl Lexer<'_> {
         self.push(TokenKind::BackslashQuestion, start);
     }
 
-    /// A quoted literal not supported yet (strings: M7; commands, regexes:
-    /// post-MVP). Skip to the closing quote on the same line to avoid cascades.
+    /// A quoted literal not supported yet (commands). Skip to the closing quote on the same line to avoid cascades.
     fn quoted(&mut self, prefix: usize, quote: char, what: &str) {
         let start = self.pos;
         self.pos += prefix + 1;
@@ -516,10 +543,44 @@ impl Lexer<'_> {
         }
     }
 
+    /// A regex `re'…'` (S24): raw text, checked here (E0011).
+    fn regex(&mut self, quote: char) {
+        let start = self.pos;
+        self.pos += 3;
+        if quote == '"' {
+            self.double_quotes(start, 3);
+        }
+        let body = self.pos;
+        let rest = &self.src[body..];
+        let end = rest.find([quote, '\n']).unwrap_or(rest.len());
+        let text = &rest[..end];
+        self.pos += end;
+        let closed = self.peek() == Some(quote);
+        if closed {
+            self.pos += 1;
+            if let Some(d) = regex_error(text, body) {
+                self.diags.push(d);
+            }
+        }
+        self.push(TokenKind::Regex(text.to_string()), start);
+        if !closed {
+            self.diags.push(
+                Diagnostic::new("E0004", "unterminated regex", Span::new(start, self.pos))
+                    .label("this regex has no closing quote on its line")
+                    .help("a regex cannot contain a `'`; write `\\x27`"),
+            );
+        }
+    }
+
     /// E0001: a string in double quotes (`"…"`, `r"…"`), which valo does not
     /// have. It is still lexed as a string, so this is the only error.
     fn double_quoted(&mut self, open_len: usize, raw: bool) {
-        let start = self.pos;
+        self.double_quotes(self.pos, open_len);
+        self.string(open_len, raw, '"');
+    }
+
+    /// E0001 for the `"` that ends the `open_len` bytes at `start`.
+    fn double_quotes(&mut self, start: usize, open_len: usize) {
         self.diags.push(
             Diagnostic::new(
                 "E0001",
@@ -529,7 +590,6 @@ impl Lexer<'_> {
             .label("strings are written in single quotes")
             .help("write `'…'`; a `'` inside the string is `\\'`"),
         );
-        self.string(open_len, raw, '"');
     }
 
     /// Text of a normal string, from `pos` up to the closing quote (emits
@@ -745,7 +805,7 @@ impl Lexer<'_> {
             && text == "re"
         {
             self.pos = start;
-            return self.quoted(text.len(), q, "regex literals");
+            return self.regex(q);
         }
         let kind = match Keyword::lookup(text) {
             Some(k) => TokenKind::Kw(k),
@@ -1034,7 +1094,13 @@ mod tests {
         assert_eq!(codes("9223372036854775807"), Vec::<&str>::new());
         assert_eq!(codes("a:\n    b\n  c"), ["E0003"]);
         assert_eq!(codes("a:\n\tb"), ["E0006"]);
-        assert_eq!(codes("`ls` re'y'"), ["E0009"; 2]);
+        assert_eq!(codes("`ls`"), ["E0009"]);
+        assert_eq!(
+            codes("re'(' re'a{2,1}' re\"x\""),
+            ["E0011", "E0011", "E0001"]
+        );
+        assert_eq!(codes("re'a"), ["E0004"]);
+        assert!(codes("re'' re'\\d+{2}'").is_empty());
         assert_eq!(codes("a =~ b !~ c"), ["E0101"; 2]);
         assert!(codes("'hi {x}' r'\\d{2}'").is_empty());
         assert_eq!(codes("'abc"), ["E0004"]);

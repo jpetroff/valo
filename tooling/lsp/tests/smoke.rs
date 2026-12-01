@@ -609,7 +609,7 @@ fn hover_on_builtin_methods_and_operators() {
         (
             1,
             4,
-            "```valo\nfn str->split(sep: str) -> list[str]\n```\n\nThe pieces of the text between the occurrences of `sep`.",
+            "```valo\nfn str->split(sep: str | regex | int) -> list[str]\n```\n\nThe pieces of the text between the occurrences of `sep`, or pieces of `sep`\ncharacters: `s \\ sep`.",
         ),
         (
             1,

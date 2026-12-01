@@ -1,0 +1,9 @@
+error[E0401]: binding x: expected int, got regex (re'a')
+   ╭─[ err_literal.vl:1:14 ]
+   │
+ 1 │ let x: int = re'a'
+   │        ─┬─   ──┬──  
+   │         ╰─────────── annotation
+   │                │    
+   │                ╰──── this is regex
+───╯

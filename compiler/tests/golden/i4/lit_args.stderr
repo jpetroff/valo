@@ -169,12 +169,19 @@ error[E0401]: parameter b of inner: expected bool, got int (0)
     │                 ──┬─  
     │                   ╰─── annotation
 ────╯
-error[E0401]: parameter end of print: expected str, got int (1)
-    ╭─[ lit_args.vl:27:26 ]
+error[E0401]: parameter sep of str->split: expected str | regex | int, got bool (true)
+    ╭─[ lit_args.vl:27:18 ]
     │
- 27 │ print('a'->split(5), end=1)
-    │                          ┬  
-    │                          ╰── this is int
+ 27 │ print('a'->split(true), end=1)
+    │                  ──┬─  
+    │                    ╰─── this is bool
+────╯
+error[E0401]: parameter end of print: expected str, got int (1)
+    ╭─[ lit_args.vl:27:29 ]
+    │
+ 27 │ print('a'->split(true), end=1)
+    │                             ┬  
+    │                             ╰── this is int
 ────╯
 error[E0401]: parameter x of float: expected int | float, got str ('1')
     ╭─[ lit_args.vl:28:7 ]

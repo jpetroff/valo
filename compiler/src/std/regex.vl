@@ -1,0 +1,7 @@
+# Functions of the built-in type `regex`.
+
+## Whether `x` is a regex.
+pub fn is(x: any) -> bool
+
+## The regex written in `source`, or an err that says what is wrong with it.
+pub fn new(source: str) -> regex ! err

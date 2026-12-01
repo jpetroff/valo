@@ -1,0 +1,35 @@
+error[E0011]: invalid regex
+   ╭─[ invalid.vl:1:12 ]
+   │
+ 1 │ let a = re'(\d'
+   │            ┬  
+   │            ╰── unclosed group
+───╯
+error[E0011]: invalid regex
+   ╭─[ invalid.vl:2:13 ]
+   │
+ 2 │ let b = re'é['
+   │             ┬  
+   │             ╰── unclosed character class
+───╯
+error[E0011]: invalid regex
+   ╭─[ invalid.vl:3:13 ]
+   │
+ 3 │ let c = re'a{3,1}'
+   │             ──┬──  
+   │               ╰──── invalid repetition count range, the start must be <= the end
+───╯
+error[E0011]: invalid regex
+   ╭─[ invalid.vl:4:12 ]
+   │
+ 4 │ let d = re'\p{Nope}'
+   │            ────┬───  
+   │                ╰───── Unicode property not found
+───╯
+error[E0011]: invalid regex
+   ╭─[ invalid.vl:5:12 ]
+   │
+ 5 │ let e = re'x{1000}{1000}{1000}'
+   │            ─────────┬─────────  
+   │                     ╰─────────── regex is too large
+───╯

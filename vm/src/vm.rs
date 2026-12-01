@@ -150,6 +150,7 @@ pub fn find_mismatch<'v>(
         | (Type::Float, Value::Float(_))
         | (Type::Bool, Value::Bool(_))
         | (Type::Str, Value::Str(_))
+        | (Type::Regex, Value::Regex(_))
         | (Type::None, Value::None) => true,
         // A record was checked when it was made: comparing types is enough.
         (Type::Named(id, _), _) => match env.types.get(id.0 as usize).map(|d| &d.body) {
@@ -658,6 +659,7 @@ impl<'h> Vm<'h> {
                         Const::Int(n) => Value::Int(*n),
                         Const::Float(x) => Value::Float(*x),
                         Const::Str(t) => Value::Str(Rc::clone(t)),
+                        Const::Regex(r) => Value::Regex(Rc::clone(r)),
                     };
                 }
                 // All binary arithmetic shares one arm: R[A] = R[B] op R[C].
@@ -1393,6 +1395,7 @@ pub fn values_equal(b: &Value, c: &Value) -> Result<bool, RuntimeError> {
         (Value::Int(x), Value::Int(y)) => x == y,
         (Value::Float(x), Value::Float(y)) => x == y,
         (Value::Str(x), Value::Str(y)) => x == y,
+        (Value::Regex(x), Value::Regex(y)) => x == y,
         // Lists: same length and equal elements, in order (M8). Comparing
         // elements of different types is an error, as it is outside lists.
         (Value::List(x), Value::List(y)) => return all_equal(x, y),

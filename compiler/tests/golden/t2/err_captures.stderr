@@ -1,0 +1,7 @@
+error[E0401]: parameter r of str->captures: expected regex, got str ('a')
+   ╭─[ err_captures.vl:1:21 ]
+   │
+ 1 │ print('a'->captures('a'))
+   │                     ─┬─  
+   │                      ╰─── this is str
+───╯

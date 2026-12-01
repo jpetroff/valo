@@ -37,6 +37,38 @@ use crate::error::RuntimeError;
 use crate::value::{Dict, Value};
 use crate::vm::Vm;
 
+/// A compiled regex (S24): the engine of the `regex` crate, whose searches take
+/// time linear in the text. Equal if written alike.
+#[derive(Debug, Clone)]
+pub struct Re(regex::Regex);
+
+impl Re {
+    /// Compile `source`; the error is for the user.
+    pub fn new(source: &str) -> Result<Re, String> {
+        match regex::Regex::new(source) {
+            Ok(r) => Ok(Re(r)),
+            Err(regex::Error::CompiledTooBig(_)) => Err("regex is too large".into()),
+            // The last line says what is wrong; those before it draw it.
+            Err(e) => {
+                let text = e.to_string();
+                let last = text.lines().last().unwrap_or_default();
+                Err(last.trim_start_matches("error: ").to_string())
+            }
+        }
+    }
+
+    /// The regex as it is written between `re'` and `'`.
+    pub fn source(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl PartialEq for Re {
+    fn eq(&self, other: &Re) -> bool {
+        self.source() == other.source()
+    }
+}
+
 /// Longest text a repetition makes, in bytes.
 const MAX_TEXT: usize = 1 << 30;
 /// Longest list a repetition makes.
@@ -48,6 +80,8 @@ type Native = Result<Value, RuntimeError>;
 enum Pat<'a> {
     /// This text.
     Str(&'a str),
+    /// What fits this regex.
+    Re(&'a Re),
 }
 
 impl Pat<'_> {
@@ -55,6 +89,7 @@ impl Pat<'_> {
     fn found(&self, s: &str) -> bool {
         match self {
             Pat::Str(p) => s.contains(p),
+            Pat::Re(r) => r.0.is_match(s),
         }
     }
 
@@ -62,6 +97,7 @@ impl Pat<'_> {
     fn ranges(&self, s: &str) -> Vec<(usize, usize)> {
         match self {
             Pat::Str(p) => s.match_indices(p).map(|(i, m)| (i, i + m.len())).collect(),
+            Pat::Re(r) => r.0.find_iter(s).map(|m| (m.start(), m.end())).collect(),
         }
     }
 }
@@ -70,6 +106,7 @@ impl Pat<'_> {
 fn pattern(v: &Value) -> Option<Pat<'_>> {
     match v.unwrapped() {
         Value::Str(p) => Some(Pat::Str(p)),
+        Value::Regex(r) => Some(Pat::Re(r)),
         _ => None,
     }
 }
@@ -115,6 +152,7 @@ pub fn split(_vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
     not_empty("\\", &p)?;
     Ok(match p {
         Pat::Str(sep) => str_list(s.split(sep)),
+        Pat::Re(r) => str_list(r.0.split(s)),
     })
 }
 
@@ -233,7 +271,7 @@ pub fn replace(vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
 }
 
 /// What can be looked for, for messages.
-const PATTERN: &str = "a str";
+const PATTERN: &str = "a str or regex";
 
 /// `s \/ (p, r)`: every match of `p` replaced by `r`; `s \/ {p: r, …}`: every
 /// match of a key replaced by its value, in one pass.
@@ -257,12 +295,98 @@ pub fn rewrite(vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
 /// `s` with every match of `p` replaced by `r`: a str, or a function that is
 /// called with the match.
 fn replace_all(vm: &mut Vm<'_>, s: &str, p: &Pat<'_>, r: &Value) -> Native {
+    // In a str that replaces the match of a regex, `$1` is a group.
+    if let (Pat::Re(re), Value::Str(to)) = (p, r.unwrapped()) {
+        return replace_groups(s, re, &template(re, to)?);
+    }
     let mut out = String::with_capacity(s.len());
     let mut end = 0;
     for (a, b) in p.ranges(s) {
         out.push_str(&s[end..a]);
         out.push_str(&replacement(vm, r, &s[a..b])?);
         end = b;
+    }
+    out.push_str(&s[end..]);
+    Ok(Value::Str(out.into()))
+}
+
+/// A piece of what replaces a match.
+enum Piece {
+    Text(String),
+    /// The group with this number (0: the whole match).
+    Group(usize),
+}
+
+/// `to` in pieces: `$1` and `$name` (as many letters, digits and `_` as
+/// follow), `${name}`, `$$` for a `$`. Any other `$` is itself. R0206 for a
+/// group that `re` does not have.
+fn template(re: &Re, to: &str) -> Result<Vec<Piece>, RuntimeError> {
+    let mut out = Vec::new();
+    let mut text = String::new();
+    let mut rest = to;
+    while let Some(i) = rest.find('$') {
+        text.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        let (name, used) = if let Some(braced) = after.strip_prefix('{') {
+            match braced.find('}') {
+                Some(end) => (&braced[..end], end + 2),
+                None => ("", 0),
+            }
+        } else {
+            let end = after.find(|c| !word(c)).unwrap_or(after.len());
+            (&after[..end], end)
+        };
+        if used == 0 {
+            text.push('$');
+            rest = after.strip_prefix('$').unwrap_or(after);
+            continue;
+        }
+        let number = name.parse().ok().filter(|n| *n < re.0.captures_len());
+        let named = || re.0.capture_names().position(|n| n == Some(name));
+        let Some(group) = number.or_else(named) else {
+            return Err(RuntimeError::unknown_group(name, re.source()));
+        };
+        if !text.is_empty() {
+            out.push(Piece::Text(std::mem::take(&mut text)));
+        }
+        out.push(Piece::Group(group));
+        rest = &after[used..];
+    }
+    text.push_str(rest);
+    if !text.is_empty() {
+        out.push(Piece::Text(text));
+    }
+    Ok(out)
+}
+
+/// `s` with every match of `re` replaced.
+fn replace_groups(s: &str, re: &Re, to: &[Piece]) -> Native {
+    let mut out = String::with_capacity(s.len());
+    let mut end = 0;
+    if to.iter().all(|p| matches!(p, Piece::Text(_))) {
+        // Finding the groups costs more than finding the match.
+        for m in re.0.find_iter(s) {
+            out.push_str(&s[end..m.start()]);
+            for p in to {
+                if let Piece::Text(t) = p {
+                    out.push_str(t);
+                }
+            }
+            end = m.end();
+        }
+    } else {
+        for c in re.0.captures_iter(s) {
+            let m = c.get_match();
+            out.push_str(&s[end..m.start()]);
+            for p in to {
+                match p {
+                    Piece::Text(t) => out.push_str(t),
+                    Piece::Group(i) => out.push_str(c.get(*i).map_or("", |m| m.as_str())),
+                }
+            }
+            end = m.end();
+        }
     }
     out.push_str(&s[end..]);
     Ok(Value::Str(out.into()))
@@ -385,4 +509,23 @@ pub fn ends_with(_vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
     Ok(Value::Bool(
         arg("str->ends_with", &args, 0)?.ends_with(&**x),
     ))
+}
+
+/// `s->captures(r)`: the first match of `r` and its groups (`none` for one
+/// that took no part), or `none`.
+pub fn captures(_vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
+    let s = arg("str->captures", &args, 0)?;
+    let Value::Regex(r) = args[1].unwrapped() else {
+        return Err(RuntimeError::native_arg(
+            "str->captures",
+            "a regex",
+            &args[1],
+        ));
+    };
+    let Some(c) = r.0.captures(s) else {
+        return Ok(Value::None);
+    };
+    let group =
+        |m: Option<regex::Match<'_>>| m.map_or(Value::None, |m| Value::Str(m.as_str().into()));
+    Ok(Value::List(Rc::new(c.iter().map(group).collect())))
 }

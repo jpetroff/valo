@@ -60,6 +60,7 @@ use indexmap::IndexMap;
 use crate::builtins::NATIVES;
 use crate::chunk::{NativeId, Proto, RecordType};
 use crate::error::Site;
+use crate::text::Re;
 
 /// A runtime value.
 #[derive(Debug, Clone, PartialEq)]
@@ -75,6 +76,8 @@ pub enum Value {
     Float(f64),
     /// Immutable UTF-8 text (M7); shared, never copied by `MOVE` (D11).
     Str(Rc<str>),
+    /// A compiled regex (S24).
+    Regex(Rc<Re>),
     /// An immutable list (M8, D12). Shared; built-ins that take a list by
     /// value change it in place (`Rc::make_mut`) only when nothing else
     /// holds it.
@@ -232,6 +235,7 @@ impl Value {
             Value::Int(_) => "int",
             Value::Float(_) => "float",
             Value::Str(_) => "str",
+            Value::Regex(_) => "regex",
             Value::List(_) => "list",
             Value::Tuple(_) => "tuple",
             Value::Dict(_) => "dict",
@@ -426,6 +430,7 @@ impl fmt::Display for Value {
             // `print('hi')` prints the text itself; inside other values and in
             // messages strings are quoted (`Value::repr`).
             Value::Str(s) => f.write_str(s),
+            Value::Regex(r) => write!(f, "re'{}'", r.source()),
             // Values that hold other values.
             Value::List(_)
             | Value::Tuple(_)

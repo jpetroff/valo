@@ -1,0 +1,1 @@
+print('a'->split(re'a')->len() + re'a')

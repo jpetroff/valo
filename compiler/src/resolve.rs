@@ -390,7 +390,7 @@ pub enum Slot {
 }
 
 /// Scalar type names (S4, S9, S10, S13).
-const SCALAR_TYPES: &[&str] = &["int", "float", "bool", "str", "none", "any", "err"];
+const SCALAR_TYPES: &[&str] = &["int", "float", "bool", "str", "regex", "none", "any", "err"];
 /// Generic type names and their number of type arguments (`None` = one or more).
 const GENERIC_TYPES: &[(&str, Option<usize>)] =
     &[("list", Some(1)), ("dict", Some(2)), ("tuple", None)];
@@ -2044,6 +2044,7 @@ impl Resolver {
             ExprKind::Float(_) => Type::Float,
             ExprKind::Bool(_) | ExprKind::Not(_) | ExprKind::Compare { .. } => Type::Bool,
             ExprKind::Str(_) | ExprKind::Interp(_) => Type::Str,
+            ExprKind::Regex(_) => Type::Regex,
             ExprKind::None => Type::None,
             ExprKind::Unit | ExprKind::Assert(_) => Type::Unit,
             ExprKind::List(items) => Type::List(or_any(same(&mut items.iter()))),
@@ -2383,7 +2384,11 @@ impl Resolver {
     fn expr_kind(&mut self, e: &Expr) {
         let pos = self.pos;
         match &e.kind {
-            ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Bool(_) | ExprKind::Unit => {}
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Regex(_)
+            | ExprKind::Unit => {}
             ExprKind::Name(name) => {
                 self.name(e, name);
                 self.no_constructor_value(e, name);

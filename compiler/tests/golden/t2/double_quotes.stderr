@@ -1,0 +1,9 @@
+error[E0001]: unexpected character `"`
+   ╭─[ double_quotes.vl:1:14 ]
+   │
+ 1 │ print('a' \? re"a")
+   │              ─┬─  
+   │               ╰─── strings are written in single quotes
+   │ 
+   │ Help: write `'…'`; a `'` inside the string is `\'`
+───╯

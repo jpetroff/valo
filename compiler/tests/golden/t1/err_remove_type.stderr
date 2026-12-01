@@ -5,6 +5,6 @@ error[R0201]: unsupported operand types for `\-`: list (['a']) and str ('a')
    │       ──────┬─────  
    │             ╰─────── wrong operand type
 ───╯
-  help: `\-` removes a str from a str
+  help: `\-` removes a str or regex from a str
 stack trace (most recent call first):
   0: <main> at err_remove_type.vl:1:7
