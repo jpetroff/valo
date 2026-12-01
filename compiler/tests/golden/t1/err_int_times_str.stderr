@@ -1,0 +1,10 @@
+error[R0201]: unsupported operand types for `*`: int (2) and str ('ab')
+   ╭─[ err_int_times_str.vl:1:7 ]
+   │
+ 1 │ print(2 * 'ab')
+   │       ────┬───  
+   │           ╰───── wrong operand type
+───╯
+  help: to repeat a str or list, write the number on the right
+stack trace (most recent call first):
+  0: <main> at err_int_times_str.vl:1:7

@@ -1,0 +1,9 @@
+error[R0105]: the list repeated 9223372036854775807 times would be too large
+   ╭─[ err_too_large_list.vl:1:11 ]
+   │
+ 1 │ print(len([1, 2] * 9223372036854775807))
+   │           ──────────────┬─────────────  
+   │                         ╰─────────────── too large
+───╯
+stack trace (most recent call first):
+  0: <main> at err_too_large_list.vl:1:11

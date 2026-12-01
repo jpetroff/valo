@@ -1,0 +1,2 @@
+def t as str
+    fn \(p: str) -> str = p

@@ -1,0 +1,9 @@
+error[R0206]: a match is replaced by a str or a function, got int (1)
+   ╭─[ err_replace_by.vl:1:7 ]
+   │
+ 1 │ print('a' \/ ('a', 1))
+   │       ───────┬───────  
+   │              ╰───────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at err_replace_by.vl:1:7

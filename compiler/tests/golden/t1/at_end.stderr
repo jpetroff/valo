@@ -1,0 +1,16 @@
+error[E0101]: expected an expression, found end of line
+   ╭─[ at_end.vl:1:15 ]
+   │
+ 1 │ let s = 'a b' \
+   │               ┬  
+   │               ╰── the right operand is missing
+   │ 
+   │ Help: a `\` does not continue a line; put the expression in brackets, or start the next line with `|>`
+───╯
+error[E0101]: unexpected indentation
+   ╭─[ at_end.vl:2:1 ]
+   │
+ 2 │     ' '
+   │ ──┬─  
+   │   ╰─── this line is indented, but no block was opened
+───╯

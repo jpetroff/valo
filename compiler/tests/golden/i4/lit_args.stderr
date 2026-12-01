@@ -169,13 +169,6 @@ error[E0401]: parameter b of inner: expected bool, got int (0)
     │                 ──┬─  
     │                   ╰─── annotation
 ────╯
-error[E0401]: parameter sep of str->split: expected str, got int (5)
-    ╭─[ lit_args.vl:27:18 ]
-    │
- 27 │ print('a'->split(5), end=1)
-    │                  ┬  
-    │                  ╰── this is int
-────╯
 error[E0401]: parameter end of print: expected str, got int (1)
     ╭─[ lit_args.vl:27:26 ]
     │

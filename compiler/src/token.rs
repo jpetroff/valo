@@ -206,6 +206,18 @@ pub enum TokenKind {
     Question,
     /// `@` (decorators, S31)
     At,
+    /// `\` (split, S34)
+    Backslash,
+    /// `\*` (join)
+    BackslashStar,
+    /// `\?` (found?)
+    BackslashQuestion,
+    /// `\??` (find all)
+    BackslashQuestion2,
+    /// `\-` (remove)
+    BackslashMinus,
+    /// `\/` (replace)
+    BackslashSlash,
     /// Opening `'` (or `r'`) of a string literal (M7). A string is
     /// `StrStart (StrText | InterpStart <tokens> InterpEnd)* StrEnd`.
     StrStart,
@@ -289,6 +301,12 @@ impl fmt::Display for TokenKind {
             TokenKind::Bang => "!",
             TokenKind::Question => "?",
             TokenKind::At => "@",
+            TokenKind::Backslash => "\\",
+            TokenKind::BackslashStar => "\\*",
+            TokenKind::BackslashQuestion => "\\?",
+            TokenKind::BackslashQuestion2 => "\\??",
+            TokenKind::BackslashMinus => "\\-",
+            TokenKind::BackslashSlash => "\\/",
             TokenKind::StrStart => "STR_START",
             TokenKind::InterpStart => "INTERP_START",
             TokenKind::InterpEnd => "INTERP_END",

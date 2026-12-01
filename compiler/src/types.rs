@@ -221,6 +221,8 @@ pub fn binary_type(op: BinOp, a: &Type, b: &Type) -> Option<Type> {
         (Type::Int, Type::Int) => Type::Int,
         (Type::Float, Type::Float) => Type::Float,
         (Type::Str, Type::Str) if op == BinOp::Add => Type::Str,
+        (Type::Str, Type::Int) if op == BinOp::Mul => Type::Str,
+        (Type::List(_), Type::Int) if op == BinOp::Mul => a.clone(),
         (Type::List(x), Type::List(y)) if op == BinOp::Add => match x == y {
             true => a.clone(),
             false => Type::List(Box::new(Type::Any)),

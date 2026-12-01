@@ -1,0 +1,9 @@
+error[R0105]: the str repeated 1000000000 times would be too large
+   ╭─[ err_too_large.vl:2:11 ]
+   │
+ 2 │ print(len('abc' * n))
+   │           ────┬────  
+   │               ╰────── too large
+───╯
+stack trace (most recent call first):
+  0: <main> at err_too_large.vl:2:11

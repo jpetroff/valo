@@ -1,0 +1,10 @@
+error[R0201]: unsupported operand types for `\*`: str ('ab') and str (',')
+   ╭─[ err_join_left.vl:1:7 ]
+   │
+ 1 │ print('ab' \* ',')
+   │       ─────┬─────  
+   │            ╰─────── wrong operand type
+───╯
+  help: `\*` joins a list of strs with a str or a list of strs
+stack trace (most recent call first):
+  0: <main> at err_join_left.vl:1:7

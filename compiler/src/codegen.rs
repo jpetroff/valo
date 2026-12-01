@@ -1104,7 +1104,7 @@ impl<'r> FuncState<'r> {
             // A built-in by id (desugared comprehensions and `in`, D14):
             // built-in slots are never written, so GETGLOBAL always finds it.
             ExprKind::Builtin(id) => self.emit(Instr::abx(OpCode::GETGLOBAL, dst, *id), e.span),
-            ExprKind::In { .. } | ExprKind::Comprehension { .. } => {
+            ExprKind::In { .. } | ExprKind::Text { .. } | ExprKind::Comprehension { .. } => {
                 unreachable!("removed by desugar.rs")
             }
         }

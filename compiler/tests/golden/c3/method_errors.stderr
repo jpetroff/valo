@@ -5,12 +5,12 @@ error[E0205]: `str->trim` takes 0 arguments but 1 was given
    │ ─────┬────  
    │      ╰────── called with 1 argument
 ───╯
-error[E0401]: parameter sep of str->split: expected str, got int (1)
+error[E0401]: parameter sep of str->split: expected str | int, got bool (true)
    ╭─[ method_errors.vl:4:10 ]
    │
- 4 │ s->split(1)
-   │          ┬  
-   │          ╰── this is int
+ 4 │ s->split(true)
+   │          ──┬─  
+   │            ╰─── this is bool
 ───╯
 error[E0205]: `str->split` takes 1 argument but 0 were given
    ╭─[ method_errors.vl:5:1 ]
@@ -64,9 +64,9 @@ error[E0703]: list[int] has no method `keys`
     │     ──┬─  
     │       ╰─── unknown method
     │ 
-    │ Help: the methods are: contains, append, reverse, join, len, get
+    │ Help: the methods are: contains, append, reverse, join, len, get, matches, find_all
 ────╯
-error[E0404]: parameter sep of list->join: expected str, got int
+error[E0404]: parameter sep of list->join: expected str | list[str], got int
     ╭─[ method_errors.vl:11:10 ]
     │
  11 │ xs->join(len(xs))

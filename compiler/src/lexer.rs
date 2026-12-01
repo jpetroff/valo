@@ -401,10 +401,10 @@ impl Lexer<'_> {
             ':' => (TokenKind::Colon, 1),
             '=' if two(self, "==") => (TokenKind::EqEq, 2),
             '=' if two(self, "=>") => (TokenKind::FatArrow, 2),
-            '=' if two(self, "=~") => return self.unsupported(2, "the regex match operator `=~`"),
+            '=' if two(self, "=~") => return self.other_match("=~", "s \\? p"),
             '=' => (TokenKind::Eq, 1),
             '!' if two(self, "!=") => (TokenKind::NotEq, 2),
-            '!' if two(self, "!~") => return self.unsupported(2, "the regex operator `!~`"),
+            '!' if two(self, "!~") => return self.other_match("!~", "not s \\? p"),
             '!' => (TokenKind::Bang, 1),
             '<' if two(self, "<=") => (TokenKind::Le, 2),
             '<' => (TokenKind::Lt, 1),
@@ -415,6 +415,14 @@ impl Lexer<'_> {
             '|' => (TokenKind::Bar, 1),
             '?' => (TokenKind::Question, 1),
             '@' => (TokenKind::At, 1),
+            // Text operators (S34). After `\`, only `-` could also start an
+            // operand, and `s \ -n` is always an error.
+            '\\' if two(self, "\\??") => (TokenKind::BackslashQuestion2, 3),
+            '\\' if two(self, "\\?") => (TokenKind::BackslashQuestion, 2),
+            '\\' if two(self, "\\*") => (TokenKind::BackslashStar, 2),
+            '\\' if two(self, "\\-") => (TokenKind::BackslashMinus, 2),
+            '\\' if two(self, "\\/") => (TokenKind::BackslashSlash, 2),
+            '\\' => (TokenKind::Backslash, 1),
             '\'' => return self.string(1, false, '\''),
             '"' => return self.double_quoted(1, false),
             '`' => return self.quoted(0, '`', "command literals"),
@@ -446,16 +454,21 @@ impl Lexer<'_> {
         self.push(kind, start);
     }
 
-    /// Reserved syntax from a later milestone: report E0009 and skip it.
-    fn unsupported(&mut self, len: usize, what: &str) {
+    /// E0101 for a match operator of another language. It becomes `\?`, so the
+    /// line still parses.
+    fn other_match(&mut self, found: &str, instead: &str) {
         let start = self.pos;
-        self.pos += len;
-        self.error(
-            "E0009",
-            format!("{what} is not supported yet"),
-            start,
-            self.pos,
+        self.pos += found.len();
+        self.diags.push(
+            Diagnostic::new(
+                "E0101",
+                format!("there is no operator `{found}`"),
+                Span::new(start, self.pos),
+            )
+            .label("not an operator")
+            .help(format!("write `{instead}`")),
         );
+        self.push(TokenKind::BackslashQuestion, start);
     }
 
     /// A quoted literal not supported yet (strings: M7; commands, regexes:
@@ -1021,7 +1034,8 @@ mod tests {
         assert_eq!(codes("9223372036854775807"), Vec::<&str>::new());
         assert_eq!(codes("a:\n    b\n  c"), ["E0003"]);
         assert_eq!(codes("a:\n\tb"), ["E0006"]);
-        assert_eq!(codes("`ls` re'y' a =~ b !~ c"), ["E0009"; 4]);
+        assert_eq!(codes("`ls` re'y'"), ["E0009"; 2]);
+        assert_eq!(codes("a =~ b !~ c"), ["E0101"; 2]);
         assert!(codes("'hi {x}' r'\\d{2}'").is_empty());
         assert_eq!(codes("'abc"), ["E0004"]);
         assert_eq!(codes("r'abc\nx"), ["E0004"]);

@@ -2519,7 +2519,7 @@ impl Resolver {
             }
             ExprKind::Builtin(_) => {}
             ExprKind::Pipe { .. } => unreachable!("pipes are removed by desugar.rs"),
-            ExprKind::In { .. } | ExprKind::Comprehension { .. } => {
+            ExprKind::In { .. } | ExprKind::Text { .. } | ExprKind::Comprehension { .. } => {
                 unreachable!("removed by desugar.rs")
             }
         }
@@ -4419,7 +4419,9 @@ mod tests {
     fn fn_bodies_see_globals_as_at_definition() {
         let src = "let x = 1\nfn f() -> int = x\nlet x = 2\nf()";
         let d = resolve_src(src).unwrap();
-        assert!(d.contains("2:17    x -> global#53"), "{d}");
+        // The slots of the built-ins come first.
+        let x = format!("2:17    x -> global#{}", NATIVES.len());
+        assert!(d.contains(&x), "{d}");
     }
 
     // Snapshot: src/snapshots/valo_compiler__resolve__tests__capture_chain.snap

@@ -1,0 +1,10 @@
+error[R0201]: unsupported operand types for `\/`: str ('a') and str ('b')
+   ╭─[ err_replace_type.vl:1:7 ]
+   │
+ 1 │ print('a' \/ 'b')
+   │       ─────┬────  
+   │            ╰────── wrong operand type
+───╯
+  help: `\/` replaces in a str: (what, to), or a dict {what: to, …}
+stack trace (most recent call first):
+  0: <main> at err_replace_type.vl:1:7

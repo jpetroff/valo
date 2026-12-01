@@ -19,5 +19,12 @@ pub def list[T]
     ## The elements in reverse order.
     fn reverse() -> list[T]
 
-    ## The elements, which must be strs, with `sep` between them.
-    fn join(sep: str) -> str
+    ## The elements, which must be strs, with `sep` between them; a list of
+    ## separators is used in turn: `xs \* sep`.
+    fn join(sep: str | list[str]) -> str
+
+    ## Whether `p` is found in an element, which must be strs: `xs \? p`.
+    fn matches(p: str) -> bool
+
+    ## The elements, which must be strs, in which `p` is found: `xs \?? p`.
+    fn find_all(p: str) -> list[str]

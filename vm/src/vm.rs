@@ -74,6 +74,7 @@ use crate::error::{ErrorKind, RuntimeError, Site, TraceEntry};
 use crate::host::Host;
 use crate::opcode::{Format, Instr, OpCode};
 use crate::signature::{TypeEnv, fn_fits};
+use crate::text;
 use crate::value::{Closure, Dict, Key, Obj, Value};
 
 /// Most frames that may be active at once (R0301 beyond).
@@ -1340,6 +1341,9 @@ pub fn arith(op: OpCode, b: &Value, c: &Value) -> Result<Value, RuntimeError> {
             out.extend(y.iter().cloned());
             Ok(Value::List(Rc::new(out)))
         }
+        // `*` repeats a str or a list (S34).
+        (Value::Str(x), Value::Int(n)) if op == OpCode::MUL => text::repeat_str(x, *n),
+        (Value::List(x), Value::Int(n)) if op == OpCode::MUL => text::repeat_list(x, *n),
         (Value::Int(x), Value::Float(y)) if op == OpCode::DIV => {
             float_arith(op, *x as f64, *y, b, c).map(Value::Float)
         }

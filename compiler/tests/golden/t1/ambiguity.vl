@@ -1,0 +1,26 @@
+# `?` stays postfix, in every place where an infix `?` could be read.
+fn go() -> any ! err
+    let r = ok(ok(5))
+    print(r??)
+    let f = ok(x => x + 1)
+    print(f?(1))
+    let l = ok([1, 2])
+    print(l? [0])
+    let n = ok(3)
+    print(n ? - 1)
+    let s = ok('a-b')
+    print(s? \? '-')
+    print(s?\? '-')
+    print(s?\??'-')
+    ok(0)
+print(is_ok(go()))
+# Operators of the family next to other tokens.
+let t = 'a,b'
+print(t\',')
+print('{t \ ','}')
+print('{t \ ',' \* '-'} and {t \? ','}')
+print((t \ ',')[0])
+print(t \?? ',' == [','])
+print((t \? ',') == true)
+print(t \? ',' and t \? 'b')
+print('x' + t \- ',')

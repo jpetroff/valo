@@ -1,0 +1,9 @@
+error[R0206]: list->join() expects separators that are strs, but element 0 is int (1)
+   ╭─[ err_join_sep.vl:1:7 ]
+   │
+ 1 │ print(['a'] \* [1])
+   │       ──────┬─────  
+   │             ╰─────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at err_join_sep.vl:1:7

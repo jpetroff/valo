@@ -1,0 +1,10 @@
+error[R0206]: `\` needs a text that is not empty
+   ╭─[ err_split_empty.vl:1:7 ]
+   │
+ 1 │ print('ab' \ '')
+   │       ────┬────  
+   │           ╰────── wrong argument type
+───╯
+  help: for the characters of `s`, write `s \ 1`
+stack trace (most recent call first):
+  0: <main> at err_split_empty.vl:1:7

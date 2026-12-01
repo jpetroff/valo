@@ -1,0 +1,18 @@
+error[E0101]: there is no operator `=~`
+   ╭─[ other_match.vl:2:9 ]
+   │
+ 2 │ print(s =~ 'a')
+   │         ─┬  
+   │          ╰── not an operator
+   │ 
+   │ Help: write `s \? p`
+───╯
+error[E0101]: there is no operator `!~`
+   ╭─[ other_match.vl:3:9 ]
+   │
+ 3 │ print(s !~ 'a')
+   │         ─┬  
+   │          ╰── not an operator
+   │ 
+   │ Help: write `not s \? p`
+───╯

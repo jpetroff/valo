@@ -102,7 +102,8 @@
 use crate::ast::{
     Arg, Arm, BinOp, Binding, Clause, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Import,
     ImportName, ImportPath, ImportWhat, Item, Lambda, LambdaOrigin, LogicOp, Match, NodeId, Param,
-    Path, Pattern, PatternKind, Program, SELF, StrPart, TypeDef, TypeExpr, TypeKind, UnaryOp,
+    Path, Pattern, PatternKind, Program, SELF, StrPart, TextOp, TypeDef, TypeExpr, TypeKind,
+    UnaryOp,
 };
 use crate::diagnostic::Diagnostic;
 use crate::span::Span;
@@ -142,6 +143,8 @@ enum Infix {
     Method,
     /// `x in xs` / `x not in xs` (M8); `true` = `not in`.
     In(bool),
+    /// `s \ p`, … (S34).
+    Text(TextOp),
 }
 
 /// The comparison operator a token spells, if any.
@@ -214,6 +217,12 @@ fn not_a_method_operator(t: &Token, method: bool) -> Option<Diagnostic> {
         TokenKind::Gt | TokenKind::Ge if method => {
             "`a > b` is `b < a`, and `a >= b` is `b <= a`: define `<` and `<=`"
         }
+        TokenKind::Backslash
+        | TokenKind::BackslashStar
+        | TokenKind::BackslashQuestion
+        | TokenKind::BackslashQuestion2
+        | TokenKind::BackslashMinus
+        | TokenKind::BackslashSlash => "the text operators work on str and list only",
         _ if !method && operator_name(&t.kind).is_some() => {
             "operators are methods: define them in the block of a `def`"
         }
@@ -1957,6 +1966,13 @@ impl Parser<'_> {
                 {
                     (Infix::In(true), CMP_BP, CMP_BP + 1)
                 }
+                // Text operators (S34): like `*`, but `\?` like `in`.
+                TokenKind::Backslash => (Infix::Text(TextOp::Split), 20, 21),
+                TokenKind::BackslashStar => (Infix::Text(TextOp::Join), 20, 21),
+                TokenKind::BackslashQuestion2 => (Infix::Text(TextOp::FindAll), 20, 21),
+                TokenKind::BackslashMinus => (Infix::Text(TextOp::Remove), 20, 21),
+                TokenKind::BackslashSlash => (Infix::Text(TextOp::Replace), 20, 21),
+                TokenKind::BackslashQuestion => (Infix::Text(TextOp::Found), CMP_BP, CMP_BP + 1),
                 // Anything else ends the expression (NEWLINE, `)`, ...).
                 _ => break,
             };
@@ -2031,7 +2047,7 @@ impl Parser<'_> {
                     first.span
                 };
                 let rhs = self.expr(r_bp)?;
-                self.no_chain_after_in(op_span)?;
+                self.no_chain_after(op_span, "in")?;
                 lhs = Expr {
                     id: self.id(),
                     span: lhs.span.to(rhs.span),
@@ -2059,7 +2075,21 @@ impl Parser<'_> {
                 continue;
             }
             self.bump();
+            if let Infix::Text(_) = op
+                && self.peek().kind == TokenKind::Newline
+            {
+                return Err(self.error(backslash_at_end(t.span)));
+            }
+            let literal = self.peek().kind == TokenKind::StrStart;
             let rhs = self.expr(r_bp)?;
+            if let Infix::Text(op) = op
+                && literal
+            {
+                self.no_literal_index(op, &rhs);
+            }
+            if let Infix::Text(TextOp::Found) = op {
+                self.no_chain_after(t.span, "\\?")?;
+            }
             let span = lhs.span.to(rhs.span);
             let (lhs_box, rhs_box) = (Box::new(lhs), Box::new(rhs));
             let kind = match op {
@@ -2070,6 +2100,12 @@ impl Parser<'_> {
                     rhs: rhs_box,
                 },
                 Infix::Logic(op) => ExprKind::Logic {
+                    op,
+                    op_span: t.span,
+                    lhs: lhs_box,
+                    rhs: rhs_box,
+                },
+                Infix::Text(op) => ExprKind::Text {
                     op,
                     op_span: t.span,
                     lhs: lhs_box,
@@ -2189,9 +2225,9 @@ impl Parser<'_> {
             let rhs = self.expr(CMP_BP + 1)?;
             rest.push(CmpLink { op, op_span, rhs });
         }
-        if self.in_ahead() {
+        if let Some(op) = self.membership_ahead() {
             let at = self.peek().span;
-            return Err(self.error(mixed_in(at)));
+            return Err(self.error(unchained(op, at)));
         }
         let span = first
             .span
@@ -2206,25 +2242,48 @@ impl Parser<'_> {
         })
     }
 
-    /// Whether the next token starts `in` or `not in`.
-    fn in_ahead(&self) -> bool {
+    /// `in` or `\?`, if the next token starts such a test.
+    fn membership_ahead(&self) -> Option<&'static str> {
         match self.peek().kind {
-            TokenKind::Kw(Keyword::In) => true,
+            TokenKind::Kw(Keyword::In) => Some("in"),
+            TokenKind::BackslashQuestion => Some("\\?"),
             TokenKind::Kw(Keyword::Not) => {
-                self.tokens.get(self.pos + 1).map(|t| &t.kind) == Some(&TokenKind::Kw(Keyword::In))
+                let next = self.tokens.get(self.pos + 1).map(|t| &t.kind);
+                (next == Some(&TokenKind::Kw(Keyword::In))).then_some("in")
             }
-            _ => false,
+            _ => None,
         }
     }
 
-    /// After `a in b`: another comparison or `in` would chain, which valo
-    /// does not do for `in` (Python does); ask for parentheses (E0101).
-    fn no_chain_after_in(&mut self, op_span: Span) -> PResult<()> {
-        if cmp_op(&self.peek().kind).is_some() || self.in_ahead() {
+    /// After `a in b` or `s \? p`: another comparison or such test would
+    /// chain, which valo does not do for them (Python does for `in`); ask for
+    /// parentheses (E0101).
+    fn no_chain_after(&mut self, op_span: Span, op: &str) -> PResult<()> {
+        if cmp_op(&self.peek().kind).is_some() || self.membership_ahead().is_some() {
             let at = self.peek().span;
-            return Err(self.error(mixed_in(at).with(op_span, "after this membership test")));
+            return Err(self.error(unchained(op, at).with(op_span, "after this test")));
         }
         Ok(())
+    }
+
+    /// E0101 for `s \ ','[0]`: it would index the literal, not the list.
+    /// `rhs` starts with a string literal.
+    fn no_literal_index(&mut self, op: TextOp, rhs: &Expr) {
+        let mut e = rhs;
+        while let ExprKind::Index { base, .. } = &e.kind {
+            e = base;
+        }
+        if e.id == rhs.id || !matches!(e.kind, ExprKind::Str(_) | ExprKind::Interp(_)) {
+            return;
+        }
+        self.error(
+            Diagnostic::new("E0101", "this would index the string literal", rhs.span)
+                .label("the index belongs to this string")
+                .help(format!(
+                    "to index the result, write `(a {op} b)[i]`; to index the string, `a {op} ('…'[i])`",
+                    op = op.as_str()
+                )),
+        );
     }
 
     /// The method name after `->`; the current token afterwards is `(`.
@@ -3316,15 +3375,25 @@ impl Parser<'_> {
     }
 }
 
-/// E0101 for `in` chained with a comparison or another `in`.
-fn mixed_in(at: Span) -> Diagnostic {
+/// E0101 for `in` or `\?` chained with a comparison or another such test.
+fn unchained(op: &str, at: Span) -> Diagnostic {
     Diagnostic::new(
         "E0101",
-        "`in` cannot be chained with another comparison",
+        format!("`{op}` cannot be chained with another comparison"),
         at,
     )
     .label("add parentheses to say which test comes first")
-    .help("write e.g. `(x in xs) == ok` or `x in xs and xs == ys`")
+    .help(match op {
+        "in" => "write e.g. `(x in xs) == ok` or `x in xs and xs == ys`",
+        _ => "write e.g. `(s \\? p) == found` or `s \\? p and s \\? q`",
+    })
+}
+
+/// E0101 for a text operator at the end of a line.
+fn backslash_at_end(at: Span) -> Diagnostic {
+    Diagnostic::new("E0101", "expected an expression, found end of line", at)
+        .label("the right operand is missing")
+        .help("a `\\` does not continue a line; put the expression in brackets, or start the next line with `|>`")
 }
 
 // Tests: `cargo test -p valo-compiler parser`.

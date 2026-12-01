@@ -1,7 +1,7 @@
 let s = 'a'
 let xs: list[int] = [1]
 s->trim(1)
-s->split(1)
+s->split(true)
 s->split()
 s->split(sep=',')
 s->spilt(',')

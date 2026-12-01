@@ -16,6 +16,7 @@
 //!                      ($p0) => f($a0, $p0, k=$a1)   when the partial is built
 //!
 //! x in xs        →   list->contains(xs, x)   x evaluated first; `not in` → not(…)
+//! s \ p          →   str->split(s, p)        and the other text operators (S34)
 //! [e for x in xs if c]  →  map(filter(xs, x => c), x => e)
 //! [e for x in xs for y in ys]  →  flat_map(xs, x => map(ys, y => e))
 //! {k: v for x in xs}     →  dict(map(xs, x => (k, v)))
@@ -60,7 +61,7 @@ use valo_vm::builtins::native_id;
 
 use crate::ast::{
     Arg, Binding, Clause, DefBody, Expr, ExprKind, FnDef, Item, Lambda, LambdaOrigin, NodeId,
-    Param, Program, StrPart,
+    Param, Program, StrPart, TextOp,
 };
 use crate::span::Span;
 
@@ -170,6 +171,7 @@ impl Desugar {
                 self.partial(e)
             }
             ExprKind::In { .. } => self.membership(e),
+            ExprKind::Text { .. } => self.text_op(e),
             ExprKind::Comprehension { .. } => self.comprehension(e),
             _ => {}
         }
@@ -210,6 +212,24 @@ impl Desugar {
         } else {
             call
         };
+    }
+
+    /// `s \ p` → `str->split(s, p)`, … (S34). The native behind an operator
+    /// takes every type and reports wrong ones with the operator.
+    fn text_op(&mut self, e: &mut Expr) {
+        let ExprKind::Text { op, lhs, rhs, .. } = std::mem::replace(&mut e.kind, ExprKind::Unit)
+        else {
+            unreachable!("checked by the caller");
+        };
+        let native = match op {
+            TextOp::Split => "str->split",
+            TextOp::Join => "list->join",
+            TextOp::Found => "str->matches",
+            TextOp::FindAll => "str->find_all",
+            TextOp::Remove => "str->remove",
+            TextOp::Replace => "str->rewrite",
+        };
+        e.kind = self.builtin_call(e.span, native, vec![*lhs, *rhs], None);
     }
 
     /// A comprehension (S15, D27), built from the innermost clause out:
@@ -543,7 +563,8 @@ impl Desugar {
             }
             ExprKind::Binary { lhs, rhs, .. }
             | ExprKind::Logic { lhs, rhs, .. }
-            | ExprKind::Pipe { lhs, rhs, .. } => {
+            | ExprKind::Pipe { lhs, rhs, .. }
+            | ExprKind::Text { lhs, rhs, .. } => {
                 self.expr(lhs);
                 self.expr(rhs);
             }

@@ -1,0 +1,10 @@
+error[R0201]: unsupported operand types for `\?`: dict ({'a': 1}) and str ('a')
+   ╭─[ err_found_type.vl:1:7 ]
+   │
+ 1 │ print({'a': 1} \? 'a')
+   │       ───────┬───────  
+   │              ╰───────── wrong operand type
+───╯
+  help: the left side is a str or a list of strs, the right side a str
+stack trace (most recent call first):
+  0: <main> at err_found_type.vl:1:7

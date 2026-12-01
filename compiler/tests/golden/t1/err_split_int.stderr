@@ -1,0 +1,10 @@
+error[R0201]: unsupported operand types for `\`: int (5) and str (',')
+   ╭─[ err_split_int.vl:1:7 ]
+   │
+ 1 │ print(5 \ ',')
+   │       ───┬───  
+   │          ╰───── wrong operand type
+───╯
+  help: `\` splits a str by a str, or into pieces of n characters
+stack trace (most recent call first):
+  0: <main> at err_split_int.vl:1:7

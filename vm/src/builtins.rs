@@ -46,6 +46,7 @@ use std::sync::OnceLock;
 use crate::chunk::NativeId;
 use crate::error::RuntimeError;
 use crate::json;
+use crate::text;
 use crate::value::{Dict, ErrVal, Value, quote};
 use crate::vm::{Vm, dict_key, values_equal};
 
@@ -358,13 +359,13 @@ pub static NATIVES: &[NativeDef] = &[
         name: "str->split",
         params: &[req("self"), req("sep")],
         effect: false,
-        f: native_split,
+        f: text::split,
     },
     NativeDef {
         name: "list->join",
         params: &[req("self"), req("sep")],
         effect: false,
-        f: native_join,
+        f: text::join,
     },
     // ---- I4: type tests ----
     NativeDef {
@@ -495,6 +496,79 @@ pub static NATIVES: &[NativeDef] = &[
         params: &[req("x"), opt("indent")],
         effect: false,
         f: native_json_encode,
+    },
+    // ---- T1: text operators and methods (S34, `text.rs`) ----
+    NativeDef {
+        name: "str->matches",
+        params: &[req("self"), req("p")],
+        effect: false,
+        f: text::matches,
+    },
+    NativeDef {
+        name: "str->find_all",
+        params: &[req("self"), req("p")],
+        effect: false,
+        f: text::find_all,
+    },
+    NativeDef {
+        name: "list->matches",
+        params: &[req("self"), req("p")],
+        effect: false,
+        f: text::matches,
+    },
+    NativeDef {
+        name: "list->find_all",
+        params: &[req("self"), req("p")],
+        effect: false,
+        f: text::find_all,
+    },
+    NativeDef {
+        name: "str->remove",
+        params: &[req("self"), req("p")],
+        effect: false,
+        f: text::remove,
+    },
+    NativeDef {
+        name: "str->rewrite",
+        params: &[req("self"), req("rules")],
+        effect: false,
+        f: text::rewrite,
+    },
+    NativeDef {
+        name: "str->replace",
+        params: &[req("self"), req("p"), req("to")],
+        effect: false,
+        f: text::replace,
+    },
+    NativeDef {
+        name: "str->words",
+        params: &[req("self")],
+        effect: false,
+        f: text::words,
+    },
+    NativeDef {
+        name: "str->upper",
+        params: &[req("self")],
+        effect: false,
+        f: text::upper,
+    },
+    NativeDef {
+        name: "str->lower",
+        params: &[req("self")],
+        effect: false,
+        f: text::lower,
+    },
+    NativeDef {
+        name: "str->starts_with",
+        params: &[req("self"), req("x")],
+        effect: false,
+        f: text::starts_with,
+    },
+    NativeDef {
+        name: "str->ends_with",
+        params: &[req("self"), req("x")],
+        effect: false,
+        f: text::ends_with,
     },
 ];
 
@@ -1027,43 +1101,4 @@ fn native_lines(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeErro
     Ok(Value::List(Rc::new(
         s.lines().map(|l| Value::Str(l.into())).collect(),
     )))
-}
-
-/// `s->split(sep)`: the pieces of `s` between occurrences of `sep`
-/// (Python's `s.split(sep)`; an empty `sep` is an error).
-fn native_split(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let s = str_arg("str->split", &args[0])?;
-    let sep = str_arg("str->split", &args[1])?;
-    if sep.is_empty() {
-        return Err(arg_type_error(
-            "str->split",
-            "a non-empty separator",
-            &args[1],
-        ));
-    }
-    Ok(Value::List(Rc::new(
-        s.split(sep).map(|p| Value::Str(p.into())).collect(),
-    )))
-}
-
-/// `xs->join(sep)`: the strs of `xs` with `sep` between them.
-fn native_join(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let sep = str_arg("list->join", &args[1])?;
-    let Value::List(xs) = args[0].unwrapped() else {
-        return Err(arg_type_error("list->join", "a list of str", &args[0]));
-    };
-    let mut out = String::new();
-    for (i, x) in xs.iter().enumerate() {
-        let Value::Str(t) = x else {
-            return Err(
-                RuntimeError::native_elem("list->join", "a list of str", i, x)
-                    .help("convert the elements first, e.g. map(xs, str)"),
-            );
-        };
-        if i > 0 {
-            out.push_str(sep);
-        }
-        out.push_str(t);
-    }
-    Ok(Value::Str(out.into()))
 }

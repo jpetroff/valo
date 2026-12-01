@@ -1,0 +1,10 @@
+error[R0201]: unsupported operand types for `*`: str ('a') and str ('b')
+   ╭─[ err_str_times_str.vl:1:7 ]
+   │
+ 1 │ print('a' * 'b')
+   │       ────┬────  
+   │           ╰────── wrong operand type
+───╯
+  help: to build text from other values, use interpolation: '{a}{b}' (or convert with str())
+stack trace (most recent call first):
+  0: <main> at err_str_times_str.vl:1:7

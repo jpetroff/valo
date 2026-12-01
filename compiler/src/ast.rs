@@ -735,6 +735,17 @@ pub enum ExprKind {
         /// Operand.
         operand: Box<Expr>,
     },
+    /// Text operator `s \ p` (S34); only before desugaring.
+    Text {
+        /// Operator.
+        op: TextOp,
+        /// Span of the operator.
+        op_span: Span,
+        /// Left operand.
+        lhs: Box<Expr>,
+        /// Right operand.
+        rhs: Box<Expr>,
+    },
     /// Infix operator.
     Binary {
         /// Operator.
@@ -834,6 +845,37 @@ pub enum BinOp {
     Pow,
 }
 
+/// Text operators (S34). `desugar.rs` makes them calls of built-ins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextOp {
+    /// `\\`
+    Split,
+    /// `\\*`
+    Join,
+    /// `\\?`
+    Found,
+    /// `\\??`
+    FindAll,
+    /// `\\-`
+    Remove,
+    /// `\\/`
+    Replace,
+}
+
+impl TextOp {
+    /// Source spelling.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TextOp::Split => "\\",
+            TextOp::Join => "\\*",
+            TextOp::Found => "\\?",
+            TextOp::FindAll => "\\??",
+            TextOp::Remove => "\\-",
+            TextOp::Replace => "\\/",
+        }
+    }
+}
+
 impl BinOp {
     /// Source spelling.
     pub fn as_str(self) -> &'static str {
@@ -872,6 +914,7 @@ impl Expr {
             ExprKind::Binary { lhs: a, rhs: b, .. }
             | ExprKind::Logic { lhs: a, rhs: b, .. }
             | ExprKind::Pipe { lhs: a, rhs: b, .. }
+            | ExprKind::Text { lhs: a, rhs: b, .. }
             | ExprKind::Index { base: a, index: b }
             | ExprKind::In {
                 item: a, coll: b, ..
@@ -987,6 +1030,7 @@ impl fmt::Display for Expr {
                 f.write_str(")")
             }
             ExprKind::Pipe { lhs, rhs, .. } => write!(f, "(|> {lhs} {rhs})"),
+            ExprKind::Text { op, lhs, rhs, .. } => write!(f, "({} {lhs} {rhs})", op.as_str()),
             ExprKind::Str(text) => f.write_str(&quote(text)),
             ExprKind::None => f.write_str("none"),
             ExprKind::Try(e) => write!(f, "(? {e})"),

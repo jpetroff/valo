@@ -1,0 +1,9 @@
+error[E0101]: `\` cannot be defined here
+   ╭─[ redefine.vl:2:8 ]
+   │
+ 2 │     fn \(p: str) -> str = p
+   │        ┬  
+   │        ╰── expected a name
+   │ 
+   │ Help: the text operators work on str and list only
+───╯
