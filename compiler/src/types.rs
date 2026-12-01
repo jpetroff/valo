@@ -238,6 +238,7 @@ pub fn binary_type(op: BinOp, a: &Type, b: &Type) -> Option<Type> {
 /// The type of `base[index]`, if it is clear.
 pub fn index_type(base: &Type, index: &Expr, table: &[TypeDesc]) -> Option<Type> {
     match unwrapped(base, table) {
+        Type::Str => Some(Type::Str),
         Type::List(t) | Type::Dict(_, t) => Some(*t),
         Type::Tuple(ts) => match index.kind {
             ExprKind::Int(i) => ts.get(usize::try_from(i).ok()?).cloned(),

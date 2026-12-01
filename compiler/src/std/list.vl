@@ -28,3 +28,7 @@ pub def list[T]
 
     ## The elements, which must be strs, in which `p` is found: `xs \?? p`.
     fn find_all(p: str | regex) -> list[str]
+
+    ## The elements from index `a` up to `b` (exclusive); `none` is an open end:
+    ## `xs[a:b]`.
+    fn slice(a: int | none, b: int | none) -> list[T]

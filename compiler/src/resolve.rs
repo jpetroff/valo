@@ -118,9 +118,9 @@ use std::fmt::Write as _;
 use std::ops::Range;
 use std::rc::Rc;
 
-use valo_vm::builtins::{NATIVES, native_method, native_methods};
+use valo_vm::builtins::{NATIVES, native_id, native_method, native_methods};
 pub use valo_vm::chunk::TypeId;
-use valo_vm::chunk::{FnSig, RecordType, Type, TypeBody, TypeDesc};
+use valo_vm::chunk::{FnSig, NativeId, RecordType, Type, TypeBody, TypeDesc};
 use valo_vm::signature::fn_fits;
 use valo_vm::suggest::suggest;
 use valo_vm::value::Value;
@@ -130,6 +130,7 @@ use crate::ast::{
     Lambda, LambdaOrigin, Match, NodeId, Param, Path, Pattern, PatternKind, SELF, StrPart, TypeDef,
     TypeExpr, TypeKind,
 };
+use crate::desugar::SLICE;
 use crate::diagnostic::Diagnostic;
 use crate::headers;
 use crate::modules::{Module, Target, native_modules};
@@ -2085,6 +2086,10 @@ impl Resolver {
                 Item::Expr(x) => self.type_of(x)?.clone(),
                 _ => return None,
             },
+            // A slice (S34).
+            ExprKind::Call { callee, args, .. } if is_slice(callee) => {
+                slice_type(self.type_of(args.first()?.value()?)?, table)?
+            }
             ExprKind::Call { callee, .. } => {
                 let sig = match callee.kind {
                     ExprKind::Builtin(i) => self.out.sig(Res::Global(GlobalId(u32::from(i)))),
@@ -2524,7 +2529,10 @@ impl Resolver {
             }
             ExprKind::Builtin(_) => {}
             ExprKind::Pipe { .. } => unreachable!("pipes are removed by desugar.rs"),
-            ExprKind::In { .. } | ExprKind::Text { .. } | ExprKind::Comprehension { .. } => {
+            ExprKind::In { .. }
+            | ExprKind::Text { .. }
+            | ExprKind::Slice { .. }
+            | ExprKind::Comprehension { .. } => {
                 unreachable!("removed by desugar.rs")
             }
         }
@@ -4137,6 +4145,19 @@ fn not_exported(
             "`{shown}` exports nothing (`pub fn`, `pub def`, `pub let`)"
         )),
         None => d.help(format!("`{shown}` has: {}", names.join(", "))),
+    }
+}
+
+/// Whether a callee is the native behind `x[a:b]`.
+fn is_slice(callee: &Expr) -> bool {
+    matches!(callee.kind, ExprKind::Builtin(i) if native_id(SLICE) == Some(NativeId(i)))
+}
+
+/// The type of a slice of a `base`.
+fn slice_type(base: &Type, table: &[TypeDesc]) -> Option<Type> {
+    match unwrapped(base, table) {
+        t @ (Type::Str | Type::List(_)) => Some(t),
+        _ => None,
     }
 }
 

@@ -6,13 +6,13 @@ function <main> arity=0 regs=5 consts=3 protos=0   ; t.vl:1:1
   0000  [1:17]  LOADK     1 0      ; 'port'
   0001  [1:25]  LOADI     2 22
   0002  [1:16]  NEWDICT   0 1 1
-  0003  [1:5]   SETGLOBAL 0 68     ; cfg
-  0004  [2:1]   GETGLOBAL 0 68     ; cfg
+  0003  [1:5]   SETGLOBAL 0 70     ; cfg
+  0004  [2:1]   GETGLOBAL 0 70     ; cfg
   0005  [2:1]   GETFIELD  0 0      ; 'port'
   0006  [2:1]   TRY       0 0 1
   0007  [3:2]   LOADI     1 1
   0008  [3:5]   NEWDICT   2 3 0
-  0009  [3:9]   GETGLOBAL 3 68     ; cfg
+  0009  [3:9]   GETGLOBAL 3 70     ; cfg
   0010  [3:13]  LOADK     4 1      ; 'a'
   0011  [3:9]   INDEX     3 3 4
   0012  [3:9]   GETFIELD  3 2      ; 'b'

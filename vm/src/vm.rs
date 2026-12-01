@@ -1461,11 +1461,18 @@ pub fn dict_key(v: Value) -> Result<Key, RuntimeError> {
     Key::new(v).map_err(|v| RuntimeError::bad_key(&v))
 }
 
-/// `xs[i]` (M8): a list or tuple and an int index in `0..len` (no negative
+/// `xs[i]` (M8): a list, tuple or str and an int index in `0..len` (no negative
 /// indexing in the MVP), or a dict and a key (C0). Out of range or missing →
 /// R0401 (`RuntimeError::access`, so the CLI can name the access path).
 pub fn index(b: &Value, c: &Value) -> Result<Value, RuntimeError> {
     let items: &[Value] = match b.unwrapped() {
+        // A character (S34).
+        Value::Str(s) => {
+            let Value::Int(i) = c else {
+                return Err(RuntimeError::index_type(b.unwrapped(), c));
+            };
+            return text::char_at(s, *i);
+        }
         Value::List(xs) => xs,
         Value::Tuple(xs) => xs,
         Value::Dict(d) => {

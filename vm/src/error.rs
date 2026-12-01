@@ -551,6 +551,15 @@ impl RuntimeError {
         }
     }
 
+    /// R0201 `v[a:b]` on a value that cannot be cut.
+    pub fn not_sliceable(v: &Value) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::TypeMismatch,
+            format!("cannot slice {}", v.describe()),
+        )
+        .help("only a str or a list has slices")
+    }
+
     /// R0202 calling a value that is not a function.
     pub fn not_callable(v: &Value) -> RuntimeError {
         RuntimeError::new(

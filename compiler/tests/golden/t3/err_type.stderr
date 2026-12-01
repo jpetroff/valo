@@ -1,0 +1,10 @@
+error[R0201]: cannot slice tuple ((1, 2))
+   ╭─[ err_type.vl:1:7 ]
+   │
+ 1 │ print((1, 2)[0:1])
+   │       ─────┬─────  
+   │            ╰─────── wrong operand type
+───╯
+  help: only a str or a list has slices
+stack trace (most recent call first):
+  0: <main> at err_type.vl:1:7

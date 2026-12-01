@@ -737,6 +737,16 @@ pub enum ExprKind {
         /// Operand.
         operand: Box<Expr>,
     },
+    /// `x[a:b]` (S34), where `a` and `b` may be left out; only before
+    /// desugaring.
+    Slice {
+        /// What is cut.
+        base: Box<Expr>,
+        /// Where the slice starts.
+        from: Option<Box<Expr>>,
+        /// Where it ends (exclusive).
+        to: Option<Box<Expr>>,
+    },
     /// Text operator `s \ p` (S34); only before desugaring.
     Text {
         /// Operator.
@@ -925,6 +935,10 @@ impl Expr {
                 f(a);
                 f(b);
             }
+            ExprKind::Slice { base, from, to } => {
+                f(base);
+                from.iter().chain(to).for_each(|b| f(b));
+            }
             ExprKind::Compare { first, rest } => {
                 f(first);
                 rest.iter().for_each(|l| f(&l.rhs));
@@ -1111,6 +1125,16 @@ impl fmt::Display for Expr {
                 f.write_str(")")
             }
             ExprKind::Index { base, index } => write!(f, "(index {base} {index})"),
+            ExprKind::Slice { base, from, to } => {
+                write!(f, "(slice {base}")?;
+                for bound in [from, to] {
+                    match bound {
+                        Some(b) => write!(f, " {b}")?,
+                        None => f.write_str(" -")?,
+                    }
+                }
+                f.write_str(")")
+            }
             ExprKind::In {
                 item,
                 coll,

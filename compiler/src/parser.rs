@@ -1979,106 +1979,16 @@ impl Parser<'_> {
             if l_bp < min_bp {
                 break;
             }
-            if let Infix::Compare = op {
-                lhs = self.compare_chain(lhs)?;
-                continue;
-            }
-            if let Infix::Try = op {
-                let q = self.bump();
-                lhs = Expr {
-                    id: self.id(),
-                    span: lhs.span.to(q.span),
-                    kind: ExprKind::Try(Box::new(lhs)),
-                };
-                continue;
-            }
-            if let Infix::Index = op {
-                let open = self.bump();
-                let index = self.expr(0)?;
-                let close =
-                    self.close_bracket(open.span, &TokenKind::RBracket, "`]`", "the index")?;
-                lhs = Expr {
-                    id: self.id(),
-                    span: lhs.span.to(close),
-                    kind: ExprKind::Index {
-                        base: Box::new(lhs),
-                        index: Box::new(index),
-                    },
-                };
-                continue;
-            }
-            if let Infix::Field = op {
-                self.bump();
-                let (name, name_span) = self.field_name()?;
-                lhs = Expr {
-                    id: self.id(),
-                    span: lhs.span.to(name_span),
-                    kind: ExprKind::Field {
-                        base: Box::new(lhs),
-                        name,
-                        name_span,
-                    },
-                };
-                continue;
-            }
-            if let Infix::Method = op {
-                let arrow = self.bump().span;
-                let (name, name_span) = self.method_name(arrow)?;
-                let open = self.bump();
-                let (args, close) = self.call_args(open.span)?;
-                lhs = Expr {
-                    id: self.id(),
-                    span: lhs.span.to(close),
-                    kind: ExprKind::MethodCall {
-                        recv: Box::new(lhs),
-                        name,
-                        name_span,
-                        args,
-                        piped: None,
-                    },
-                };
-                continue;
-            }
-            if let Infix::In(negated) = op {
-                let first = self.bump();
-                let op_span = if negated {
-                    first.span.to(self.bump().span)
-                } else {
-                    first.span
-                };
-                let rhs = self.expr(r_bp)?;
-                self.no_chain_after(op_span, "in")?;
-                lhs = Expr {
-                    id: self.id(),
-                    span: lhs.span.to(rhs.span),
-                    kind: ExprKind::In {
-                        op_span,
-                        item: Box::new(lhs),
-                        coll: Box::new(rhs),
-                        negated,
-                    },
-                };
-                continue;
-            }
-            if let Infix::Call = op {
-                let open = self.bump();
-                let (args, close) = self.call_args(open.span)?;
-                lhs = Expr {
-                    id: self.id(),
-                    span: lhs.span.to(close),
-                    kind: ExprKind::Call {
-                        callee: Box::new(lhs),
-                        args,
-                        piped: None,
-                    },
-                };
+            if !matches!(
+                op,
+                Infix::Arith(_) | Infix::Logic(_) | Infix::Text(_) | Infix::Pipe
+            ) {
+                lhs = self.postfix(op, lhs, r_bp)?;
                 continue;
             }
             self.bump();
-            if let Infix::Text(_) = op
-                && self.peek().kind == TokenKind::Newline
-            {
-                return Err(self.error(backslash_at_end(t.span)));
+            if let Infix::Text(_) = op {
+                self.text_operand_follows(t.span)?;
             }
             let literal = self.peek().kind == TokenKind::StrStart;
             let rhs = self.expr(r_bp)?;
@@ -2131,6 +2041,91 @@ impl Parser<'_> {
             };
         }
         Ok(lhs)
+    }
+
+    /// `lhs` with what starts at the current token: a postfix form, `in`, or a
+    /// chain of comparisons.
+    // Apart from `expr_inner`, whose frame must stay small (200 levels).
+    #[inline(never)]
+    fn postfix(&mut self, op: Infix, lhs: Expr, r_bp: u8) -> PResult<Expr> {
+        if let Infix::Compare = op {
+            return self.compare_chain(lhs);
+        }
+        if let Infix::Try = op {
+            let q = self.bump();
+            return Ok(Expr {
+                id: self.id(),
+                span: lhs.span.to(q.span),
+                kind: ExprKind::Try(Box::new(lhs)),
+            });
+        }
+        if let Infix::Index = op {
+            return self.index_rest(lhs);
+        }
+        if let Infix::Field = op {
+            self.bump();
+            let (name, name_span) = self.field_name()?;
+            return Ok(Expr {
+                id: self.id(),
+                span: lhs.span.to(name_span),
+                kind: ExprKind::Field {
+                    base: Box::new(lhs),
+                    name,
+                    name_span,
+                },
+            });
+        }
+        if let Infix::Method = op {
+            let arrow = self.bump().span;
+            let (name, name_span) = self.method_name(arrow)?;
+            let open = self.bump();
+            let (args, close) = self.call_args(open.span)?;
+            return Ok(Expr {
+                id: self.id(),
+                span: lhs.span.to(close),
+                kind: ExprKind::MethodCall {
+                    recv: Box::new(lhs),
+                    name,
+                    name_span,
+                    args,
+                    piped: None,
+                },
+            });
+        }
+        if let Infix::In(negated) = op {
+            let first = self.bump();
+            let op_span = if negated {
+                first.span.to(self.bump().span)
+            } else {
+                first.span
+            };
+            let rhs = self.expr(r_bp)?;
+            self.no_chain_after(op_span, "in")?;
+            return Ok(Expr {
+                id: self.id(),
+                span: lhs.span.to(rhs.span),
+                kind: ExprKind::In {
+                    op_span,
+                    item: Box::new(lhs),
+                    coll: Box::new(rhs),
+                    negated,
+                },
+            });
+        }
+        if let Infix::Call = op {
+            let open = self.bump();
+            let (args, close) = self.call_args(open.span)?;
+            return Ok(Expr {
+                id: self.id(),
+                span: lhs.span.to(close),
+                kind: ExprKind::Call {
+                    callee: Box::new(lhs),
+                    args,
+                    piped: None,
+                },
+            });
+        }
+        unreachable!("the caller handles binary operators")
     }
 
     /// Arguments after `(` (already consumed; its span is `open`):
@@ -2242,6 +2237,57 @@ impl Parser<'_> {
         })
     }
 
+    /// `[i]` or `[from:to]` after `base` (the current token is `[`).
+    // Not inlined: the frame of `expr_inner` must stay small (200 levels).
+    #[inline(never)]
+    fn index_rest(&mut self, base: Expr) -> PResult<Expr> {
+        let open = self.bump().span;
+        let from = match self.peek().kind {
+            TokenKind::Colon => None,
+            _ => Some(self.expr(0)?),
+        };
+        let index = match from {
+            Some(index) if self.peek().kind != TokenKind::Colon => index,
+            from => return self.slice_rest(open, base, from),
+        };
+        let close = self.close_bracket(open, &TokenKind::RBracket, "`]`", "the index")?;
+        Ok(Expr {
+            id: self.id(),
+            span: base.span.to(close),
+            kind: ExprKind::Index {
+                base: Box::new(base),
+                index: Box::new(index),
+            },
+        })
+    }
+
+    /// The rest of `base[from:to]` (S34), from the `:` on.
+    fn slice_rest(&mut self, open: Span, base: Expr, from: Option<Expr>) -> PResult<Expr> {
+        self.bump();
+        let to = match self.peek().kind {
+            TokenKind::RBracket => None,
+            _ => Some(self.expr(0)?),
+        };
+        if let TokenKind::Colon | TokenKind::ColonColon = self.peek().kind {
+            let at = self.peek().span;
+            return Err(self.error(
+                Diagnostic::new("E0101", "a slice has no step", at)
+                    .label("expected `]` here")
+                    .help("write `x[from:to]`"),
+            ));
+        }
+        let close = self.close_bracket(open, &TokenKind::RBracket, "`]`", "the slice")?;
+        Ok(Expr {
+            id: self.id(),
+            span: base.span.to(close),
+            kind: ExprKind::Slice {
+                base: Box::new(base),
+                from: from.map(Box::new),
+                to: to.map(Box::new),
+            },
+        })
+    }
+
     /// `in` or `\?`, if the next token starts such a test.
     fn membership_ahead(&self) -> Option<&'static str> {
         match self.peek().kind {
@@ -2266,11 +2312,21 @@ impl Parser<'_> {
         Ok(())
     }
 
+    /// E0101 if a text operator (at `op_span`) ends the line.
+    #[inline(never)]
+    fn text_operand_follows(&mut self, op_span: Span) -> PResult<()> {
+        match self.peek().kind {
+            TokenKind::Newline => Err(self.error(backslash_at_end(op_span))),
+            _ => Ok(()),
+        }
+    }
+
     /// E0101 for `s \ ','[0]`: it would index the literal, not the list.
     /// `rhs` starts with a string literal.
+    #[inline(never)]
     fn no_literal_index(&mut self, op: TextOp, rhs: &Expr) {
         let mut e = rhs;
-        while let ExprKind::Index { base, .. } = &e.kind {
+        while let ExprKind::Index { base, .. } | ExprKind::Slice { base, .. } = &e.kind {
             e = base;
         }
         if e.id == rhs.id || !matches!(e.kind, ExprKind::Str(_) | ExprKind::Interp(_)) {

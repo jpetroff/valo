@@ -64,7 +64,7 @@ error[E0703]: list[int] has no method `keys`
     │     ──┬─  
     │       ╰─── unknown method
     │ 
-    │ Help: the methods are: contains, append, reverse, join, len, get, matches, find_all
+    │ Help: the methods are: contains, append, reverse, join, len, get, matches, find_all, slice
 ────╯
 error[E0404]: parameter sep of list->join: expected str | list[str], got int
     ╭─[ method_errors.vl:11:10 ]

@@ -54,3 +54,7 @@ pub def str
 
     ## Whether the text ends with `x`.
     fn ends_with(x: str) -> bool
+
+    ## The characters from index `a` up to `b` (exclusive); `none` is an open
+    ## end: `s[a:b]`.
+    fn slice(a: int | none, b: int | none) -> str

@@ -589,6 +589,19 @@ pub static NATIVES: &[NativeDef] = &[
         effect: false,
         f: text::captures,
     },
+    // ---- T3: slices ----
+    NativeDef {
+        name: "list->slice",
+        params: &[req("self"), req("a"), req("b")],
+        effect: false,
+        f: text::slice,
+    },
+    NativeDef {
+        name: "str->slice",
+        params: &[req("self"), req("a"), req("b")],
+        effect: false,
+        f: text::slice,
+    },
 ];
 
 /// The result of a type test `int::is(x)`.

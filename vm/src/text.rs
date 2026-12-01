@@ -10,6 +10,7 @@
 //! | `s \?? p`| [`find_all`]                        | `s->find_all(p)`         |
 //! | `s \- p` | [`remove`]                          | `s->remove(p)`           |
 //! | `s \/ r` | [`rewrite`]                         | `s->rewrite(r)`          |
+//! | `s[a:b]` | [`slice`] (`s[i]`: [`char_at`], called by `vm::index`) | `s->slice(a, b)` |
 //! | `s * n`  | [`repeat_str`], [`repeat_list`] (called by `vm::arith`) | — |
 //!
 //! The compiler turns an operator into a call of the native by id
@@ -446,6 +447,57 @@ fn replace_keys(vm: &mut Vm<'_>, s: &str, rules: &Dict) -> Native {
     Ok(Value::Str(out.into()))
 }
 
+/// `s[i]`: one character, as a str. Takes time in proportion to `i`, unless
+/// `s` is ASCII.
+pub fn char_at(s: &str, i: i64) -> Native {
+    let at = usize::try_from(i).ok();
+    let found = match s.is_ascii() {
+        true => at.and_then(|i| s.get(i..i.checked_add(1)?)),
+        false => at.and_then(|i| {
+            let (start, c) = s.char_indices().nth(i)?;
+            Some(&s[start..start + c.len_utf8()])
+        }),
+    };
+    match found {
+        Some(c) => Ok(Value::Str(c.into())),
+        None => Err(RuntimeError::index_out_of_range(i, s.chars().count())),
+    }
+}
+
+/// `x[a:b]`: the part of a list or str from `a` up to `b` (exclusive). `none`
+/// is an open end; a bound after the end is the end.
+pub fn slice(_vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
+    let len = match args[0].unwrapped() {
+        Value::List(xs) => xs.len(),
+        Value::Str(s) if s.is_ascii() => s.len(),
+        Value::Str(s) => s.chars().count(),
+        _ => return Err(RuntimeError::not_sliceable(&args[0])),
+    };
+    let bound = |v: &Value, open: usize| match v {
+        Value::None => Ok(open),
+        Value::Int(i) => match usize::try_from(*i) {
+            Ok(i) => Ok(i.min(len)),
+            Err(_) => Err(RuntimeError::index_out_of_range(*i, len)),
+        },
+        other => Err(RuntimeError::index_type(args[0].unwrapped(), other)),
+    };
+    let from = bound(&args[1], 0)?;
+    let to = bound(&args[2], len)?.max(from);
+    Ok(match args[0].unwrapped() {
+        Value::List(xs) => Value::List(Rc::new(xs[from..to].to_vec())),
+        Value::Str(s) if s.len() == len => Value::Str(s[from..to].into()),
+        Value::Str(s) => Value::Str(char_slice(s, from, to).into()),
+        _ => return Err(RuntimeError::not_sliceable(&args[0])),
+    })
+}
+
+/// The characters `from..to` of `s` (`from <= to`, within `s`).
+fn char_slice(s: &str, from: usize, to: usize) -> &str {
+    let byte = |s: &str, n: usize| s.char_indices().nth(n).map_or(s.len(), |(i, _)| i);
+    let rest = &s[byte(s, from)..];
+    &rest[..byte(rest, to - from)]
+}
+
 /// `s * n`: `n` times `s` (empty if `n <= 0`).
 pub fn repeat_str(s: &str, n: i64) -> Native {
     let n = usize::try_from(n).unwrap_or(0);
@@ -528,4 +580,34 @@ pub fn captures(_vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
     let group =
         |m: Option<regex::Match<'_>>| m.map_or(Value::None, |m| Value::Str(m.as_str().into()));
     Ok(Value::List(Rc::new(c.iter().map(group).collect())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        // A str is cut by characters, whatever their length in bytes.
+        #[test]
+        fn slices_like_a_list_of_chars(s in "\\PC{0,20}", a in 0usize..25, n in 0usize..25) {
+            let chars: Vec<char> = s.chars().collect();
+            let from = a.min(chars.len());
+            let to = (a + n).min(chars.len());
+            let want: String = chars[from..to].iter().collect();
+            prop_assert_eq!(char_slice(&s, from, to), want);
+            let one = char_at(&s, a as i64).ok();
+            prop_assert_eq!(one, chars.get(a).map(|c| Value::Str(c.to_string().into())));
+        }
+
+        // The pieces of a text make up the text.
+        #[test]
+        fn chunks_are_complete(s in "\\PC{0,20}", n in 1usize..8) {
+            let Value::List(xs) = chunks(&s, n) else { panic!("a list") };
+            let texts: Vec<&Rc<str>> = xs.iter().filter_map(str_of).collect();
+            prop_assert_eq!(texts.iter().map(|t| &***t).collect::<String>(), s);
+            let full = texts.len().saturating_sub(1);
+            prop_assert!(texts[..full].iter().all(|t| t.chars().count() == n));
+        }
+    }
 }

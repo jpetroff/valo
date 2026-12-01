@@ -1,0 +1,7 @@
+error[E0103]: unclosed `[`
+   ╭─[ err_unclosed.vl:1:13 ]
+   │
+ 1 │ print([1, 2][0:1
+   │             ┬  
+   │             ╰── opened here, never closed
+───╯
