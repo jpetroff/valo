@@ -1,0 +1,10 @@
+error[R0201]: unsupported operand types for `\??`: str ('a') and int (1)
+   ╭─[ err_find_all_type.vl:1:7 ]
+   │
+ 1 │ print('a' \?? 1)
+   │       ────┬────  
+   │           ╰────── wrong operand type
+───╯
+  help: the left side is a str or a list of strs, the right side a str or regex
+stack trace (most recent call first):
+  0: <main> at err_find_all_type.vl:1:7

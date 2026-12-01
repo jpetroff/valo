@@ -1,0 +1,9 @@
+error[R0401]: s[2]: index out of range (len 2)
+   ╭─[ err_range.vl:2:7 ]
+   │
+ 2 │ print(s[2])
+   │       ──┬─  
+   │         ╰─── out of range
+───╯
+stack trace (most recent call first):
+  0: <main> at err_range.vl:2:7

@@ -1,0 +1,9 @@
+error[E0101]: expected `]` after the index, found `::`
+   ╭─[ err_step2.vl:1:18 ]
+   │
+ 1 │ print([1, 2, 3][0::1])
+   │                ┬ ─┬  
+   │                ╰───── to close this `[`
+   │                   │  
+   │                   ╰── expected `]` here
+───╯

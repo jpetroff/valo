@@ -1,0 +1,19 @@
+fn f(line: str) -> str
+    match line:
+        re'(?<pct>\d+)% (?<mnt>\S+)$' ~> '{mnt}: {int::parse(pct)}'
+        re'^#' ~> 'comment'
+        re'(?i)error' ~> 'error'
+        re'(?<a>x)|(?<b>y)' ~> '{a} {b}'
+        re'^z(?<n>\d)?$' ~> '{or_else(n, 'none')}'
+        _ ~> '-'
+print(f('disk 91% /home'))
+print(f('# 5% x y'))
+print(f('An ERROR'))
+print(f('x'))
+print(f('y'))
+print(f('z'))
+print(f('z7'))
+print(f('q'))
+match 'a':
+    re'(?<c>.)' ~> print(c->upper())
+    _ ~> print('no')

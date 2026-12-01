@@ -1,0 +1,65 @@
+fn route(line: str) -> str
+    match line:
+        'GET {path} HTTP/{v: float}' ~> 'get {path} v{v + 0.5}'
+        'POST {path}?{query}' if query != '' ~> 'post {path} with {query}'
+        'POST {path}' ~> 'post {path}'
+        '{n: int} items' ~> 'count {n + 1}'
+        '({_})' ~> 'brackets'
+        'exact' ~> 'literal'
+        '' ~> 'empty'
+        _ ~> 'other'
+print(route('GET /a b HTTP/1.1'))
+print(route('GET /x HTTP/one'))
+print(route('POST /f?a=1'))
+print(route('POST /f?'))
+print(route('POST /f'))
+print(route('41 items'))
+print(route('x items'))
+print(route('(anything)'))
+print(route('()'))
+print(route('('))
+print(route('exact'))
+print(route(''))
+# The start and end are fixed first; then each hole takes the least.
+match 'b-x-x':
+    '{a}-x' ~> print(a)
+    _ ~> print('no')
+match 'root/parent/sub':
+    '{a}/{b}' ~> print([a, b])
+    _ ~> print('no')
+match 'aXbXcXd':
+    '{a}X{b}X{c}' ~> print([a, b, c])
+    _ ~> print('no')
+match 'aba':
+    'ab{x}ba' ~> print('overlap {x}')
+    _ ~> print('no overlap')
+match 'é→ü':
+    '{a}→{b}' ~> print(b + a)
+    _ ~> print('no')
+# A name in a hole is new; an outer one is not compared.
+let path = 'outer'
+match 'get inner':
+    'get {path}' ~> print(path)
+    _ ~> print('no')
+print(path)
+# Anything but a str is no match.
+fn kind(x: any) -> str
+    | '{a}={b}' ~> 'pair {a} {b}'
+    | 5 ~> 'five'
+    | _ ~> 'other'
+print(kind('k=v') + ', ' + kind(5) + ', ' + kind([1]))
+fn two(a: any, b: any) -> str
+    | 'x{n: int}', 'y{m: int}' ~> str(n * m)
+    | ok('a{rest}'), _ ~> rest
+    | _, _ ~> '-'
+print(two('x6', 'y7') + two(ok('abc'), 0) + two('x', 'y'))
+let fs = match 'a-b':
+    '{l}-{r}' ~> [() => l, () => r]
+    _ ~> []
+print(map(fs, f => f()))
+match 'a-b':
+    '{l: str}-{r}' ~> print(l->upper() + r->upper())
+    _ ~> print('no')
+match '\{x\}':
+    '\{{inner}\}' ~> print(inner)
+    _ ~> print('no')

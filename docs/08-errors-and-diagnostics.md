@@ -21,7 +21,7 @@ it. Codes never change once a golden test uses them.
 
 | Range | Stage | Codes in use (M10) |
 |-------|-------|-------------------|
-| E00xx | lexer | E0001 unexpected character · E0002 int literal out of range · E0003 bad dedent · E0004 unterminated string · E0005 invalid escape · E0006 tab in indentation · E0007 unterminated interpolation · E0008 empty interpolation `{}` · E0009 not supported yet · E0010 malformed number |
+| E00xx | lexer | E0001 unexpected character · E0002 int literal out of range · E0003 bad dedent · E0004 unterminated string · E0005 invalid escape · E0006 tab in indentation · E0007 unterminated interpolation · E0008 empty interpolation `{}` · E0009 not supported yet · E0010 malformed number · E0011 invalid regex · E0012 malformed format spec |
 | E01xx | parser | E0101 unexpected token · E0102 `if` without `else` · E0103 unclosed `(` · E0104 block ends with a `let`/`fn` · E0105 nested too deeply |
 | E02xx | resolve | E0201 undefined name (+ did-you-mean) · E0203 top-level name used before its definition · E0204 a local fn uses a later local fn (local mutual recursion) · E0205 wrong number of arguments to a known fn · E0206 `_` used as a value · E0207 defined twice (fn, parameter, type variable) · E0208 `?` inside a comprehension |
 | E03xx | codegen | E0301 too many registers / constants / captured variables |
@@ -29,10 +29,10 @@ it. Codes never change once a golden test uses them.
 | E042x | arguments | E0421 defaulted parameter passed by position · E0422 keyword arguments to a callee unknown at compile time · E0423 required parameter after a defaulted one · E0424 unknown keyword (+ did-you-mean), or a required parameter passed by name · E0425 keyword given twice |
 | E05xx | modules | E0501 module not found · E0502 import cycle · E0503 name not found in a module or type (+ did-you-mean), or private · E0504 import collision · E0505 module used as a value · E0506 statement in an imported file · E0507 unknown module or type before `::` |
 | E06xx | overloads | E0601 members differ in their parameters · E0602 ambiguous or duplicate members · E0603 `overload` without a first member, or not at the top level |
-| E06xx | match | E0604 arm that can never be reached · E0605 wrong number of patterns |
+| E06xx | match | E0604 arm that can never be reached · E0605 wrong number of patterns · E0606 malformed text pattern |
 | E07xx | types | E0701 type that contains itself without end · E0702 `self` declared, or outside of a method · E0703 unknown method or field of a known type · E0704 wrong arguments of a constructor, or a constructor used as a value |
 | E08xx | recursion | E0801 own call in a `@tail` fn that is no tail call · E0802 such a call that does not name every accumulator · E0803 unknown, repeated or misplaced decorator · E0804 malformed `@acc` |
-| R01xx | arithmetic | R0101 integer overflow · R0102 division/modulo by zero · R0103 float → int out of range · R0104 negative exponent |
+| R01xx | arithmetic | R0101 integer overflow · R0102 division/modulo by zero · R0103 float → int out of range · R0104 negative exponent · R0105 repetition too large |
 | R02xx | types | R0201 operand type mismatch (incl. int/float mixing, str + int) · R0202 not callable · R0203 condition not a bool · R0204 value does not match its annotation (M10) · R0205 values cannot be ordered / functions compared · R0206 wrong argument type to a built-in, or a value that cannot be a dict key · R0207 wrong number of arguments (callee unknown at compile time) · R0208 `?` on a value that is not a result (incl. `none`) · R0209 no overload accepts the arguments (lists the candidates) · R0210 no arm of a `match`, or clause of a fn, fits · R0211 no such method |
 | R03xx | resources | R0301 stack overflow (more than 200 000 nested calls, or 200 built-ins such as `map` calling back into each other) · R0302 global read before it was set (a fn body may refer to a later top-level `let`) |
 | R04xx | data | R0401 index out of range, missing dict key or record field (+ did-you-mean) · R0402 `unwrap` of `none` · R0403 `unwrap` of an `err` |

@@ -1,0 +1,9 @@
+error[R0206]: json::encode() expects a JSON value, got regex (re'a')
+   ╭─[ err_json.vl:2:7 ]
+   │
+ 2 │ print(json::encode(re'a'))
+   │       ─────────┬─────────  
+   │                ╰─────────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at err_json.vl:2:7

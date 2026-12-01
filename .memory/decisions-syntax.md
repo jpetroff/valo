@@ -219,9 +219,9 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 - Process pipe: `c1 | c2` combines cmd values into a pipeline cmd; `|` in EXPRESSIONS is defined only for `cmd` (type syntax `|` unaffected). Pipeline fails if any stage fails (pipefail by default).
 - Lexer: backtick literal token with argv segments + interpolation segments (reuses S12 interpolation machinery).
 
-### S24 Regex — DECIDED (`re'...'`)
+### S24 Regex — DECIDED (`re'...'`); IMPLEMENTED (T2, T4; see S34)
 - `re'...'`: raw (no escape processing, like `r''`), validated and compiled at compile time; invalid regex = compile error with span. Flags inline: `re'(?i)error'`. PROVISIONAL engine: `regex` crate syntax (no backreferences/lookaround; `fancy-regex` later if needed).
-- `s =~ r` → bool (unanchored search, Perl semantics; anchor with `^ $`). PROVISIONAL `!~` negation.
+- (SUPERSEDED by S34: `s \? r`.) `s =~ r` → bool (unanchored search, Perl semantics; anchor with `^ $`). PROVISIONAL `!~` negation.
 - In `match`, a regex is a pattern: matches if found; named groups bind as variables of type `str` (optional groups → `str | none`). Arm order matters as usual.
 - Functions (prelude or `text` module, provisional names): `find(s, r) -> match_ | none`, `find_all(s, r) -> list[str]`, `captures(s, r) -> dict[str, str] | none`, `replace(s, r, repl)`, `split(s, r)`.
 - PROVISIONAL: no interpolation inside `re'...'` in v1 (avoid regex injection); build dynamic regexes with `regex(str) -> regex ! error`.
@@ -391,6 +391,44 @@ Every line is **U** (chosen by the user). Everything not listed here, including 
 5. A waiting `with` that is the last expression of an arm runs beside its parent; anywhere else the code waits. By position, no keyword.
 6. There is a way to mark a function as cached. Rendering runs on every change cycle and is never cached.
 7. No `@ref` (hidden references).
+
+## Round 11 — 2026-12-01 (milestones in `plan-stage-5.md`)
+
+### S34 Text operators, slices, text patterns, format specs — DECIDED; IMPLEMENTED (T1–T5)
+Marks: **U** = chosen by the user, **D** = agent default, approved with the plan (2026-12-01) but not chosen one by one.
+Supersedes `=~` / `!~` of S24. `?` stays postfix only: `x??`, `x?(1)`, `x? [0]`, `x ? - 1` are valid programs.
+
+| Form | Meaning | Operands | Result |
+|---|---|---|---|
+| `s \ p` (U) | split | `str` by `str`, `regex`, or `int` = chunks of n characters, last may be shorter (D) | `list[str]` |
+| `xs \* p` (U) | join; a list of separators cycles **between** elements, so `xs \* p` ≡ `xs \* [p]` | `list[str]` by `str` or non-empty `list[str]` | `str` |
+| `a \? p` (U) | found anywhere? | `str` or `list[str]` by `str` or `regex` | `bool` |
+| `a \?? p` (U) | all matches of a str; all **matching elements** of a list (D) | same | `list[str]` |
+| `s \- p` (U) | remove all | `str` by `str` or `regex` | `str` |
+| `s \/ (p, r)`, `s \/ {k: v}` (U) | replace all; a dict replaces all keys in one pass, longest key first (D) | `r`: `str`, or `str -> str` called with the match | `str` |
+| `s * n`, `xs * n` (U) | repeat; `n <= 0` is empty (Raku), so `' ' * (w - len(s))` pads | `str` or `list` by `int`; `n * s` is R0201 with a help | same type |
+
+- Precedence (U): `\ \* \?? \- \/` and `*` are 20/21, left. `\?` (D) is 8/9 like `in` and does not chain, so `not s \? p` is `not (s \? p)`.
+- `\?` on a list is elementwise (substring or regex); equality stays `x in xs`. With a regex, `\??` returns whole matches, never groups (S24; avoids Python's `findall` surprise).
+- With a regex `p`, a str `r` may use `$1`, `${name}`, `$$`. An unknown group is R0206 (the crate silently inserts nothing). With a str `p`, `r` is literal.
+- Empty separator is R0206, help `s \ 1` for characters. The operands may be classes over `str`/`list` (`Value::unwrapped`). Not overridable by methods in v1.
+- S24 changes (D): `=~` and `!~` are dropped for `\?`; E0101 with the help "write `s \? p`" / "`not s \? p`".
+- Methods (D): every operator has one: `split`, `join`, `matches`, `find_all`, `remove`, `rewrite`. Also `s->replace(p, r)`, `s->captures(r) -> list[str | none] | none` (index 0 = whole match), `words`, `starts_with`, `ends_with`, `upper`, `lower`.
+
+```
+line \ ',' \* ';'                          # (line \ ',') \* ';'
+'[' + xs \* ', ' + ']'
+text \?? re'\d+' |> map(int::parse)
+log->lines() \?? 'error'                   # grep
+['one', 'two', '2'] \* ['~', ' ']          # 'one~two 2'
+path \- '.vl' + '.txt'
+text \/ (re'(\w+)=(\w+)', '$2=$1')
+'| ' + '-' * 20
+```
+
+- **U** `s[i]`, `x[a:b]`, `x[a:]`, `x[:b]`, `x[:]` on str and list (**D**: by character, upper bounds clamped, negative R0401, no step).
+- **U** Text patterns: `'GET {path} HTTP/{v}' ~>` matches the whole string; `re'(?<pct>\d+)%' ~>` matches if found, named groups bind (**D**: `{n: int}`, `float`, `str`; adjacent holes E0606).
+- **U** Format specs `'{x:>8.2}'` (**D**: `[[fill] < > ^] [+] [0] [width] [,] [.digits] [x X b o e %]`; no space after `:`).
 
 ## Implementation notes from M1 (PROVISIONAL, chosen while building the lexer; not yet confirmed by the user)
 - Indentation: spaces only; a tab inside indentation = E0006. Any consistent width; dedent must return to an earlier level (E0003).

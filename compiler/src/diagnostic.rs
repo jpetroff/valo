@@ -56,6 +56,8 @@ pub const E_CODES: &[(&str, &str)] = &[
     ("E0008", "empty interpolation `{}`"),
     ("E0009", "syntax not supported yet"),
     ("E0010", "malformed number literal"),
+    ("E0011", "invalid regex"),
+    ("E0012", "malformed format spec"),
     // parser
     ("E0101", "unexpected token"),
     ("E0102", "`if` without `else`"),
@@ -115,6 +117,7 @@ pub const E_CODES: &[(&str, &str)] = &[
     // match
     ("E0604", "arm that can never be reached"),
     ("E0605", "wrong number of patterns"),
+    ("E0606", "malformed text pattern"),
     ("E0701", "type that contains itself without end"),
     ("E0702", "`self` declared, or used outside of a method"),
     ("E0703", "unknown method or field of a known type"),

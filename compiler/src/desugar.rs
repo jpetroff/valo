@@ -16,6 +16,9 @@
 //!                      ($p0) => f($a0, $p0, k=$a1)   when the partial is built
 //!
 //! x in xs        →   list->contains(xs, x)   x evaluated first; `not in` → not(…)
+//! '{x:>8}'       →   '{str::format(x, '>8')}'  (S34)
+//! x[a:b]         →   list->slice(x, a, b)    `none` for a bound that is left out (S34)
+//! s \ p          →   str->split(s, p)        and the other text operators (S34)
 //! [e for x in xs if c]  →  map(filter(xs, x => c), x => e)
 //! [e for x in xs for y in ys]  →  flat_map(xs, x => map(ys, y => e))
 //! {k: v for x in xs}     →  dict(map(xs, x => (k, v)))
@@ -60,9 +63,12 @@ use valo_vm::builtins::native_id;
 
 use crate::ast::{
     Arg, Binding, Clause, DefBody, Expr, ExprKind, FnDef, Item, Lambda, LambdaOrigin, NodeId,
-    Param, Program, StrPart,
+    Param, Program, StrPart, TextOp,
 };
 use crate::span::Span;
+
+/// The native behind `x[a:b]`; its result has the type of `x` (`resolve.rs`).
+pub const SLICE: &str = "list->slice";
 
 /// Rewrite every pipe in `program` into a call, and every `_` partial into
 /// a lambda.
@@ -170,6 +176,9 @@ impl Desugar {
                 self.partial(e)
             }
             ExprKind::In { .. } => self.membership(e),
+            ExprKind::Text { .. } => self.text_op(e),
+            ExprKind::Slice { .. } => self.slice(e),
+            ExprKind::Format { .. } => self.format(e),
             ExprKind::Comprehension { .. } => self.comprehension(e),
             _ => {}
         }
@@ -210,6 +219,55 @@ impl Desugar {
         } else {
             call
         };
+    }
+
+    /// `s \ p` → `str->split(s, p)`, … (S34). The native behind an operator
+    /// takes every type and reports wrong ones with the operator.
+    fn text_op(&mut self, e: &mut Expr) {
+        let ExprKind::Text { op, lhs, rhs, .. } = std::mem::replace(&mut e.kind, ExprKind::Unit)
+        else {
+            unreachable!("checked by the caller");
+        };
+        let native = match op {
+            TextOp::Split => "str->split",
+            TextOp::Join => "list->join",
+            TextOp::Found => "str->matches",
+            TextOp::FindAll => "str->find_all",
+            TextOp::Remove => "str->remove",
+            TextOp::Replace => "str->rewrite",
+        };
+        e.kind = self.builtin_call(e.span, native, vec![*lhs, *rhs], None);
+    }
+
+    /// `x[a:b]` → `list->slice(x, a, b)`, with `none` for a bound that is left
+    /// out (S34). The native takes strs too.
+    fn slice(&mut self, e: &mut Expr) {
+        let ExprKind::Slice { base, from, to } = std::mem::replace(&mut e.kind, ExprKind::Unit)
+        else {
+            unreachable!("checked by the caller");
+        };
+        let mut args = vec![*base];
+        for bound in [from, to] {
+            args.push(match bound {
+                Some(b) => *b,
+                None => self.node(e.span, ExprKind::None),
+            });
+        }
+        e.kind = self.builtin_call(e.span, SLICE, args, None);
+    }
+
+    /// `x:spec` in an interpolation → `str::format(x, 'spec')` (S34).
+    fn format(&mut self, e: &mut Expr) {
+        let ExprKind::Format {
+            value,
+            spec,
+            spec_span,
+        } = std::mem::replace(&mut e.kind, ExprKind::Unit)
+        else {
+            unreachable!("checked by the caller");
+        };
+        let spec = self.node(spec_span, ExprKind::Str(spec));
+        e.kind = self.builtin_call(e.span, "str::format", vec![*value, spec], None);
     }
 
     /// A comprehension (S15, D27), built from the innermost clause out:
@@ -543,7 +601,8 @@ impl Desugar {
             }
             ExprKind::Binary { lhs, rhs, .. }
             | ExprKind::Logic { lhs, rhs, .. }
-            | ExprKind::Pipe { lhs, rhs, .. } => {
+            | ExprKind::Pipe { lhs, rhs, .. }
+            | ExprKind::Text { lhs, rhs, .. } => {
                 self.expr(lhs);
                 self.expr(rhs);
             }
@@ -591,8 +650,8 @@ impl Desugar {
                 }
             }
             ExprKind::Lambda(l) => self.expr(&mut l.body),
-            ExprKind::Str(_) | ExprKind::None => {}
-            ExprKind::Try(x) => self.expr(x),
+            ExprKind::Str(_) | ExprKind::Regex(_) | ExprKind::None => {}
+            ExprKind::Try(x) | ExprKind::Format { value: x, .. } => self.expr(x),
             ExprKind::List(items) | ExprKind::Tuple(items) => {
                 for x in items {
                     self.expr(x);
@@ -608,6 +667,12 @@ impl Desugar {
             ExprKind::Index { base, index } => {
                 self.expr(base);
                 self.expr(index);
+            }
+            ExprKind::Slice { base, from, to } => {
+                self.expr(base);
+                for bound in from.iter_mut().chain(to) {
+                    self.expr(bound);
+                }
             }
             ExprKind::In { item, coll, .. } => {
                 self.expr(item);

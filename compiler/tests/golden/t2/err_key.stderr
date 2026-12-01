@@ -1,0 +1,9 @@
+error[R0206]: a dict key must be a str, int, bool or tuple of these, not regex (re'a')
+   ╭─[ err_key.vl:1:7 ]
+   │
+ 1 │ print({re'a': 1})
+   │       ─────┬────  
+   │            ╰────── cannot be a key
+───╯
+stack trace (most recent call first):
+  0: <main> at err_key.vl:1:7

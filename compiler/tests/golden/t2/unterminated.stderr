@@ -1,0 +1,9 @@
+error[E0004]: unterminated regex
+   ╭─[ unterminated.vl:1:9 ]
+   │
+ 1 │ let a = re'abc
+   │         ───┬──  
+   │            ╰──── this regex has no closing quote on its line
+   │ 
+   │ Help: a regex cannot contain a `'`; write `\x27`
+───╯

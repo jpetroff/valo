@@ -1,0 +1,10 @@
+error[R0206]: the format `x` does not fit float (1.5)
+   ╭─[ err_kind.vl:1:9 ]
+   │
+ 1 │ print('{1.5:x}')
+   │         ──┬──  
+   │           ╰──── wrong argument type
+───╯
+  help: `x`, `X`, `b` and `o` are for ints
+stack trace (most recent call first):
+  0: <main> at err_kind.vl:1:9

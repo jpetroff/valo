@@ -3,6 +3,9 @@
 ## Whether `x` is a str.
 pub fn is(x: any) -> bool
 
+## `x` in the format `spec`, as in `'{x:>8}'`.
+pub fn format(x: any, spec: str) -> str
+
 pub def str
     ## The number of characters.
     fn len() -> int
@@ -13,8 +16,48 @@ pub def str
     ## The lines of the text, without their line endings.
     fn lines() -> list[str]
 
-    ## The pieces of the text between the occurrences of `sep`.
-    fn split(sep: str) -> list[str]
+    ## The pieces of the text between the occurrences of `sep`, or pieces of `sep`
+    ## characters: `s \ sep`.
+    fn split(sep: str | regex | int) -> list[str]
 
     ## Whether the text contains `x`.
     fn contains(x: str) -> bool
+
+    ## Whether `p` is found in the text: `s \? p`.
+    fn matches(p: str | regex) -> bool
+
+    ## All matches of `p`: `s \?? p`.
+    fn find_all(p: str | regex) -> list[str]
+
+    ## The text without the matches of `p`: `s \- p`.
+    fn remove(p: str | regex) -> str
+
+    ## The text with the matches of `p` replaced by a str, or by what a function
+    ## makes of each match. For a regex, `$1` and `$name` in the str are groups.
+    fn replace(p: str | regex, to: str | (str -> str)) -> str
+
+    ## `replace` with a pair `(p, to)`; or, with a dict, every key replaced by its
+    ## value in one pass: `s \/ rules`.
+    fn rewrite(rules: tuple | dict[str, any]) -> str
+
+    ## The first match of `r` and its groups, or `none`.
+    fn captures(r: regex) -> list[str | none] | none
+
+    ## The pieces of the text between whitespace.
+    fn words() -> list[str]
+
+    ## The text in upper case.
+    fn upper() -> str
+
+    ## The text in lower case.
+    fn lower() -> str
+
+    ## Whether the text starts with `x`.
+    fn starts_with(x: str) -> bool
+
+    ## Whether the text ends with `x`.
+    fn ends_with(x: str) -> bool
+
+    ## The characters from index `a` up to `b` (exclusive); `none` is an open
+    ## end: `s[a:b]`.
+    fn slice(a: int | none, b: int | none) -> str

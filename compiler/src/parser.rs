@@ -86,7 +86,7 @@
 //!
 //! Syntax error codes: E0101 unexpected token, E0102 `if` without `else`,
 //! E0103 unclosed `(`, E0104 block ends with a `let`/`fn`, E0105 nesting too
-//! deep, E0410 missing parameter or return annotation (S13), E0423 required
+//! deep, E0410 missing parameter or return annotation (S13), E0606 text pattern, E0423 required
 //! parameter after a defaulted one (S19), E0803 and E0804 decorators
 //! (S31), E0009 construct not supported yet.
 //!
@@ -99,12 +99,17 @@
 //! - nested or-patterns: `TokenKind::Kw(Keyword::And | Keyword::Or)` (*Pattern matching*).
 //! - `.clone()` of a token to keep it while advancing (*Ownership and borrowing*).
 
+use regex_syntax::ast::{Ast, GroupKind, RepetitionKind, RepetitionRange};
+use valo_vm::text::HoleType;
+
 use crate::ast::{
-    Arg, Arm, BinOp, Binding, Clause, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Import,
+    Arg, Arm, BinOp, Binding, Clause, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Hole, Import,
     ImportName, ImportPath, ImportWhat, Item, Lambda, LambdaOrigin, LogicOp, Match, NodeId, Param,
-    Path, Pattern, PatternKind, Program, SELF, StrPart, TypeDef, TypeExpr, TypeKind, UnaryOp,
+    Path, Pattern, PatternKind, Program, SELF, StrPart, TextOp, TextPat, TextSource, TypeDef,
+    TypeExpr, TypeKind, UnaryOp,
 };
 use crate::diagnostic::Diagnostic;
+use crate::lexer::bad_format;
 use crate::span::Span;
 use crate::token::{Keyword, Token, TokenKind};
 use valo_vm::suggest::suggest;
@@ -142,6 +147,8 @@ enum Infix {
     Method,
     /// `x in xs` / `x not in xs` (M8); `true` = `not in`.
     In(bool),
+    /// `s \ p`, … (S34).
+    Text(TextOp),
 }
 
 /// The comparison operator a token spells, if any.
@@ -214,6 +221,12 @@ fn not_a_method_operator(t: &Token, method: bool) -> Option<Diagnostic> {
         TokenKind::Gt | TokenKind::Ge if method => {
             "`a > b` is `b < a`, and `a >= b` is `b <= a`: define `<` and `<=`"
         }
+        TokenKind::Backslash
+        | TokenKind::BackslashStar
+        | TokenKind::BackslashQuestion
+        | TokenKind::BackslashQuestion2
+        | TokenKind::BackslashMinus
+        | TokenKind::BackslashSlash => "the text operators work on str and list only",
         _ if !method && operator_name(&t.kind).is_some() => {
             "operators are methods: define them in the block of a `def`"
         }
@@ -1957,109 +1970,40 @@ impl Parser<'_> {
                 {
                     (Infix::In(true), CMP_BP, CMP_BP + 1)
                 }
+                // Text operators (S34): like `*`, but `\?` like `in`.
+                TokenKind::Backslash => (Infix::Text(TextOp::Split), 20, 21),
+                TokenKind::BackslashStar => (Infix::Text(TextOp::Join), 20, 21),
+                TokenKind::BackslashQuestion2 => (Infix::Text(TextOp::FindAll), 20, 21),
+                TokenKind::BackslashMinus => (Infix::Text(TextOp::Remove), 20, 21),
+                TokenKind::BackslashSlash => (Infix::Text(TextOp::Replace), 20, 21),
+                TokenKind::BackslashQuestion => (Infix::Text(TextOp::Found), CMP_BP, CMP_BP + 1),
                 // Anything else ends the expression (NEWLINE, `)`, ...).
                 _ => break,
             };
             if l_bp < min_bp {
                 break;
             }
-            if let Infix::Compare = op {
-                lhs = self.compare_chain(lhs)?;
-                continue;
-            }
-            if let Infix::Try = op {
-                let q = self.bump();
-                lhs = Expr {
-                    id: self.id(),
-                    span: lhs.span.to(q.span),
-                    kind: ExprKind::Try(Box::new(lhs)),
-                };
-                continue;
-            }
-            if let Infix::Index = op {
-                let open = self.bump();
-                let index = self.expr(0)?;
-                let close =
-                    self.close_bracket(open.span, &TokenKind::RBracket, "`]`", "the index")?;
-                lhs = Expr {
-                    id: self.id(),
-                    span: lhs.span.to(close),
-                    kind: ExprKind::Index {
-                        base: Box::new(lhs),
-                        index: Box::new(index),
-                    },
-                };
-                continue;
-            }
-            if let Infix::Field = op {
-                self.bump();
-                let (name, name_span) = self.field_name()?;
-                lhs = Expr {
-                    id: self.id(),
-                    span: lhs.span.to(name_span),
-                    kind: ExprKind::Field {
-                        base: Box::new(lhs),
-                        name,
-                        name_span,
-                    },
-                };
-                continue;
-            }
-            if let Infix::Method = op {
-                let arrow = self.bump().span;
-                let (name, name_span) = self.method_name(arrow)?;
-                let open = self.bump();
-                let (args, close) = self.call_args(open.span)?;
-                lhs = Expr {
-                    id: self.id(),
-                    span: lhs.span.to(close),
-                    kind: ExprKind::MethodCall {
-                        recv: Box::new(lhs),
-                        name,
-                        name_span,
-                        args,
-                        piped: None,
-                    },
-                };
-                continue;
-            }
-            if let Infix::In(negated) = op {
-                let first = self.bump();
-                let op_span = if negated {
-                    first.span.to(self.bump().span)
-                } else {
-                    first.span
-                };
-                let rhs = self.expr(r_bp)?;
-                self.no_chain_after_in(op_span)?;
-                lhs = Expr {
-                    id: self.id(),
-                    span: lhs.span.to(rhs.span),
-                    kind: ExprKind::In {
-                        op_span,
-                        item: Box::new(lhs),
-                        coll: Box::new(rhs),
-                        negated,
-                    },
-                };
-                continue;
-            }
-            if let Infix::Call = op {
-                let open = self.bump();
-                let (args, close) = self.call_args(open.span)?;
-                lhs = Expr {
-                    id: self.id(),
-                    span: lhs.span.to(close),
-                    kind: ExprKind::Call {
-                        callee: Box::new(lhs),
-                        args,
-                        piped: None,
-                    },
-                };
+            if !matches!(
+                op,
+                Infix::Arith(_) | Infix::Logic(_) | Infix::Text(_) | Infix::Pipe
+            ) {
+                lhs = self.postfix(op, lhs, r_bp)?;
                 continue;
             }
             self.bump();
+            if let Infix::Text(_) = op {
+                self.text_operand_follows(t.span)?;
+            }
+            let literal = self.peek().kind == TokenKind::StrStart;
             let rhs = self.expr(r_bp)?;
+            if let Infix::Text(op) = op
+                && literal
+            {
+                self.no_literal_index(op, &rhs);
+            }
+            if let Infix::Text(TextOp::Found) = op {
+                self.no_chain_after(t.span, "\\?")?;
+            }
             let span = lhs.span.to(rhs.span);
             let (lhs_box, rhs_box) = (Box::new(lhs), Box::new(rhs));
             let kind = match op {
@@ -2070,6 +2014,12 @@ impl Parser<'_> {
                     rhs: rhs_box,
                 },
                 Infix::Logic(op) => ExprKind::Logic {
+                    op,
+                    op_span: t.span,
+                    lhs: lhs_box,
+                    rhs: rhs_box,
+                },
+                Infix::Text(op) => ExprKind::Text {
                     op,
                     op_span: t.span,
                     lhs: lhs_box,
@@ -2095,6 +2045,91 @@ impl Parser<'_> {
             };
         }
         Ok(lhs)
+    }
+
+    /// `lhs` with what starts at the current token: a postfix form, `in`, or a
+    /// chain of comparisons.
+    // Apart from `expr_inner`, whose frame must stay small (200 levels).
+    #[inline(never)]
+    fn postfix(&mut self, op: Infix, lhs: Expr, r_bp: u8) -> PResult<Expr> {
+        if let Infix::Compare = op {
+            return self.compare_chain(lhs);
+        }
+        if let Infix::Try = op {
+            let q = self.bump();
+            return Ok(Expr {
+                id: self.id(),
+                span: lhs.span.to(q.span),
+                kind: ExprKind::Try(Box::new(lhs)),
+            });
+        }
+        if let Infix::Index = op {
+            return self.index_rest(lhs);
+        }
+        if let Infix::Field = op {
+            self.bump();
+            let (name, name_span) = self.field_name()?;
+            return Ok(Expr {
+                id: self.id(),
+                span: lhs.span.to(name_span),
+                kind: ExprKind::Field {
+                    base: Box::new(lhs),
+                    name,
+                    name_span,
+                },
+            });
+        }
+        if let Infix::Method = op {
+            let arrow = self.bump().span;
+            let (name, name_span) = self.method_name(arrow)?;
+            let open = self.bump();
+            let (args, close) = self.call_args(open.span)?;
+            return Ok(Expr {
+                id: self.id(),
+                span: lhs.span.to(close),
+                kind: ExprKind::MethodCall {
+                    recv: Box::new(lhs),
+                    name,
+                    name_span,
+                    args,
+                    piped: None,
+                },
+            });
+        }
+        if let Infix::In(negated) = op {
+            let first = self.bump();
+            let op_span = if negated {
+                first.span.to(self.bump().span)
+            } else {
+                first.span
+            };
+            let rhs = self.expr(r_bp)?;
+            self.no_chain_after(op_span, "in")?;
+            return Ok(Expr {
+                id: self.id(),
+                span: lhs.span.to(rhs.span),
+                kind: ExprKind::In {
+                    op_span,
+                    item: Box::new(lhs),
+                    coll: Box::new(rhs),
+                    negated,
+                },
+            });
+        }
+        if let Infix::Call = op {
+            let open = self.bump();
+            let (args, close) = self.call_args(open.span)?;
+            return Ok(Expr {
+                id: self.id(),
+                span: lhs.span.to(close),
+                kind: ExprKind::Call {
+                    callee: Box::new(lhs),
+                    args,
+                    piped: None,
+                },
+            });
+        }
+        unreachable!("the caller handles binary operators")
     }
 
     /// Arguments after `(` (already consumed; its span is `open`):
@@ -2189,9 +2224,9 @@ impl Parser<'_> {
             let rhs = self.expr(CMP_BP + 1)?;
             rest.push(CmpLink { op, op_span, rhs });
         }
-        if self.in_ahead() {
+        if let Some(op) = self.membership_ahead() {
             let at = self.peek().span;
-            return Err(self.error(mixed_in(at)));
+            return Err(self.error(unchained(op, at)));
         }
         let span = first
             .span
@@ -2206,25 +2241,109 @@ impl Parser<'_> {
         })
     }
 
-    /// Whether the next token starts `in` or `not in`.
-    fn in_ahead(&self) -> bool {
+    /// `[i]` or `[from:to]` after `base` (the current token is `[`).
+    // Not inlined: the frame of `expr_inner` must stay small (200 levels).
+    #[inline(never)]
+    fn index_rest(&mut self, base: Expr) -> PResult<Expr> {
+        let open = self.bump().span;
+        let from = match self.peek().kind {
+            TokenKind::Colon => None,
+            _ => Some(self.expr(0)?),
+        };
+        let index = match from {
+            Some(index) if self.peek().kind != TokenKind::Colon => index,
+            from => return self.slice_rest(open, base, from),
+        };
+        let close = self.close_bracket(open, &TokenKind::RBracket, "`]`", "the index")?;
+        Ok(Expr {
+            id: self.id(),
+            span: base.span.to(close),
+            kind: ExprKind::Index {
+                base: Box::new(base),
+                index: Box::new(index),
+            },
+        })
+    }
+
+    /// The rest of `base[from:to]` (S34), from the `:` on.
+    fn slice_rest(&mut self, open: Span, base: Expr, from: Option<Expr>) -> PResult<Expr> {
+        self.bump();
+        let to = match self.peek().kind {
+            TokenKind::RBracket => None,
+            _ => Some(self.expr(0)?),
+        };
+        if let TokenKind::Colon | TokenKind::ColonColon = self.peek().kind {
+            let at = self.peek().span;
+            return Err(self.error(
+                Diagnostic::new("E0101", "a slice has no step", at)
+                    .label("expected `]` here")
+                    .help("write `x[from:to]`"),
+            ));
+        }
+        let close = self.close_bracket(open, &TokenKind::RBracket, "`]`", "the slice")?;
+        Ok(Expr {
+            id: self.id(),
+            span: base.span.to(close),
+            kind: ExprKind::Slice {
+                base: Box::new(base),
+                from: from.map(Box::new),
+                to: to.map(Box::new),
+            },
+        })
+    }
+
+    /// `in` or `\?`, if the next token starts such a test.
+    fn membership_ahead(&self) -> Option<&'static str> {
         match self.peek().kind {
-            TokenKind::Kw(Keyword::In) => true,
+            TokenKind::Kw(Keyword::In) => Some("in"),
+            TokenKind::BackslashQuestion => Some("\\?"),
             TokenKind::Kw(Keyword::Not) => {
-                self.tokens.get(self.pos + 1).map(|t| &t.kind) == Some(&TokenKind::Kw(Keyword::In))
+                let next = self.tokens.get(self.pos + 1).map(|t| &t.kind);
+                (next == Some(&TokenKind::Kw(Keyword::In))).then_some("in")
             }
-            _ => false,
+            _ => None,
         }
     }
 
-    /// After `a in b`: another comparison or `in` would chain, which valo
-    /// does not do for `in` (Python does); ask for parentheses (E0101).
-    fn no_chain_after_in(&mut self, op_span: Span) -> PResult<()> {
-        if cmp_op(&self.peek().kind).is_some() || self.in_ahead() {
+    /// After `a in b` or `s \? p`: another comparison or such test would
+    /// chain, which valo does not do for them (Python does for `in`); ask for
+    /// parentheses (E0101).
+    fn no_chain_after(&mut self, op_span: Span, op: &str) -> PResult<()> {
+        if cmp_op(&self.peek().kind).is_some() || self.membership_ahead().is_some() {
             let at = self.peek().span;
-            return Err(self.error(mixed_in(at).with(op_span, "after this membership test")));
+            return Err(self.error(unchained(op, at).with(op_span, "after this test")));
         }
         Ok(())
+    }
+
+    /// E0101 if a text operator (at `op_span`) ends the line.
+    #[inline(never)]
+    fn text_operand_follows(&mut self, op_span: Span) -> PResult<()> {
+        match self.peek().kind {
+            TokenKind::Newline => Err(self.error(backslash_at_end(op_span))),
+            _ => Ok(()),
+        }
+    }
+
+    /// E0101 for `s \ ','[0]`: it would index the literal, not the list.
+    /// `rhs` starts with a string literal.
+    #[inline(never)]
+    fn no_literal_index(&mut self, op: TextOp, rhs: &Expr) {
+        let mut e = rhs;
+        while let ExprKind::Index { base, .. } | ExprKind::Slice { base, .. } = &e.kind {
+            e = base;
+        }
+        if e.id == rhs.id || !matches!(e.kind, ExprKind::Str(_) | ExprKind::Interp(_)) {
+            return;
+        }
+        self.error(
+            Diagnostic::new("E0101", "this would index the string literal", rhs.span)
+                .label("the index belongs to this string")
+                .help(format!(
+                    "to index the result, write `(a {op} b)[i]`; to index the string, `a {op} ('…'[i])`",
+                    op = op.as_str()
+                )),
+        );
     }
 
     /// The method name after `->`; the current token afterwards is `(`.
@@ -2835,11 +2954,15 @@ impl Parser<'_> {
                     (t.span, name.map_or(PatternKind::Wild, PatternKind::Bind))
                 }
             }
+            (TokenKind::StrStart, _) => self.string_pattern()?,
+            (TokenKind::Regex(source), _) => {
+                self.bump();
+                (t.span, self.regex_pattern(source, t.span))
+            }
             (TokenKind::LParen, Some(TokenKind::RParen))
             | (
                 TokenKind::Int(_)
                 | TokenKind::Float(_)
-                | TokenKind::StrStart
                 | TokenKind::Kw(Keyword::True | Keyword::False | Keyword::None),
                 _,
             )
@@ -2880,20 +3003,149 @@ impl Parser<'_> {
         })
     }
 
+    /// A string in a pattern: fixed text, or text with holes (S34):
+    ///
+    /// ```text
+    /// hole := '{' (NAME | '_') (':' ('int' | 'float' | 'str'))? '}'
+    /// ```
+    fn string_pattern(&mut self) -> PResult<(Span, PatternKind)> {
+        let open = self.bump().span;
+        let mut texts = vec![String::new()];
+        let mut holes: Vec<Hole> = Vec::new();
+        let mut last = None;
+        let end = loop {
+            let t = self.bump();
+            match t.kind {
+                TokenKind::StrText(text) => {
+                    texts.last_mut().expect("never empty").push_str(&text);
+                }
+                TokenKind::StrEnd => break t.span,
+                _ => {
+                    let hole = self.hole(t.span)?;
+                    if let Some(before) = last
+                        && texts.last().is_some_and(String::is_empty)
+                    {
+                        self.error(
+                            Diagnostic::new(
+                                "E0606",
+                                "two holes without text between them",
+                                hole.span,
+                            )
+                            .label("it is not clear where this one starts")
+                            .with(before, "the hole before it"),
+                        );
+                    }
+                    last = Some(hole.span);
+                    holes.push(hole);
+                    texts.push(String::new());
+                }
+            }
+        };
+        let span = open.to(end);
+        let kind = if holes.is_empty() {
+            PatternKind::Literal(Expr {
+                id: self.id(),
+                span,
+                kind: ExprKind::Str(texts.concat()),
+            })
+        } else {
+            PatternKind::Text(TextPat {
+                source: TextSource::Texts(texts),
+                holes,
+            })
+        };
+        Ok((span, kind))
+    }
+
+    /// A hole after its `{` (at `open`).
+    fn hole(&mut self, open: Span) -> PResult<Hole> {
+        let t = self.peek().clone();
+        let name = match &t.kind {
+            TokenKind::Ident(n) => n.clone(),
+            _ => return Err(self.bad_hole(open, &t)),
+        };
+        self.bump();
+        let mut ty = HoleType::Str;
+        if self.peek().kind == TokenKind::Colon {
+            self.bump();
+            let at = self.bump();
+            ty = match &at.kind {
+                TokenKind::Ident(n) if n == "int" => HoleType::Int,
+                TokenKind::Ident(n) if n == "float" => HoleType::Float,
+                TokenKind::Ident(n) if n == "str" => HoleType::Str,
+                _ => {
+                    return Err(self.error(
+                        Diagnostic::new("E0606", "a hole cannot have this type", at.span)
+                            .label("expected `int`, `float` or `str`"),
+                    ));
+                }
+            };
+        }
+        let close = self.peek().clone();
+        if close.kind != TokenKind::InterpEnd {
+            return Err(self.bad_hole(open, &close));
+        }
+        self.bump();
+        Ok(Hole {
+            id: self.id(),
+            span: t.span,
+            name: (name != "_").then_some(name),
+            ty,
+            optional: false,
+        })
+    }
+
+    /// E0606 for what is no hole, at the token `at`.
+    fn bad_hole(&mut self, open: Span, at: &Token) -> Failed {
+        self.error(
+            Diagnostic::new("E0606", "in a pattern, `{…}` can only hold a name", at.span)
+                .label("not a hole")
+                .with(open, "in the hole starting here")
+                .help("write `{name}`, `{_}` or `{name: int}`; to compare with a computed text, use a guard: `s if s == '…' ~> …`"),
+        )
+    }
+
+    /// A regex in a pattern (S24): its named groups are the holes.
+    fn regex_pattern(&mut self, source: &str, span: Span) -> PatternKind {
+        // (Not valid: E0011 was reported.)
+        let groups = named_groups(source);
+        let mut holes = Vec::with_capacity(groups.len());
+        // After `re'`.
+        let base = span.start as usize + 3;
+        for g in &groups {
+            let at = Span::new(base + g.start, base + g.start + g.name.len());
+            if !is_name(&g.name) {
+                self.error(
+                    Diagnostic::new(
+                        "E0606",
+                        format!("the group `{}` cannot be a name", g.name),
+                        at,
+                    )
+                    .label("this name would be bound in the arm")
+                    .help("rename the group, or write `(?:…)` or `(…)` to bind nothing"),
+                );
+            }
+            holes.push(Hole {
+                id: self.id(),
+                span: at,
+                name: Some(g.name.clone()),
+                ty: HoleType::Str,
+                optional: g.optional,
+            });
+        }
+        let numbers = groups.iter().map(|g| g.number).collect();
+        PatternKind::Text(TextPat {
+            source: TextSource::Regex(source.to_string(), numbers),
+            holes,
+        })
+    }
+
     /// A literal in a pattern (the current token starts one).
     fn pattern_literal(&mut self) -> PResult<Expr> {
         let t = self.bump();
         if t.kind != TokenKind::Minus {
             self.pos -= 1;
-            let literal = self.prefix()?;
-            if let ExprKind::Interp(_) = literal.kind {
-                return Err(self.error(
-                    Diagnostic::new("E0101", "a string pattern cannot interpolate", literal.span)
-                        .label("not a fixed text")
-                        .help("use a guard: `s if s == '…' ~> …`"),
-                ));
-            }
-            return Ok(literal);
+            return self.prefix();
         }
         let operand = self.prefix()?;
         Ok(Expr {
@@ -3104,7 +3356,8 @@ impl Parser<'_> {
             match t.kind {
                 TokenKind::StrText(text) => parts.push(StrPart::Text(text)),
                 TokenKind::InterpStart => {
-                    let e = self.expr(0)?;
+                    let value = self.expr(0)?;
+                    let e = self.formatted(value)?;
                     if self.peek().kind != TokenKind::InterpEnd {
                         let at = self.peek().clone();
                         return Err(self.error(
@@ -3145,6 +3398,27 @@ impl Parser<'_> {
             span,
             kind,
         })
+    }
+
+    /// An interpolated `value` with the format spec that follows it, if any.
+    fn formatted(&mut self, value: Expr) -> PResult<Expr> {
+        let t = self.peek().clone();
+        match t.kind {
+            TokenKind::Format(spec) => {
+                self.bump();
+                Ok(Expr {
+                    id: self.id(),
+                    span: value.span.to(t.span),
+                    kind: ExprKind::Format {
+                        value: Box::new(value),
+                        spec,
+                        spec_span: t.span,
+                    },
+                })
+            }
+            TokenKind::Colon => Err(self.error(bad_format(t.span))),
+            _ => Ok(value),
+        }
     }
 
     /// `(first,` … (S14, C0): the rest of a tuple, whose `(` is at `open`; the
@@ -3229,6 +3503,11 @@ impl Parser<'_> {
             TokenKind::Kw(Keyword::If) => self.if_expr(t),
             TokenKind::Kw(Keyword::Match) => self.match_expr(t),
             TokenKind::StrStart => self.string(t.span),
+            TokenKind::Regex(text) => Ok(Expr {
+                id: self.id(),
+                span: t.span,
+                kind: ExprKind::Regex(text),
+            }),
             TokenKind::LBracket => self.list(t.span),
             TokenKind::LBrace => self.dict(t.span),
             TokenKind::Kw(Keyword::None) => Ok(Expr {
@@ -3316,15 +3595,84 @@ impl Parser<'_> {
     }
 }
 
-/// E0101 for `in` chained with a comparison or another `in`.
-fn mixed_in(at: Span) -> Diagnostic {
+/// E0101 for `in` or `\?` chained with a comparison or another such test.
+fn unchained(op: &str, at: Span) -> Diagnostic {
     Diagnostic::new(
         "E0101",
-        "`in` cannot be chained with another comparison",
+        format!("`{op}` cannot be chained with another comparison"),
         at,
     )
     .label("add parentheses to say which test comes first")
-    .help("write e.g. `(x in xs) == ok` or `x in xs and xs == ys`")
+    .help(match op {
+        "in" => "write e.g. `(x in xs) == ok` or `x in xs and xs == ys`",
+        _ => "write e.g. `(s \\? p) == found` or `s \\? p and s \\? q`",
+    })
+}
+
+/// E0101 for a text operator at the end of a line.
+fn backslash_at_end(at: Span) -> Diagnostic {
+    Diagnostic::new("E0101", "expected an expression, found end of line", at)
+        .label("the right operand is missing")
+        .help("a `\\` does not continue a line; put the expression in brackets, or start the next line with `|>`")
+}
+
+/// Whether `s` can be the name of a local.
+fn is_name(s: &str) -> bool {
+    let mut chars = s.chars();
+    let start = chars.next().is_some_and(|c| c.is_alphabetic() || c == '_');
+    start
+        && s != "_"
+        && chars.all(|c| c.is_alphanumeric() || c == '_')
+        && Keyword::lookup(s).is_none()
+}
+
+/// A named group of a regex.
+struct Group {
+    name: String,
+    /// Byte offset of the name.
+    start: usize,
+    number: usize,
+    /// It may take no part in a match.
+    optional: bool,
+}
+
+/// The named groups of a regex, in order.
+fn named_groups(source: &str) -> Vec<Group> {
+    fn walk(ast: &Ast, optional: bool, out: &mut Vec<Group>) {
+        match ast {
+            Ast::Repetition(r) => {
+                let least = match &r.op.kind {
+                    RepetitionKind::ZeroOrOne | RepetitionKind::ZeroOrMore => 0,
+                    RepetitionKind::OneOrMore => 1,
+                    RepetitionKind::Range(
+                        RepetitionRange::Exactly(n)
+                        | RepetitionRange::AtLeast(n)
+                        | RepetitionRange::Bounded(n, _),
+                    ) => *n,
+                };
+                walk(&r.ast, optional || least == 0, out);
+            }
+            Ast::Group(g) => {
+                if let GroupKind::CaptureName { name, .. } = &g.kind {
+                    out.push(Group {
+                        name: name.name.clone(),
+                        start: name.span.start.offset,
+                        number: name.index as usize,
+                        optional,
+                    });
+                }
+                walk(&g.ast, optional, out);
+            }
+            Ast::Alternation(a) => a.asts.iter().for_each(|x| walk(x, true, out)),
+            Ast::Concat(c) => c.asts.iter().for_each(|x| walk(x, optional, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    if let Ok(ast) = regex_syntax::ast::parse::Parser::new().parse(source) {
+        walk(&ast, false, &mut out);
+    }
+    out
 }
 
 // Tests: `cargo test -p valo-compiler parser`.

@@ -80,6 +80,7 @@
 use std::fmt::{self, Write as _};
 
 use crate::span::Span;
+use valo_vm::text::{HoleType, Re, TextPattern};
 use valo_vm::value::quote;
 
 /// Unique id of an AST node within one program.
@@ -529,6 +530,91 @@ pub enum PatternKind {
     Ok(Box<Pattern>),
     /// `err(p)`: an err whose payload fits `p`.
     Err(Box<Pattern>),
+    /// `'GET {path}'`, `re'(?<n>\d+)'`: a str of this form (S34).
+    Text(TextPat),
+}
+
+/// A text pattern.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextPat {
+    /// What the text must look like.
+    pub source: TextSource,
+    /// The holes, or the named groups of a regex, in order.
+    pub holes: Vec<Hole>,
+}
+
+/// What a text pattern is written as.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TextSource {
+    /// The fixed texts around the holes (one more than the holes).
+    Texts(Vec<String>),
+    /// A regex, and the numbers of its named groups.
+    Regex(String, Vec<usize>),
+}
+
+/// A part of a text that a pattern takes out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Hole {
+    /// Node id; the resolver records the local that the hole binds.
+    pub id: NodeId,
+    /// Span of the name or `_`.
+    pub span: Span,
+    /// The name it is bound to (`None`: `_`).
+    pub name: Option<String>,
+    /// What the text must be.
+    pub ty: HoleType,
+    /// A group that may take no part in a match: then the value is `none`.
+    pub optional: bool,
+}
+
+impl TextPat {
+    /// The pattern as the VM matches it (`None` after E0011).
+    pub fn compile(&self) -> Option<TextPattern> {
+        Some(match &self.source {
+            TextSource::Texts(texts) => TextPattern::Holes {
+                texts: texts.clone(),
+                holes: self.holes.iter().map(|h| h.ty).collect(),
+            },
+            TextSource::Regex(source, groups) => TextPattern::Regex {
+                re: Re::new(source).ok()?,
+                groups: groups.clone(),
+            },
+        })
+    }
+}
+
+impl fmt::Display for TextPat {
+    /// `(text 'GET ' path ' HTTP/' (v : float))`, `(text re'(?<n>a)' n)`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let hole = |h: &Hole| {
+            let name = h.name.as_deref().unwrap_or("_");
+            match h.ty {
+                HoleType::Str => name.to_string(),
+                HoleType::Int => format!("({name} : int)"),
+                HoleType::Float => format!("({name} : float)"),
+            }
+        };
+        f.write_str("(text")?;
+        match &self.source {
+            TextSource::Texts(texts) => {
+                for (i, t) in texts.iter().enumerate() {
+                    if !t.is_empty() {
+                        write!(f, " {}", quote(t))?;
+                    }
+                    if let Some(h) = self.holes.get(i) {
+                        write!(f, " {}", hole(h))?;
+                    }
+                }
+            }
+            TextSource::Regex(source, _) => {
+                write!(f, " re'{source}'")?;
+                for h in &self.holes {
+                    write!(f, " {}", hole(h))?;
+                }
+            }
+        }
+        f.write_str(")")
+    }
 }
 
 impl fmt::Display for Pattern {
@@ -543,6 +629,7 @@ impl fmt::Display for Pattern {
             }
             PatternKind::Ok(p) => write!(f, "(ok {p})"),
             PatternKind::Err(p) => write!(f, "(err {p})"),
+            PatternKind::Text(t) => write!(f, "{t}"),
         }
     }
 }
@@ -659,6 +746,8 @@ pub enum ExprKind {
     },
     /// A lambda `x => e`, `(a, b: int) => e`, `() => e` (syntax.md S3; M6).
     Lambda(Box<Lambda>),
+    /// `re'…'` (S24): a valid regex.
+    Regex(String),
     /// A string literal without interpolation (escapes decoded; M7).
     Str(String),
     /// The empty value `none` (S9, M7).
@@ -734,6 +823,36 @@ pub enum ExprKind {
         op: UnaryOp,
         /// Operand.
         operand: Box<Expr>,
+    },
+    /// `x[a:b]` (S34), where `a` and `b` may be left out; only before
+    /// desugaring.
+    Slice {
+        /// What is cut.
+        base: Box<Expr>,
+        /// Where the slice starts.
+        from: Option<Box<Expr>>,
+        /// Where it ends (exclusive).
+        to: Option<Box<Expr>>,
+    },
+    /// `x:spec` in `'{x:>8}'` (S34); only before desugaring.
+    Format {
+        /// The value.
+        value: Box<Expr>,
+        /// A valid spec.
+        spec: String,
+        /// Where it is, with its `:`.
+        spec_span: Span,
+    },
+    /// Text operator `s \ p` (S34); only before desugaring.
+    Text {
+        /// Operator.
+        op: TextOp,
+        /// Span of the operator.
+        op_span: Span,
+        /// Left operand.
+        lhs: Box<Expr>,
+        /// Right operand.
+        rhs: Box<Expr>,
     },
     /// Infix operator.
     Binary {
@@ -834,6 +953,37 @@ pub enum BinOp {
     Pow,
 }
 
+/// Text operators (S34). `desugar.rs` makes them calls of built-ins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextOp {
+    /// `\\`
+    Split,
+    /// `\\*`
+    Join,
+    /// `\\?`
+    Found,
+    /// `\\??`
+    FindAll,
+    /// `\\-`
+    Remove,
+    /// `\\/`
+    Replace,
+}
+
+impl TextOp {
+    /// Source spelling.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TextOp::Split => "\\",
+            TextOp::Join => "\\*",
+            TextOp::Found => "\\?",
+            TextOp::FindAll => "\\??",
+            TextOp::Remove => "\\-",
+            TextOp::Replace => "\\/",
+        }
+    }
+}
+
 impl BinOp {
     /// Source spelling.
     pub fn as_str(self) -> &'static str {
@@ -861,6 +1011,7 @@ impl Expr {
             | ExprKind::Name(_)
             | ExprKind::Path(_)
             | ExprKind::Str(_)
+            | ExprKind::Regex(_)
             | ExprKind::None
             | ExprKind::Lambda(_)
             | ExprKind::Builtin(_) => {}
@@ -868,16 +1019,22 @@ impl Expr {
             | ExprKind::Not(x)
             | ExprKind::Assert(x)
             | ExprKind::Try(x)
+            | ExprKind::Format { value: x, .. }
             | ExprKind::Field { base: x, .. } => f(x),
             ExprKind::Binary { lhs: a, rhs: b, .. }
             | ExprKind::Logic { lhs: a, rhs: b, .. }
             | ExprKind::Pipe { lhs: a, rhs: b, .. }
+            | ExprKind::Text { lhs: a, rhs: b, .. }
             | ExprKind::Index { base: a, index: b }
             | ExprKind::In {
                 item: a, coll: b, ..
             } => {
                 f(a);
                 f(b);
+            }
+            ExprKind::Slice { base, from, to } => {
+                f(base);
+                from.iter().chain(to).for_each(|b| f(b));
             }
             ExprKind::Compare { first, rest } => {
                 f(first);
@@ -987,9 +1144,12 @@ impl fmt::Display for Expr {
                 f.write_str(")")
             }
             ExprKind::Pipe { lhs, rhs, .. } => write!(f, "(|> {lhs} {rhs})"),
+            ExprKind::Text { op, lhs, rhs, .. } => write!(f, "({} {lhs} {rhs})", op.as_str()),
             ExprKind::Str(text) => f.write_str(&quote(text)),
+            ExprKind::Regex(text) => write!(f, "re'{text}'"),
             ExprKind::None => f.write_str("none"),
             ExprKind::Try(e) => write!(f, "(? {e})"),
+            ExprKind::Format { value, spec, .. } => write!(f, "(format {value} {})", quote(spec)),
             ExprKind::Interp(parts) => {
                 f.write_str("(interp")?;
                 for p in parts {
@@ -1063,6 +1223,16 @@ impl fmt::Display for Expr {
                 f.write_str(")")
             }
             ExprKind::Index { base, index } => write!(f, "(index {base} {index})"),
+            ExprKind::Slice { base, from, to } => {
+                write!(f, "(slice {base}")?;
+                for bound in [from, to] {
+                    match bound {
+                        Some(b) => write!(f, " {b}")?,
+                        None => f.write_str(" -")?,
+                    }
+                }
+                f.write_str(")")
+            }
             ExprKind::In {
                 item,
                 coll,

@@ -1,0 +1,42 @@
+error[E0101]: `\?` cannot be chained with another comparison
+   ╭─[ no_chain.vl:2:16 ]
+   │
+ 2 │ print(s \? 'a' == true)
+   │         ─┬     ─┬  
+   │          ╰───────── after this test
+   │                 │  
+   │                 ╰── add parentheses to say which test comes first
+   │ 
+   │ Help: write e.g. `(s \? p) == found` or `s \? p and s \? q`
+───╯
+error[E0101]: `\?` cannot be chained with another comparison
+   ╭─[ no_chain.vl:3:15 ]
+   │
+ 3 │ print('a' < s \? 'b')
+   │               ─┬  
+   │                ╰── add parentheses to say which test comes first
+   │ 
+   │ Help: write e.g. `(s \? p) == found` or `s \? p and s \? q`
+───╯
+error[E0101]: `in` cannot be chained with another comparison
+   ╭─[ no_chain.vl:4:16 ]
+   │
+ 4 │ print('a' in s \? 'b')
+   │           ─┬   ─┬  
+   │            ╰─────── after this test
+   │                 │  
+   │                 ╰── add parentheses to say which test comes first
+   │ 
+   │ Help: write e.g. `(x in xs) == ok` or `x in xs and xs == ys`
+───╯
+error[E0101]: `\?` cannot be chained with another comparison
+   ╭─[ no_chain.vl:5:16 ]
+   │
+ 5 │ print(s \? 'a' \? 'b')
+   │         ─┬     ─┬  
+   │          ╰───────── after this test
+   │                 │  
+   │                 ╰── add parentheses to say which test comes first
+   │ 
+   │ Help: write e.g. `(s \? p) == found` or `s \? p and s \? q`
+───╯

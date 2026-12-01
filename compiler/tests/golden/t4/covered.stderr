@@ -1,0 +1,65 @@
+error[E0604]: this arm can never be reached
+   ╭─[ covered.vl:4:9 ]
+   │
+ 4 │         'abc' ~> 'never'
+   │         ──┬──  
+   │           ╰──── unreachable
+   │
+   ├─[ covered.vl:4:9 ]
+   │
+ 3 │         'a{x}' ~> x
+   │         ───┬──  
+   │            ╰──── this arm already takes these values
+───╯
+error[E0604]: this arm can never be reached
+   ╭─[ covered.vl:5:9 ]
+   │
+ 5 │         'a{y}' ~> y
+   │         ───┬──  
+   │            ╰──── unreachable
+   │
+   ├─[ covered.vl:5:9 ]
+   │
+ 3 │         'a{x}' ~> x
+   │         ───┬──  
+   │            ╰──── this arm already takes these values
+───╯
+error[E0604]: this arm can never be reached
+   ╭─[ covered.vl:8:9 ]
+   │
+ 8 │         'c{x}' ~> x
+   │         ───┬──  
+   │            ╰──── unreachable
+   │
+   ├─[ covered.vl:8:9 ]
+   │
+ 7 │         '{all}' ~> all
+   │         ───┬───  
+   │            ╰───── this arm already takes these values
+───╯
+error[E0604]: this arm can never be reached
+   ╭─[ covered.vl:9:9 ]
+   │
+ 9 │         re'd' ~> 'd'
+   │         ──┬──  
+   │           ╰──── unreachable
+   │
+   ├─[ covered.vl:9:9 ]
+   │
+ 7 │         '{all}' ~> all
+   │         ───┬───  
+   │            ╰───── this arm already takes these values
+───╯
+error[E0604]: this arm can never be reached
+    ╭─[ covered.vl:10:9 ]
+    │
+ 10 │         _: str ~> 'e'
+    │         ───┬──  
+    │            ╰──── unreachable
+    │
+    ├─[ covered.vl:10:9 ]
+    │
+  7 │         '{all}' ~> all
+    │         ───┬───  
+    │            ╰───── this arm already takes these values
+────╯

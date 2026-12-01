@@ -162,6 +162,7 @@ fn proto(out: &mut String, program: &Program, p: &Proto, depth: usize) {
                 .types
                 .get(instr.bx() as usize)
                 .map(|t| t.name.to_string()),
+            OpCode::MATCHTEXT => p.patterns.get(instr.bx() as usize).map(|t| t.to_string()),
             OpCode::CHECKTYPE | OpCode::ISTYPE => p
                 .checks
                 .get(instr.bx() as usize)
@@ -221,6 +222,7 @@ fn const_repr(k: &Const) -> String {
         Const::Int(n) => n.to_string(),
         Const::Float(x) => format!("{x:?}"),
         Const::Str(t) => quote(t),
+        Const::Regex(r) => format!("re'{}'", r.source()),
     }
 }
 
@@ -230,5 +232,6 @@ fn const_entry(k: &Const) -> String {
         Const::Int(n) => format!("int {n}"),
         Const::Float(x) => format!("float {x:?}"),
         Const::Str(t) => format!("str {}", quote(t)),
+        Const::Regex(r) => format!("regex re'{}'", r.source()),
     }
 }

@@ -98,12 +98,13 @@ use valo_vm::chunk::{
     Type, TypeCheck, TypeId, UpvalDesc, UpvalSrc,
 };
 use valo_vm::opcode::{Instr, MAX_SJ, MIN_SJ, OpCode};
+use valo_vm::text::Re;
 use valo_vm::value::Value;
 
 use crate::ast::{
     Arg, BinOp, Binding, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Item, Lambda,
-    LambdaOrigin, LogicOp, Match, NodeId, Param, Pattern, PatternKind, SELF, StrPart, TypeDef,
-    TypeExpr, UnaryOp,
+    LambdaOrigin, LogicOp, Match, NodeId, Param, Pattern, PatternKind, SELF, StrPart, TextPat,
+    TypeDef, TypeExpr, UnaryOp,
 };
 use crate::diagnostic::Diagnostic;
 use crate::headers;
@@ -627,6 +628,7 @@ enum ConstKey {
     Int(i64),
     Float(u64),
     Str(Rc<str>),
+    Regex(Rc<str>),
 }
 
 /// Registers are 8-bit operands.
@@ -709,6 +711,7 @@ impl<'r> FuncState<'r> {
                 locals: Vec::new(),
                 upvals: Vec::new(),
                 checks: Vec::new(),
+                patterns: Vec::new(),
                 ret_type: None,
                 overloads: Vec::new(),
                 is_method: false,
@@ -804,6 +807,7 @@ impl<'r> FuncState<'r> {
             Const::Int(n) => ConstKey::Int(*n),
             Const::Float(x) => ConstKey::Float(x.to_bits()),
             Const::Str(t) => ConstKey::Str(Rc::clone(t)),
+            Const::Regex(r) => ConstKey::Regex(r.source().into()),
         };
         if let Some(&i) = self.consts.get(&key) {
             return i;
@@ -1060,6 +1064,14 @@ impl<'r> FuncState<'r> {
             ExprKind::Assert(inner) => self.assert(inner, dst),
             ExprKind::Lambda(l) => self.lambda(e, l, None, dst),
             ExprKind::Str(text) => self.load_str(text, dst, e.span),
+            ExprKind::Regex(text) => {
+                let k = match Re::new(text) {
+                    Ok(r) => self.constant(Const::Regex(Rc::new(r)), e.span),
+                    // Reported by the lexer.
+                    Err(_) => 0,
+                };
+                self.emit(Instr::abx(OpCode::LOADK, dst, k), e.span);
+            }
             ExprKind::None => self.emit(Instr::abc(OpCode::LOADNONE, dst, 0, 0), e.span),
             // `e?` (D26): unwrap an ok, or return the err from this function.
             ExprKind::Try(inner) => {
@@ -1104,7 +1116,11 @@ impl<'r> FuncState<'r> {
             // A built-in by id (desugared comprehensions and `in`, D14):
             // built-in slots are never written, so GETGLOBAL always finds it.
             ExprKind::Builtin(id) => self.emit(Instr::abx(OpCode::GETGLOBAL, dst, *id), e.span),
-            ExprKind::In { .. } | ExprKind::Comprehension { .. } => {
+            ExprKind::In { .. }
+            | ExprKind::Text { .. }
+            | ExprKind::Slice { .. }
+            | ExprKind::Format { .. }
+            | ExprKind::Comprehension { .. } => {
                 unreachable!("removed by desugar.rs")
             }
         }
@@ -1818,9 +1834,38 @@ impl<'r> FuncState<'r> {
                 next.push(self.emit_jmp(p.span));
                 self.pattern(inner, payload, next);
             }
+            PatternKind::Text(t) => self.text_pattern(p, t, r, next),
         }
         if let Some(Some(Res::Local(b))) = self.resolved.lets.get(&p.id).copied() {
             self.declare_local(b, r);
+        }
+    }
+
+    /// A text pattern (S34): a copy of the subject in a new register, which
+    /// `MATCHTEXT` replaces by the first hole; the others follow it.
+    fn text_pattern(&mut self, p: &Pattern, t: &TextPat, r: u8, next: &mut Vec<usize>) {
+        // (`None`: reported by the lexer, E0011.)
+        let Some(pattern) = t.compile() else { return };
+        let first = self.alloc(p.span);
+        for _ in t.holes.iter().skip(1) {
+            self.alloc(p.span);
+        }
+        let k = self.proto.patterns.len();
+        if k > usize::from(u16::MAX) && !self.diags.iter().any(|d| d.code == "E0301") {
+            self.diags.push(Diagnostic::new(
+                "E0301",
+                "too many text patterns in one function",
+                p.span,
+            ));
+        }
+        self.proto.patterns.push(pattern);
+        self.emit(Instr::abc(OpCode::MOVE, first, r, 0), p.span);
+        self.emit(Instr::abx(OpCode::MATCHTEXT, first, k as u16), p.span);
+        next.push(self.emit_jmp(p.span));
+        for (i, h) in t.holes.iter().enumerate() {
+            if let Some(Some(Res::Local(b))) = self.resolved.lets.get(&h.id).copied() {
+                self.declare_local(b, first.saturating_add(i as u8));
+            }
         }
     }
 

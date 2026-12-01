@@ -1,0 +1,9 @@
+error[R0206]: `\*` needs at least one separator
+   ╭─[ err_join_none.vl:1:7 ]
+   │
+ 1 │ print(['a'] \* [])
+   │       ─────┬─────  
+   │            ╰─────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at err_join_none.vl:1:7

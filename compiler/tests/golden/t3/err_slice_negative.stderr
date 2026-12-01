@@ -1,0 +1,10 @@
+error[R0401]: xs[-1]: index out of range (len 2)
+   ╭─[ err_slice_negative.vl:2:7 ]
+   │
+ 2 │ print(xs[-1:])
+   │       ───┬───  
+   │          ╰───── out of range
+───╯
+  help: negative indices are not supported; count from the start (len(xs) - 1 is the last element)
+stack trace (most recent call first):
+  0: <main> at err_slice_negative.vl:2:7

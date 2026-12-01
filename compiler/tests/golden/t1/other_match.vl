@@ -1,0 +1,3 @@
+let s = 'a'
+print(s =~ 'a')
+print(s !~ 'a')

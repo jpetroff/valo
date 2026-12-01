@@ -1,0 +1,10 @@
+error[R0206]: the format `.2` does not fit int (5)
+   ╭─[ err_precision.vl:1:9 ]
+   │
+ 1 │ print('{5:.2}')
+   │         ──┬─  
+   │           ╰─── wrong argument type
+───╯
+  help: an int has no digits after the point
+stack trace (most recent call first):
+  0: <main> at err_precision.vl:1:9

@@ -274,6 +274,17 @@ with interpolation `ExprKind::Interp(parts)`:
 'a {x + 1} b {f('in {y}')}'   →   (interp 'a ' (+ x 1) ' b ' (call f (interp 'in ' y)))
 ```
 
+**Text operators, slices, formats** (S34). `\ \* \?? \- \/` are rows of the Pratt table next to
+`*`, `\?` next to `in`; they make `ExprKind::Text`. After `[`, a `:` makes an `ExprKind::Slice`
+(`index_rest`). A `FORMAT` token after an interpolated expression makes an `ExprKind::Format`
+(`formatted`). `desugar.rs` turns all three into calls of built-ins, so no later stage knows
+them. `Parser::postfix` is a function of its own to keep the frame of `expr_inner` small:
+200 levels must fit in the stack of a test thread.
+
+**Text patterns** (S34). In a pattern, `string_pattern` reads the same tokens as `string`, but
+`{…}` is a hole. `regex_pattern` finds the named groups with the syntax tree of
+`regex-syntax`, which also says which of them may be missing. Both make a `TextPat`.
+
 **`none` and `?`** (M7). `none` is a literal (`ExprKind::None`). Postfix
 `?` is a row of the Pratt table with the binding power of a call, so
 `1 + f(x)?` is `1 + (f(x)?)`. In a pipe, `x |> f(a)?` parses as
@@ -389,8 +400,7 @@ pass overflow the stack.
 
 ### Constructs of later milestones
 
-The parser recognises tokens that are valid valo but not implemented yet —
-`.`, `{`, `def` — and reports
+The parser recognises tokens that are valid valo but not implemented yet and reports
 `E0009 … is not supported yet` instead of a confusing "unexpected token".
 These checks are in `Parser::prefix` (things that start an expression) and in
 the operator table of `Parser::expr` (things that follow one).

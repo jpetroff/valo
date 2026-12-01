@@ -60,9 +60,13 @@ use indexmap::IndexMap;
 use crate::builtins::NATIVES;
 use crate::chunk::{NativeId, Proto, RecordType};
 use crate::error::Site;
+use crate::text::Re;
 
 /// A runtime value.
-#[derive(Debug, Clone, PartialEq)]
+///
+/// The variants without an `Rc` come first: the tests in `Clone` and `store`
+/// are then one comparison.
+#[derive(Debug, PartialEq)]
 pub enum Value {
     /// The unit value `()`.
     Unit,
@@ -73,8 +77,21 @@ pub enum Value {
     /// 64-bit IEEE float; arithmetic follows IEEE (overflow gives `inf`),
     /// except that division by zero is an error (Q20).
     Float(f64),
+    /// The empty value `none` (S9): an optional `T | none` is a plain `T`
+    /// or `none`, with no wrapper (M7).
+    None,
+    /// A built-in function: index into `builtins::NATIVES` (M4).
+    Native(NativeId),
+    /// Internal sentinel, never a language value: an argument the caller
+    /// omitted (a defaulted parameter, M4b). `CALL` puts it into the
+    /// parameter's register and the callee's prologue (`JMPIFSET`) replaces
+    /// it with the default before any other code runs; natives replace it
+    /// themselves. It never escapes into user code.
+    Missing,
     /// Immutable UTF-8 text (M7); shared, never copied by `MOVE` (D11).
     Str(Rc<str>),
+    /// A compiled regex (S24).
+    Regex(Rc<Re>),
     /// An immutable list (M8, D12). Shared; built-ins that take a list by
     /// value change it in place (`Rc::make_mut`) only when nothing else
     /// holds it.
@@ -85,23 +102,84 @@ pub enum Value {
     Dict(Rc<Dict>),
     /// A record (S8, C1).
     Obj(Rc<Obj>),
-    /// The empty value `none` (S9): an optional `T | none` is a plain `T`
-    /// or `none`, with no wrapper (M7).
-    None,
     /// A successful result `ok(v)` (S10, M7).
     Ok(Rc<Value>),
     /// A failed result `err(e)` with its history (S10, D26, M7).
     Err(Rc<ErrVal>),
     /// A function defined in valo (M4).
     Closure(Rc<Closure>),
-    /// A built-in function: index into `builtins::NATIVES` (M4).
-    Native(NativeId),
-    /// Internal sentinel, never a language value: an argument the caller
-    /// omitted (a defaulted parameter, M4b). `CALL` puts it into the
-    /// parameter's register and the callee's prologue (`JMPIFSET`) replaces
-    /// it with the default before any other code runs; natives replace it
-    /// themselves. It never escapes into user code.
-    Missing,
+}
+
+impl Clone for Value {
+    /// Most values that the VM copies are plain. Copying them is inlined, and
+    /// the code for the others is in one place: a derived `clone` is inlined or
+    /// not depending on how many variants there are.
+    // RUST: `#[inline(always)]` copies the body into every caller.
+    #[inline(always)]
+    fn clone(&self) -> Value {
+        match self {
+            Value::Int(n) => Value::Int(*n),
+            Value::Unit => Value::Unit,
+            Value::Bool(b) => Value::Bool(*b),
+            Value::Float(x) => Value::Float(*x),
+            Value::None => Value::None,
+            Value::Native(id) => Value::Native(*id),
+            Value::Missing => Value::Missing,
+            _ => self.clone_shared(),
+        }
+    }
+}
+
+impl Value {
+    /// `clone` of a value that counts references.
+    #[inline(never)]
+    fn clone_shared(&self) -> Value {
+        match self {
+            Value::Str(x) => Value::Str(Rc::clone(x)),
+            Value::Regex(x) => Value::Regex(Rc::clone(x)),
+            Value::List(x) => Value::List(Rc::clone(x)),
+            Value::Tuple(x) => Value::Tuple(Rc::clone(x)),
+            Value::Dict(x) => Value::Dict(Rc::clone(x)),
+            Value::Obj(x) => Value::Obj(Rc::clone(x)),
+            Value::Ok(x) => Value::Ok(Rc::clone(x)),
+            Value::Err(x) => Value::Err(Rc::clone(x)),
+            Value::Closure(x) => Value::Closure(Rc::clone(x)),
+            Value::Unit => Value::Unit,
+            Value::Bool(b) => Value::Bool(*b),
+            Value::Int(n) => Value::Int(*n),
+            Value::Float(x) => Value::Float(*x),
+            Value::None => Value::None,
+            Value::Native(id) => Value::Native(*id),
+            Value::Missing => Value::Missing,
+        }
+    }
+
+    /// Whether this value holds no `Rc`: dropping it does nothing.
+    #[inline(always)]
+    fn is_plain(&self) -> bool {
+        matches!(
+            self,
+            Value::Unit
+                | Value::Bool(_)
+                | Value::Int(_)
+                | Value::Float(_)
+                | Value::None
+                | Value::Native(_)
+                | Value::Missing
+        )
+    }
+
+    /// `*self = v`, without a call to drop the old value if it is plain: what
+    /// the VM does for nearly every instruction.
+    // RUST: `mem::forget` takes a value without dropping it. It is safe; a
+    // plain value has nothing to release.
+    #[inline(always)]
+    pub fn store(&mut self, v: Value) {
+        let old = std::mem::replace(self, v);
+        if old.is_plain() {
+            std::mem::forget(old);
+        }
+    }
 }
 
 /// The entries of a dict, in insertion order. `==` on it ignores the order.
@@ -232,6 +310,7 @@ impl Value {
             Value::Int(_) => "int",
             Value::Float(_) => "float",
             Value::Str(_) => "str",
+            Value::Regex(_) => "regex",
             Value::List(_) => "list",
             Value::Tuple(_) => "tuple",
             Value::Dict(_) => "dict",
@@ -426,6 +505,7 @@ impl fmt::Display for Value {
             // `print('hi')` prints the text itself; inside other values and in
             // messages strings are quoted (`Value::repr`).
             Value::Str(s) => f.write_str(s),
+            Value::Regex(r) => write!(f, "re'{}'", r.source()),
             // Values that hold other values.
             Value::List(_)
             | Value::Tuple(_)
@@ -457,6 +537,51 @@ impl fmt::Display for Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn store_releases_what_it_replaces() {
+        let text: Rc<str> = "a".into();
+        let list = Rc::new(vec![Value::Str(Rc::clone(&text))]);
+        for new in [Value::Int(1), Value::List(Rc::new(Vec::new()))] {
+            let mut slot = Value::List(Rc::clone(&list));
+            assert_eq!(Rc::strong_count(&list), 2);
+            slot.store(new.clone());
+            assert_eq!((slot, Rc::strong_count(&list)), (new, 1));
+        }
+        let mut slot = Value::Int(1);
+        slot.store(Value::Str(Rc::clone(&text)));
+        drop(slot);
+        drop(list);
+        assert_eq!(Rc::strong_count(&text), 1);
+    }
+
+    /// One value of every kind.
+    fn all_kinds() -> Vec<Value> {
+        let none = || Rc::new(Value::None);
+        vec![
+            Value::Unit,
+            Value::Bool(true),
+            Value::Int(-1),
+            Value::Float(0.5),
+            Value::None,
+            Value::Native(NativeId(3)),
+            Value::Missing,
+            Value::Str("a".into()),
+            Value::Regex(Rc::new(Re::new("a").unwrap())),
+            Value::List(Rc::new(vec![Value::Int(1)])),
+            Value::Tuple(vec![Value::Int(1)].into()),
+            Value::Dict(Rc::new(Dict::new())),
+            Value::Ok(none()),
+        ]
+    }
+
+    #[test]
+    fn clones_are_equal_and_plain_values_have_no_heap() {
+        for (i, v) in all_kinds().iter().enumerate() {
+            assert_eq!(&v.clone(), v);
+            assert_eq!(v.is_plain(), i < 7, "{v:?}");
+        }
+    }
 
     #[test]
     fn describe_cuts_long_values() {

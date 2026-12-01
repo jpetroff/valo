@@ -1,0 +1,10 @@
+error[R0206]: 'q' is not a format
+   ╭─[ err_dynamic.vl:1:7 ]
+   │
+ 1 │ print(str::format(5, 'q'))
+   │       ─────────┬─────────  
+   │                ╰─────────── wrong argument type
+───╯
+  help: a format is [[fill]<>^][+][0][width][,][.digits][x X b o e %]
+stack trace (most recent call first):
+  0: <main> at err_dynamic.vl:1:7

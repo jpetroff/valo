@@ -27,9 +27,11 @@
 //! **Textbook chapter:** `docs/06-code-generation.md` (*Type annotations*).
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use valo_vm::chunk::{Type, TypeBody, TypeDesc, TypeId};
 use valo_vm::signature::TypeEnv;
+use valo_vm::text::Re;
 use valo_vm::value::Value;
 use valo_vm::vm::find_mismatch;
 
@@ -86,6 +88,7 @@ impl<'r> Types<'r> {
                 "float" => Type::Float,
                 "bool" => Type::Bool,
                 "str" => Type::Str,
+                "regex" => Type::Regex,
                 "none" => Type::None,
                 "any" => Type::Any,
                 // The error type of `T ! err` is not checked in the MVP; a
@@ -138,6 +141,7 @@ impl<'r> Types<'r> {
 pub fn builtin_name(t: &Type) -> Option<&'static str> {
     Some(match t {
         Type::Str => "str",
+        Type::Regex => "regex",
         Type::List(_) => "list",
         Type::Tuple(_) => "tuple",
         Type::Dict(..) => "dict",
@@ -221,6 +225,8 @@ pub fn binary_type(op: BinOp, a: &Type, b: &Type) -> Option<Type> {
         (Type::Int, Type::Int) => Type::Int,
         (Type::Float, Type::Float) => Type::Float,
         (Type::Str, Type::Str) if op == BinOp::Add => Type::Str,
+        (Type::Str, Type::Int) if op == BinOp::Mul => Type::Str,
+        (Type::List(_), Type::Int) if op == BinOp::Mul => a.clone(),
         (Type::List(x), Type::List(y)) if op == BinOp::Add => match x == y {
             true => a.clone(),
             false => Type::List(Box::new(Type::Any)),
@@ -232,6 +238,7 @@ pub fn binary_type(op: BinOp, a: &Type, b: &Type) -> Option<Type> {
 /// The type of `base[index]`, if it is clear.
 pub fn index_type(base: &Type, index: &Expr, table: &[TypeDesc]) -> Option<Type> {
     match unwrapped(base, table) {
+        Type::Str => Some(Type::Str),
         Type::List(t) | Type::Dict(_, t) => Some(*t),
         Type::Tuple(ts) => match index.kind {
             ExprKind::Int(i) => ts.get(usize::try_from(i).ok()?).cloned(),
@@ -290,6 +297,7 @@ pub fn literal_value(e: &Expr) -> Option<Value> {
         ExprKind::Float(x) => Value::Float(*x),
         ExprKind::Bool(b) => Value::Bool(*b),
         ExprKind::Str(s) => Value::Str(s.as_str().into()),
+        ExprKind::Regex(r) => Value::Regex(Rc::new(Re::new(r).ok()?)),
         ExprKind::None => Value::None,
         ExprKind::Unit => Value::Unit,
         ExprKind::Unary {

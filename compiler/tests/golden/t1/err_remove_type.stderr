@@ -1,0 +1,10 @@
+error[R0201]: unsupported operand types for `\-`: list (['a']) and str ('a')
+   ╭─[ err_remove_type.vl:1:7 ]
+   │
+ 1 │ print(['a'] \- 'a')
+   │       ──────┬─────  
+   │             ╰─────── wrong operand type
+───╯
+  help: `\-` removes a str or regex from a str
+stack trace (most recent call first):
+  0: <main> at err_remove_type.vl:1:7

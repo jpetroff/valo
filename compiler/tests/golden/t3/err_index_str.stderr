@@ -1,0 +1,9 @@
+error[R0201]: str index must be an int, not str ('a')
+   ╭─[ err_index_str.vl:1:7 ]
+   │
+ 1 │ print('abc'['a'])
+   │       ─────┬────  
+   │            ╰────── wrong operand type
+───╯
+stack trace (most recent call first):
+  0: <main> at err_index_str.vl:1:7

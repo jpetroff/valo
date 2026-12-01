@@ -206,6 +206,18 @@ pub enum TokenKind {
     Question,
     /// `@` (decorators, S31)
     At,
+    /// `\` (split, S34)
+    Backslash,
+    /// `\*` (join)
+    BackslashStar,
+    /// `\?` (found?)
+    BackslashQuestion,
+    /// `\??` (find all)
+    BackslashQuestion2,
+    /// `\-` (remove)
+    BackslashMinus,
+    /// `\/` (replace)
+    BackslashSlash,
     /// Opening `'` (or `r'`) of a string literal (M7). A string is
     /// `StrStart (StrText | InterpStart <tokens> InterpEnd)* StrEnd`.
     StrStart,
@@ -213,10 +225,14 @@ pub enum TokenKind {
     StrText(String),
     /// `{` opening an interpolated expression inside a string.
     InterpStart,
+    /// `:spec` before that `}` (S34): what stands after the `:`.
+    Format(String),
     /// `}` closing an interpolated expression.
     InterpEnd,
     /// Closing `'` of a string literal.
     StrEnd,
+    /// `re'…'` (S24): what stands between the quotes.
+    Regex(String),
     /// End of a logical line.
     Newline,
     /// Indentation increased.
@@ -236,8 +252,10 @@ impl TokenKind {
             TokenKind::Ident(s) => format!("name `{s}`"),
             TokenKind::Kw(k) => format!("keyword `{}`", k.as_str()),
             TokenKind::StrStart => "a string".into(),
+            TokenKind::Regex(_) => "a regex".into(),
             TokenKind::StrText(_) => "string text".into(),
             TokenKind::InterpStart => "`{` in a string".into(),
+            TokenKind::Format(_) => "a format".into(),
             TokenKind::InterpEnd => "`}` in a string".into(),
             TokenKind::StrEnd => "end of string".into(),
             TokenKind::Newline => "end of line".into(),
@@ -256,6 +274,8 @@ impl fmt::Display for TokenKind {
             TokenKind::Float(x) => return write!(f, "{x:?}"),
             TokenKind::Ident(s) => return f.write_str(s),
             TokenKind::StrText(s) => return write!(f, "STR_TEXT({})", quote(s)),
+            TokenKind::Format(s) => return write!(f, "FORMAT({s})"),
+            TokenKind::Regex(r) => return write!(f, "re'{r}'"),
             TokenKind::Kw(k) => k.as_str(),
             TokenKind::Plus => "+",
             TokenKind::Minus => "-",
@@ -289,6 +309,12 @@ impl fmt::Display for TokenKind {
             TokenKind::Bang => "!",
             TokenKind::Question => "?",
             TokenKind::At => "@",
+            TokenKind::Backslash => "\\",
+            TokenKind::BackslashStar => "\\*",
+            TokenKind::BackslashQuestion => "\\?",
+            TokenKind::BackslashQuestion2 => "\\??",
+            TokenKind::BackslashMinus => "\\-",
+            TokenKind::BackslashSlash => "\\/",
             TokenKind::StrStart => "STR_START",
             TokenKind::InterpStart => "INTERP_START",
             TokenKind::InterpEnd => "INTERP_END",

@@ -19,6 +19,8 @@
 //! | [`error`]       | runtime errors (`RuntimeError`, `ErrorKind`, `R####` codes)      | 08-errors-and-diagnostics |
 //! | [`builtins`]    | native functions (`print`, `int`, `float`)                       | 07-virtual-machine |
 //! | [`debug`]       | debugger hook (`DebugHook`), paused-VM view, line table          | 13-debugger |
+//! | [`format`](mod@format) | format specs `'{x:>8}'` (S34)                                | 07-virtual-machine |
+//! | [`text`]        | the built-ins behind the text operators (S34)                    | 07-virtual-machine |
 //! | [`json`]        | JSON text to values and back (serde_json)                        | 07-virtual-machine |
 //! | `bin/valo-vm.rs`| standalone bytecode runner (placeholder until M11)               | 09-driver-and-cli |
 //!
@@ -39,11 +41,13 @@ pub mod chunk;
 pub mod debug;
 pub mod disasm;
 pub mod error;
+pub mod format;
 pub mod host;
 pub mod json;
 pub mod opcode;
 pub mod signature;
 pub mod suggest;
+pub mod text;
 pub mod value;
 pub mod vm;
 

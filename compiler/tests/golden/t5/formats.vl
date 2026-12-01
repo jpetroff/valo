@@ -1,0 +1,30 @@
+let name = 'disk'
+let pct = 91.256
+let n = 1234567
+print('[{name:8}] [{name:>8}] [{name:^8}] [{name:*<8}] [{name:.2}]')
+print('[{pct:.1}] [{pct:8.2}] [{pct:<8.2}] [{pct:+.0}] [{0.256:.1%}]')
+print('[{n:,}] [{n:12}] [{n:012}] [{255:x}] [{255:X}] [{5:08b}] [{8:o}]')
+print('[{12345.0:.2e}] [{-5:05}] [{n + 1:,}] [{[1, 2]:>8}] [{none:6}]')
+print('{name:<6}|{pct:>6.1}|{n:>10,}')
+print('{name: >6}|{name:->6}|{'é':_^5}')
+# Every `:` that is not a format still works.
+let c = true
+print('{if c: 1 else: 2}')
+print('{if c: 1 else:2}')
+print('{if not c: 1 else:2}')
+print('{if not c: 1 else: 2:>5}|')
+print('{if c then 1 else 2:>5}|')
+print('{if not c: 1 elif c: 2 else: 3}')
+print('{[1, 2, 3][0:2]} {'abc'[1:]:>4} {{'a': 1}:>9}')
+print('{{'a': 5}['a']:3}|{(if c: 7 else:8):3}|')
+print('{map([1, 2], (x: int) => x + 1):>8}')
+print('{'in {name:>6}':>12}')
+def money as int
+    fn str() -> str = 'EUR {int(self)}'
+print('{money(5):>8}')
+print('{7:<03}')
+print(str::format(3.14159, '.2') + str::format('a', '>3'))
+match 'a=5':
+    '{k}={v:int}' if v > 9 ~> print('no')
+    '{k}={v: int}' ~> print('{k:>3}{v:>3}')
+    _ ~> print('no')

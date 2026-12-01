@@ -39,7 +39,7 @@
 //! `Lexer::double_quoted`), E0002 integer out of range, E0003 bad dedent,
 //! E0004 unterminated string, E0005 invalid escape, E0006 tab in indentation,
 //! E0007 unterminated interpolation, E0008 empty interpolation `{}`, E0009
-//! syntax not supported yet, E0010 malformed number.
+//! syntax not supported yet, E0010 malformed number, E0011 invalid regex, E0012 malformed format spec.
 //!
 //! ## Strings (M7, syntax.md S12, plan D25)
 //!
@@ -68,6 +68,8 @@
 use crate::diagnostic::Diagnostic;
 use crate::span::{SourceFile, Span};
 use crate::token::{Keyword, Token, TokenKind};
+use valo_vm::format::FormatSpec;
+use valo_vm::text::Re;
 
 /// Lexer output. Tokens always end with `EOF`, even when there are errors.
 #[derive(Debug)]
@@ -115,6 +117,40 @@ pub fn lex(src: &str) -> Lexed {
         tokens: lx.tokens,
         diags: lx.diags,
     }
+}
+
+/// E0012 for what stands after the `:` of an interpolation.
+pub fn bad_format(span: Span) -> Diagnostic {
+    Diagnostic::new("E0012", "this is not a format", span)
+        .label("a format starts here")
+        .help("a format is [[fill]<>^][+][0][width][,][.digits][x X b o e %], e.g. `>8` or `,.2`")
+}
+
+/// E0011 if `text`, at byte `at`, is not a regex.
+fn regex_error(text: &str, at: usize) -> Option<Diagnostic> {
+    let Err(e) = regex_syntax::parse(text) else {
+        // Valid, but it may be too large.
+        let why = Re::new(text).err()?;
+        let span = Span::new(at, at + text.len());
+        return Some(Diagnostic::new("E0011", "invalid regex", span).label(why));
+    };
+    let (why, span) = match &e {
+        regex_syntax::Error::Parse(e) => (e.kind().to_string(), *e.span()),
+        regex_syntax::Error::Translate(e) => (e.kind().to_string(), *e.span()),
+        _ => {
+            return Some(Diagnostic::new(
+                "E0011",
+                "invalid regex",
+                Span::new(at, at + text.len()),
+            ));
+        }
+    };
+    // An empty span covers the next character; at the end of the regex, the
+    // closing quote.
+    let start = span.start.offset;
+    let next = text[start..].chars().next().map_or(1, char::len_utf8);
+    let end = span.end.offset.max(start + next);
+    Some(Diagnostic::new("E0011", "invalid regex", Span::new(at + start, at + end)).label(why))
 }
 
 /// Lexer state while scanning one source text.
@@ -363,6 +399,12 @@ impl Lexer<'_> {
         if c.is_alphabetic() || c == '_' {
             return self.ident();
         }
+        if c == ':'
+            && let Some(spec) = self.format_spec()
+        {
+            self.pos += 1 + spec.len();
+            return self.push(TokenKind::Format(spec), start);
+        }
         // RUST: a closure; `two(self, "->")` checks for a 2-character operator.
         let two = |s: &Self, t: &str| s.starts_with(t);
         // "Maximal munch": always try the longest spelling first, so `**` is
@@ -401,10 +443,10 @@ impl Lexer<'_> {
             ':' => (TokenKind::Colon, 1),
             '=' if two(self, "==") => (TokenKind::EqEq, 2),
             '=' if two(self, "=>") => (TokenKind::FatArrow, 2),
-            '=' if two(self, "=~") => return self.unsupported(2, "the regex match operator `=~`"),
+            '=' if two(self, "=~") => return self.other_match("=~", "s \\? p"),
             '=' => (TokenKind::Eq, 1),
             '!' if two(self, "!=") => (TokenKind::NotEq, 2),
-            '!' if two(self, "!~") => return self.unsupported(2, "the regex operator `!~`"),
+            '!' if two(self, "!~") => return self.other_match("!~", "not s \\? p"),
             '!' => (TokenKind::Bang, 1),
             '<' if two(self, "<=") => (TokenKind::Le, 2),
             '<' => (TokenKind::Lt, 1),
@@ -415,6 +457,14 @@ impl Lexer<'_> {
             '|' => (TokenKind::Bar, 1),
             '?' => (TokenKind::Question, 1),
             '@' => (TokenKind::At, 1),
+            // Text operators (S34). After `\`, only `-` could also start an
+            // operand, and `s \ -n` is always an error.
+            '\\' if two(self, "\\??") => (TokenKind::BackslashQuestion2, 3),
+            '\\' if two(self, "\\?") => (TokenKind::BackslashQuestion, 2),
+            '\\' if two(self, "\\*") => (TokenKind::BackslashStar, 2),
+            '\\' if two(self, "\\-") => (TokenKind::BackslashMinus, 2),
+            '\\' if two(self, "\\/") => (TokenKind::BackslashSlash, 2),
+            '\\' => (TokenKind::Backslash, 1),
             '\'' => return self.string(1, false, '\''),
             '"' => return self.double_quoted(1, false),
             '`' => return self.quoted(0, '`', "command literals"),
@@ -446,20 +496,51 @@ impl Lexer<'_> {
         self.push(kind, start);
     }
 
-    /// Reserved syntax from a later milestone: report E0009 and skip it.
-    fn unsupported(&mut self, len: usize, what: &str) {
-        let start = self.pos;
-        self.pos += len;
-        self.error(
-            "E0009",
-            format!("{what} is not supported yet"),
-            start,
-            self.pos,
-        );
+    /// The format spec after the `:` here (S34): in an interpolation, outside of
+    /// all its brackets, if the spec is complete and followed by the `}`.
+    ///
+    /// The `:` of a block-form `if` or `elif` is never followed by that: an
+    /// `else` must come first. The one of an `else` is told by the token
+    /// before it: `'{if c: 1 else:2}'`.
+    fn format_spec(&mut self) -> Option<String> {
+        let interp = self.interps.last()?;
+        let last = self.tokens.last().map(|t| &t.kind);
+        if interp.depth + 1 != self.depth || last == Some(&TokenKind::Kw(Keyword::Else)) {
+            return None;
+        }
+        let rest = &self.src[self.pos + 1..];
+        let spec = &rest[..rest.find(['}', '\n'])?];
+        let closed = rest[spec.len()..].starts_with('}');
+        if !closed || FormatSpec::parse(spec).is_some() {
+            return closed.then(|| spec.to_string());
+        }
+        // No expression starts like this: it is meant as a format.
+        if spec.starts_with(['<', '>', '^', '+', '.', ',']) {
+            self.diags
+                .push(bad_format(Span::new(self.pos, self.pos + 1 + spec.len())));
+            return Some(spec.to_string());
+        }
+        None
     }
 
-    /// A quoted literal not supported yet (strings: M7; commands, regexes:
-    /// post-MVP). Skip to the closing quote on the same line to avoid cascades.
+    /// E0101 for a match operator of another language. It becomes `\?`, so the
+    /// line still parses.
+    fn other_match(&mut self, found: &str, instead: &str) {
+        let start = self.pos;
+        self.pos += found.len();
+        self.diags.push(
+            Diagnostic::new(
+                "E0101",
+                format!("there is no operator `{found}`"),
+                Span::new(start, self.pos),
+            )
+            .label("not an operator")
+            .help(format!("write `{instead}`")),
+        );
+        self.push(TokenKind::BackslashQuestion, start);
+    }
+
+    /// A quoted literal not supported yet (commands). Skip to the closing quote on the same line to avoid cascades.
     fn quoted(&mut self, prefix: usize, quote: char, what: &str) {
         let start = self.pos;
         self.pos += prefix + 1;
@@ -503,10 +584,44 @@ impl Lexer<'_> {
         }
     }
 
+    /// A regex `re'…'` (S24): raw text, checked here (E0011).
+    fn regex(&mut self, quote: char) {
+        let start = self.pos;
+        self.pos += 3;
+        if quote == '"' {
+            self.double_quotes(start, 3);
+        }
+        let body = self.pos;
+        let rest = &self.src[body..];
+        let end = rest.find([quote, '\n']).unwrap_or(rest.len());
+        let text = &rest[..end];
+        self.pos += end;
+        let closed = self.peek() == Some(quote);
+        if closed {
+            self.pos += 1;
+            if let Some(d) = regex_error(text, body) {
+                self.diags.push(d);
+            }
+        }
+        self.push(TokenKind::Regex(text.to_string()), start);
+        if !closed {
+            self.diags.push(
+                Diagnostic::new("E0004", "unterminated regex", Span::new(start, self.pos))
+                    .label("this regex has no closing quote on its line")
+                    .help("a regex cannot contain a `'`; write `\\x27`"),
+            );
+        }
+    }
+
     /// E0001: a string in double quotes (`"…"`, `r"…"`), which valo does not
     /// have. It is still lexed as a string, so this is the only error.
     fn double_quoted(&mut self, open_len: usize, raw: bool) {
-        let start = self.pos;
+        self.double_quotes(self.pos, open_len);
+        self.string(open_len, raw, '"');
+    }
+
+    /// E0001 for the `"` that ends the `open_len` bytes at `start`.
+    fn double_quotes(&mut self, start: usize, open_len: usize) {
         self.diags.push(
             Diagnostic::new(
                 "E0001",
@@ -516,7 +631,6 @@ impl Lexer<'_> {
             .label("strings are written in single quotes")
             .help("write `'…'`; a `'` inside the string is `\\'`"),
         );
-        self.string(open_len, raw, '"');
     }
 
     /// Text of a normal string, from `pos` up to the closing quote (emits
@@ -732,7 +846,7 @@ impl Lexer<'_> {
             && text == "re"
         {
             self.pos = start;
-            return self.quoted(text.len(), q, "regex literals");
+            return self.regex(q);
         }
         let kind = match Keyword::lookup(text) {
             Some(k) => TokenKind::Kw(k),
@@ -1021,7 +1135,14 @@ mod tests {
         assert_eq!(codes("9223372036854775807"), Vec::<&str>::new());
         assert_eq!(codes("a:\n    b\n  c"), ["E0003"]);
         assert_eq!(codes("a:\n\tb"), ["E0006"]);
-        assert_eq!(codes("`ls` re'y' a =~ b !~ c"), ["E0009"; 4]);
+        assert_eq!(codes("`ls`"), ["E0009"]);
+        assert_eq!(
+            codes("re'(' re'a{2,1}' re\"x\""),
+            ["E0011", "E0011", "E0001"]
+        );
+        assert_eq!(codes("re'a"), ["E0004"]);
+        assert!(codes("re'' re'\\d+{2}'").is_empty());
+        assert_eq!(codes("a =~ b !~ c"), ["E0101"; 2]);
         assert!(codes("'hi {x}' r'\\d{2}'").is_empty());
         assert_eq!(codes("'abc"), ["E0004"]);
         assert_eq!(codes("r'abc\nx"), ["E0004"]);
@@ -1058,6 +1179,16 @@ mod tests {
         fn never_panics_and_ends_with_eof(src in "\\PC{0,64}") {
             let l = lex(&src);
             prop_assert_eq!(&l.tokens.last().unwrap().kind, &TokenKind::Eof);
+        }
+
+        // Regexes, formats and text operators, also cut off and nested.
+        #[test]
+        fn text_syntax_never_panics(src in "(re|x|é|else|match|~>|[\'{}:<>80.,+%()?*\\\\/\\[\\] \\-]){0,40}") {
+            let l = lex(&src);
+            prop_assert_eq!(&l.tokens.last().unwrap().kind, &TokenKind::Eof);
+            let _ = crate::parser::parse(&l.tokens);
+            let arm = lex(&format!("match x:\n    {src}"));
+            let _ = crate::parser::parse(&arm.tokens);
         }
 
         #[test]

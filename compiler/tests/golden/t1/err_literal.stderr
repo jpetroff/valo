@@ -1,0 +1,7 @@
+error[E0401]: parameter sep of str->split: expected str | regex | int, got bool (true)
+   ╭─[ err_literal.vl:1:18 ]
+   │
+ 1 │ print('a'->split(true))
+   │                  ──┬─  
+   │                    ╰─── this is bool
+───╯

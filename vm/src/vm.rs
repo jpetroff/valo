@@ -74,6 +74,7 @@ use crate::error::{ErrorKind, RuntimeError, Site, TraceEntry};
 use crate::host::Host;
 use crate::opcode::{Format, Instr, OpCode};
 use crate::signature::{TypeEnv, fn_fits};
+use crate::text;
 use crate::value::{Closure, Dict, Key, Obj, Value};
 
 /// Most frames that may be active at once (R0301 beyond).
@@ -149,6 +150,7 @@ pub fn find_mismatch<'v>(
         | (Type::Float, Value::Float(_))
         | (Type::Bool, Value::Bool(_))
         | (Type::Str, Value::Str(_))
+        | (Type::Regex, Value::Regex(_))
         | (Type::None, Value::None) => true,
         // A record was checked when it was made: comparing types is enough.
         (Type::Named(id, _), _) => match env.types.get(id.0 as usize).map(|d| &d.body) {
@@ -439,7 +441,7 @@ impl<'h> Vm<'h> {
             // ---- execute -----------------------------------------------
             // EXTEND: every new opcode gets an arm here.
             match op {
-                OpCode::LOADUNIT => self.stack[ra] = Value::Unit,
+                OpCode::LOADUNIT => self.stack[ra].store(Value::Unit),
                 OpCode::RETURN => {
                     // `mem::replace` moves the value out and leaves `Unit` behind.
                     let v = std::mem::replace(&mut self.stack[ra], Value::Unit);
@@ -475,11 +477,11 @@ impl<'h> Vm<'h> {
                             // Not traced: the frame is gone.
                             continue;
                         }
-                        other if lenient => self.stack[ra] = other,
+                        other if lenient => self.stack[ra].store(other),
                         other => return Err(RuntimeError::not_result(&other)),
                     }
                 }
-                OpCode::LOADNONE => self.stack[ra] = Value::None,
+                OpCode::LOADNONE => self.stack[ra].store(Value::None),
                 // Annotation check (M10): `R[A]` against `checks[Bx]`.
                 OpCode::CHECKTYPE => {
                     let check = proto
@@ -529,7 +531,26 @@ impl<'h> Vm<'h> {
                         _ => None,
                     };
                     if let Some(v) = payload {
-                        self.stack[ra] = v;
+                        self.stack[ra].store(v);
+                        self.frame_mut().pc += 1;
+                    }
+                }
+                // A text pattern (S34): skip the next instruction if the str
+                // fits. Any other value does not.
+                OpCode::MATCHTEXT => {
+                    let pattern = proto
+                        .patterns
+                        .get(instr.bx() as usize)
+                        .ok_or_else(|| internal("text pattern index out of range"))?;
+                    let values = match &self.stack[ra] {
+                        Value::Str(s) => pattern.values(s),
+                        _ => None,
+                    };
+                    if let Some(values) = values {
+                        for (i, v) in values.into_iter().enumerate() {
+                            let slot = self.stack.get_mut(ra + i);
+                            *slot.ok_or_else(|| internal("register out of range"))? = v;
+                        }
                         self.frame_mut().pc += 1;
                     }
                 }
@@ -601,7 +622,7 @@ impl<'h> Vm<'h> {
                         .get(instr.b() as usize)
                         .cloned()
                         .ok_or_else(|| internal("capture index out of range"))?;
-                    self.stack[ra] = v;
+                    self.stack[ra].store(v);
                 }
                 // The running closure itself: a local fn calling itself (M6).
                 OpCode::GETSELF => {
@@ -612,7 +633,7 @@ impl<'h> Vm<'h> {
                 OpCode::CALLOWN => self.call(ra, instr.b() as usize, true)?,
                 OpCode::TAKE => {
                     let v = self.take(base + instr.b() as usize, 1)?.next();
-                    self.stack[ra] = v.unwrap_or(Value::Unit);
+                    self.stack[ra].store(v.unwrap_or(Value::Unit));
                 }
                 // A tail call of the running fn by itself that stays in the
                 // frame. The old values must not live on in other registers:
@@ -634,7 +655,7 @@ impl<'h> Vm<'h> {
                     let frame = self.frame_mut();
                     frame.tail_calls = frame.tail_calls.saturating_add(1);
                 }
-                OpCode::LOADMISSING => self.stack[ra] = Value::Missing,
+                OpCode::LOADMISSING => self.stack[ra].store(Value::Missing),
                 // Callee prologue of a defaulted parameter: skip its default
                 // expression when the caller passed a value (M4b).
                 OpCode::JMPIFSET => {
@@ -647,7 +668,7 @@ impl<'h> Vm<'h> {
                         frame.pc = target as usize;
                     }
                 }
-                OpCode::LOADI => self.stack[ra] = Value::Int(instr.sbx() as i64),
+                OpCode::LOADI => self.stack[ra].store(Value::Int(instr.sbx() as i64)),
                 OpCode::LOADK => {
                     let k = proto
                         .consts
@@ -657,6 +678,7 @@ impl<'h> Vm<'h> {
                         Const::Int(n) => Value::Int(*n),
                         Const::Float(x) => Value::Float(*x),
                         Const::Str(t) => Value::Str(Rc::clone(t)),
+                        Const::Regex(r) => Value::Regex(Rc::clone(r)),
                     };
                 }
                 // All binary arithmetic shares one arm: R[A] = R[B] op R[C].
@@ -677,7 +699,7 @@ impl<'h> Vm<'h> {
                         Some(v) => v,
                         None => self.operator(op, at_bc(base, instr))?,
                     };
-                    self.stack[ra] = v;
+                    self.stack[ra].store(v);
                 }
                 OpCode::NEG => {
                     let v = match &self.stack[base + instr.b() as usize] {
@@ -693,12 +715,12 @@ impl<'h> Vm<'h> {
                         // binds it, here to `other`.
                         other => return Err(RuntimeError::cannot_negate(other)),
                     };
-                    self.stack[ra] = v;
+                    self.stack[ra].store(v);
                 }
                 // R[A] = R[B]. Cloning a `Value` copies at most an `Rc`.
                 OpCode::MOVE => {
                     let v = self.stack[base + instr.b() as usize].clone();
-                    self.stack[ra] = v;
+                    self.stack[ra].store(v);
                 }
                 OpCode::GETGLOBAL => {
                     let g = instr.bx() as usize;
@@ -712,7 +734,7 @@ impl<'h> Vm<'h> {
                         }
                         None => return Err(internal("global index out of range")),
                     };
-                    self.stack[ra] = v;
+                    self.stack[ra].store(v);
                 }
                 OpCode::SETGLOBAL => {
                     let v = self.stack[ra].clone();
@@ -722,12 +744,12 @@ impl<'h> Vm<'h> {
                         .ok_or_else(|| internal("global index out of range"))?;
                     *slot = Some(v);
                 }
-                OpCode::LOADBOOL => self.stack[ra] = Value::Bool(instr.b() != 0),
+                OpCode::LOADBOOL => self.stack[ra].store(Value::Bool(instr.b() != 0)),
                 OpCode::EQ | OpCode::NE => {
                     let b = &self.stack[base + instr.b() as usize];
                     let c = &self.stack[base + instr.c() as usize];
                     let eq = values_equal(b, c)?;
-                    self.stack[ra] = Value::Bool(eq == (op == OpCode::EQ));
+                    self.stack[ra].store(Value::Bool(eq == (op == OpCode::EQ)));
                 }
                 // `a > b` / `a >= b` are compiled as LT/LE with swapped operands.
                 OpCode::LT | OpCode::LE => {
@@ -737,14 +759,14 @@ impl<'h> Vm<'h> {
                         Ok(v) => Value::Bool(v),
                         Err(_) => self.operator(op, at_bc(base, instr))?,
                     };
-                    self.stack[ra] = v;
+                    self.stack[ra].store(v);
                 }
                 OpCode::NOT => {
                     let v = match &self.stack[base + instr.b() as usize] {
                         Value::Bool(b) => !b,
                         other => return Err(RuntimeError::not_needs_bool(other)),
                     };
-                    self.stack[ra] = Value::Bool(v);
+                    self.stack[ra].store(Value::Bool(v));
                 }
                 // Lua's `TEST A k`: if R[A] is not the bool B, skip the next
                 // instruction (always a JMP). So the JMP runs when R[A] == B.
@@ -836,7 +858,7 @@ impl<'h> Vm<'h> {
                     let b = &self.stack[base + instr.b() as usize];
                     let c = &self.stack[base + instr.c() as usize];
                     let v = index(b, c)?;
-                    self.stack[ra] = v;
+                    self.stack[ra].store(v);
                 }
                 OpCode::ECHO => {
                     let v = self.stack[ra].clone();
@@ -1340,6 +1362,9 @@ pub fn arith(op: OpCode, b: &Value, c: &Value) -> Result<Value, RuntimeError> {
             out.extend(y.iter().cloned());
             Ok(Value::List(Rc::new(out)))
         }
+        // `*` repeats a str or a list (S34).
+        (Value::Str(x), Value::Int(n)) if op == OpCode::MUL => text::repeat_str(x, *n),
+        (Value::List(x), Value::Int(n)) if op == OpCode::MUL => text::repeat_list(x, *n),
         (Value::Int(x), Value::Float(y)) if op == OpCode::DIV => {
             float_arith(op, *x as f64, *y, b, c).map(Value::Float)
         }
@@ -1389,6 +1414,7 @@ pub fn values_equal(b: &Value, c: &Value) -> Result<bool, RuntimeError> {
         (Value::Int(x), Value::Int(y)) => x == y,
         (Value::Float(x), Value::Float(y)) => x == y,
         (Value::Str(x), Value::Str(y)) => x == y,
+        (Value::Regex(x), Value::Regex(y)) => x == y,
         // Lists: same length and equal elements, in order (M8). Comparing
         // elements of different types is an error, as it is outside lists.
         (Value::List(x), Value::List(y)) => return all_equal(x, y),
@@ -1454,11 +1480,18 @@ pub fn dict_key(v: Value) -> Result<Key, RuntimeError> {
     Key::new(v).map_err(|v| RuntimeError::bad_key(&v))
 }
 
-/// `xs[i]` (M8): a list or tuple and an int index in `0..len` (no negative
+/// `xs[i]` (M8): a list, tuple or str and an int index in `0..len` (no negative
 /// indexing in the MVP), or a dict and a key (C0). Out of range or missing →
 /// R0401 (`RuntimeError::access`, so the CLI can name the access path).
 pub fn index(b: &Value, c: &Value) -> Result<Value, RuntimeError> {
     let items: &[Value] = match b.unwrapped() {
+        // A character (S34).
+        Value::Str(s) => {
+            let Value::Int(i) = c else {
+                return Err(RuntimeError::index_type(b.unwrapped(), c));
+            };
+            return text::char_at(s, *i);
+        }
         Value::List(xs) => xs,
         Value::Tuple(xs) => xs,
         Value::Dict(d) => {

@@ -52,6 +52,8 @@ pub enum ErrorKind {
     FloatToInt,
     /// R0104 negative integer exponent.
     NegativeExponent,
+    /// R0105 repetition that would be too large.
+    TooLarge,
     /// R0201 operand type mismatch.
     TypeMismatch,
     /// R0202 calling a value that is not a function.
@@ -105,6 +107,7 @@ impl ErrorKind {
         ErrorKind::DivisionByZero,
         ErrorKind::FloatToInt,
         ErrorKind::NegativeExponent,
+        ErrorKind::TooLarge,
         ErrorKind::TypeMismatch,
         ErrorKind::NotCallable,
         ErrorKind::ConditionNotBool,
@@ -135,6 +138,7 @@ impl ErrorKind {
             ErrorKind::DivisionByZero => "divisor is zero",
             ErrorKind::FloatToInt => "no int has this value",
             ErrorKind::NegativeExponent => "negative exponent",
+            ErrorKind::TooLarge => "too large",
             ErrorKind::TypeMismatch => "wrong operand type",
             ErrorKind::NotCallable => "not a function",
             ErrorKind::ConditionNotBool => "not a bool",
@@ -166,6 +170,7 @@ impl ErrorKind {
             ErrorKind::DivisionByZero => "R0102",
             ErrorKind::FloatToInt => "R0103",
             ErrorKind::NegativeExponent => "R0104",
+            ErrorKind::TooLarge => "R0105",
             ErrorKind::TypeMismatch => "R0201",
             ErrorKind::NotCallable => "R0202",
             ErrorKind::ConditionNotBool => "R0203",
@@ -349,10 +354,125 @@ impl RuntimeError {
         .help("int powers need an exponent >= 0; for a float result use float(x) ** float(y)")
     }
 
+    /// R0105 `x * n` for a str or list `x`.
+    pub fn too_large(what: &str, n: usize) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::TooLarge,
+            format!("the {what} repeated {n} times would be too large"),
+        )
+    }
+
+    /// R0201 text operator (S34) on operands it does not accept.
+    pub fn text_operands(sym: &str, b: &Value, c: &Value) -> RuntimeError {
+        let help = match sym {
+            "\\" => "`\\` splits a str by a str or regex, or into pieces of n characters",
+            "\\*" => "`\\*` joins a list of strs with a str or a list of strs",
+            "\\-" => "`\\-` removes a str or regex from a str",
+            "\\/" => "`\\/` replaces in a str: (what, to), or a dict {what: to, …}",
+            _ => "the left side is a str or a list of strs, the right side a str or regex",
+        };
+        RuntimeError::new(
+            ErrorKind::TypeMismatch,
+            format!(
+                "unsupported operand types for `{sym}`: {} and {}",
+                b.describe(),
+                c.describe()
+            ),
+        )
+        .help(help)
+    }
+
+    /// R0201 an element of the list on the left of `sym` is not a str.
+    pub fn text_element(sym: &str, i: usize, got: &Value) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::TypeMismatch,
+            format!(
+                "`{sym}` expects a list of str, but element {i} is {}",
+                got.describe()
+            ),
+        )
+    }
+
+    /// R0206 the text to look for is empty.
+    pub fn empty_pattern(sym: &str) -> RuntimeError {
+        let err = RuntimeError::new(
+            ErrorKind::NativeArgType,
+            format!("`{sym}` needs a text that is not empty"),
+        );
+        match sym {
+            "\\" => err.help("for the characters of `s`, write `s \\ 1`"),
+            _ => err,
+        }
+    }
+
+    /// R0206 pieces of `n` characters.
+    pub fn chunk_size(n: i64) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::NativeArgType,
+            format!("`\\` needs a piece size of at least 1, got int ({n})"),
+        )
+    }
+
+    /// R0206 `xs \* []`.
+    pub fn no_separators() -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::NativeArgType,
+            "`\\*` needs at least one separator",
+        )
+    }
+
+    /// R0206 what replaces a match is no text. `result`: a function returned it.
+    pub fn replacement(got: &Value, result: bool) -> RuntimeError {
+        let what = match result {
+            true => "the function that replaces a match must return a str",
+            false => "a match is replaced by a str or a function",
+        };
+        RuntimeError::new(
+            ErrorKind::NativeArgType,
+            format!("{what}, got {}", got.describe()),
+        )
+    }
+
+    /// R0206 `$name` in a replacement names no group of the regex.
+    pub fn unknown_group(name: &str, source: &str) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::NativeArgType,
+            format!("re'{source}' has no group `{name}`"),
+        )
+        .help("write `$$` for a `$`, and r'${1}a' (raw) for group 1 before an `a`")
+    }
+
+    /// R0206 a format spec made at run time is malformed.
+    pub fn bad_format(spec: &str) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::NativeArgType,
+            format!("{} is not a format", quote(spec)),
+        )
+        .help("a format is [[fill]<>^][+][0][width][,][.digits][x X b o e %]")
+    }
+
+    /// R0206 a format does not fit the value.
+    pub fn format_value(spec: &str, v: &Value, why: &str) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::NativeArgType,
+            format!("the format `{spec}` does not fit {}", v.describe()),
+        )
+        .help(why)
+    }
+
+    /// R0206 a key of `s \/ {…}` is not a str.
+    pub fn rewrite_key(got: &Value) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::NativeArgType,
+            format!("the keys of `\\/` must be strs, got {}", got.describe()),
+        )
+    }
+
     /// R0201 binary operator on operands it does not accept, with a hint
     /// for the common causes (int/float mixing, D10; text building).
     pub fn operand_types(sym: &str, b: &Value, c: &Value) -> RuntimeError {
         mismatch_hint(
+            sym,
             RuntimeError::new(
                 ErrorKind::TypeMismatch,
                 format!(
@@ -369,6 +489,7 @@ impl RuntimeError {
     /// R0201 `==`/`<` between values of different types.
     pub fn compare_types(b: &Value, c: &Value) -> RuntimeError {
         mismatch_hint(
+            "",
             RuntimeError::new(
                 ErrorKind::TypeMismatch,
                 format!("cannot compare {} and {}", b.describe(), c.describe()),
@@ -446,6 +567,15 @@ impl RuntimeError {
             Value::Obj(_) => err.help("read a field with `.name`"),
             _ => err,
         }
+    }
+
+    /// R0201 `v[a:b]` on a value that cannot be cut.
+    pub fn not_sliceable(v: &Value) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::TypeMismatch,
+            format!("cannot slice {}", v.describe()),
+        )
+        .help("only a str or a list has slices")
     }
 
     /// R0202 calling a value that is not a function.
@@ -899,8 +1029,11 @@ impl RuntimeError {
 }
 
 /// R0201 hints (D10): int/float never mix; text is built by interpolation.
-fn mismatch_hint(err: RuntimeError, b: &Value, c: &Value) -> RuntimeError {
+fn mismatch_hint(sym: &str, err: RuntimeError, b: &Value, c: &Value) -> RuntimeError {
     match (b, c) {
+        (Value::Int(_), Value::Str(_) | Value::List(_)) if sym == "*" => {
+            err.help("to repeat a str or list, write the number on the right")
+        }
         (Value::Int(_), Value::Float(_)) | (Value::Float(_), Value::Int(_)) => err.help(
             "int and float never mix implicitly (only `/` converts); make both operands the same type",
         ),

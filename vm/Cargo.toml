@@ -20,6 +20,7 @@ path = "src/bin/valo-vm.rs"
 
 [dependencies]
 indexmap.workspace = true
+regex.workspace = true
 serde.workspace = true
 # `float_roundtrip`: a float that is written reads back as the same float.
 serde_json = { workspace = true, features = ["float_roundtrip"] }

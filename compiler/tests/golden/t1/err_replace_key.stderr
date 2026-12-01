@@ -1,0 +1,9 @@
+error[R0206]: the keys of `\/` must be strs, got int (1)
+   ╭─[ err_replace_key.vl:1:7 ]
+   │
+ 1 │ print('a' \/ {1: 'a'})
+   │       ───────┬───────  
+   │              ╰───────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at err_replace_key.vl:1:7

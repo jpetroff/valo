@@ -1,0 +1,5 @@
+let s = 'a'
+print(s \? 'a' == true)
+print('a' < s \? 'b')
+print('a' in s \? 'b')
+print(s \? 'a' \? 'b')

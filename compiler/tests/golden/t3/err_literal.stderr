@@ -1,0 +1,9 @@
+error[E0101]: this would index the string literal
+   ╭─[ err_literal.vl:2:11 ]
+   │
+ 2 │ print(t \ ','[0:1])
+   │           ────┬───  
+   │               ╰───── the index belongs to this string
+   │ 
+   │ Help: to index the result, write `(a \ b)[i]`; to index the string, `a \ ('…'[i])`
+───╯

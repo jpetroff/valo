@@ -4,8 +4,8 @@ expression: "disasm(\"fn f(x: any) -> any\\n    match x:\\n        1 ~> f(2)\\n 
 ---
 function <main> arity=0 regs=3 consts=1 protos=1   ; t.vl:1:1
   0000  [1:4]   CLOSURE   0 0      ; <fn f/1>
-  0001  [1:4]   SETGLOBAL 0 53     ; f
-  0002  [8:7]   GETGLOBAL 1 53     ; f
+  0001  [1:4]   SETGLOBAL 0 71     ; f
+  0002  [8:7]   GETGLOBAL 1 71     ; f
   0003  [8:9]   LOADI     2 1
   0004  [8:7]   CALL      1 1
   0005  [9:5]   ISTYPE    1 0      ; pattern: str

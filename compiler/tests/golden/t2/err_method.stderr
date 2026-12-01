@@ -1,0 +1,9 @@
+error[E0703]: regex has no method `len`
+   ╭─[ err_method.vl:1:14 ]
+   │
+ 1 │ print(re'a'->len())
+   │              ─┬─  
+   │               ╰─── unknown method
+   │ 
+   │ Help: to call the function, write `len(…)`
+───╯

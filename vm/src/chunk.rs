@@ -36,6 +36,7 @@
 use std::rc::Rc;
 
 use crate::opcode::Instr;
+use crate::text::{Re, TextPattern};
 
 /// Half-open range `[start, end)` of source positions, within one file.
 ///
@@ -73,6 +74,8 @@ pub enum Const {
     /// String literal, or the text pieces of an interpolated string (M7).
     /// `LOADK` shares the `Rc`, so loading a string never copies it.
     Str(Rc<str>),
+    /// Regex literal, compiled once (S24).
+    Regex(Rc<Re>),
 }
 
 /// A compiled function.
@@ -122,6 +125,9 @@ pub struct Proto {
     /// Annotation checks (M10): `CHECKTYPE A Bx` checks `R[A]` against
     /// `checks[Bx]` (parameters in the prologue, annotated `let`s).
     pub checks: Vec<TypeCheck>,
+    /// Text patterns (S34): `MATCHTEXT A Bx` tests `R[A]` against
+    /// `patterns[Bx]`.
+    pub patterns: Vec<TextPattern>,
     /// Declared return type (M10); `RETURN` checks the result against it,
     /// also after tail calls (`Frame::ret_checks`).
     pub ret_type: Option<Type>,
@@ -182,6 +188,8 @@ pub enum Type {
     Bool,
     /// `str`.
     Str,
+    /// `regex`.
+    Regex,
     /// `none` (on its own, or as a member of `T | none`).
     None,
     /// `list[T]`: every element is checked (plan Q9).
@@ -291,6 +299,7 @@ impl Type {
             Type::Float => write!(f, "float"),
             Type::Bool => write!(f, "bool"),
             Type::Str => write!(f, "str"),
+            Type::Regex => write!(f, "regex"),
             Type::Named(_, n) => write!(f, "{n}"),
             Type::None => write!(f, "none"),
             Type::List(t) => {
@@ -629,6 +638,7 @@ impl ProtoBuilder {
                 locals: Vec::new(),
                 upvals: Vec::new(),
                 checks: Vec::new(),
+                patterns: Vec::new(),
                 ret_type: None,
                 overloads: Vec::new(),
                 is_method: false,

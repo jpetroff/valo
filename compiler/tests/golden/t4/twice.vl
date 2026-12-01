@@ -1,0 +1,3 @@
+match 'a b':
+    '{x} {x}' ~> print(x)
+    _ ~> print('no')

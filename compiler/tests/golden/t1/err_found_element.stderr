@@ -1,0 +1,9 @@
+error[R0201]: `\?` expects a list of str, but element 1 is int (1)
+   ╭─[ err_found_element.vl:1:7 ]
+   │
+ 1 │ print(['a', 1] \? 'x')
+   │       ───────┬───────  
+   │              ╰───────── wrong operand type
+───╯
+stack trace (most recent call first):
+  0: <main> at err_found_element.vl:1:7

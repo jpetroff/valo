@@ -143,10 +143,13 @@ finish()                                                # final NEWLINE, DEDENTs
 
 - brackets update `depth`;
 - `'` and `r'` start a string (`string()`, below), and so does `"`, after
-  an error that strings use single quotes (`double_quoted()`); `` ` `` (commands) and
-  `re'…'` (regexes) are reserved for later milestones: `quoted()` skips to
-  the closing quote and reports `E0009 … not supported yet`; `=~` and `!~`
-  likewise via `unsupported()`.
+  an error that strings use single quotes (`double_quoted()`); `` ` `` (commands) is
+  reserved for a later milestone: `quoted()` skips to the closing quote and
+  reports `E0009 … not supported yet`;
+- `re'…'` is one token `Regex`, checked by `regex()` with the crate
+  `regex-syntax`, whose errors say where they are (E0011);
+- `\` starts a text operator (S34): `\ \* \? \?? \- \/`. `=~` and `!~` are E0101
+  with a hint (`other_match()`).
 - anything else → `E0001 unexpected character`.
 
 ### Numbers — `Lexer::number`
@@ -198,6 +201,12 @@ to close the string), `{}` with nothing inside is E0008. A raw string
 `r'…'` (`raw_body`) has no escapes and no interpolation; it ends at the
 first `'`.
 
+A **format** `'{x:>8}'` (S34) is one token, `FORMAT(>8)`. The lexer has to decide where
+one starts, since `>8` is no expression, and `'{if c: 1 else: 2}'` has colons too. It looks
+ahead (`format_spec`): a complete spec and the `}` must follow, outside of all brackets.
+After the `:` of an `if` or `elif` that cannot be, as an `else` must come first; the `:` of
+the `else` is told by the token before it.
+
 ## 3.4 The pending NEWLINE and pipe continuation
 
 A logical line normally ends with `NEWLINE`. But valo lets a pipeline continue
@@ -241,8 +250,10 @@ newlines and indentation are ignored completely:
 | E0006 | tab character in indentation | `line_start` |
 | E0007 | unterminated interpolation (`{` without `}` on the line) | `unclosed_interps` |
 | E0008 | empty interpolation `{}` | `string_body` |
-| E0009 | … not supported yet | `quoted`, `unsupported` |
+| E0009 | … not supported yet | `quoted` |
 | E0010 | malformed number literal | `number`, `bad_suffix`, `check_underscores` |
+| E0011 | invalid regex | `regex`, `regex_error` |
+| E0012 | malformed format spec | `format_spec`, `Parser::formatted` |
 
 The lexer never stops at the first error: it records a `Diagnostic`, skips
 the bad characters and continues, so one run shows all lexical errors.

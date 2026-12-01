@@ -27,6 +27,8 @@ valo-compiler = { path = "compiler", version = "0.1.0" }
 
 # Runtime / library dependencies
 indexmap = "2.14.2" # dicts that keep insertion order (Q24)
+regex = "1.13.2" # regex literals and values (S24): linear-time search
+regex-syntax = "0.8.12" # where a regex literal is wrong (compiler)
 serde = "1.0.229" # the traits behind serde_json (std module `json`)
 thiserror = "2.0.21"
 ariadne = "0.6.0"

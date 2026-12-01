@@ -45,7 +45,9 @@ use std::sync::OnceLock;
 
 use crate::chunk::NativeId;
 use crate::error::RuntimeError;
+use crate::format;
 use crate::json;
+use crate::text;
 use crate::value::{Dict, ErrVal, Value, quote};
 use crate::vm::{Vm, dict_key, values_equal};
 
@@ -358,13 +360,13 @@ pub static NATIVES: &[NativeDef] = &[
         name: "str->split",
         params: &[req("self"), req("sep")],
         effect: false,
-        f: native_split,
+        f: text::split,
     },
     NativeDef {
         name: "list->join",
         params: &[req("self"), req("sep")],
         effect: false,
-        f: native_join,
+        f: text::join,
     },
     // ---- I4: type tests ----
     NativeDef {
@@ -495,6 +497,118 @@ pub static NATIVES: &[NativeDef] = &[
         params: &[req("x"), opt("indent")],
         effect: false,
         f: native_json_encode,
+    },
+    // ---- T1: text operators and methods (S34, `text.rs`) ----
+    NativeDef {
+        name: "str->matches",
+        params: &[req("self"), req("p")],
+        effect: false,
+        f: text::matches,
+    },
+    NativeDef {
+        name: "str->find_all",
+        params: &[req("self"), req("p")],
+        effect: false,
+        f: text::find_all,
+    },
+    NativeDef {
+        name: "list->matches",
+        params: &[req("self"), req("p")],
+        effect: false,
+        f: text::matches,
+    },
+    NativeDef {
+        name: "list->find_all",
+        params: &[req("self"), req("p")],
+        effect: false,
+        f: text::find_all,
+    },
+    NativeDef {
+        name: "str->remove",
+        params: &[req("self"), req("p")],
+        effect: false,
+        f: text::remove,
+    },
+    NativeDef {
+        name: "str->rewrite",
+        params: &[req("self"), req("rules")],
+        effect: false,
+        f: text::rewrite,
+    },
+    NativeDef {
+        name: "str->replace",
+        params: &[req("self"), req("p"), req("to")],
+        effect: false,
+        f: text::replace,
+    },
+    NativeDef {
+        name: "str->words",
+        params: &[req("self")],
+        effect: false,
+        f: text::words,
+    },
+    NativeDef {
+        name: "str->upper",
+        params: &[req("self")],
+        effect: false,
+        f: text::upper,
+    },
+    NativeDef {
+        name: "str->lower",
+        params: &[req("self")],
+        effect: false,
+        f: text::lower,
+    },
+    NativeDef {
+        name: "str->starts_with",
+        params: &[req("self"), req("x")],
+        effect: false,
+        f: text::starts_with,
+    },
+    NativeDef {
+        name: "str->ends_with",
+        params: &[req("self"), req("x")],
+        effect: false,
+        f: text::ends_with,
+    },
+    // ---- T2: regex (S24) ----
+    NativeDef {
+        name: "regex::is",
+        params: &[req("x")],
+        effect: false,
+        f: |_, args| is(matches!(args[0], Value::Regex(_))),
+    },
+    NativeDef {
+        name: "regex::new",
+        params: &[req("source")],
+        effect: false,
+        f: native_regex_new,
+    },
+    NativeDef {
+        name: "str->captures",
+        params: &[req("self"), req("r")],
+        effect: false,
+        f: text::captures,
+    },
+    // ---- T3: slices ----
+    NativeDef {
+        name: "list->slice",
+        params: &[req("self"), req("a"), req("b")],
+        effect: false,
+        f: text::slice,
+    },
+    NativeDef {
+        name: "str->slice",
+        params: &[req("self"), req("a"), req("b")],
+        effect: false,
+        f: text::slice,
+    },
+    // ---- T5: format specs ----
+    NativeDef {
+        name: "str::format",
+        params: &[req("x"), req("spec")],
+        effect: false,
+        f: format::format,
     },
 ];
 
@@ -1029,41 +1143,15 @@ fn native_lines(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeErro
     )))
 }
 
-/// `s->split(sep)`: the pieces of `s` between occurrences of `sep`
-/// (Python's `s.split(sep)`; an empty `sep` is an error).
-fn native_split(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let s = str_arg("str->split", &args[0])?;
-    let sep = str_arg("str->split", &args[1])?;
-    if sep.is_empty() {
-        return Err(arg_type_error(
-            "str->split",
-            "a non-empty separator",
-            &args[1],
-        ));
-    }
-    Ok(Value::List(Rc::new(
-        s.split(sep).map(|p| Value::Str(p.into())).collect(),
-    )))
-}
+// ---- T2: regex --------------------------------------------------------------
 
-/// `xs->join(sep)`: the strs of `xs` with `sep` between them.
-fn native_join(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let sep = str_arg("list->join", &args[1])?;
-    let Value::List(xs) = args[0].unwrapped() else {
-        return Err(arg_type_error("list->join", "a list of str", &args[0]));
-    };
-    let mut out = String::new();
-    for (i, x) in xs.iter().enumerate() {
-        let Value::Str(t) = x else {
-            return Err(
-                RuntimeError::native_elem("list->join", "a list of str", i, x)
-                    .help("convert the elements first, e.g. map(xs, str)"),
-            );
-        };
-        if i > 0 {
-            out.push_str(sep);
+/// `regex::new(source)`: a regex made at run time, or an err.
+fn native_regex_new(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    match text::Re::new(str_arg("regex::new", &args[0])?) {
+        Ok(r) => Ok(Value::Ok(Rc::new(Value::Regex(Rc::new(r))))),
+        Err(why) => {
+            let msg = format!("invalid regex: {why}");
+            Ok(new_err(vm, Value::Str(msg.into())))
         }
-        out.push_str(t);
     }
-    Ok(Value::Str(out.into()))
 }

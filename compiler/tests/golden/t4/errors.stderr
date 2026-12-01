@@ -1,0 +1,76 @@
+error[E0606]: two holes without text between them
+   ╭─[ errors.vl:3:14 ]
+   │
+ 3 │         '{a}{b}' ~> a
+   │           ┬  ┬  
+   │           ╰───── the hole before it
+   │              │  
+   │              ╰── it is not clear where this one starts
+───╯
+error[E0606]: in a pattern, `{…}` can only hold a name
+   ╭─[ errors.vl:4:13 ]
+   │
+ 4 │         '{n + 1}x' ~> 'e'
+   │          ┬  ┬  
+   │          ╰───── in the hole starting here
+   │             │  
+   │             ╰── not a hole
+   │ 
+   │ Help: write `{name}`, `{_}` or `{name: int}`; to compare with a computed text, use a guard: `s if s == '…' ~> …`
+───╯
+error[E0606]: a hole cannot have this type
+   ╭─[ errors.vl:5:14 ]
+   │
+ 5 │         '{n: list}x' ~> 'e'
+   │              ──┬─  
+   │                ╰─── expected `int`, `float` or `str`
+───╯
+error[E0606]: in a pattern, `{…}` can only hold a name
+   ╭─[ errors.vl:6:18 ]
+   │
+ 6 │         '{n: int | none}x' ~> 'e'
+   │          ┬       ┬  
+   │          ╰────────── in the hole starting here
+   │                  │  
+   │                  ╰── not a hole
+   │ 
+   │ Help: write `{name}`, `{_}` or `{name: int}`; to compare with a computed text, use a guard: `s if s == '…' ~> …`
+───╯
+error[E0606]: in a pattern, `{…}` can only hold a name
+   ╭─[ errors.vl:7:12 ]
+   │
+ 7 │         '{f(x)}' ~> 'e'
+   │          ┬ ┬  
+   │          ╰──── in the hole starting here
+   │            │  
+   │            ╰── not a hole
+   │ 
+   │ Help: write `{name}`, `{_}` or `{name: int}`; to compare with a computed text, use a guard: `s if s == '…' ~> …`
+───╯
+error[E0606]: the group `if` cannot be a name
+   ╭─[ errors.vl:9:15 ]
+   │
+ 9 │         re'(?<if>a)(?<_>b)(?<a.b>c)' ~> 'e'
+   │               ─┬  
+   │                ╰── this name would be bound in the arm
+   │ 
+   │ Help: rename the group, or write `(?:…)` or `(…)` to bind nothing
+───╯
+error[E0606]: the group `_` cannot be a name
+   ╭─[ errors.vl:9:23 ]
+   │
+ 9 │         re'(?<if>a)(?<_>b)(?<a.b>c)' ~> 'e'
+   │                       ┬  
+   │                       ╰── this name would be bound in the arm
+   │ 
+   │ Help: rename the group, or write `(?:…)` or `(…)` to bind nothing
+───╯
+error[E0606]: the group `a.b` cannot be a name
+   ╭─[ errors.vl:9:30 ]
+   │
+ 9 │         re'(?<if>a)(?<_>b)(?<a.b>c)' ~> 'e'
+   │                              ─┬─  
+   │                               ╰─── this name would be bound in the arm
+   │ 
+   │ Help: rename the group, or write `(?:…)` or `(…)` to bind nothing
+───╯

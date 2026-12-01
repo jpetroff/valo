@@ -1,0 +1,2 @@
+let regex = 1
+def regex as int

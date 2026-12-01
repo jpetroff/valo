@@ -56,6 +56,7 @@ const FILES: &[(&str, &str)] = &[
     ("float", include_str!("std/float.vl")),
     ("bool", include_str!("std/bool.vl")),
     ("str", include_str!("std/str.vl")),
+    ("regex", include_str!("std/regex.vl")),
     ("list", include_str!("std/list.vl")),
     ("dict", include_str!("std/dict.vl")),
     ("tuple", include_str!("std/tuple.vl")),

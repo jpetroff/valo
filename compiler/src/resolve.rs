@@ -118,11 +118,12 @@ use std::fmt::Write as _;
 use std::ops::Range;
 use std::rc::Rc;
 
-use valo_vm::builtins::{NATIVES, native_method, native_methods};
+use valo_vm::builtins::{NATIVES, native_id, native_method, native_methods};
 pub use valo_vm::chunk::TypeId;
-use valo_vm::chunk::{FnSig, RecordType, Type, TypeBody, TypeDesc};
+use valo_vm::chunk::{FnSig, NativeId, RecordType, Type, TypeBody, TypeDesc};
 use valo_vm::signature::fn_fits;
 use valo_vm::suggest::suggest;
+use valo_vm::text::HoleType;
 use valo_vm::value::Value;
 
 use crate::ast::{
@@ -130,6 +131,7 @@ use crate::ast::{
     Lambda, LambdaOrigin, Match, NodeId, Param, Path, Pattern, PatternKind, SELF, StrPart, TypeDef,
     TypeExpr, TypeKind,
 };
+use crate::desugar::SLICE;
 use crate::diagnostic::Diagnostic;
 use crate::headers;
 use crate::modules::{Module, Target, native_modules};
@@ -390,7 +392,7 @@ pub enum Slot {
 }
 
 /// Scalar type names (S4, S9, S10, S13).
-const SCALAR_TYPES: &[&str] = &["int", "float", "bool", "str", "none", "any", "err"];
+const SCALAR_TYPES: &[&str] = &["int", "float", "bool", "str", "regex", "none", "any", "err"];
 /// Generic type names and their number of type arguments (`None` = one or more).
 const GENERIC_TYPES: &[(&str, Option<usize>)] =
     &[("list", Some(1)), ("dict", Some(2)), ("tuple", None)];
@@ -2044,6 +2046,7 @@ impl Resolver {
             ExprKind::Float(_) => Type::Float,
             ExprKind::Bool(_) | ExprKind::Not(_) | ExprKind::Compare { .. } => Type::Bool,
             ExprKind::Str(_) | ExprKind::Interp(_) => Type::Str,
+            ExprKind::Regex(_) => Type::Regex,
             ExprKind::None => Type::None,
             ExprKind::Unit | ExprKind::Assert(_) => Type::Unit,
             ExprKind::List(items) => Type::List(or_any(same(&mut items.iter()))),
@@ -2084,6 +2087,10 @@ impl Resolver {
                 Item::Expr(x) => self.type_of(x)?.clone(),
                 _ => return None,
             },
+            // A slice (S34).
+            ExprKind::Call { callee, args, .. } if is_slice(callee) => {
+                slice_type(self.type_of(args.first()?.value()?)?, table)?
+            }
             ExprKind::Call { callee, .. } => {
                 let sig = match callee.kind {
                     ExprKind::Builtin(i) => self.out.sig(Res::Global(GlobalId(u32::from(i)))),
@@ -2383,7 +2390,11 @@ impl Resolver {
     fn expr_kind(&mut self, e: &Expr) {
         let pos = self.pos;
         match &e.kind {
-            ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Bool(_) | ExprKind::Unit => {}
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Regex(_)
+            | ExprKind::Unit => {}
             ExprKind::Name(name) => {
                 self.name(e, name);
                 self.no_constructor_value(e, name);
@@ -2519,7 +2530,11 @@ impl Resolver {
             }
             ExprKind::Builtin(_) => {}
             ExprKind::Pipe { .. } => unreachable!("pipes are removed by desugar.rs"),
-            ExprKind::In { .. } | ExprKind::Comprehension { .. } => {
+            ExprKind::In { .. }
+            | ExprKind::Text { .. }
+            | ExprKind::Slice { .. }
+            | ExprKind::Format { .. }
+            | ExprKind::Comprehension { .. } => {
                 unreachable!("removed by desugar.rs")
             }
         }
@@ -2560,6 +2575,20 @@ impl Resolver {
     fn pattern(&mut self, p: &Pattern, ty: Option<Type>) {
         let (name, span, ann) = match &p.kind {
             PatternKind::Wild | PatternKind::Literal(_) => return,
+            PatternKind::Text(t) => {
+                for h in &t.holes {
+                    let ty = match h.ty {
+                        HoleType::Str if h.optional => Type::Union(vec![Type::Str, Type::None]),
+                        HoleType::Str => Type::Str,
+                        HoleType::Int => Type::Int,
+                        HoleType::Float => Type::Float,
+                    };
+                    if let Some(name) = &h.name {
+                        self.pattern_name(h.id, name, h.span, None, Some(ty));
+                    }
+                }
+                return;
+            }
             PatternKind::Err(inner) => return self.pattern(inner, None),
             PatternKind::Ok(inner) => {
                 let ty = ty.and_then(|t| match head(&t, &self.out.types) {
@@ -2578,7 +2607,20 @@ impl Resolver {
                 (name.as_ref(), *name_span, Some(ty))
             }
         };
-        let Some(name) = name else { return };
+        if let Some(name) = name {
+            self.pattern_name(p.id, name, span, ann, ty);
+        }
+    }
+
+    /// Declare a name that a pattern binds: `lets[id]`.
+    fn pattern_name(
+        &mut self,
+        id: NodeId,
+        name: &str,
+        span: Span,
+        ann: Option<&TypeExpr>,
+        ty: Option<Type>,
+    ) {
         let names = &self.scope().names;
         let first = names.iter().find(|(n, _)| n == name).map(|(_, b)| *b);
         if let Some(first) = first {
@@ -2589,14 +2631,14 @@ impl Resolver {
                     .with(first_span, "first time"),
             );
         }
-        let id = self.new_local(name, span, ann, false);
+        let local = self.new_local(name, span, ann, false);
         let ty = match ann {
             Some(t) => Some(self.out.types().lower(t)),
             None => ty,
         };
-        self.local_is(id, ty);
-        self.out.lets.insert(p.id, Some(Res::Local(id)));
-        self.scope().names.push((name.clone(), id));
+        self.local_is(local, ty);
+        self.out.lets.insert(id, Some(Res::Local(local)));
+        self.scope().names.push((name.to_string(), local));
     }
 
     /// E0604: every value the arm at `span` matches is taken by `first`.
@@ -4135,6 +4177,19 @@ fn not_exported(
     }
 }
 
+/// Whether a callee is the native behind `x[a:b]`.
+fn is_slice(callee: &Expr) -> bool {
+    matches!(callee.kind, ExprKind::Builtin(i) if native_id(SLICE) == Some(NativeId(i)))
+}
+
+/// The type of a slice of a `base`.
+fn slice_type(base: &Type, table: &[TypeDesc]) -> Option<Type> {
+    match unwrapped(base, table) {
+        t @ (Type::Str | Type::List(_)) => Some(t),
+        _ => None,
+    }
+}
+
 /// Source span of a call argument.
 /// A call as it is written, with one more argument; what is not short is `…`.
 fn short_call(name: &str, e: &Expr, args: &[Arg], more: &str) -> String {
@@ -4419,7 +4474,9 @@ mod tests {
     fn fn_bodies_see_globals_as_at_definition() {
         let src = "let x = 1\nfn f() -> int = x\nlet x = 2\nf()";
         let d = resolve_src(src).unwrap();
-        assert!(d.contains("2:17    x -> global#53"), "{d}");
+        // The slots of the built-ins come first.
+        let x = format!("2:17    x -> global#{}", NATIVES.len());
+        assert!(d.contains(&x), "{d}");
     }
 
     // Snapshot: src/snapshots/valo_compiler__resolve__tests__capture_chain.snap

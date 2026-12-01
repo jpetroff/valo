@@ -1,0 +1,18 @@
+re'\d+'
+[re'\d+']
+true
+false
+true
+false
+re'\d+'
+['1', '22']
+['k=v', 'k', 'v', none]
+none
+a+b
+ok(re'b+')
+['bb']
+invalid regex: unclosed group
+regex
+str
+rs
+true

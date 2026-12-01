@@ -1,0 +1,9 @@
+error[R0206]: `\` needs a piece size of at least 1, got int (-2)
+   ╭─[ err_split_negative.vl:2:7 ]
+   │
+ 2 │ print('ab' \ -n)
+   │       ────┬────  
+   │           ╰────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at err_split_negative.vl:2:7
