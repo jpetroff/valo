@@ -11,6 +11,10 @@ For implementing agents. Status: APPROVED by the user 2026-12-01; T0–T6 done 2
   (now about 1.4 MB). Keep it small.
 - Which groups of a regex pattern are optional comes from the `regex-syntax` tree (`named_groups`).
 - Adding natives shifts the global slots in the codegen/resolve snapshots; only the numbers may change.
+- Speed (release, min of 15–21, interleaved): `\` = `->split` (0.288 / 0.289 s for 10^6), 10^6 `\?` with a constant regex 0.186 s.
+  Tight loops got slower by 5–8 % against 091b20f (5·10^6 steps with `*`: 0.638 → 0.688 s; `+ -`: 0.635 → 0.671 s). Not the MUL arms (T1: 0.636 s) and not the
+  regex crate: T1 plus a dummy `Rc` variant in `Value` costs the same (0.685 s). It is the clone/drop glue of one more variant. Its place in the enum,
+  a cold `LOADK` path, an out-of-line drop and an out-of-line `MATCHTEXT` made no difference. Open.
 - Limits: hover does not work on a group name inside `re'…'` (only where it is used); `s[i]` on non-ASCII text is O(i).
 
 ## Context
