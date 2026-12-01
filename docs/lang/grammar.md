@@ -77,8 +77,7 @@ number       = (* any character with the Unicode Numeric property *) ;
 ```
 
 Exception: the identifiers `r` and `re` immediately followed by `'` are not
-identifiers but the start of a raw string (§2.4) and of a regex literal
-(reserved, §8).
+identifiers but the start of a raw string and of a regex literal (§2.4).
 
 ```ebnf
 keyword      = "and" | "as" | "assert" | "def" | "elif" | "else" | "false"
@@ -132,7 +131,15 @@ raw_char      = char - ( "'" | line_break ) ;
 escape        = "\" ( "n" | "t" | "r" | "0" | "'" | "\" | "{" | "}"
                     | "u{" hex_digit [hex_digit] [hex_digit]
                            [hex_digit] [hex_digit] [hex_digit] "}" ) ;
-interpolation = "{" expr_tokens "}" ;
+interpolation = "{" expr_tokens [ FORMAT ] "}" ;
+FORMAT        = ":" spec ;                              (* not empty *)
+spec          = [ [ fill ] align ] [ "+" ] [ "0" ] [ digits10 ] [ "," ]
+                [ "." digits10 ] [ kind ] ;
+fill          = char - ( "{" | "}" | "'" | "\" | line_break ) ;
+align         = "<" | ">" | "^" ;
+kind          = "x" | "X" | "b" | "o" | "e" | "%" ;
+digits10      = digit { digit } ;
+REGEX         = "re'" { raw_char } "'" ;
 ```
 
 - `\u{…}` must denote a Unicode scalar value (not a surrogate, ≤ `10FFFF`).
@@ -143,6 +150,12 @@ interpolation = "{" expr_tokens "}" ;
   `{` followed only by blanks and `}` is an error (E0008).
 - A string, including every interpolation inside it, must end on the line
   where it starts (E0004, E0007) — even inside brackets.
+- A `:` starts a `FORMAT` if it stands at the interpolation's own bracket depth, a
+  complete `spec` and the `}` follow, and the token before it is not `else`. (The `:` of
+  a block-form `if` cannot be read as one: an `else` must follow it.) If instead `< > ^ + . ,`
+  follows, up to the `}`, it is a malformed format (E0012). The width is at most 10000, the
+  digits after the point at most 100; `,` goes with no kind or `%`.
+- A `REGEX` is one token. It must be valid for the Rust crate `regex` (E0011).
 - A raw string has no escapes and no interpolation; it cannot contain `'`.
 - A `"` does not start a string: `"…"` is an error (E0001). Inside a string
   it is an ordinary character.
@@ -151,7 +164,7 @@ The lexer emits a string as a token sequence, so the parser sees the
 interpolated expressions:
 
 ```ebnf
-string_tokens = STR_START { STR_TEXT | INTERP_START expr INTERP_END } STR_END ;
+string_tokens = STR_START { STR_TEXT | INTERP_START expr [ FORMAT ] INTERP_END } STR_END ;
 ```
 
 `STR_TEXT` carries the decoded text (escapes already applied). For example,
@@ -165,11 +178,12 @@ string_tokens = STR_START { STR_TEXT | INTERP_START expr INTERP_END } STR_END ;
 ==   !=   <    <=   >    >=
 (    )    [    ]    {    }    ,    .    :    =
 ->   =>   ~>   |>   |    !    ?    @
+\    \*   \?   \??  \-   \/
 ```
 
 Any other character outside a string or comment is an error (E0001).
-`` ` `` (command literal), `re'…'`, `=~` and `!~` are recognised but
-rejected as not yet supported (§8).
+`` ` `` (command literal) is recognised but rejected as not yet supported (§8). `=~` and
+`!~` are errors (E0101) that name `\?`.
 
 ---
 
@@ -349,16 +363,17 @@ prefix_op    = "-" | "not" ;
 binary_op    = "|>" | "or" | "and"
              | "==" | "!=" | "<" | "<=" | ">" | ">="
              | "in" | "not" "in"
-             | "+" | "-" | "*" | "/" | "//" | "%" | "**" ;
+             | "+" | "-" | "*" | "/" | "//" | "%" | "**"
+             | "\" | "\*" | "\?" | "\??" | "\-" | "\/" ;
 
 postfix_expr = primary { call_suffix | index_suffix | field_suffix | method_suffix | "?" } ;
 call_suffix  = "(" [ arg_list ] ")" ;
-index_suffix = "[" expr "]" ;
+index_suffix = "[" expr "]" | "[" [ expr ] ":" [ expr ] "]" ;
 field_suffix = "." ( IDENT | KEYWORD ) ;
 method_suffix= "->" IDENT call_suffix ;
 
 primary      = INT | FLOAT | "true" | "false" | "none"
-             | string_tokens
+             | string_tokens | REGEX
              | IDENT
              | "self"                          (* in a method *)
              | path
@@ -413,7 +428,7 @@ arm          = pattern [ "if" expr ] "~>" body item_end ;
 pattern      = IDENT                                     (* "_" matches anything *)
              | IDENT ":" type
              | ( "ok" | "err" ) "(" pattern ")"
-             | [ "-" ] ( INT | FLOAT ) | string_tokens
+             | [ "-" ] ( INT | FLOAT ) | text_pattern | REGEX
              | "true" | "false" | "none" | "(" ")" ;
 ```
 
@@ -506,9 +521,9 @@ each prefix operator has a single binding power.
 | `and`                        | 5   | 6   | left                                    |
 | prefix `not`                 | —   | 7   | prefix                                  |
 | `== != < <= > >=`            | 8   | 9   | chained (one node, §5.2)                |
-| `in`, `not in`               | 8   | 9   | does not chain (see below)              |
+| `in`, `not in`, `\?`         | 8   | 9   | does not chain (see below)              |
 | `+ -`                        | 10  | 11  | left                                    |
-| `* / // %`                   | 20  | 21  | left                                    |
+| `* / // %`, `\ \* \?? \- \/` | 20  | 21  | left                                    |
 | prefix `-`                   | —   | 30  | prefix                                  |
 | `**`                         | 41  | 40  | right                                   |
 | call `(`, index `[`, field `.`, method `->`, postfix `?` | 50 | —  | postfix                                 |
@@ -526,13 +541,17 @@ parse_expr(min):
         op := next token
         if op is not an infix or postfix operator, or lbp(op) < min: return lhs
         if op is "(":            lhs := Call(lhs, parse_args())
-        elif op is "[":          lhs := Index(lhs, parse_expr(0)); expect "]"
+        elif op is "[":          lhs := Index(lhs, parse_expr(0)) or, with a ":",
+                                 Slice(lhs, from, to); expect "]"
         elif op is ".":          lhs := Field(lhs, name)
         elif op is "->":         lhs := Method(lhs, name, parse_args())
         elif op is "?":          lhs := Try(lhs)
         elif op is "in" / "not" "in":
                                  lhs := In(lhs, parse_expr(9))
-                                 if the next token is a comparison or "in": E0101
+                                 if the next token is a comparison, "in" or "\?": E0101
+        elif op is "\?":         lhs := Text(op, lhs, parse_expr(9)); as for "in"
+        elif op is another text operator:
+                                 lhs := Text(op, lhs, parse_expr(21))
         elif op is a comparison: lhs := parse_chain(lhs)            -- §5.2
         else:                    consume op; lhs := Binary(op, lhs, parse_expr(rbp(op)))
 
@@ -564,6 +583,13 @@ Consequences:
   `f(x)[0]?` is `Try(Index(Call(f, x), 0))`.
 - `a < b in c`, `a in b == c` and `a in b in c` are errors (E0101): unlike
   Python, `in` does not chain; add parentheses.
+
+- `s \ ',' \* ';'` is `(s \ ',') \* ';'`; `'[' + xs \* ', ' + ']'` is
+  `('[' + (xs \* ', ')) + ']'`; `s \ p |> f` is `(s \ p) |> f`.
+- `s \ ','[0]` would be `s \ (','[0])`: an index or slice of a string literal on the right
+  of a text operator is E0101 unless it stands in parentheses.
+- After `\`, only `-` could also start an operand: `s \-n` removes, `s \ -n` splits
+  (and is an error at run time). `f()?\? p` is `(f()?) \? p`.
 
 ### 5.2 Comparison chains
 
@@ -717,7 +743,31 @@ run time and takes no keyword arguments (E0422).
 
 `r->m(a, _)` is `x => r->m(a, x)`, with `r` and `a` evaluated once.
 
-### 6.10 String interpolation
+### 6.10 Text operators, slices and formats
+
+With the built-ins of these names (the operands are evaluated from left to right):
+
+```text
+s \ p       ≡   str->split(s, p)          s \- p      ≡   str->remove(s, p)
+xs \* p     ≡   list->join(xs, p)         s \/ r      ≡   str->rewrite(s, r)
+s \? p      ≡   str->matches(s, p)        x[a:b]      ≡   list->slice(x, a, b)
+s \?? p     ≡   str->find_all(s, p)       '{x:spec}'  ≡   '{str::format(x, 'spec')}'
+```
+
+A bound of a slice that is left out is `none`. An operand of a wrong type is R0201. `\?` and
+`\??` also take a list of strs on the left, slices take strs and lists. The operators are
+not methods of a type: a `def` cannot define them.
+
+### 6.11 Text patterns
+
+A string pattern with holes, `'t0{h1}t1…{hn}tn'`, fits a str that starts with `t0` and ends with
+`tn` (without overlap). In what is between, `t1 … t(n-1)` are found one after the other, each
+at its first place; a hole is the text between two of them. Then `{h: int}` must be
+text that `int::parse` reads, and is that number (`float` likewise). A regex pattern fits a str
+in which it is found; its named groups are bound to their text, or to `none`. No other
+value fits a text pattern. Every hole binds a new name (E0207 if twice), `_` none.
+
+### 6.12 String interpolation
 
 `'t0{e1}t1…{en}tn'` evaluates `e1 … en` left to right, converts each value to
 text as `str(ei)` does, and concatenates the pieces.
@@ -862,6 +912,8 @@ its type alone (its fields were checked when it was made); function types by the
 | E0008 | Empty interpolation `{}`. |
 | E0009 | Reserved syntax that is not supported yet (§8). |
 | E0010 | Malformed number literal. |
+| E0011 | Invalid regex. |
+| E0012 | Malformed format spec. |
 
 ---
 
@@ -876,8 +928,7 @@ implementation. Their planned meaning is recorded in `.memory/syntax.md`.
 | in a `def`: type variables `[T]`, tagged unions (`\| up(…)`) | parser |
 | `for (a, b) in …` (destructuring in a comprehension) | parser |
 | list, tuple and dict patterns | parser |
-| `` `…` `` command literals, `re'…'` regex literals | lexer |
-| `=~`, `!~` | lexer |
+| `` `…` `` command literals | lexer |
 
 The token `|` is used today only in types and before clauses.
 
@@ -932,14 +983,15 @@ prefix_op    = "-" | "not" ;
 binary_op    = "|>" | "or" | "and"
              | "==" | "!=" | "<" | "<=" | ">" | ">="
              | "in" | "not" "in"
-             | "+" | "-" | "*" | "/" | "//" | "%" | "**" ;
+             | "+" | "-" | "*" | "/" | "//" | "%" | "**"
+             | "\" | "\*" | "\?" | "\??" | "\-" | "\/" ;
 postfix_expr = primary { call_suffix | index_suffix | field_suffix | method_suffix | "?" } ;
 call_suffix  = "(" [ arg_list ] ")" ;
-index_suffix = "[" expr "]" ;
+index_suffix = "[" expr "]" | "[" [ expr ] ":" [ expr ] "]" ;
 field_suffix = "." ( IDENT | KEYWORD ) ;
 method_suffix= "->" IDENT call_suffix ;
 primary      = INT | FLOAT | "true" | "false" | "none"
-             | string_tokens | IDENT | "self" | path
+             | string_tokens | REGEX | IDENT | "self" | path
              | "(" ")" | "(" expr ")" | tuple | list | dict ;
 path         = IDENT "::" IDENT ;
 list         = "[" [ expr { "," expr } [ "," ] ] "]"
@@ -950,7 +1002,7 @@ dict         = "{" [ entry { "," entry } [ "," ] ] "}"
 entry        = expr ":" expr ;
 comp_for     = "for" IDENT "in" expr ;
 comp_if      = "if" expr ;
-string_tokens= STR_START { STR_TEXT | INTERP_START expr INTERP_END } STR_END ;
+string_tokens= STR_START { STR_TEXT | INTERP_START expr [ FORMAT ] INTERP_END } STR_END ;
 open_form    = lambda | if_expr | match_expr | assert_expr ;
 
 if_expr      = "if" expr "then" expr "else" expr
@@ -961,8 +1013,11 @@ match_expr   = "match" expr ":" NEWLINE INDENT arm { arm } DEDENT ;
 arm          = pattern [ "if" expr ] "~>" body item_end ;
 pattern      = IDENT | IDENT ":" type
              | ( "ok" | "err" ) "(" pattern ")"
-             | [ "-" ] ( INT | FLOAT ) | string_tokens
+             | [ "-" ] ( INT | FLOAT ) | text_pattern | REGEX
              | "true" | "false" | "none" | "(" ")" ;
+
+text_pattern = STR_START { STR_TEXT | hole } STR_END ;
+hole         = INTERP_START IDENT [ ":" ( "int" | "float" | "str" ) ] INTERP_END ;
 
 arg_list     = arg { "," arg } [ "," ] ;
 arg          = IDENT "=" expr | "_" | expr ;

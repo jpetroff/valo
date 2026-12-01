@@ -100,8 +100,11 @@ Implemented so far (M1–M3):
 Declared for later: `CALL`,
 `CLOSURE` (M4); `TAILCALL` (M5); `GETUPVAL`, `GETSELF` (M6); `CONCAT`,
 `LOADNONE`, `TRY` (M7); `NEWLIST`, `INDEX` (M8); `NEWTUPLE`, `NEWDICT`,
-`GETFIELD` (C0); `NEWOBJ` (C1); `METHOD` (C2); `CALLOWN`, `TAILOWN` (A2); `TAKE`, `LOOP` (A3); `LOADMISSING`, `JMPIFSET` (M4b); `CHECKTYPE` (M10). The
+`GETFIELD` (C0); `NEWOBJ` (C1); `METHOD` (C2); `CALLOWN`, `TAILOWN` (A2); `TAKE`, `LOOP` (A3); `MATCHTEXT` (T4); `LOADMISSING`, `JMPIFSET` (M4b); `CHECKTYPE` (M10). The
 full table with semantics is in `.memory/plan-mvp.md` §2.2.
+
+`MATCHTEXT A Bx` tests `R[A]` against `Proto::patterns[Bx]`, the text patterns of a
+function (S34). A regex literal is a `Const::Regex`, compiled once.
 
 `Proto::sigs` (S32) holds the declared types of the parameters and the result, for
 checks against function types; `Program::natives` those of the built-ins.

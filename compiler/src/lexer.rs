@@ -1181,6 +1181,16 @@ mod tests {
             prop_assert_eq!(&l.tokens.last().unwrap().kind, &TokenKind::Eof);
         }
 
+        // Regexes, formats and text operators, also cut off and nested.
+        #[test]
+        fn text_syntax_never_panics(src in "(re|x|é|else|match|~>|[\'{}:<>80.,+%()?*\\\\/\\[\\] \\-]){0,40}") {
+            let l = lex(&src);
+            prop_assert_eq!(&l.tokens.last().unwrap().kind, &TokenKind::Eof);
+            let _ = crate::parser::parse(&l.tokens);
+            let arm = lex(&format!("match x:\n    {src}"));
+            let _ = crate::parser::parse(&arm.tokens);
+        }
+
         #[test]
         fn indents_balance(src in "[ a:\n#\t(]{0,64}") {
             let l = lex(&src);

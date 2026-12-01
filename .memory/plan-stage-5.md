@@ -1,6 +1,17 @@
 # Text operators and string syntax (S34, milestones T0–T6)
 
-For implementing agents. Status: APPROVED by the user 2026-12-01.
+For implementing agents. Status: APPROVED by the user 2026-12-01; T0–T6 done 2026-12-01.
+
+## Notes from the implementation
+- Deviations: `s->rewrite(rules)` is the method of `\/`; `with` is planned as a keyword (S33), so `replace(p, to)`. `0` with an alignment is a fill, as in Python.
+  A `:` followed by `< > ^ + . ,` up to the `}` is a malformed format (E0012), as no expression starts so.
+- `${name}` in a replacement needs a raw string: `'${name}'` interpolates `{name}`.
+- `list->slice` is behind every slice, so `infer` (`resolve.rs` `is_slice`) gives a slice the type of its base.
+- The frame of `Parser::expr_inner` grew past what 200 levels fit in a 2 MB stack (`deep_nesting_compiles`); postfix forms moved to `Parser::postfix`
+  (now about 1.4 MB). Keep it small.
+- Which groups of a regex pattern are optional comes from the `regex-syntax` tree (`named_groups`).
+- Adding natives shifts the global slots in the codegen/resolve snapshots; only the numbers may change.
+- Limits: hover does not work on a group name inside `re'…'` (only where it is used); `s[i]` on non-ASCII text is O(i).
 
 ## Context
 

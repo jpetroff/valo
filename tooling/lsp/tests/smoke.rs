@@ -514,7 +514,8 @@ fn hover_on_pattern_names() {
     ed.open(
         "let x = ok(1)\nmatch x:\n    ok(n: int) ~> print(n)\n    other ~> print(other)\n\
          fn f(a: int) -> int\n    | 0 ~> a\n    | k ~> k + a\n\
-         fn app(g: int -> str) -> str = g(1)\nprint(app(v => str(v)))\nlet w = v => v\n",
+         fn app(g: int -> str) -> str = g(1)\nprint(app(v => str(v)))\nlet w = v => v\n\
+         match 'a=1':\n    '{key}={val: int}' ~> print(key * val)\n    re'(?<grp>.)' ~> print(grp)\n    _ ~> print('')\n",
     );
     assert_eq!(ed.diagnostics().diagnostics, Vec::new());
     for (line, character, want) in [
@@ -530,6 +531,11 @@ fn hover_on_pattern_names() {
         (8, 10, "v: int"),
         (8, 19, "v: int"),
         (9, 8, "v"),
+        // The holes of a text pattern, and the groups of a regex (S34).
+        (11, 7, "let key"),
+        (11, 13, "let val"),
+        (11, 33, "let key"),
+        (12, 28, "let grp"),
     ] {
         ed.request(
             5,

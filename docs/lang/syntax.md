@@ -247,6 +247,28 @@ print('{1.5} {true} {()}')              # → 1.5 true ()
 An interpolation may contain any expression, including another string
 literal. `{}` with nothing inside is an error (E0008).
 
+### Formats
+
+A `:` before the closing `}` starts a **format**:
+`[[fill] align] [+] [0] [width] [,] [.digits] [kind]`, without a space after the `:`.
+
+```valo
+let name = 'disk'
+let pct = 91.256
+let n = 1234567
+print('[{name:<8}] [{name:>8}] [{name:*^8}]')   # → [disk    ] [    disk] [**disk**]
+print('[{pct:.1}] [{pct:8.2}] [{0.256:.0%}]')   # → [91.3] [   91.26] [26%]
+print('[{n:,}] [{42:05}] [{255:x}] [{5:+}]')    # → [1,234,567] [00042] [ff] [+5]
+```
+
+- `<`, `>`, `^` align left, right and centred, after an optional fill character.
+  Numbers stand on the right, everything else on the left. The width counts characters.
+- `.2` rounds a float, and cuts a text to two characters. `0` fills with zeros, `,`
+  separates thousands, `+` shows the sign of positive numbers.
+- Kinds: `x` `X` `b` `o` for ints, `e` (exponent) and `%` for numbers. A format that does
+  not fit the value is R0206, a malformed one E0012.
+- `str::format(x, '>8')` does the same with a format made at run time.
+
 ### Escapes
 
 | Escape      | Meaning                          |
@@ -285,7 +307,21 @@ print(r'C:\temp\{name}')                # → C:\temp\{name}
 A string literal — and every interpolation inside it — must end on the line
 where it starts (E0004, E0007). Use `\n` for line breaks inside a string.
 
-### Concatenation
+### Characters and slices
+
+`s[i]` is a character, as a str. `s[a:b]` is the part from index `a` up to `b`
+(exclusive); both may be left out. Slices work on lists too ([§18](#18-lists-tuples-dicts-and-comprehensions)).
+
+```valo
+let s = 'naïve'
+print(s[2] + s[1:4] + s[:2] + s[3:])    # → ïaïvnave
+```
+
+A bound after the end is the end; a negative one, and an index outside of the
+string, is R0401. Characters are Unicode scalar values, so finding one takes time in
+proportion to its index, unless the string is ASCII.
+
+### Concatenation and repetition
 
 `+` joins two strings. Mixing a string with another type is an error; use
 interpolation or `str(x)`:
@@ -295,6 +331,73 @@ let n = 3
 print('n = ' + str(n))                  # → n = 3
 print('n = {n}')                        # → n = 3
 ```
+
+`s * n` repeats a string or a list, with the number on the right. Zero and negative
+numbers give an empty one, so padding needs no test. A result of more than 1 GiB (or
+67 million elements) is R0105.
+
+```valo
+print('| ' + '-' * 5)                   # → | -----
+print('ab' + '.' * (5 - len('ab')))     # → ab...
+print([0] * 3)                          # → [0, 0, 0]
+```
+
+### Text operators
+
+The operators that start with `\` work on text. Each is also a method.
+
+| Operator        | Method          | Result                                                      |
+|-----------------|-----------------|-------------------------------------------------------------|
+| `s \ p`         | `s->split(p)`   | the pieces between the matches of `p`; for an int, pieces of so many characters |
+| `xs \* sep`     | `xs->join(sep)` | the strs of `xs` with `sep` between them; a list of separators is used in turn |
+| `s \? p`        | `s->matches(p)` | whether `p` is found, in a str or in any str of a list      |
+| `s \?? p`       | `s->find_all(p)`| all matches in a str, or the strs of a list in which `p` is found |
+| `s \- p`        | `s->remove(p)`  | `s` without the matches of `p`                              |
+| `s \/ (p, to)`  | `s->replace(p, to)` | the matches replaced by a str, or by what a function makes of each |
+| `s \/ {p: to, …}` | `s->rewrite(d)` | every key replaced by its value, in one pass; the longest key wins |
+
+A pattern `p` is a str or a [regex](#regular-expressions).
+
+```valo
+print('a,b' \ ',' \* ';')                # → a;b
+print('abcdef' \ 4)                      # → ['abcd', 'ef']
+let xs = ['one', 'two', '2']
+print('[' + xs \* ', ' + ']')            # → [one, two, 2]
+print(xs \* ['~', ' '])                  # → one~two 2
+print(xs \?? 'o')                        # → ['one', 'two']
+print('lib.vl' \- '.vl' + '.txt')        # → lib.txt
+print('cat dog' \/ {'cat': 'dog', 'dog': 'cat'})   # → dog cat
+print('a b' \ ' ' |> map(x => x->upper()))         # → ['A', 'B']
+```
+
+- They bind like `*`, but `\?` like `in`: `not s \? p` is `not (s \? p)`, and it does not
+  chain. `(a + b) \ ' '` needs its parentheses.
+- To index a result, put it in parentheses: `(s \ ',')[0]`. `s \ ','[0]` would index the
+  literal and is E0101.
+- `x |> f \ p` is `x |> (f \ p)`, as for every operator.
+- A `\` does not continue a line. Use brackets, or start the next line with `|>`.
+- `?` is always the postfix operator of [§14](#14-none-results--and-match).
+
+### Regular expressions
+
+`re'…'` is a regex. It is raw, like `r'…'`, and checked when the program is compiled
+(E0011); it cannot contain `'` (write `\x27`). Its type is `regex`. Searches take time
+in proportion to the text; there are no backreferences and no lookaround.
+`regex::new(s)` makes one at run time (`regex ! err`).
+
+```valo
+let text = 'a1, b22;c333'
+print(text \ re'[,;]\s*')                # → ['a1', 'b22', 'c333']
+print(text \?? re'\d+' |> map(int::parse))    # → [1, 22, 333]
+print(text \? re'(?i)^A')                # → true
+print('x=1' \/ (re'(\w)=(\w)', '$2=$1'))     # → 1=x
+print('a1b2' \/ (re'\d', d => '<{d}>'))       # → a<1>b<2>
+print('k=v'->captures(re'(\w)=(\w)'))    # → ['k=v', 'k', 'v']
+```
+
+In a str that replaces the match of a regex, `$1` and `$name` are groups and `$$` is a
+`$`; `${name}` needs a raw string, as `'{name}'` would interpolate. A group that does
+not exist is R0206. `\??` gives whole matches, whatever groups there are.
 
 ---
 
@@ -398,9 +501,9 @@ From **lowest** to **highest** binding:
 | 4     | `and`                              | left                                   |
 | 5     | `not`                              | prefix                                 |
 | 6     | `==  !=  <  <=  >  >=`             | chained                                |
-| 6     | `in`, `not in`                     | not chained                            |
+| 6     | `in`, `not in`, `\?`               | not chained                            |
 | 7     | `+  -`                             | left                                   |
-| 8     | `*  /  //  %`                      | left                                   |
+| 8     | `*  /  //  %`, `\  \*  \??  \-  \/` | left                                 |
 | 9     | unary `-`                          | prefix                                 |
 | 10    | `**`                               | right (right operand may be negated: `2 ** -1`) |
 | 11    | call `f(…)`, index `xs[i]`, field `d.key`, method `x->f(…)`, postfix `?` | postfix                           |
@@ -992,6 +1095,28 @@ print(describe(1.5))                            # → something else
 | `_`                      | any value                                              |
 | `n: int`, `_: int | none`| a value of that type                                   |
 | `ok(p)`, `err(p)`        | an `ok` / `err` whose content fits the pattern `p`     |
+| `'GET {path}'`           | a str of this form; the holes are named                |
+| `re'(?<n>\d+)%'`         | a str in which the regex is found; its named groups are bound |
+
+A **text pattern** takes a str apart:
+
+```valo
+fn route(line: str) -> str
+    match line:
+        'GET {path} HTTP/{v: float}' ~> '{path} ({v})'
+        re'^(?<word>\w+)!(?<n>\d)?$' ~> '{word} {or_else(n, '-')}'
+        '({_})' ~> 'brackets'
+        _ ~> 'other'
+
+print(route('GET /a b HTTP/1.1'))               # → /a b (1.1)
+print(route('hey!'))                            # → hey -
+print(route('(x)'))                             # → brackets
+```
+
+A string with holes must fit the **whole** str. A hole is `{name}`, `{_}`, or `{name: T}`
+with `int`, `float` (as `int::parse` reads them) or `str`. The start and the end are fixed first, then each hole takes as
+little as possible, and the last one the rest. Two holes need text between them (E0606).
+A regex must be found somewhere in the str; a group that may be missing is `str | none`.
 
 - The arms are indented below the `match` line; `~>` separates a pattern from
   its value, which may be an indented block.
@@ -1194,7 +1319,7 @@ An unknown name before `::` is E0507, an unknown name after it E0503.
 | `float(x)`                      | `int` → `float`; a `float` unchanged                      |
 | `str(x)`                        | text form of any value                                    |
 | `int::parse(s)`, `float::parse(s)` | the number in `s` (whitespace ignored), or `none`         |
-| `int::is(x)`, `float::is(x)`, `bool::is(x)`, `str::is(x)`, `list::is(x)`, `dict::is(x)`, `tuple::is(x)` | whether `x` is of that type |
+| `int::is(x)`, `float::is(x)`, `bool::is(x)`, `str::is(x)`, `regex::is(x)`, `list::is(x)`, `dict::is(x)`, `tuple::is(x)` | whether `x` is of that type |
 | `ok(v)`, `err(e)`               | build a result                                            |
 | `is_ok(r)`, `is_err(r)`         | test a result                                             |
 | `context(r, msg)`               | add `msg` to an `err`'s chain; `ok` passes through        |
@@ -1223,7 +1348,12 @@ Like all methods, they are not values: write `x => x->trim()`.
 |---------------------------------|-----------------------------------------------------------|
 | `s->trim()`                     | `s` without leading and trailing whitespace               |
 | `s->lines()`                    | the lines of `s`, without `\n` / `\r\n`                    |
-| `s->split(sep)`, `xs->join(sep)` | like Python's `s.split(sep)` and `sep.join(xs)`          |
+| `s->words()`                    | the pieces of `s` between whitespace                      |
+| `s->upper()`, `s->lower()`      | `s` in upper / lower case                                 |
+| `s->starts_with(x)`, `s->ends_with(x)` | whether `s` starts / ends with the str `x`         |
+| `s->captures(r)`                | the first match of a regex and its groups, or `none`      |
+| `s->slice(a, b)`, `xs->slice(a, b)` | `s[a:b]`; `none` is an open end                       |
+| `s->split(p)`, `xs->join(sep)`, … | the [text operators](#text-operators)                   |
 | `xs->append(x)`, `xs->reverse()` | a new list with `x` at the end / in reverse order        |
 | `d->keys()`, `d->values()`      | the keys / values of a dict, as a list                    |
 | `x->len()`                      | like `len(x)`: str, list, tuple, dict                     |
@@ -1266,6 +1396,9 @@ print(xs[0] + grid[1][0])           # → 13
 print(xs + [40])                    # → [10, 20, 30, 40]
 print(xs == [10, 20, 30])           # → true
 ```
+
+`xs[a:b]` is a list of the elements from index `a` up to `b` (exclusive); both may be
+left out, and a bound after the end is the end.
 
 Strings inside a list print with quotes. `xs[i]` needs `0 <= i < len(xs)`;
 anything else is a runtime error (R0401) that names the access path:
@@ -1690,7 +1823,6 @@ working when they arrive; today they are reported as "not supported yet"
 | `[f(a, b) for (a, b) in pairs]`        | destructuring loop variables      |
 | `def name as` + `| a(…)`, `def name[T]` | tagged unions, generic types |
 | `` `cmd {arg}` ``                      | command literals                  |
-| `re'…'`, `=~`, `!~`                    | regular expressions               |
 | `test 'name':`, `mock f = …`           | tests                             |
 
 The token `|` (unions, process pipes) exists already; it

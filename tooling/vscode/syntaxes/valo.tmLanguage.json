@@ -574,7 +574,17 @@
       "endCaptures": {
         "0": { "name": "punctuation.definition.template-expression.end.valo" }
       },
-      "patterns": [{ "include": "source.valo" }]
+      "patterns": [
+        {
+          "comment": "A format: `{x:>8.2}`. Not the `:` of an `else`.",
+          "match": "(?<!\\belse)(:)((?:[^{}'\\\\]?[<>^])?\\+?0?\\d*,?(?:\\.\\d+)?[xXboe%]?)(?=\\})",
+          "captures": {
+            "1": { "name": "punctuation.separator.format-spec.valo" },
+            "2": { "name": "constant.other.format-spec.valo" }
+          }
+        },
+        { "include": "source.valo" }
+      ]
     },
 
     "command": {
@@ -855,8 +865,9 @@
           "name": "keyword.operator.arrow.match.valo"
         },
         {
-          "match": "=~|!~",
-          "name": "keyword.operator.regexp-match.valo"
+          "comment": "Text operators (S34): `\\` split, `\\\\*` join, `\\\\?` `\\\\??` match, `\\\\-` remove, `\\\\/` replace.",
+          "match": "\\\\(?:\\?\\??|[*/-])?",
+          "name": "keyword.operator.text.valo"
         },
         {
           "comment": "Spread: `**d` in calls, `*rest` in list patterns, right after `(`, `[`, `{` or `,`.",

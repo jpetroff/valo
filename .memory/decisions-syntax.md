@@ -219,7 +219,7 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 - Process pipe: `c1 | c2` combines cmd values into a pipeline cmd; `|` in EXPRESSIONS is defined only for `cmd` (type syntax `|` unaffected). Pipeline fails if any stage fails (pipefail by default).
 - Lexer: backtick literal token with argv segments + interpolation segments (reuses S12 interpolation machinery).
 
-### S24 Regex — DECIDED (`re'...'`)
+### S24 Regex — DECIDED (`re'...'`); IMPLEMENTED (T2, T4; see S34)
 - `re'...'`: raw (no escape processing, like `r''`), validated and compiled at compile time; invalid regex = compile error with span. Flags inline: `re'(?i)error'`. PROVISIONAL engine: `regex` crate syntax (no backreferences/lookaround; `fancy-regex` later if needed).
 - (SUPERSEDED by S34: `s \? r`.) `s =~ r` → bool (unanchored search, Perl semantics; anchor with `^ $`). PROVISIONAL `!~` negation.
 - In `match`, a regex is a pattern: matches if found; named groups bind as variables of type `str` (optional groups → `str | none`). Arm order matters as usual.
@@ -394,7 +394,7 @@ Every line is **U** (chosen by the user). Everything not listed here, including 
 
 ## Round 11 — 2026-12-01 (milestones in `plan-stage-5.md`)
 
-### S34 Text operators, slices, text patterns, format specs — DECIDED
+### S34 Text operators, slices, text patterns, format specs — DECIDED; IMPLEMENTED (T1–T5)
 Marks: **U** = chosen by the user, **D** = agent default, approved with the plan (2026-12-01) but not chosen one by one.
 Supersedes `=~` / `!~` of S24. `?` stays postfix only: `x??`, `x?(1)`, `x? [0]`, `x ? - 1` are valid programs.
 

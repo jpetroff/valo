@@ -52,6 +52,7 @@ code point), and `CONCAT A B C` builds an interpolated string from
 `R[B..B+C]` in one allocation, each part in its `Display` form. `print`
 shows a string as its text; inside other values and in messages
 (`left: 'a'`, the debugger) `Value::repr` quotes and escapes it.
+`Regex(Rc<Re>)` is a compiled regex (S24).
 `None` is the empty value (an optional is a plain value or `none`, no
 wrapper, S9); `Ok(Rc<Value>)` and `Err(Rc<ErrVal>)` are results (S10).
 `ErrVal` holds the payload plus its history — context messages, the
@@ -173,6 +174,16 @@ dispatch) and `int_arith` (integer rules). Design decisions D8–D9:
 | `**` | checked power; negative exponent is R0104 (an int result is impossible) | `2 ** -1` → R0104 |
 | `-x` | checked: `-(-9223372036854775807 - 1)` overflows | R0101 |
 
+`*` also repeats a str or list (S34), after a check of the size (R0105).
+
+### Text
+
+The text operators are calls of the natives in `text.rs`, which take operands of every
+type: a wrong one is R0201 with the spelling of the operator. `Pat` is what is searched for, a
+str or a regex. `TextPattern::values` fills the holes of a text pattern: it cuts off the
+fixed start and end and then finds the other texts from left to right. This is linear, and no
+other way to fill the holes can succeed where it fails. Format specs are in `format.rs`.
+
 Why floor semantics? They keep the identity `x == (x // y) * y + x % y` *and*
 make `%` useful for cyclic things (`-1 % 7 == 6`, a day-of-week). Rust's
 built-in `/` and `%` truncate toward zero, so `int_arith` adjusts:
@@ -291,6 +302,9 @@ RETURN X (in g):  stack[base'-1] = R'[X]   → the caller finds the result in R[
   register holds a second reference to a list. A `JMP` back to the body follows.
   `tail_calls` grows as for `TAILCALL`. **`TAKE A B`** is a `MOVE` that leaves `()`
   behind.
+- **`MATCHTEXT A Bx`** (T4) matches a str with a text pattern. `R[A]` is a copy of the
+  subject, which the first hole replaces; the others go to the registers after it. Like
+  `ISTYPE` it skips the next instruction, a jump to the next arm, if the str fits.
 - **`RETURN` cuts the stack** back to the caller's window, so values of
   finished calls are freed at once (with `Rc`, a value lives as long as a
   stack slot still points to it).
