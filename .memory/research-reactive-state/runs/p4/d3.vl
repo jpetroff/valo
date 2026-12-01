@@ -1,0 +1,4 @@
+def c as
+    port: int
+    ok: () = assert port > 0
+print(c(port=0))

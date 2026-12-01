@@ -1,0 +1,6 @@
+def board as
+    a: int = 0
+    b: int = 7
+    fn say(x: int) -> board = board(**self, a=x)
+let r = board()->say(1)
+print(r.b)

@@ -1,0 +1,3 @@
+let a = context(err('x'), 'one')
+let b = context(err('x'), 'two')
+print(a == b)

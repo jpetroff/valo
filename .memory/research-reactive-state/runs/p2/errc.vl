@@ -1,0 +1,1 @@
+fn bad(s: str) -> int ! err = context(int::parse(s), s)

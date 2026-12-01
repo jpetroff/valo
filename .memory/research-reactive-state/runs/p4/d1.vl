@@ -1,0 +1,9 @@
+def board as
+    path: str
+    title: str = 'board {path}'
+    n: int = len(title)
+    port: int = 9000
+let b = board(path='a')
+print(b)
+print(board(**b, path='zzz'))
+print(b == board(path='a'))

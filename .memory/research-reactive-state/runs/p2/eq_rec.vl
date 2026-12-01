@@ -1,0 +1,4 @@
+def r as
+    f: int -> int
+let a = r(f=(x: int) => x + 1)
+print(a == a)

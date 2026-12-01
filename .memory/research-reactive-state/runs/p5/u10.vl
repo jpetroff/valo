@@ -1,0 +1,10 @@
+# accidental conformance: same shape, other meaning (valo's dynamic call takes it)
+def terminal as
+    text: str = 'screen'
+    fn clear() -> terminal = terminal(text='')
+def editor as
+    text: str = 'my novel'
+    fn clear() -> editor = editor(text='')
+fn wipe(x: any) -> any = x->clear()
+print(wipe(terminal()))
+print(wipe(editor()))

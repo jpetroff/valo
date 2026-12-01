@@ -1,0 +1,11 @@
+import fs
+def board as
+    path: str
+    lines: list[str] = []
+    fn load(text: str) -> board = board(**self, lines=text->lines())
+pub fn open(path: str) -> board ! err = ok(board(path=path)->load(fs::read(path)?))
+print(len(open('d1.vl')?.lines))
+match open('nope'):
+    ok(b) ~> print(b)
+    err(e) ~> print('err: {e}')
+print(open('nope')?)

@@ -1,0 +1,34 @@
+# v1: no interfaces. `fn` stands for `on`; `live` = a pair passed and returned; one keystroke = one step of the fold
+def clipboard as
+    text: str = ''
+    older: list[str] = []
+    fn copy(t: str) -> clipboard = if t == '' or t == self.text then self else clipboard(text=t, older=[self.text] + self.older)
+def input as                                     # a reusable part: text with a cursor
+    text: str = ''
+    sel: str = ''
+    fn insert(t: str) -> input = input(text=self.text + t)
+    fn mark() -> input = input(**self, sel=self.text)
+    fn cut() -> input = input(text='')
+def board as
+    lines: list[str] = ['one', 'two']
+    picked: int = 0
+    fn selected() -> str = self.lines[self.picked]
+    fn insert(t: str) -> board = board(**self, lines=self.lines + [t])
+def form as                                      # two parts of one class
+    name: input = input()
+    mail: input = input()
+    fn name_do(f: input -> input) -> form = form(**self, name=f(self.name))          # what a live path does
+    fn mail_do(f: input -> input) -> form = form(**self, mail=f(self.mail))
+fn input_key(i: input, k: str) -> input
+    | i, 'ctrl-a' ~> i->mark()
+    | i, 'ctrl-x' ~> i->cut()
+    | i, t ~> i->insert(t)
+fn board_key(s: (board, clipboard), k: str) -> (board, clipboard)
+    | s, 'ctrl-c' ~> (s[0], s[1]->copy(s[0]->selected()))
+    | s, 'ctrl-v' ~> (s[0]->insert(s[1].text), s[1])
+    | s, _ ~> s
+print(reduce(['ctrl-c', 'ctrl-v', 'x'], (board(), clipboard()), board_key))
+let f = form()->name_do(i => input_key(i, 'a'))->mail_do(i => input_key(i, 'b'))->name_do(i => input_key(i, 'ctrl-a'))
+print(f)
+print(clipboard()->copy(f.name.sel))
+print(f->name_do(input_key(_, 'ctrl-x')).name.text == '')

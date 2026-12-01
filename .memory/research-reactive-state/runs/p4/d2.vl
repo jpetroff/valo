@@ -1,0 +1,6 @@
+import fs
+def c as
+    text: str = match fs::read('d1.vl'):
+        ok(t) ~> t
+        err(e) ~> 'no'
+print(len(c().text))

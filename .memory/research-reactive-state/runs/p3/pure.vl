@@ -1,0 +1,9 @@
+# the class part is testable today with fn in place of on
+def board as
+    port: int = 9000
+    n: int = 0
+    fn use_port(p: int) -> board = if p < 65536: board(**self, port=p) else: self
+    fn inc() -> board = board(**self, n=self.n + 1)
+assert board()->inc()->inc().n == 2
+assert board()->use_port(70000) == board()
+print('ok')

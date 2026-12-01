@@ -1,0 +1,9 @@
+fn f(x: int) -> () ! err = if x == 1 then err('bad') else ok(())
+fn g() -> str
+    [1, 2] |> each(f)
+    'went on'
+print(g())
+fn h() -> str
+    [1, 2] |> each(x => f(x)?)
+    'went on'
+print(h())

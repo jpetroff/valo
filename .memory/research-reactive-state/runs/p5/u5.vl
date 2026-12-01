@@ -1,0 +1,13 @@
+# handlers as function values, S32 strict
+def clipboard as
+    text: str = ''
+    fn copy(t: str) -> clipboard = clipboard(text=t)
+def board as
+    lines: list[str] = ['a']
+    fn selected() -> str = self.lines[0]
+    fn insert(t: str) -> board = board(**self, lines=self.lines + [t])
+fn paste_key(c: clipboard, put: str -> board) -> board = put(c.text)
+fn bad(t: int) -> board = board()
+let b = board()
+print(paste_key(clipboard(text='x'), b->insert(_)))
+print(paste_key(clipboard(text='x'), t => b->insert(t)))

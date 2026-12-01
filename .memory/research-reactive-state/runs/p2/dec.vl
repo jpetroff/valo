@@ -1,0 +1,2 @@
+@cached
+fn f(x: int) -> int = x

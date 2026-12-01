@@ -1,0 +1,7 @@
+def board as
+    n: int = 0
+def editor as
+    n: int = 0
+fn f(s: board | editor) -> any = s->copy('a')
+print('compiled')
+print(f(board()))

@@ -1,0 +1,7 @@
+def a as
+    n: int = 0
+    fn inc() -> a = a(n=self.n + 1)
+def b as
+    k: str = ''
+fn f(s: a | b) -> any = s->inc()
+print(f(a()))

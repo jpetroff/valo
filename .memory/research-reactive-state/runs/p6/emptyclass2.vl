@@ -1,0 +1,7 @@
+def app as
+    name: str = 'x'
+    fn render(w: int) -> str = '{self.name} {w}'
+let app = app()
+print(app->render(80))
+let b = app(name='y')
+print(b)

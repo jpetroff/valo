@@ -1,0 +1,8 @@
+def look as
+    mark: str = '- '
+def parts as
+    f: look
+    g: look
+fn setup(m: str) -> parts = parts(f=look(), g=look(mark=m))
+let p = setup('x')
+print('{p} {p.f == look()}')

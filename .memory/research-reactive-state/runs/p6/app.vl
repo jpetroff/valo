@@ -1,0 +1,48 @@
+# program (i), plain parts; `fn` stands for `on`, values are passed where the final program uses open objects
+def config as
+    port: int = 9000
+    fn use_port(p: int) -> config ! err =
+        if p > 0 and p < 65536 then ok(config(**self, port=p)) else err('port must be 1..65535, got {p}')
+
+def board as
+    lines: list[str] = []
+    status: str = ''
+    fn load(text: str) -> board = board(**self, lines=text->lines())
+    fn say(text: str) -> board = board(**self, status=text)
+
+def clipboard as
+    text: str = ''
+    fn copy(t: str) -> clipboard = if t == '' then self else clipboard(text=t)
+
+def prompt as
+    text: str = ''
+    fn put(t: str) -> prompt = prompt(text=self.text + t)
+    fn clear() -> prompt = prompt()
+
+fn port_in(text: str) -> int | none
+    match int::parse(text):
+        p: int ~> p
+        _ ~> none
+
+fn last_rows(lines: list[str], n: int) -> list[str] =
+    if len(lines) <= n then lines else [lines[i] for i in range(len(lines) - n, len(lines))]
+
+fn numbered(lines: list[str], height: int) -> list[str] =        # @cached
+    last_rows(['{i + 1} {lines[i]}' for i in range(len(lines))], height)
+
+fn news(port: bool, lines: bool, clip: bool) -> str
+    let xs = (if port then ['port'] else []) + (if lines then ['lines'] else []) + (if clip then ['clipboard'] else [])
+    if len(xs) == 0 then 'nothing' else xs->join(', ')
+
+let b = board()->load('one\ntwo\nthree')->say('hello')
+print(b)
+assert numbered(b.lines, 2) == ['2 two', '3 three']
+assert port_in('9001') == 9001
+assert port_in('x') == none
+print(config()->use_port(0))
+print(config()->use_port(8080))
+print(clipboard()->copy('a')->copy(''))
+print(prompt()->put('a')->put('b'))
+print(prompt()->put('a')->clear())
+print(news(true, false, true))
+print(news(false, false, false))

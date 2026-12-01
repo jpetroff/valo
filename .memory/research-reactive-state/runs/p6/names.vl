@@ -1,0 +1,6 @@
+def state as
+    state: int = 1
+    fn state() -> int = self.state
+let state = state()
+fn f(state: int) -> int = state
+print(state.state, state->state(), f(3))

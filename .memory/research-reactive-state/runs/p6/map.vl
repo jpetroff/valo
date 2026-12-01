@@ -1,0 +1,4 @@
+import fs
+fn size(p: str) -> int ! err = ok(len(fs::read(p)?))
+fn all() -> list[int ! err] = ['app.vl', 'gone'] |> map(size)
+print(all())

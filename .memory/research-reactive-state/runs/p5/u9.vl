@@ -1,0 +1,13 @@
+# field typed by a union / any: what is known
+def clipboard as
+    text: str = ''
+    fn copy(t: str) -> clipboard = clipboard(text=t)
+def popup as
+    q: str = ''
+    fn answer(t: str) -> popup = popup(q=t)
+def desk as
+    clip: clipboard = clipboard()
+    pop: popup | none = none
+let d = desk()
+print(d.clip->copy('x'))
+print(d.pop->answer('y'))

@@ -1,0 +1,43 @@
+# 1 concrete / 2 composition / 3 functions / 6 union / 7 any: plain parts
+def clipboard as
+    text: str | none = none
+    fn copy(t: str) -> clipboard = clipboard(text=t)
+def board as
+    lines: list[str] = []
+    picked: int = 0
+    clip: clipboard = clipboard()
+    fn selected() -> str = self.lines[self.picked]
+    fn insert(t: str) -> board = board(**self, lines=self.lines + [t])
+    fn copy(t: str) -> board = board(**self, clip=self.clip->copy(t))        # forwarding
+def editor as
+    body: str = ''
+    cursor: int = 0
+    clip: clipboard = clipboard()
+    fn selected() -> str = self.body
+    fn insert(t: str) -> editor = editor(**self, body=self.body + t)
+    fn copy(t: str) -> editor = editor(**self, clip=self.clip->copy(t))
+# 2
+fn copy_key(c: clipboard, sel: str) -> clipboard = if sel == '' then c else c->copy(sel)
+# 3
+fn copy_paste(selected: () -> str, put: str -> any, insert: str -> any, c: clipboard, key: str) -> any
+    match key:
+        'ctrl-c' ~> put(selected())
+        'ctrl-v' ~> match c.text:
+            t: str ~> insert(t)
+            none ~> ()
+        _ ~> ()
+# 6
+def clipped as board | editor
+fn copy_any6(s: clipped) -> clipped = s->copy(s->selected())
+# 7
+fn copy_any7(s: any) -> any = s->copy(s->selected())
+let b = board(lines=['a', 'b'], picked=1)
+let e = editor(body='xyz')
+print(copy_key(b.clip, b->selected()))
+print(copy_paste(() => b->selected(), t => b->copy(t), t => b->insert(t), b.clip, 'ctrl-c'))
+print(copy_paste(() => e->selected(), t => e->copy(t), t => e->insert(t), clipboard(text='Q'), 'ctrl-v'))
+print(copy_any6(b))
+print(copy_any6(e))
+print(copy_any7(b))
+print(copy_any7(e))
+print(b == board(**b, clip=b.clip))

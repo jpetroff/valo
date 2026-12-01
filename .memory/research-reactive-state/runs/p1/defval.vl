@@ -1,0 +1,8 @@
+fn f(x: int, k: int = 2) -> int = x * k
+print(map([1, 2], f))
+fn ap(g: int -> int) -> int = g(5)
+print(ap(f))
+print(ap(f(_, k=10)))
+fn g(x: int, f2: int -> int) -> int = f2(x)
+let h = (w: int) => f(w, k=3)
+print(g(2, h))

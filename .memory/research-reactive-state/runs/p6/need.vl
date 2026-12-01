@@ -1,0 +1,2 @@
+@needs(state.port: int)
+fn f() -> int = 1

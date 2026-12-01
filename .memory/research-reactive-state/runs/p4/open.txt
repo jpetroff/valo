@@ -1,0 +1,86 @@
+-- header uses earlier item
+    eval out
+    open out=h(p)
+    eval state
+    open state=board(h(p))
+    cycle 0 frame out=h(p) state=board(h(p))
+    close state
+    close out
+    versions {'out': ['h(p)'], 'state': ['board(h(p))']}
+-- second item fails
+    eval out
+    open out=h(p)
+    eval screen
+    err open screen
+    close out
+-- load in entry arm, autosave `from` arm, baseline=open
+    eval doc
+    open doc=
+    entry arm on file
+    `from` arm save:  -> TEXT
+       SAVE TEXT
+    cycle 0 frame doc=TEXT
+    event key
+    `from` arm save: TEXT -> TEXT!
+       SAVE TEXT!
+    cycle 1 frame doc=TEXT!
+    close doc
+    versions {'doc': ['TEXT', 'TEXT!']}
+-- load in entry arm, autosave `from` arm, baseline=lines
+    eval doc
+    open doc=
+    entry arm on file
+    `from` arm save:  -> TEXT
+       SAVE TEXT
+    cycle 0 frame doc=TEXT
+    event key
+    `from` arm save: TEXT -> TEXT!
+       SAVE TEXT!
+    cycle 1 frame doc=TEXT!
+    close doc
+    versions {'doc': ['TEXT', 'TEXT!']}
+-- load in entry arm, autosave `from` arm, baseline=entry
+    eval doc
+    open doc=
+    entry arm on file
+    cycle 0 frame doc=TEXT
+    event key
+    `from` arm save: TEXT -> TEXT!
+       SAVE TEXT!
+    cycle 1 frame doc=TEXT!
+    close doc
+    versions {'doc': ['TEXT', 'TEXT!']}
+-- load in header
+    eval doc
+    open doc=TEXT
+    cycle 0 frame doc=TEXT
+    event key
+    `from` arm save: TEXT -> TEXT!
+       SAVE TEXT!
+    cycle 1 frame doc=TEXT!
+    close doc
+    versions {'doc': ['TEXT', 'TEXT!']}
+-- load in first lines
+    eval doc
+    open doc=
+    cycle 0 frame doc=TEXT
+    event key
+    `from` arm save: TEXT -> TEXT!
+       SAVE TEXT!
+    cycle 1 frame doc=TEXT!
+    close doc
+    versions {'doc': ['TEXT', 'TEXT!']}
+-- async load as later event
+    eval doc
+    open doc=
+    cycle 0 frame doc=
+    event response
+    `from` arm save:  -> TEXT
+       SAVE TEXT
+    cycle 1 frame doc=TEXT
+    event key
+    `from` arm save: TEXT -> TEXT!
+       SAVE TEXT!
+    cycle 2 frame doc=TEXT!
+    close doc
+    versions {'doc': ['', 'TEXT', 'TEXT!']}

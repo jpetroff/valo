@@ -1,0 +1,4 @@
+@history(5)
+def a as
+    x: int = 1
+print(a())

@@ -1,0 +1,9 @@
+def board as
+    path: str
+    port: int = 9000
+fn port_in(p: int) -> int ! err =
+    if p > 0 and p < 65536: ok(p) else: err('port must be 1..65535, got {p}')
+fn open(path: str, port: int = 9000) -> board ! err =
+    ok(board(path=path, port=port_in(port)?))
+print(open('a'))
+print(open('a', port=70000))

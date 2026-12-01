@@ -1,0 +1,6 @@
+let f = (s: int) => s
+let a = err('x') |> context('one')
+match a:
+    err(e) ~> print(str(e))
+    _ ~> ()
+a

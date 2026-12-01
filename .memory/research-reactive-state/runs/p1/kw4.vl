@@ -1,0 +1,3 @@
+fn header(width: int) -> str with state: int
+    'x'
+print(1)

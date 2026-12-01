@@ -1,0 +1,77 @@
+
+=== U1 clipboard is its own object: copy, type, undo
+    frame 1 (pass 1): []
+    event screen->key('b',)
+    frame 2 (pass 1): []
+    event screen->key('c',)
+    frame 3 (pass 1): []
+    event screen->key('d',)
+    frame 4 (pass 1): []
+    event screen->key('e',)
+    frame 5 (pass 1): []
+    doc {'text': 'abde'} clip {'text': 'ab'} versions of doc 4
+    undo doc -> {'text': 'abd'}
+    undo doc -> {'text': 'ab'}
+    after 2 undos: doc {'text': 'ab'} | clip {'text': 'ab'}
+
+=== U2 clipboard is a field of the object with history
+    frame 1 (pass 1): []
+    event screen->key('b',)
+    frame 2 (pass 1): []
+    event screen->key('c',)
+    frame 3 (pass 1): []
+     {'text': 'ab', 'clip': {'text': 'ab'}} versions 3
+    undo state -> {'text': 'ab', 'clip': {'text': None}}
+     ^ ctrl-c was an undo step of its own: ctrl-z changes nothing in the text, but empties the clipboard
+    event screen->key('c',)
+    frame 4 (pass 1): []
+    event screen->key('d',)
+    frame 5 (pass 1): []
+    undo state -> {'text': 'ab', 'clip': {'text': 'ab'}}
+    undo state -> {'text': 'ab', 'clip': {'text': None}}
+
+=== U3 two live fields, history on one of them (per path)
+    frame 1 (pass 1): []
+    event screen->key('b',)
+    frame 2 (pass 1): []
+     b {'doc': {'text': 'ab'}, 'clip': {'text': None}}
+    event screen->key('c',)
+    frame 3 (pass 1): []
+     c {'doc': {'text': 'ab'}, 'clip': {'text': 'ab'}}
+    event screen->key('d',)
+    frame 4 (pass 1): []
+     d {'doc': {'text': 'abd'}, 'clip': {'text': 'ab'}}
+    event screen->key('z',)
+    frame 5 (pass 1): []
+     z {'doc': {'text': 'ab'}, 'clip': {'text': 'ab'}}
+    event screen->key('z',)
+    frame 6 (pass 1): []
+     z {'doc': {'text': 'a'}, 'clip': {'text': 'ab'}}
+
+=== U4 arms: path event, path state, marks, owner reacts, equal value
+    one path: True
+    frame 1 (pass 1): []
+    event screen->key('q',)
+    frame 2 (pass 1): []
+     q ['text arm a', 'event copy(q) n=1', 'clip.text None -> q, changed(text)=False', 'whole state changed'] versions 2
+    event screen->key('q',)
+    frame 3 (pass 1): []
+     q ['event copy(q) n=2', 'whole state changed'] versions 3
+    event screen->key('r',)
+    frame 4 (pass 1): []
+     r ['event copy(r) n=3', 'clip.text q -> r, changed(text)=False', 'whole state changed'] versions 4
+
+=== U5 failure: copy through a path, then a fault; and an owner assert
+    frame 1 (pass 1): []
+    event screen->key('f',)
+    FAILED on key: division by zero
+     f {'text': 'a', 'clip': {'text': None}} {'n': 0}
+    event screen->key('bad',)
+    FAILED on key: assert of the owner
+     bad {'text': 'a', 'clip': {'text': None}} {'n': 0}
+    event screen->key('ok',)
+    frame 2 (pass 1): []
+     ok {'text': 'a', 'clip': {'text': 'ok'}} {'n': 1}
+
+=== U6 in a frame: later through a path
+    frame 1 (pass 2): ['clip=seen']

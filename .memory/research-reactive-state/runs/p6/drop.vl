@@ -1,0 +1,3 @@
+import fs
+fs::read('nope')
+print('went on')

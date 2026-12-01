@@ -1,0 +1,8 @@
+fn forget(x: int) -> int = x
+let with_ = 1
+let open = 2
+let valid = 3
+let done = 4
+let close = 5
+print(open + valid + done + close)
+let validate = 3

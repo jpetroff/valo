@@ -1,0 +1,5 @@
+let z = 0.0
+let n = -0.0
+print(z == n)
+print(str(z))
+print(str(n))

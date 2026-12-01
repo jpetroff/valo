@@ -380,6 +380,18 @@ Supersedes "function types by arity only" (D13/M10). No new syntax.
    and their result type is known, unless it may hold a record or class (a generic body may not keep its promise, S20). Keywords stay E0422.
 9. **D** The pattern `f: int -> int` matches by the same rules, so an undeclared lambda does not match it.
 
+## Round 10 — 2026-11-30 (research and open decisions in `considerations-reactive-state.md`)
+
+### S33 `with` blocks and stateful context objects — DIRECTION DECIDED (user); details PROVISIONAL; not implemented
+Every line is **U** (chosen by the user). Everything not listed here, including `@needs`, `@cached`, `later`, `from old` and `changed(…)`, is a proposal.
+1. `with EXPR as NAME, … [while COND]:` blocks. Without `on` arms a block runs once and closes its objects; with `on` arms it waits. (S17 rejected `with` for copy-update only.)
+2. Stateful context objects: classes with `on name(args) = …` lines, pure transitions from state to next state. Ordinary values until a `with` opens them.
+3. They stay accessible to nested called functions and objects as context.
+4. They mark every field that changed on the transition from previous to new state.
+5. A waiting `with` that is the last expression of an arm runs beside its parent; anywhere else the code waits. By position, no keyword.
+6. There is a way to mark a function as cached. Rendering runs on every change cycle and is never cached.
+7. No `@ref` (hidden references).
+
 ## Implementation notes from M1 (PROVISIONAL, chosen while building the lexer; not yet confirmed by the user)
 - Indentation: spaces only; a tab inside indentation = E0006. Any consistent width; dedent must return to an earlier level (E0003).
 - Integer literals: decimal, `0x`/`0o`/`0b` (Python); `_` separators only between digits (`1_000`, not `1__0`/`_1`/`1_`); decimal leading zeros rejected (`007` = E0010, hint `0o`), `0`/`00` allowed (Python).

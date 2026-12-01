@@ -1,0 +1,14 @@
+# the same def in a union with an open alias: adding a third class
+def board as
+    n: int = 0
+    fn sel() -> str = 'b'
+def editor as
+    m: int = 0
+    fn sel() -> str = 'e'
+def toy as
+    k: int = 0
+    fn sel() -> str = 't'
+def both as board | editor
+fn f(s: both) -> str = s->sel()
+print(f(board()))
+print(f(toy()))

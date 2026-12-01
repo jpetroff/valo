@@ -1,0 +1,18 @@
+def c as
+    n: int = 0
+    fn add(k: int) -> c = c(n=self.n + k)
+let x = c()
+fn go() -> int
+    let a = 1
+    x->add(5)
+    x.n
+print(go())
+fn fail(i: int) -> () ! err = err('bad {i}')
+[1, 2] |> each(i => fail(i))
+print('after each')
+let d1 = {'x': 1, 'y': 2}
+let d2 = {'y': 2, 'x': 1}
+print(d1 == d2)
+print(d1->keys())
+print(d2->keys())
+print(0.0 == -0.0)

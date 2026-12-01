@@ -1,0 +1,4 @@
+pub def clipboard as
+    text: str = ''
+    fn copy(t: str) -> clipboard = clipboard(text=t)
+pub fn choose() -> str = 'c'

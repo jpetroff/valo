@@ -1,0 +1,11 @@
+def port as int
+    fn str() -> str = 'p{int(self)}'
+fn new_port(n: int) -> port ! err = if n > 0 and n < 65536: ok(port(n)) else: err('bad {n}')
+def board as
+    path: str
+    port: port
+print(new_port(80))
+print(new_port(0))
+print(port(0))
+let b = board(path='a', port=port(3))
+print(port(0))
