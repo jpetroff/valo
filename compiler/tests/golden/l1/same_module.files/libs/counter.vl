@@ -1,0 +1,3 @@
+let _ = print('counter runs')
+pub def counter as
+    n: int

@@ -59,6 +59,7 @@ Every language milestone adds a tooling item:
 | M12 `match` | exhaustiveness diagnostics; constructor completion |
 | M13 records, unions | outline entries for `def`; field completion; go to field definition |
 | ~~S26 imports~~ (I3) | **done**: errors go to the file they are in; open files are re-checked when one changes, with unsaved texts (`EditorLoader`). Still open: workspace index, cross-file definition (I4), incremental recomputation (`salsa`) |
+| ~~S35 libraries~~ (L1) | **done**: hover and go to definition through `import term`, also into a library that is open but not saved |
 | S22 effects | inlay hints `io` / `pure` on `fn` headers |
 | S25 tests | code lens "run test" above `test '…':` blocks |
 | M11 bytecode debug info | debug `.vlc` files (D6 in `tooling/dap/README.md`, which has the debugger's own checklist) |

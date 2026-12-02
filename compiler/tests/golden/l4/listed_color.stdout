@@ -1,0 +1,4 @@
+[1mHost?[22m
+  1) [ ] nas
+  2) [x] [31mpi[39m
+Numbers, as 1,3 (empty: the marked ones): ok(['\u{1b}[31mpi\u{1b}[39m'])

@@ -5,25 +5,29 @@ error[E0501]: module `./lib/nope` not found
    │        ─────┬────  
    │             ╰────── there is no file lib/nope.vl
 ───╯
-error[E0501]: there is no standard module `oi`
+error[E0501]: there is no standard module or library `oi`
    ╭─[ not_found.vl:2:8 ]
    │
  2 │ import oi
    │        ─┬  
    │         ╰── not found
    │ 
-   │ Help: did you mean `io`?
+   │ Help 1: did you mean `io`?
+   │ 
+   │ Help 2: looked for oi.vl in <libs>, `libs` next to the main file and in the folders above
 ───╯
-error[E0501]: there is no standard module `near`
+error[E0501]: there is no standard module or library `near`
    ╭─[ not_found.vl:4:8 ]
    │
  4 │ import near
    │        ──┬─  
    │          ╰─── not found
    │ 
-   │ Help: to import the file next to this one, write `./near`
+   │ Help 1: to import the file next to this one, write `./near`
+   │ 
+   │ Help 2: looked for near.vl in <libs>, `libs` next to the main file and in the folders above
 ───╯
-error[E0501]: there is no standard module `int`
+error[E0501]: there is no standard module or library `int`
    ╭─[ not_found.vl:5:8 ]
    │
  5 │ import int

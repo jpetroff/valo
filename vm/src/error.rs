@@ -94,7 +94,8 @@ pub enum ErrorKind {
     AssertionFailed,
     /// R0801 the run was stopped from outside (the debugger's Stop button).
     Interrupted,
-    /// R0501 writing to stdout/stderr failed.
+    /// R0501 writing to stdout/stderr or reading stdin failed, or a key was read
+    /// outside of raw mode.
     HostIo,
     /// R0901 malformed bytecode or an opcode this build does not implement.
     Internal,
@@ -988,6 +989,15 @@ impl RuntimeError {
             ErrorKind::HostIo,
             format!("cannot read standard input: {reason}"),
         )
+    }
+
+    /// R0501 `tty::read_key` outside of `tty::raw`.
+    pub fn not_raw() -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::HostIo,
+            "`tty::read_key` reads keys only inside of `tty::raw`",
+        )
+        .help("call it in a function `f`, and write `tty::raw(f)`")
     }
 
     /// R0601 an `err` reached the top level: the payload in the message,

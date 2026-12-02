@@ -1,0 +1,5 @@
+# The err at the end of the input ends the program.
+import prompt
+
+let host = prompt::select('Host?', ['nas'])?
+print('not reached {host}')

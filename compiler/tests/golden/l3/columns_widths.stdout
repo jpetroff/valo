@@ -1,0 +1,19 @@
+nas      a   raid of two disks|
+printer  bb  x|
+nas     a raid of two disks|
+printer ~ x|
+a  x|
+b|
+c|
+  x|
+max
+nas      a   raid of|
+             two disks|
+printer  bb  x|
+nas      a   raid of ~|
+printer  bb  x|
+nas      a   raid of two disks|
+printer  bb  x|
+abc  d|
+     e|
+abc  ~|

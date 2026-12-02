@@ -62,6 +62,8 @@ const FILES: &[(&str, &str)] = &[
     ("tuple", include_str!("std/tuple.vl")),
     ("fs", include_str!("std/fs.vl")),
     ("io", include_str!("std/io.vl")),
+    ("env", include_str!("std/env.vl")),
+    ("tty", include_str!("std/tty.vl")),
     ("json", include_str!("std/json.vl")),
 ];
 

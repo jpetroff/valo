@@ -443,6 +443,14 @@ pub trait Host {
     fn read_line(&mut self) -> io::Result<Option<String>>;     // M7: None at end of input
     fn read_file(&mut self, path: &str) -> io::Result<String>;  // M7
     fn write_file(&mut self, path: &str, content: &str) -> io::Result<()>; // M7
+    // S35; each has a default: no variables, no terminal
+    fn env(&self, name: &str) -> Option<String>;
+    fn is_terminal(&self, stream: Stream) -> bool;
+    fn size(&self) -> Option<(u16, u16)>;                       // columns, rows
+    fn is_raw(&self) -> bool;
+    fn enter_raw(&mut self) -> io::Result<()>;
+    fn leave_raw(&mut self) -> io::Result<()>;
+    fn read_key(&mut self) -> io::Result<Option<String>>;       // None at end of input
 }
 ```
 
@@ -450,14 +458,32 @@ The VM never touches `std::io` directly. Every effect goes through the
 `Host` it was given:
 
 - `StdHost` — the real process streams (used by `valo run`). Stdout is
-  buffered (`BufWriter`): flushed before anything is written to stderr and
+  buffered (`BufWriter`): flushed before anything is written to stderr, before
+  a line or a key is read (so a question is visible), at the end of raw mode, and
   by the CLI when the program ends, normally or with an error;
 - `TestHost` — collects output in two `String`s, serves scripted stdin
-  lines and an in-memory file system (used by unit tests);
+  lines, keys, variables, a window size and an in-memory file system (used by
+  unit tests);
 - `DapHost` (`tooling/dap/src/host.rs`) — output becomes Debug Console
-  events; stdin reports end of input until the debugger runs programs in
-  a terminal (D6). `StdHost::read_line` flushes stdout first, so a prompt
-  printed before a read is visible.
+  events; stdin reports end of input, and there is no terminal, until the debugger
+  runs programs in one (D6). Variables are those of the adapter.
+
+**Keys** (S35, [`vm/src/tty.rs`](../vm/src/tty.rs)). Normally a terminal collects a
+line, echoes it, and turns Ctrl+C into a signal. *Raw mode* switches that off with
+`tcsetattr` (crate `rustix`), so every byte arrives at once. `Input::enter_raw` keeps the
+old settings, and `leave_raw` puts them back. The native `tty::raw(f)` calls both around
+`f`, also when `f` fails; `Drop for StdHost` does it after a panic. Ctrl+C is a byte
+like any other then, so it cannot end the program in between. What a program prints still
+gets `\r\n` at line ends (`OPOST` stays on).
+
+`decode` turns bytes into the name of a key, and is a function without effects: `ESC [ A`
+is `up`. The key Esc sends an `ESC` alone, so after one `Input::read_key` waits for a tenth
+of a second whether more comes (`VMIN=0`, `VTIME=1`). `Input` is the only reader of stdin:
+`read_line` and `read_key` share its buffer, and a key is read byte by byte, so that the
+rest is left to the next program. Other systems than Unix have no raw mode yet
+(`cfg(not(unix))`).
+
+`width` counts the columns of a text (crate `unicode-width`), without escape sequences.
 
 This is the seed of a key valo feature from the feasibility report: because
 *all* effects pass through one interface, a different host can log them
@@ -465,7 +491,7 @@ This is the seed of a key valo feature from the feasibility report: because
 (`--record`) or answer them from a recording (`--replay`).
 
 A write failure (e.g. stdout is a closed pipe) becomes R0501 instead of a
-crash.
+crash. So does `tty::read_key` outside of `tty::raw`.
 
 ## 7.8 Where to change things
 
@@ -478,7 +504,8 @@ crash.
 | what an annotation accepts | `find_mismatch` (`vm.rs`), `chunk::Type` |
 | add a built-in | `builtins.rs`: a function + an entry appended to `NATIVES` (a name like `int::parse` puts it into the namespace of a built-in type, `fs::read` into a standard module); then declare its types and documentation in `compiler/src/std/` |
 | recursion limits | `MAX_FRAMES`, `MAX_STACK` |
-| a new effect | method on `Host` + both implementations |
+| a new effect | method on `Host` + `StdHost`, `TestHost` and `DapHost` |
+| keys, raw mode, the width of a text | `tty.rs` |
 | change number formatting | `impl Display for Value` |
 
 ## 7.9 Exercises

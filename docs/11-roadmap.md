@@ -41,6 +41,7 @@ now read. The authoritative plan is `.memory/plan-mvp.md`; syntax is in
 | ~~A3~~ (done) | — | — | `Expr::children` | — | `own_tail_call`, `own_loop` | `TAKE`, `LOOP`, `Proto::loop_start` |
 | ~~F1–F3~~ (done) | strict function types (S32) | — | — | `expect`, `lambda_types`, calls through function types | `Proto::sigs`, `Program::natives` | `signature.rs` (`fn_fits`) |
 | ~~T1–T5~~ (done) | text operators, regex, slices, text patterns, formats (S34) | `\`…, `Regex`, `Format` | `ExprKind::{Text, Slice, Format}`, `PatternKind::Text` | `pattern_name` | `text_pattern` | `text.rs`, `format.rs`, `MATCHTEXT`, `Value::Regex` |
+| ~~L1–L4~~ (done) | libraries (`--lib`, `VALO_PATH`, `libs/`), std modules `env` and `tty`, libraries `term`, `layout`, `prompt` (S35) | — | `Libraries`, `Loader::library` | — | — | `tty.rs`, `Host` gains variables and the terminal |
 
 After the MVP: bytecode files (`valo build`, `valo-vm`, M11), the rest of `match` (M12),
 tagged unions and `validate` (M13), commands and the OS layer (M14), test

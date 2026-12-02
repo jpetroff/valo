@@ -1,0 +1,23 @@
+# The terminal: `import tty`. Keys and limits: `libs/README.md`.
+
+## Whether standard input is a terminal.
+pub fn input() -> bool
+
+## Whether standard output is a terminal.
+pub fn output() -> bool
+
+## Columns and rows of the terminal that standard output is, or `none`.
+pub fn size() -> tuple[int, int] | none
+
+## The number of terminal columns `s` takes. Escape sequences and control
+## characters take none.
+pub fn width(s: str) -> int
+
+## The result of `f()`, which is called in raw mode: keys arrive at once and are
+## not echoed. The terminal is always restored. An err if standard input is not
+## a terminal.
+pub fn raw[T](f: () -> T ! err) -> T ! err
+
+## The name of the next key, such as `a`, `enter` or `ctrl-c`, or an err at the
+## end of input. Only inside of `raw`.
+pub fn read_key() -> str ! err

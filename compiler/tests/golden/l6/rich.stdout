@@ -1,0 +1,27 @@
+╭─ Terminal ───────────────────────────────────────────────╮
+│ colours: none                                            │
+│ Unicode: true                                            │
+│ size: 80 x 24                                            │
+│ keys: false                                              │
+╰──────────────────────────────────────────────────────────╯
+┌──────┬─────────┬──────┬────────────┐
+│ host │ mount   │ used │            │
+├──────┼─────────┼──────┼────────────┤
+│ nas  │ /       │  41% │ ████░░░░░░ │
+│ nas  │ /backup │  97% │ █████████░ │
+│ pi   │ /       │  78% │ ███████░░░ │
+│ 日本 │ /data   │   8% │ ░░░░░░░░░░ │
+└──────┴─────────┴──────┴────────────┘
+─ Notes ────────────────────────────────────────────────────
+nas:/        is 41% full. Nothing to do.
+nas:/backup  is 97% full. Delete old snapshots, or buy a
+             larger disk.
+pi:/         is 78% full. Nothing to do.
+日本:/data   is 8% full. Nothing to do.
+Which disk?
+  1) nas:/
+  2) nas:/backup
+  3) pi:/
+  4) 日本:/data
+Number (empty: none): 
+no choice: input ended

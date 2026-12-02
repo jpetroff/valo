@@ -1,0 +1,14 @@
+# Styles and their sum.
+import term
+
+fn v(s: str) -> str = s \/ ('\u{1b}', '^')
+
+let t = term(color=1)
+let loud = t->style('red') + t->style('bold')
+print(loud)
+print(v(loud->paint('x')))
+print(v((loud + t->style('on_white'))->paint('x')))
+print(v((t->style('red') + t->style('blue'))->paint('the right colour wins')))
+print(v((t->style('bold') + t->style('dim'))->paint('both')))
+print(v('[{loud->paint('')}]'))
+print(['a', 'b'] |> map(s => v(loud->paint(s))))

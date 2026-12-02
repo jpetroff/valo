@@ -1,0 +1,13 @@
+error[R0601]: unhandled err: 'input ended'
+   ╭─[ interrupted.vl:4:12 ]
+   │
+ 4 │ let host = prompt::select('Host?', ['nas'])?
+   │            ────────────────┬────────────────  
+   │                            ╰────────────────── err not handled
+───╯
+  origin: ask at <libs>/prompt.vl:255:17
+  propagated by `?` in:
+    prompt::select at <libs>/prompt.vl:18:11
+    <main> at interrupted.vl:4:12
+stack trace (most recent call first):
+  0: <main> at interrupted.vl:4:12

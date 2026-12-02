@@ -1,0 +1,12 @@
+# The widest columns give way first, down to one column each.
+import layout
+
+let rows = [['id7', 'the quick brown fox'], ['x', 'a']]
+print(layout::table(rows, max=80))
+print(layout::table(rows, max=20))
+print(layout::table(rows, max=13))
+print(layout::table(rows, max=12, border='none'))
+print(layout::table([['abcdef', 'abcdef']], max=14))
+print(layout::table([['ab', 'cd']], max=1))
+print(layout::table([['ab', 'cd']], max=-5))
+print(layout::table([['ab', 'cd']], max=0))

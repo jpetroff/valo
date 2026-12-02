@@ -433,6 +433,15 @@ A file's identity is its canonical path (`Located::key`), so `./a` and
 text comes from is behind the trait `Loader`: `DiskLoader` for the command
 line and the debugger, the editor's unsaved buffers in the language server.
 
+A bare name (`import term`) is looked up by `Walk::import`: first the standard
+modules, then a library (S35). `Loader::library` finds its file, starting from the
+main file, not from the importing one. `Libraries` holds the search path: the
+folders of `--lib` and `VALO_PATH`, then `libs/` in the folder of the main file and
+in each of its parents. Both loaders use its `candidates`; the language server also
+takes a file that is open but not saved. A file called like a built-in type is never
+a library. Nothing is found: `unknown_std` reports E0501 with the places searched
+(`Loader::searched`). From here on a library is a file like any other.
+
 ## 4.4 Error recovery
 
 A parser that stops at the first error forces an edit–compile cycle per
@@ -477,6 +486,7 @@ the next line.
 | new expression start (lambdas, strings) | new `ExprKind` variant + arm in `Parser::prefix` |
 | postfix forms (`.field`, `?`) | a row in the `Parser::expr` table with a high `l_bp`, like calls (`Infix::Call`, `call_args`) |
 | import syntax | `Parser::import`, `import_path`; what an import finds: `modules.rs` |
+| where libraries are searched | `Libraries` in `modules.rs` |
 | new statements (`def`) | `Parser::item`: dispatch on the first token, as for `let` and `fn` |
 | decorators | `Parser::decorators`, `decorate`, and the fields of `FnDef` |
 | type annotation syntax | `type_expr` → `type_result` → `type_union` → `type_primary` (one function per precedence level) |

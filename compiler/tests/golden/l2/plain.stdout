@@ -1,0 +1,3 @@
+term(color=0, unicode=false, width=80, height=24, interactive=false)
+brush(codes=[])
+[true, true, true, true, true, true, true, true]

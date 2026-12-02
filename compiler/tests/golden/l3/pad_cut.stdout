@@ -1,0 +1,30 @@
+pad
+[ab   ]
+[   ab]
+[ ab  ]
+[abc]
+[  ]
+[ab]
+[ab]
+[  a
+ bb]
+cut
+[abcdef]
+[abcd~]
+[~]
+[]
+[]
+[]
+[]
+[ab~
+ab
+ab~]
+mark
+[abcd…]
+[ab...]
+[abcde]
+[ab]
+tabs
+[a    b]
+[a 
+b ]

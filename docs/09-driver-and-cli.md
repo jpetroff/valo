@@ -12,8 +12,8 @@ drivers around many internal stages.)
 File: [`compiler/src/main.rs`](../compiler/src/main.rs), binary `valo`.
 
 ```text
-valo run   <file> [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode]
-valo check <file> [--dump tokens|ast|resolved|bytecode]
+valo run   <file> [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode]
+valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
 valo build <file> [-o out]           not implemented yet (bytecode files, M11)
 valo --help | --version
 every command: [--color auto|always|never]
@@ -22,6 +22,7 @@ every command: [--color auto|always|never]
 | Flag | Effect |
 |------|--------|
 | `--echo` | print the value of every top-level expression line, not `let` or `fn` lines (debugging aid; programs use `print`) |
+| `--lib DIR` | search this folder for libraries (`import term`); may be repeated, the first one wins |
 | `--trace-exec` | trace every executed instruction to stderr (chapter 7) |
 | `--dump tokens` | token list (chapter 3) |
 | `--dump ast` | syntax tree as S-expressions (chapter 4) |
@@ -31,6 +32,11 @@ every command: [--color auto|always|never]
 
 With `check`, dumps go to stdout and nothing runs. With `run`, dumps go to
 **stderr** before running, so stdout contains only the program's own output.
+
+Environment variables: `VALO_PATH` is a list of folders with libraries, like `PATH`,
+searched after those of `--lib` (chapter 4, *Modules*); `NO_COLOR` see `--color`.
+What a program itself asks for with `env::get` is its own affair: the library `term` looks
+at `NO_COLOR`, `FORCE_COLOR`, `TERM` and others ([`libs/README.md`](../libs/README.md)).
 
 Without installing anything:
 
@@ -52,20 +58,21 @@ struct Cli { #[command(subcommand)] command: Command }
 #[derive(Subcommand)]
 enum Command {
     Run { file: PathBuf, #[arg(long)] echo: bool, #[arg(long)] trace_exec: bool,
+          #[arg(long, value_name = "DIR")] lib: Vec<PathBuf>,
           #[arg(long, value_enum)] dump: Option<Dump> },
     Build { ... },
     Check { file: PathBuf, #[arg(long, value_enum)] dump: Option<Dump> },
 }
 ```
 
-`trace_exec` becomes `--trace-exec` automatically.
+`trace_exec` becomes `--trace-exec` automatically, and a `Vec` makes `--lib` repeatable.
 
 Control flow of `valo run`:
 
 ```text
 main
  ├─ Cli::try_parse()          bad arguments → print usage, exit 64 (help/version → 0)
- └─ run(path, echo, trace_exec, dump)
+ └─ run(path, loader, echo, trace_exec, dump, color)
      ├─ load(path)            unreadable → "error: cannot read …", exit 64
      ├─ dump_text(...)        optional, to stderr
      ├─ compile_program(...)  Err(diags) → report(): render to stderr, exit 2

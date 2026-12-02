@@ -1,0 +1,21 @@
+# Without unicode the default border is ascii.
+import layout
+
+print(layout::box('hello'))
+print(layout::box('one\n\nthree'))
+print(layout::box(''))
+print(layout::box('\n'))
+print('title')
+print(layout::box('a', title='Disks'))
+print(layout::box('a longer text', title='Disks'))
+print(layout::box('a', title='two\nlines'))
+print('pad')
+print(layout::box('a', pad=0))
+print(layout::box('a', pad=3, title='T'))
+print(layout::box('a', pad=-1))
+print('width')
+print(layout::box('a', width=9))
+print(layout::box('the quick brown fox', width=13))
+print(layout::box('a', title='a long title', width=12))
+print('explicit')
+print(layout::box('a', border='round'))

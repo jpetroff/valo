@@ -1,0 +1,4 @@
+import layout
+print(layout::rule(title='Disks', width=12))
+print(layout::rule(width=3))
+print(layout::rule(width=3, border='ascii'))

@@ -1,0 +1,6 @@
+import io
+print(io::read_line())
+print(io::read_line())
+print(io::read_line())
+print(io::read_line())
+print(io::read_line())

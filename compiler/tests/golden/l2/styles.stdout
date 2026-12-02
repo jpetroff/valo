@@ -1,0 +1,7 @@
+brush(codes=['31', '1'])
+^[31m^[1mx^[22m^[39m
+^[31m^[1m^[47mx^[49m^[22m^[39m
+^[31m^[34mthe right colour wins^[39m^[31m^[39m
+^[1m^[2mboth^[22m^[1m^[22m
+[]
+['^[31m^[1ma^[22m^[39m', '^[31m^[1mb^[22m^[39m']

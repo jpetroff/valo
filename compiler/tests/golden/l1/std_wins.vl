@@ -1,0 +1,5 @@
+import env
+import json
+print(env::get('NOT_SET'))
+print(json::encode([1]))
+print(int::parse('3'))

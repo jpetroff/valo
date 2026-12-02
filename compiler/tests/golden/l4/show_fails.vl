@@ -1,0 +1,4 @@
+# An error in `show`, before anything is shown.
+import prompt
+
+print(prompt::select('Host?', [1, 0], show=x => str(1 // x)))

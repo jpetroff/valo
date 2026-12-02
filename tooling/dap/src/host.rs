@@ -15,6 +15,7 @@
 //! |----------------------------------------------|--------------------------------------------|
 //! | support a new effect                         | a new `Host` method → implement it here too |
 //! | give the program real stdin                  | `read_line` (now: end of input; D6)         |
+//! | give the program a terminal (`tty`, S35)     | the `Host` methods that are not here (D6)   |
 //! | send output to the integrated terminal       | `runInTerminal` reverse request (README, D6) |
 
 use std::io;
@@ -60,5 +61,9 @@ impl Host for DapHost {
 
     fn write_file(&mut self, path: &str, content: &str) -> io::Result<()> {
         std::fs::write(path, content)
+    }
+
+    fn env(&self, name: &str) -> Option<String> {
+        std::env::var_os(name).map(|v| v.to_string_lossy().into_owned())
     }
 }

@@ -1,0 +1,7 @@
+# CLICOLOR_FORCE: the level of TERM, although this is no terminal.
+import term
+
+fn v(s: str) -> str = s \/ ('\u{1b}', '^')
+
+print(term::out.color)
+print(v(term::bold(term::red('x'))))

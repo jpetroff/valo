@@ -1,0 +1,2 @@
+import ./counter
+pub fn zero() -> counter::counter = counter::counter(n=0)

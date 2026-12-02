@@ -1,0 +1,14 @@
+# An answer, an empty line, spaces, and the end of the input.
+import term
+
+let a = term::ask('Name?', default='nas')
+print([a])
+let b = term::ask('Name?', default='nas')
+print([b])
+let c = term::plain()->ask('Name?')
+print([c])
+let d = term::ask('Name?')
+print([d])
+let e = term::ask('Name?', default='nas')
+print([e])
+print(term::ask('Name?'))

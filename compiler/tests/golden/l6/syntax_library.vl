@@ -1,0 +1,6 @@
+# The library example of docs/lang/syntax.md.
+import layout
+import term
+
+let rows = [['nas', term::red('full')], ['pi', 'ok']]
+print(layout::table(rows, border='ascii'))

@@ -1,0 +1,276 @@
+# Boxes, tables and columns of text: `import layout`. Guide: `libs/README.md`.
+import ./term
+import tty
+
+# ---- frames ----
+
+## `text` in a border, with `pad` columns beside it. The box is `width` columns wide,
+## and the text is wrapped; with 0 it is as wide as needed.
+pub fn box(
+    text: str,
+    title: str = '',
+    border: str = if term::out.unicode then 'round' else 'ascii',
+    pad: int = 1,
+    width: int = 0,
+) -> str
+    let b = borders[border]
+    let space = ' ' * pad
+    let title = one_line(title)
+    let text = lines_of(text)
+    # `─ Title ─` stands above the text and the spaces beside it.
+    let heading = if title == '': 0 
+    elif b.side == '': tty::width(title) else: tty::width(title) + 4 - 2 * len(space)
+    let inner = if width == 0: larger(widest(text), heading)
+    else: larger(width - 2 * len(b.side + space), 1)
+    let bar = inner + 2 * len(space)
+    fn row(line: str) -> str =
+        b.side + space + left(line, inner - tty::width(line)) + space + b.side
+    let body = map(flat_map(text, l => broken(l, inner)), row)
+    let top = if b.top != '': [edge(b.top, [titled(title, bar, b.top[1])])]
+    elif title != '': [row(short(title, inner, more))]
+    else: []
+    let bottom = if b.bottom == '' then [] else [edge(b.bottom, [b.bottom[1] * bar])]
+    (top + body + bottom)->join('\n')
+
+## A table; `rows` are lists of cells, of any type. `head` is a row above, `align` says
+## `<`, `^` or `>` for each column. With `max` it is at most that many columns wide.
+pub fn table(
+    rows: list[list[any]],
+    head: list[any] = [],
+    align: list[str] = [],
+    border: str = if term::out.unicode then 'square' else 'ascii',
+    max: int = 0,
+) -> str
+    let b = borders[border]
+    let given = [aligns[a] for a in align]
+    let all = if len(head) == 0 then rows else [head] + rows
+    let n = reduce(all, 0, (m, r) => larger(m, len(r)))
+    let cells = [[if i < len(r) then lines_of(r[i]) else [''] for i in range(n)] for r in all]
+    let needed = [widest([l for r in cells for l in r[i]]) for i in range(n)]
+    # All columns but the text: ` │ ` between, `│ ` and ` │` at the ends.
+    let drawn = if b.side == '' then 2 * n - 2 else 3 * n + 1
+    let widths = if max == 0 then needed else narrowed(needed, max - drawn)
+    let place = [or_else(get(given, i), left) for i in range(n)]
+    fn wrapped(lines: list[str], w: int) -> list[str] = flat_map(lines, l => broken(l, w))
+    fn line(texts: list[str]) -> str
+        let parts = [place[i](texts[i], widths[i] - tty::width(texts[i])) for i in range(n)]
+        if b.side == '': parts->join('  ')
+        else: b.side + ' ' + parts->join(' ' + b.side + ' ') + ' ' + b.side
+    fn lines(rows: list[list[list[str]]]) -> list[str] =
+        [line(t) for r in rows for t in across([wrapped(r[i], widths[i]) for i in range(n)])]
+    fn bar(e: str) -> list[str] =
+        if e == '' then [] else [edge(e, [e[1] * (w + 2) for w in widths])]
+    let above = if len(head) == 0 or len(rows) == 0 then 0 else 1
+    let top = if above == 0 then [] else lines(cells[:1]) + bar(b.middle)
+    if n == 0: ''
+    else: (bar(b.top) + top + lines(cells[above:]) + bar(b.bottom))->join('\n')
+
+## Columns without a border: `widths` are those of all columns but the last, which is
+## free. Text wider than its column is wrapped (`overflow='wrap'`) or cut (`'cut'`).
+## A width of 0 is as wide as needed; with `max` the last column ends there.
+pub fn columns(
+    rows: list[list[any]],
+    widths: list[int],
+    gap: int = 2,
+    overflow: str = 'wrap',
+    max: int = 0,
+) -> str
+    let fit = overflows[overflow]
+    let n = len(widths)
+    fn cells(row: list[any]) -> list[list[str]]
+        assert len(row) <= len(widths) + 1
+        map(row, lines_of)
+    let rows = map(rows, cells)
+    fn needed(i: int) -> int = widest([l for r in rows if i < len(r) for l in r[i]])
+    let widths = [if widths[i] == 0 then needed(i) else larger(widths[i], 1) for i in range(n)]
+    let starts = reduce(widths, [0], (s, w) => s + [s[len(s) - 1] + w + larger(gap, 0)])
+    let limits = widths + [larger(max - starts[n], 1)]
+    fn fitted(lines: list[str], i: int) -> list[str] =
+        if i == n and max == 0 then lines else flat_map(lines, l => fit(l, limits[i]))
+    # Each text at its start; nothing is written for an empty one.
+    fn line(texts: list[str]) -> str
+        fn add(out: str, i: int) -> str
+            if tty::width(texts[i]) == 0: out
+            else: out + ' ' * (starts[i] - tty::width(out)) + texts[i]
+        reduce(range(len(texts)), '', add)
+    fn shown(row: list[list[str]]) -> list[str] =
+        map(across([fitted(row[i], i) for i in range(len(row))]), line)
+    flat_map(rows, shown)->join('\n')
+
+## A line with a title in it, `width` columns wide; with 0 as wide as the terminal.
+pub fn rule(
+    title: str = '',
+    width: int = 0,
+    border: str = if term::out.unicode then 'square' else 'ascii',
+) -> str
+    let b = borders[border]
+    let line = if b.top == '' then ' ' else b.top[1]
+    titled(one_line(title), if width == 0 then term::out.width else width, line)
+
+# The edges are: left end, line, where columns meet, right end. `none` has neither
+# edges nor sides.
+def frame as
+    top: str
+    middle: str
+    bottom: str
+    side: str
+
+let borders = {
+    'round': frame(top='╭─┬╮', middle='├─┼┤', bottom='╰─┴╯', side='│'),
+    'square': frame(top='┌─┬┐', middle='├─┼┤', bottom='└─┴┘', side='│'),
+    'double': frame(top='╔═╦╗', middle='╠═╬╣', bottom='╚═╩╝', side='║'),
+    'heavy': frame(top='┏━┳┓', middle='┣━╋┫', bottom='┗━┻┛', side='┃'),
+    'ascii': frame(top='+-++', middle='+-++', bottom='+-++', side='|'),
+    'none': frame(top='', middle='', bottom='', side=''),
+}
+
+fn edge(e: str, parts: list[str]) -> str = e[0] + parts->join(e[2]) + e[3]
+
+# `─ Title ────`, of `n` columns.
+fn titled(title: str, n: int, line: str) -> str
+    let t = short(title, n - 4, more)
+    if t == '': line * n
+    else: line + ' ' + t + ' ' + line * (n - 3 - tty::width(t))
+
+# The cells of a row, lists of lines, as lines of texts.
+fn across(cells: list[list[str]]) -> list[list[str]]
+    let height = reduce(cells, 1, (h, c) => larger(h, len(c)))
+    [[or_else(get(c, i), '') for c in cells] for i in range(height)]
+
+# The widths of columns that share `room`: the widest give way, down to 1.
+fn narrowed(widths: list[int], room: int) -> list[int]
+    fn capped(c: int) -> list[int] = map(widths, w => smaller(w, c))
+    @tail
+    fn cap(c: int) -> int = if c <= 1 or sum(capped(c)) <= room then c else cap(c - 1)
+    let c = larger(cap(smaller(room, reduce(widths, 1, larger))), 1)
+    # What is left goes to the first columns that gave way.
+    let rest = room - sum(capped(c))
+    fn before(i: int) -> int = len([w for w in widths[:i] if w > c])
+    [smaller(widths[i], if before(i) < rest then c + 1 else c) for i in range(len(widths))]
+
+
+# ---- text ----
+
+## Every line of the text filled with spaces to `n` columns: `align` is `<`, `^` or
+## `>`. A wider line stays.
+pub fn pad(s: str, n: int, align: str = '<') -> str
+    let place = aligns[align]
+    [place(l, n - tty::width(l)) for l in lines_of(s)]->join('\n')
+
+## Every line of the text, shortened to `n` columns if it is wider; `mark` is then its
+## end.
+pub fn cut(s: str, n: int, mark: str = more) -> str =
+    [short(l, n, mark) for l in lines_of(s)]->join('\n')
+
+## The text in lines of at most `n` columns, broken at spaces, and inside of a word
+## that is wider. Below 1, `n` is 1.
+pub fn wrap(s: str, n: int) -> str = flat_map(lines_of(s), l => broken(l, n))->join('\n')
+
+# Stands for what is not shown.
+let more = if term::out.unicode then '…' else '~'
+
+fn left(s: str, room: int) -> str = s + ' ' * room
+
+fn right(s: str, room: int) -> str = ' ' * room + s
+
+fn center(s: str, room: int) -> str = ' ' * (room // 2) + s + ' ' * (room - room // 2)
+
+let aligns = {'<': left, '^': center, '>': right}
+
+let overflows = {'wrap': broken, 'cut': (l, n) => [short(l, n, more)]}
+
+# The lines of a text or other value, without what moves the cursor.
+fn lines_of(x: any) -> list[str]
+    let s = str(x)
+    term::lines(if '\t' in s or '\r' in s then s \/ {'\t': '    ', '\r': ''} else s)
+
+fn one_line(s: str) -> str = lines_of(s)->join(' ')
+
+fn widest(lines: list[str]) -> int = reduce(lines, 0, (w, l) => larger(w, tty::width(l)))
+
+# A line, shortened to `n` columns.
+fn short(line: str, n: int, mark: str) -> str
+    let room = n - tty::width(mark)
+    if n < 1: ''
+    elif tty::width(line) <= n: line
+    elif room < 0: short(line, n, '')
+    elif not line \? special: line[:room] + mark
+    else:
+        let units = units(line)
+        @tail
+        @acc(w = 0)
+        fn fitting(i: int) -> int
+            let w = w + tty::width(units[i])
+            if w > room then i else fitting(i + 1, w=w)
+        let kept = units[:fitting(0)]->join('')
+        kept + mark + term::close_codes(kept)
+
+# A line, broken into lines of at most `n` columns.
+fn broken(line: str, n: int) -> list[str]
+    if tty::width(line) <= n: [line]
+    else:
+        let words = outside(line, s => s \/ (' ', '\n')) \ '\n'
+        term::lines(filled(words, larger(n, 1))->join('\n'))
+
+# Words put into lines of at most `n` columns. `w` is the width of the line so far, and
+# `gap` the spaces after it, with words that take no columns.
+fn filled(words: list[str], n: int) -> list[str]
+    @tail
+    @acc(done = [], line = '', w = 0, gap = '')
+    fn go(i: int) -> list[str]
+        if i == len(words): done->append(line + without_spaces(gap))
+        else:
+            let word = words[i]
+            let next = w + tty::width(gap + word)
+            if tty::width(word) == 0: go(i + 1, gap=gap + word + ' ')
+            elif next <= n: go(i + 1, line=line + gap + word, w=next, gap=' ')
+            elif w > 0: go(i, done=done->append(line), line='', w=0, gap=without_spaces(gap))
+            else:
+                let parts = chopped(line + without_spaces(gap) + word, n)
+                let last = parts[len(parts) - 1]
+                go(i + 1, line=parts->join('\n'), w=tty::width(last), gap=' ')
+    go(0)
+
+# A word, broken into pieces of at most `n` columns.
+fn chopped(word: str, n: int) -> list[str]
+    if tty::width(word) <= n: [word]
+    elif not word \? special: word \ n
+    else: packed(units(word), n)
+
+fn packed(units: list[str], n: int) -> list[str]
+    @tail
+    @acc(done = [], part = '', w = 0)
+    fn go(i: int) -> list[str]
+        if i == len(units): done->append(part)
+        else:
+            let unit = if tty::width(units[i]) > n then more else units[i]
+            let next = w + tty::width(unit)
+            if next <= n: go(i + 1, part=part + unit, w=next)
+            else: go(i + 1, done=done->append(part), part=unit, w=tty::width(unit))
+    go(0)
+
+let esc = '\u{1b}'
+
+# Not only characters of one column.
+let special = re'[^ -~]'
+
+# A character with all that belongs to it: accents, the parts of an emoji, of a flag or
+# of a Korean syllable (Unicode's grapheme clusters).
+let cluster = re'(?s)(?:\p{gcb=RI}{2}|\p{gcb=L}*(?:\p{gcb=V}|\p{gcb=LV}|\p{gcb=LVT})[\p{gcb=V}\p{gcb=T}]*|\p{Extended_Pictographic}(?:\p{gcb=Extend}*\x{200d}\p{Extended_Pictographic})*|.)[\p{gcb=Extend}\p{gcb=ZWJ}\p{gcb=SM}]*'
+
+# What a text must not be split inside of: escape sequences and whole characters.
+fn units(s: str) -> list[str] =
+    flat_map(term::pieces(s), p => if p->starts_with(esc) then [p] else p \?? cluster)
+
+# The text with `f` of what is not an escape sequence.
+fn outside(s: str, f: str -> str) -> str
+    if esc not in s: f(s)
+    else: map(term::pieces(s), p => if p->starts_with(esc) then p else f(p))->join('')
+
+fn without_spaces(s: str) -> str = outside(s, t => t \- ' ')
+
+fn sum(xs: list[int]) -> int = reduce(xs, 0, (a, x) => a + x)
+
+fn larger(a: int, b: int) -> int = if a > b then a else b
+
+fn smaller(a: int, b: int) -> int = if a < b then a else b

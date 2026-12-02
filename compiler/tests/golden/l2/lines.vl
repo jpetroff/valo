@@ -1,0 +1,32 @@
+# Every line of a text has its styles for itself.
+import term
+
+let t = term(color=1)
+
+fn v(s: str) -> str = s \/ ('\u{1b}', '^')
+fn show(s: str) -> () = print(map(term::lines(s), v))
+
+print('paint')
+print([v(t->red('a\nb'))])
+print([v(t->red('a\n\nb\n'))])
+print([v((t->style('red') + t->style('bold'))->paint('a\nb'))])
+print([v(t->red('a' + t->green('b\nc') + 'd'))])
+print([v(t->red('a\u{1b}[32mb\nc\u{1b}[39md'))])
+print([v(t->red('a\r\nb'))])
+print('lines')
+show('')
+show('a\nb\n')
+show('a\u{1b}[31mb\nc\u{1b}[39md')
+show('\u{1b}[1m\u{1b}[31ma\n\u{1b}[22mb\nc')
+show('\u{1b}[1;2ma\n\u{1b}[0;32mb\nc\u{1b}[md')
+show('\u{1b}[31m\n')
+print('open_codes, close_codes')
+table([
+    '', 'a', t->red('a'), '\u{1b}[31ma', '\u{1b}[31m\u{1b}[32ma', '\u{1b}[31m\u{1b}[42ma',
+    '\u{1b}[1m\u{1b}[2ma', '\u{1b}[1m\u{1b}[22ma', '\u{1b}[1m\u{1b}[4ma\u{1b}[22m',
+    '\u{1b}[01;38;5;208;4ma', '\u{1b}[38;2;0;0;0;3ma', '\u{1b}[38:2::1:2:3ma', '\u{1b}[;1ma',
+    '\u{1b}[1;ma', '\u{1b}[10;73ma', '\u{1b}[31;5;7;8;9;21;53;58;5;1;101ma', '\u{1b}[31', '\u{1b}[31K',
+])
+
+fn table(xs: list[str]) -> () =
+    each(xs, s => print([v(s), v(term::open_codes(s)), v(term::close_codes(s))]))

@@ -1,0 +1,16 @@
+# Width 0: as wide as needed. Below: one column. `max`: the width of everything.
+import layout
+
+fn show(s: str) -> () = print(s \/ ('\n', '|\n') + '|')
+
+let rows = [['nas', 'a', 'raid of two disks'], ['printer', 'bb', 'x']]
+show(layout::columns(rows, [0, 0]))
+show(layout::columns(rows, [0, 1], gap=1, overflow='cut'))
+show(layout::columns([['abc', 'x']], [-1]))
+show(layout::columns([['', 'x']], [0]))
+print('max')
+show(layout::columns(rows, [0, 0], max=22))
+show(layout::columns(rows, [0, 0], max=22, overflow='cut'))
+show(layout::columns(rows, [0, 0], max=0))
+show(layout::columns([['abc', 'de']], [3], max=2))
+show(layout::columns([['abc', 'de']], [3], max=-2, overflow='cut'))

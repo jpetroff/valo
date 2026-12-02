@@ -1,0 +1,9 @@
+error[R0206]: env::get() expects a str, got int (3)
+   ╭─[ env_wrong.vl:3:1 ]
+   │
+ 3 │ env::get(name)
+   │ ───────┬──────  
+   │        ╰──────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at env_wrong.vl:3:1

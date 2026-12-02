@@ -1,0 +1,14 @@
+# Without colours all text is what it was.
+import term
+
+let text = 'a\n\u{1b}[31mb\n'
+let off = term::plain()
+let one = term::style('red') + term::style('bold')
+print(off)
+print(one)
+print([
+    s == text for s in [
+        term::red(text), term::rgb(text, 1, 2, 3), term::on_color256(text, 4), one->paint(text),
+        off->red(text), off->on_rgb(text, 1, 2, 3), off->color256(text, 4), off->style('dim')->paint(text),
+    ]
+])

@@ -1,0 +1,25 @@
+# The lines end in `|` here: no line ends with spaces.
+import layout
+
+fn show(s: str) -> () = print(s \/ ('\n', '|\n') + '|')
+
+let rows = [['nas', '91%', 'raid1 of two disks'], ['printer', '3%', ''], ['x', '', '']]
+show(layout::columns(rows, [8, 4]))
+show(layout::columns(rows, [8, 4], gap=0))
+show(layout::columns(rows, [8, 4], gap=-3))
+print('wrap')
+show(layout::columns([['the quick brown fox', 'a longer text', 'free text, of any length']], [10, 6]))
+print('cut')
+show(layout::columns([['the quick brown fox', 'a longer text', 'free text, of any length']], [10, 6], overflow='cut'))
+print('lines')
+show(layout::columns([['a\nb', 'c', 'one\ntwo\nthree'], ['', 'x\n\ny', 'z']], [3, 3]))
+show(layout::columns([['a\nlonger than that', 'x']], [6], overflow='cut'))
+print('fewer cells')
+show(layout::columns([['a'], [], ['b', 'c'], ['', '', 'd']], [2, 2]))
+print('other values')
+show(layout::columns([[1, none], [2.5, [1]]], [4]))
+print('no fixed column')
+show(layout::columns([['a'], ['b\nc']], []))
+print('empty')
+show(layout::columns([], [3]))
+show(layout::columns([[]], []))

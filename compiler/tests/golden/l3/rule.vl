@@ -1,0 +1,16 @@
+import layout
+
+fn show(s: str) -> () = print('[{s}]')
+
+show(layout::rule())
+show(layout::rule(title='Disks'))
+show(layout::rule(width=10))
+show(layout::rule(title='Disks', width=14))
+show(layout::rule(title='two\nlines', width=16))
+show(layout::rule(title='A long title', width=12))
+show(layout::rule(title='Title', width=5))
+show(layout::rule(title='Title', width=4))
+show(layout::rule(title='T', width=1))
+show(layout::rule(title='T', width=-1))
+show(layout::rule(title='T', width=8, border='double'))
+show(layout::rule(title='T', width=8, border='none'))

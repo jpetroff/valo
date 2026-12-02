@@ -1,0 +1,8 @@
+# Standard streams that are no terminal: every answer is a value.
+import tty
+fn key() -> str ! err = tty::read_key()
+print(tty::input())
+print(tty::output())
+print(tty::size())
+print(tty::raw(key))
+print(tty::raw(() => ok('not called')))

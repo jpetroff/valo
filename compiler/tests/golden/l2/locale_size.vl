@@ -1,0 +1,4 @@
+# The locale and the size come from the environment.
+import term
+
+print(term::out)

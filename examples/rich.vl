@@ -1,0 +1,77 @@
+#!/usr/bin/env valo
+# Colours, boxes, tables and prompts, with the libraries of `libs/`:
+#
+#   cargo run -q --bin valo -- run examples/rich.vl
+#
+# Without colours (`NO_COLOR=1`, `TERM=dumb`, `| cat`) it prints plain text, and
+# without a terminal the prompts read numbers. Guide: libs/README.md.
+import layout
+import prompt
+import term
+
+def disk as
+  host: str
+  mount: str
+  used: int
+
+  ## The style of its state.
+  fn style() -> term::brush =
+    term::style(if self.used > 90 then 'red' else if self.used > 70 then 'yellow' else 'green')
+
+  ## How full it is, in ten steps.
+  fn bar() -> str
+    let full = self.used // 10
+    let on = if term::out.unicode then '█' else '#'
+    let off = if term::out.unicode then '░' else '.'
+    self->style()->paint(on * full) + term::gray(off * (10 - full))
+
+  fn str() -> str = '{self.host}:{self.mount}'
+
+let disks = [
+  disk(host='nas', mount='/', used=41),
+  disk(host='nas', mount='/backup', used=97),
+  disk(host='pi', mount='/', used=78),
+  disk(host='日本', mount='/data', used=8),
+]
+
+let width = if term::out.width < 60 then term::out.width else 60
+
+fn overview(ds: list[disk]) -> str
+  let head = map(['host', 'mount', 'used'], term::bold)
+  let bar = d => if width < 40 then [] else [d->bar()]
+  let rows = [[d.host, d.mount, d->style()->paint('{d.used}%')] + bar(d) for d in ds]
+  layout::table(rows, head=head, align=['<', '<', '>'], max=width)
+
+fn terminal(t: term) -> str
+  let colors = ['none', '16', '256', 'RGB'][t.color]
+  'colours: {colors}\nUnicode: {t.unicode}\nsize: {t.width} x {t.height}\nkeys: {t.interactive}'
+
+fn note(d: disk) -> list[str] = [d->style()->paint(str(d)), 'is {d.used}% full. ' + advice(d.used)]
+
+fn advice(used: int) -> str
+  if used > 90:
+    'Delete old snapshots, or buy a larger disk.' 
+  else:
+    'Nothing to do.'
+
+# Asks for a disk, then for what to do with it.
+fn ask() -> disk | none ! err
+  match prompt::select('Which disk?', disks)?:
+    none ~> ok(none)
+    d ~>
+      let steps = ['check', 'mount', 'report']
+      match prompt::multiselect('What to do with {d}?', steps, marked=[0])?:
+        none ~> ok(none)
+        chosen ~>
+          let todo = if len(chosen) == 0 then 'nothing' else chosen->join(', ')
+          print('{term::bold(str(d))}: {todo}')
+          ok(d)
+
+print(layout::box(terminal(term::out), title=term::bold('Terminal'), width=width))
+print(overview(disks))
+print(layout::rule(title=term::cyan('Notes'), width=width))
+print(layout::columns([note(d) for d in disks], [0], max=width))
+match ask():
+  err(e) ~> print(term::yellow('no choice: {e}'))
+  ok(none) ~> print(term::dim('nothing chosen'))
+  ok(d) ~> print(layout::box(note(d)->join(' '), width=width))

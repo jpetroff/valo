@@ -1,0 +1,5 @@
+# The name of a style is checked, also without colours.
+import term
+
+print(term::style('bold')->paint('x'))
+print(term::style('rde')->paint('x'))

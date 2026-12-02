@@ -18,6 +18,7 @@
 //! |-----------------------------------------|--------------------------------------------------|
 //! | add a new effect (processes, clock…)    | add a method to `trait Host`, implement it for `StdHost`, `TestHost` and `DapHost` (`tooling/dap/src/host.rs`) |
 //! | capture output differently in tests     | `TestHost`                                       |
+//! | change keys, raw mode, reading stdin    | `tty.rs`                                         |
 //!
 //! ## Rust features used here (see `docs/01-rust-primer.md`)
 //!
@@ -26,7 +27,9 @@
 //! - `io::Result<()>` — success with no value, or an I/O error (*Option and Result*).
 
 use std::collections::{HashMap, VecDeque};
-use std::io::{self, BufRead, BufWriter, Write};
+use std::io::{self, BufWriter, IsTerminal, Write};
+
+use crate::tty;
 
 /// Side effects the VM may perform.
 pub trait Host {
@@ -42,6 +45,37 @@ pub trait Host {
     fn read_file(&mut self, path: &str) -> io::Result<String>;
     /// Create or replace a file with `content` (M7).
     fn write_file(&mut self, path: &str, content: &str) -> io::Result<()>;
+    /// The environment variable `name` (S35).
+    fn env(&self, _name: &str) -> Option<String> {
+        None
+    }
+    /// Whether a stream is a terminal (S35). Like the methods below, by
+    /// default there is none.
+    fn is_terminal(&self, _stream: Stream) -> bool {
+        false
+    }
+    /// Columns and rows of the terminal.
+    fn size(&self) -> Option<(u16, u16)> {
+        None
+    }
+    /// Whether raw mode is on (`tty.rs`).
+    fn is_raw(&self) -> bool {
+        false
+    }
+    /// Switch raw mode on: keys arrive at once and are not echoed. An error
+    /// if standard input is not a terminal.
+    fn enter_raw(&mut self) -> io::Result<()> {
+        Err(not_a_terminal())
+    }
+    /// Put the terminal back into its state before `enter_raw`.
+    fn leave_raw(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+    /// The name of the next key (`libs/README.md`), in raw mode; `None` at
+    /// end of input. Buffered output is flushed first.
+    fn read_key(&mut self) -> io::Result<Option<String>> {
+        Ok(None)
+    }
     /// Push buffered output out. The CLI calls it when the program ends,
     /// normally or with an error.
     fn flush(&mut self) -> io::Result<()> {
@@ -49,14 +83,34 @@ pub trait Host {
     }
 }
 
+/// The streams a program can ask about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stream {
+    /// Standard input.
+    Input,
+    /// Standard output.
+    Output,
+}
+
+/// Why `enter_raw` fails.
+fn not_a_terminal() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::Unsupported,
+        "standard input is not a terminal",
+    )
+}
+
 /// The real process streams. Standard output is buffered (one system call
 /// per few kilobytes instead of one per `print`), so it must be flushed:
 /// before anything goes to stderr (keeps a terminal readable) and at exit.
+/// Raw mode ends at the latest when the host is dropped, also by a panic.
 #[derive(Debug)]
 pub struct StdHost {
     // RUST: `BufWriter` collects writes in memory and passes them on in
     // large chunks.
     out: BufWriter<io::Stdout>,
+    /// Standard input, once the program reads it.
+    input: Option<tty::Input>,
 }
 
 impl StdHost {
@@ -64,7 +118,27 @@ impl StdHost {
     pub fn new() -> StdHost {
         StdHost {
             out: BufWriter::new(io::stdout()),
+            input: None,
         }
+    }
+
+    fn input(&mut self) -> io::Result<&mut tty::Input> {
+        let input = match self.input.take() {
+            Some(input) => input,
+            None => tty::Input::new()?,
+        };
+        Ok(self.input.insert(input))
+    }
+}
+
+/// Shows the cursor and ends colours, whatever the program printed in raw
+/// mode.
+const RESET: &str = "\x1b[?25h\x1b[0m";
+
+impl Drop for StdHost {
+    fn drop(&mut self) {
+        // Nobody is left to hear about an error.
+        let _ = self.leave_raw();
     }
 }
 
@@ -92,11 +166,7 @@ impl Host for StdHost {
 
     fn read_line(&mut self) -> io::Result<Option<String>> {
         self.out.flush()?;
-        let mut line = String::new();
-        if io::stdin().lock().read_line(&mut line)? == 0 {
-            return Ok(None);
-        }
-        Ok(Some(strip_line_ending(line)))
+        Ok(self.input()?.read_line()?.map(strip_line_ending))
     }
 
     fn read_file(&mut self, path: &str) -> io::Result<String> {
@@ -105,6 +175,51 @@ impl Host for StdHost {
 
     fn write_file(&mut self, path: &str, content: &str) -> io::Result<()> {
         std::fs::write(path, content)
+    }
+
+    fn env(&self, name: &str) -> Option<String> {
+        std::env::var_os(name).map(|v| v.to_string_lossy().into_owned())
+    }
+
+    fn is_terminal(&self, stream: Stream) -> bool {
+        match stream {
+            Stream::Input => io::stdin().is_terminal(),
+            Stream::Output => io::stdout().is_terminal(),
+        }
+    }
+
+    fn size(&self) -> Option<(u16, u16)> {
+        tty::size()
+    }
+
+    fn is_raw(&self) -> bool {
+        self.input.as_ref().is_some_and(tty::Input::is_raw)
+    }
+
+    fn enter_raw(&mut self) -> io::Result<()> {
+        if !self.is_terminal(Stream::Input) {
+            return Err(not_a_terminal());
+        }
+        self.input()?.enter_raw()
+    }
+
+    fn leave_raw(&mut self) -> io::Result<()> {
+        if !self.is_raw() {
+            return Ok(());
+        }
+        // The terminal is restored even if nothing can be written.
+        let shown = match self.is_terminal(Stream::Output) {
+            true => self.out.write_all(RESET.as_bytes()),
+            false => Ok(()),
+        };
+        let flushed = self.out.flush();
+        self.input()?.leave_raw()?;
+        shown.and(flushed)
+    }
+
+    fn read_key(&mut self) -> io::Result<Option<String>> {
+        self.out.flush()?;
+        self.input()?.read_key()
     }
 }
 
@@ -131,6 +246,16 @@ pub struct TestHost {
     pub stdin: VecDeque<String>,
     /// Files by path.
     pub files: HashMap<String, String>,
+    /// Environment variables.
+    pub env: HashMap<String, String>,
+    /// The size of the terminal; `None`: both streams are none.
+    pub size: Option<(u16, u16)>,
+    /// Names of the keys `read_key` returns, front first.
+    pub keys: VecDeque<String>,
+    /// Whether raw mode is on.
+    pub raw: bool,
+    /// How often raw mode was switched on.
+    pub entered: usize,
 }
 
 impl TestHost {
@@ -138,6 +263,16 @@ impl TestHost {
     pub fn with_stdin(text: &str) -> TestHost {
         TestHost {
             stdin: text.lines().map(str::to_string).collect(),
+            ..TestHost::default()
+        }
+    }
+
+    /// A host with a terminal of 80 columns and 24 rows, where these keys
+    /// (names separated by spaces) are pressed.
+    pub fn with_keys(keys: &str) -> TestHost {
+        TestHost {
+            size: Some((80, 24)),
+            keys: keys.split_whitespace().map(str::to_string).collect(),
             ..TestHost::default()
         }
     }
@@ -168,5 +303,39 @@ impl Host for TestHost {
     fn write_file(&mut self, path: &str, content: &str) -> io::Result<()> {
         self.files.insert(path.to_string(), content.to_string());
         Ok(())
+    }
+
+    fn env(&self, name: &str) -> Option<String> {
+        self.env.get(name).cloned()
+    }
+
+    fn is_terminal(&self, _stream: Stream) -> bool {
+        self.size.is_some()
+    }
+
+    fn size(&self) -> Option<(u16, u16)> {
+        self.size
+    }
+
+    fn is_raw(&self) -> bool {
+        self.raw
+    }
+
+    fn enter_raw(&mut self) -> io::Result<()> {
+        if self.size.is_none() {
+            return Err(not_a_terminal());
+        }
+        self.raw = true;
+        self.entered += 1;
+        Ok(())
+    }
+
+    fn leave_raw(&mut self) -> io::Result<()> {
+        self.raw = false;
+        Ok(())
+    }
+
+    fn read_key(&mut self) -> io::Result<Option<String>> {
+        Ok(self.keys.pop_front())
     }
 }

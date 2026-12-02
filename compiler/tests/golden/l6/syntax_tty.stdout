@@ -1,0 +1,3 @@
+default
+4
+err('no raw mode: standard input is not a terminal')

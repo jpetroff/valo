@@ -1,0 +1,43 @@
+---
+^[1mWhich ^[31mred^[39m?^[22m
+  ^[31mred^[39m
+^[36m❯ a ^[31mred^[39m^[36m b^[39m
+  ^[1mopen^[22m
+  ^[32m01234567890123456789012345…^[39m
+  ^[1mtwo^[22m ^[1mlines^[22m
+^[2m↑↓ move · enter choose · esc…^[22m
+---
+^[1mWhich ^[31mred^[39m?^[22m
+  ^[31mred^[39m
+  a ^[31mred^[39m b
+^[36m❯ ^[1mopen^[22m^[39m
+  ^[32m01234567890123456789012345…^[39m
+  ^[1mtwo^[22m ^[1mlines^[22m
+^[2m↑↓ move · enter choose · esc…^[22m
+---
+^[1mWhich ^[31mred^[39m?^[22m ^[36ma ^[31mred^[39m^[36m b^[39m
+---
+^[1mWhich ^[31mred^[39m?^[22m ^[2m(cancelled)^[22m
+---
+^[1mWhich?^[22m
+^[36m❯ ◉ ^[31mred^[39m^[36m^[39m
+  ◉ a ^[31mred^[39m b
+^[2m↓ 3 more · ↑↓ move · space m…^[22m
+---
+^[1mWhich?^[22m^[2m  ↑ 3 more^[22m
+  ◯ ^[32m012345678901234567890123…^[39m
+^[36m❯ ◯ ^[1mtwo^[22m ^[1mlines^[22m^[39m
+^[2m↑↓ move · space mark · a all…^[22m
+---
+^[1mWhich?^[22m ^[36m^[31mred^[39m^[36m, a ^[31mred^[39m^[36m b^[39m
+without colours
+---
+Which red?
+  red
+> a red b
+  open
+  01234567890123456789012345~
+  two lines
+up/down move, enter choose, ~
+---
+Which? red, a red b

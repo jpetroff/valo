@@ -1,0 +1,4 @@
+import calc
+pub fn half(a: int) -> int
+    let h = calc::div(a, 0)
+    h

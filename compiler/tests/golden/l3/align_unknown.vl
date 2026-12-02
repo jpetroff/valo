@@ -1,0 +1,3 @@
+import layout
+
+print(layout::pad('a', 3, align='left'))

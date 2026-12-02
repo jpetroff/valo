@@ -1,0 +1,12 @@
+error[R0401]: styles['rde']: missing key 'rde'
+    ╭─[ <libs>/term.vl:23:20 ]
+    │
+ 23 │         let code = styles[name]
+    │                    ──────┬─────  
+    │                          ╰─────── no such key
+────╯
+  help: did you mean 'red'?
+stack trace (most recent call first):
+  0: term->style at <libs>/term.vl:23:20
+     (... 1 tail call elided ...)
+  1: <main>      at style_unknown.vl:5:7

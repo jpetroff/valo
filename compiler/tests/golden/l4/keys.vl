@@ -1,0 +1,57 @@
+# `step`: every key, at the first, a middle and the last item.
+import prompt
+
+let labels = ['a', 'b', 'c', 'd', 'e', 'f']
+
+fn short(s: prompt::state) -> str
+    let marked = [i for i in range(len(s.labels)) if s.marked[i]]
+    '{s.cursor} of {s.top}+{s.page} {marked} {s.done}'->trim()
+
+let keys = [
+    'up', 'k', 'down', 'j', 'home', 'end', 'pgup', 'pgdn', 'space', 'a', 'enter', 'esc', 'ctrl-c',
+    'left', 'tab', 'unknown', 'A', 'K', 'ctrl-d', '',
+]
+
+fn row(key: str) -> ()
+    let one = [prompt::new('?', labels, height=3, start=i) for i in [0, 3, 5]]
+    print('{key:<8}' + [short(prompt::step(s, key)) for s in one]->join('  |  '))
+
+print('select')
+each(keys, row)
+
+fn multi_row(key: str) -> ()
+    let many = [prompt::new('?', labels, multi=true, height=3, start=i, marked=[3]) for i in [0, 3]]
+    print('{key:<8}' + [short(prompt::step(s, key)) for s in many]->join('  |  '))
+
+print('multiselect')
+each(keys, multi_row)
+
+fn keys_of(line: str, s: prompt::state) -> ()
+    let after = reduce(line->words(), [s], (all, k) => all + [prompt::step(all[len(all) - 1], k)])
+    print('{line}: ' + [str(x.cursor) for x in after]->join(' ') + '  ' + short(after[len(after) - 1]))
+
+print('several')
+let s = prompt::new('?', labels, height=3)
+keys_of('down down down up up up up', s)
+keys_of('end up up up down', s)
+keys_of('pgdn pgdn pgdn', s)
+keys_of('end pgup pgup pgup', s)
+keys_of('down enter down home esc', s)
+keys_of('ctrl-c enter', s)
+let m = prompt::new('?', labels, multi=true, height=3)
+keys_of('space down down space', m)
+keys_of('space space', m)
+keys_of('a down space', m)
+keys_of('space a', m)
+keys_of('a a', m)
+keys_of('space enter space a', m)
+
+print('start')
+each([-5, 0, 2, 5, 6, 99], i => print(short(prompt::new('?', labels, height=3, start=i))))
+print('marked')
+print(short(prompt::new('?', labels, multi=true, marked=[5, -1, 1, 6, 1])))
+print('height')
+each([-1, 0, 1, 99], h => print(short(prompt::new('?', labels, height=h, start=4))))
+print('no items')
+fn nothing(key: str) -> () = print('{key} ' + short(prompt::step(prompt::new('?', [], multi=true), key)))
+each(['up', 'down', 'pgdn', 'end', 'space', 'a', 'enter'], nothing)

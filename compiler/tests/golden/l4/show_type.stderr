@@ -1,0 +1,13 @@
+error[E0404]: parameter show of prompt::select: expected T -> str, got int -> int
+    ╭─[ show_type.vl:5:44 ]
+    │
+  5 │ print(prompt::select('Host?', [1, 0], show=port))
+    │                                            ──┬─  
+    │                                              ╰─── this is int -> int
+    │
+    ├─[ <libs>/prompt.vl:14:11 ]
+    │
+ 14 │     show: T -> str = x => str(x),
+    │           ────┬───  
+    │               ╰───── annotation
+────╯

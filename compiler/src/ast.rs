@@ -171,14 +171,14 @@ pub struct Import {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImportPath {
     /// As written: `./lib/json` (a file, relative to the importing one) or
-    /// `fs` (a standard module).
+    /// `fs` (a standard module, or a library, S35).
     pub text: String,
     /// Source range.
     pub span: Span,
 }
 
 impl ImportPath {
-    /// Names a file (`./a`, `../a`), not a standard module.
+    /// Names a file (`./a`, `../a`), not a standard module or library.
     pub fn is_file(&self) -> bool {
         self.text.starts_with('.')
     }

@@ -1,0 +1,5 @@
+# The list of numbers has colours, too.
+import prompt
+import term
+
+print(prompt::multiselect('Host?', ['nas', term::red('pi')], marked=[1]))

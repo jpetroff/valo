@@ -7,7 +7,7 @@ error[E0101]: expected a module, found end of line
    │       │  
    │       ╰── expected a module here
    │ 
-   │ Help: write `./lib/json` for a file (relative to this one, without `.vl`), or the name of a standard module
+   │ Help: write `./lib/json` for a file (relative to this one, without `.vl`), or the name of a standard module or library
 ───╯
 error[E0101]: a module path has no file extension
    ╭─[ bad_syntax.vl:2:11 ]
@@ -36,7 +36,7 @@ error[E0101]: a module path is not a string
    │        │  
    │        ╰── expected a module here
    │ 
-   │ Help: write `./lib/json` for a file (relative to this one, without `.vl`), or the name of a standard module
+   │ Help: write `./lib/json` for a file (relative to this one, without `.vl`), or the name of a standard module or library
 ───╯
 error[E0101]: expected a name after `as`, found name `_`
    ╭─[ bad_syntax.vl:5:15 ]
@@ -70,7 +70,7 @@ error[E0101]: expected a module, found end of line
    │          │  
    │          ╰── expected a module here
    │ 
-   │ Help: write `./lib/json` for a file (relative to this one, without `.vl`), or the name of a standard module
+   │ Help: write `./lib/json` for a file (relative to this one, without `.vl`), or the name of a standard module or library
 ───╯
 error[E0101]: expected a name to import, found `*`
    ╭─[ bad_syntax.vl:9:17 ]

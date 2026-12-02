@@ -1,0 +1,27 @@
+# `strip` and `pieces`, and that `tty::width` sees the same sequences.
+import term
+import tty
+
+let t = term(color=3)
+
+fn v(s: str) -> str = s \/ {'\u{1b}': '^', '\u{7}': '%'}
+fn show(s: str) -> ()
+    print([v(term::strip(s)), map(term::pieces(s), v)])
+    assert tty::width(s) == tty::width(term::strip(s)) and t->strip(s) == term::strip(s)
+    assert term::pieces(s)->join('') == s
+
+show('')
+show('plain\n日本')
+show(t->red('a' + t->bold('b') + 'c'))
+show(t->rgb('a', 1, 2, 3) + 'b')
+show('\u{1b}[2K\u{1b}[3A\u{1b}[?25lx')
+show('\u{1b}]8;;https://x.y\u{1b}\\link\u{1b}]8;;\u{7} after')
+show('\u{1b}(Bx\u{1b}7')
+print('not complete')
+show('a\u{1b}')
+show('a\u{1b}[31')
+show('a\u{1b}]0;ti\ntle')
+show('a\u{1b}[\nb')
+show('a\u{1b}é')
+show('a\u{1b}[é')
+show('a\u{1b}\u{1b}[31mb')

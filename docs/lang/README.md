@@ -9,6 +9,7 @@ explain how the compiler and VM are *built*; this folder describes the
 |----------|----------------|
 | [Syntax guide](syntax.md) | Every syntax pattern with runnable examples: literals, strings, `let`, operators, `if`, blocks, `fn`, calls, lambdas, `_` partials, `|>`, results and `?`, `assert`, type annotations, built-ins, lists and comprehensions. Start here. |
 | [Formal grammar](grammar.md) | The normative specification: lexical grammar, layout (INDENT/DEDENT) algorithm, EBNF syntactic grammar, operator binding powers, desugaring rules and static constraints with their error codes. |
+| [Extension libraries](../../libs/README.md) | Modules in valo that are not part of the language: `term` (colours), `layout` (boxes, tables, columns), `prompt` (choosing from a list), and the standard modules `env` and `tty`. |
 
 ## At a glance
 

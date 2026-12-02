@@ -61,7 +61,7 @@ use lsp_types::{
     TextDocumentSyncCapability, TextDocumentSyncKind, Uri,
 };
 use valo_compiler::check_program;
-use valo_compiler::modules::{self, Loader, Located};
+use valo_compiler::modules::{self, Libraries, Loader, Located};
 use valo_compiler::span::SourceMap;
 
 use crate::analysis::Analysis;
@@ -294,6 +294,8 @@ impl Server {
 /// URI and identified by their canonical path.
 struct EditorLoader<'a> {
     docs: &'a HashMap<String, Document>,
+    /// Where bare imports are searched: `VALO_PATH` of the server, `libs/`.
+    libraries: Libraries,
 }
 
 /// Identity of a document: its canonical path, or its URI if it is not a
@@ -310,18 +312,34 @@ impl EditorLoader<'_> {
     fn open(&self, key: &str) -> Option<&Document> {
         self.docs.values().find(|d| key_of(d.uri.as_str()) == key)
     }
-}
 
-impl Loader for EditorLoader<'_> {
-    fn resolve(&self, from: &Located, rel: &str) -> Located {
-        let path = modules::import_path(Path::new(&from.key), rel);
-        let path: PathBuf = modules::canonical(&path);
+    /// The file at `path`.
+    fn located(&self, path: &Path) -> Located {
+        let path: PathBuf = modules::canonical(path);
         let key = path.display().to_string();
         let name = match self.open(&key) {
             Some(d) => d.uri.as_str().to_string(),
             None => path_to_uri(&path),
         };
         Located { key, name }
+    }
+}
+
+impl Loader for EditorLoader<'_> {
+    fn resolve(&self, from: &Located, rel: &str) -> Located {
+        self.located(&modules::import_path(Path::new(&from.key), rel))
+    }
+
+    fn library(&self, main: &Located, name: &str) -> Option<Located> {
+        let found = self.libraries.candidates(main, name);
+        let mut found = found.iter().map(|p| (p, self.located(p)));
+        // Also a document that is not saved yet.
+        let hit = found.find(|(p, at)| p.is_file() || self.open(&at.key).is_some());
+        hit.map(|(_, at)| at)
+    }
+
+    fn searched(&self) -> Option<String> {
+        Some(self.libraries.places())
     }
 
     /// A URI like all names; no editor opens it (`Converter`, `definition`).
@@ -345,7 +363,10 @@ impl Loader for EditorLoader<'_> {
 fn check(docs: &HashMap<String, Document>, doc: &Document) -> (Errors, Option<Analysis>) {
     let uri = doc.uri.as_str();
     let mut sm = SourceMap::new(uri, doc.text.as_str());
-    let loader = EditorLoader { docs };
+    let loader = EditorLoader {
+        docs,
+        libraries: Libraries::new(Vec::new()),
+    };
     // RUST: `catch_unwind` turns a panic inside the closure into an `Err`
     // instead of ending the process; `AssertUnwindSafe` tells the compiler we
     // accept that `sm` may be half-used after a panic (we drop it anyway).

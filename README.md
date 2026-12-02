@@ -19,6 +19,9 @@ valo/                      Cargo workspace
 │        ▼
 ├── vm/        valo-vm         bytecode format, values, interpreter
 │   └── bin: valo-vm           runs precompiled .vlc files
+├── libs/                      extension libraries in valo: colours, tables, prompts (see libs/README.md)
+├── examples/                  programs to try
+├── docs/                      textbook, and the language guide
 └── tooling/                   developer tools (see tooling/README.md)
     ├── lsp/   valo-lsp        language server: errors as you type in any LSP editor
     ├── dap/   valo-dap        debug adapter: run/debug .vl files from VS Code (DAP)
@@ -47,8 +50,8 @@ its context chain and where it came from), lists (`[1, 2]`, `xs[i]`, `+`, `x in 
 (with `end=`), `int`, `float`, `str`, `int::parse`, `float::parse`, `int::is` (and for `float`, `bool`, `str`, `list`, `dict`, `tuple`), `ok`,
 `err`, `context`, `is_ok`, `is_err`, `unwrap`, `or_else`, `len`, `get`, `range`, `map`, `filter`, `reduce`, `flat_map`, `each`,
 `dict`, methods of built-in types (`s->trim()`, `xs->append(x)`, `d->keys()`), the standard modules `fs`
-(`read`, `write`), `io` (`read_line`) and `json` (`parse`, `encode`, `new`), and modules (`import ./lib/json`,
-`from ./lib/json import new`, `pub fn`), overloads (`overload fn`), and `match` with literals, type tests, `ok(…)`/`err(…)` and guards, also as clauses of a `fn`, type aliases, records, classes and methods (`def`, `x->f()`), also as operators (`fn +(other: vec)`) and hooks (`fn str()`, `fn len()`)
+(`read`, `write`), `io` (`read_line`), `json` (`parse`, `encode`, `new`), `env` (`get`) and `tty` (keys, size and width), and modules (`import ./lib/json`,
+`from ./lib/json import new`, `pub fn`), libraries (`import term`, found with `--lib`, `VALO_PATH` or in `libs/`), overloads (`overload fn`), and `match` with literals, type tests, `ok(…)`/`err(…)` and guards, also as clauses of a `fn`, type aliases, records, classes and methods (`def`, `x->f()`), also as operators (`fn +(other: vec)`) and hooks (`fn str()`, `fn len()`)
 run end to end (indentation-aware lexer → Pratt parser → desugaring → name resolver →
 register bytecode → VM with call frames and stack traces).
 
@@ -56,9 +59,13 @@ register bytecode → VM with call frames and stack traces).
 printf 'fn fact(n: int) -> int\n    if n <= 1: 1\n    else: n * fact(n - 1)\n\n20 |> fact |> print\n' > demo.vl
 cargo run -q --bin valo -- run demo.vl                 # 2432902008176640000
 cargo run -q --bin valo -- check demo.vl --dump bytecode
+cargo run -q --bin valo -- run examples/rich.vl        # colours, tables and prompts
 ```
 
 ## Documentation
+
+[libs/README.md](libs/README.md) is the guide to the extension libraries `term` (colours),
+`layout` (boxes, tables, columns) and `prompt` (choosing from a list).
 
 `docs/` is a textbook on how this compiler and VM are built, chapter by chapter, with
 references to the code — start at [docs/README.md](docs/README.md). Every source file
@@ -78,7 +85,8 @@ cargo fmt --check
 
 - `valo-compiler` (`compiler/`): turns `.vl` source into bytecode, and provides the `valo` CLI.
 - `valo-vm` (`vm/`): owns the bytecode format and runtime, and provides the `valo-vm` runner
-  (uses `indexmap` for dicts, `serde` and `serde_json` for the std module `json`).
+  (uses `indexmap` for dicts, `serde` and `serde_json` for the std module `json`,
+  `regex`, and for the std module `tty` `rustix` (Unix) and `unicode-width`).
 - `valo-lsp` (`tooling/lsp/`): language server built on `valo-compiler`
   (uses `lsp-server`, `lsp-types`, `serde_json`).
 - `valo-dap` (`tooling/dap/`): debug adapter built on `valo-compiler` and
@@ -102,7 +110,6 @@ needs it starts:
   (RUSTSEC-2025-0141).
 - **imbl**: persistent (immutable, structurally shared) collections for runtime
   lists and maps.
-- **regex**: a regular-expression standard library module.
 - **comrak**: Markdown rendering for a standard library module or doc tooling.
 - **ureq**: a blocking HTTP client standard library module.
 - **rustyline / reedline**: line editing for an interactive REPL.

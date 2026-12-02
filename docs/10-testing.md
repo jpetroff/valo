@@ -8,11 +8,12 @@ of bug. All run with one command:
 cargo test --workspace
 ```
 
-Current count: 36 tests plus 2 doctests (the code examples in the doc
-comments of `ProtoBuilder` and `Diagnostic::new` are compiled and run too),
-all green, together with
+The code examples in the doc comments of `ProtoBuilder` and `Diagnostic::new` are
+compiled and run too (doctests). All must be green, together with
 `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check`.
 A milestone is done only when all three pass.
+
+The terminal (`env`, `tty` and the libraries in `libs/`) has tests of its own: §10.6.
 
 ## 10.1 Unit tests
 
@@ -107,6 +108,7 @@ compiler/tests/golden/m1/
 | `.exit` | expected exit code (absent = 0) |
 | `.args` | extra flags for `valo run` |
 | `.stdin` | input to feed |
+| `.env` | environment: a line `KEY=VALUE` sets a variable, `KEY` alone removes it (L1) |
 | `.files/` | a directory whose contents are copied next to the program (fixtures for `fs::read`, M7; imported modules, I3) |
 
 Golden tests test what the user sees, including error message wording. They
@@ -132,14 +134,41 @@ matching tests. Each test runs in a fresh scratch directory under `target/`
 with a copy of the `.vl` (plus the fixtures from `<name>.files/`), so file
 names in messages are stable and files a program writes stay there.
 
+The environment is the same on every machine (`set_env` in
+`compiler/tests/common/mod.rs`): `NO_COLOR=1`, and nothing that tells about a terminal
+(`TERM`, `LANG`, `COLUMNS`, …), unless `.env` says so. Libraries come from `libs/` of the
+repository (`VALO_PATH`), which is written `<libs>` in expected messages.
+
 ## 10.5 CLI tests
 
 `compiler/tests/cli.rs` checks what golden files cannot: exit 64 for a missing
 file and bad arguments, exit 0 for `--help`/`--version`, that
-`check --dump bytecode` prints a disassembly, `--color`, and R0501 when
-stdout is `/dev/full` (Linux).
+`check --dump bytecode` prints a disassembly, `--color`, `--lib` and `libs/` when the
+program is in another folder, and R0501 when stdout is `/dev/full` (Linux).
 
-## 10.6 Error-code coverage
+## 10.6 Tests with a terminal
+
+Standard input and output of a test are no terminal, so what a program does in one needs
+another way to be tested (S35):
+
+| File in `compiler/tests/` | What it does |
+|------|-------|
+| `host.rs` | runs programs in the test's process on a `TestHost` with scripted keys, variables and a window size |
+| `common/pty.rs` | `Pty`, a **pseudo-terminal**: the kernel's terminal without a window. The test presses keys, reads the output, changes the size of the window, and compares the settings of the terminal before and after |
+| `common/screen.rs` | `Screen`, a terminal emulator as small as the tests need it: which lines a window shows after some output, also after it changed its size |
+| `tty.rs` | keys, raw mode and the window size; the terminal is restored after an ok, an err, a runtime error and Ctrl+C |
+| `term.rs`, `prompt.rs` | the libraries `term` and `prompt` in a `Pty`; `prompt.rs` looks at the `Screen` |
+| `guide.rs` | runs every program of [`libs/README.md`](../libs/README.md) and compares what it prints with the guide; also `examples/rich.vl` |
+
+All but `host.rs` and most of `guide.rs` need Linux. Nothing waits forever: what is not
+shown within 10 seconds fails the test, with the output so far. A test sends a key only
+after the program has shown something in raw mode.
+
+Which bytes are which key, and the width of texts, are functions without effects: unit
+tests in `vm/src/tty.rs`. The libraries are tested by goldens, too: `golden/l2` (`term`),
+`l3` (`layout`), `l4` (`prompt`, with `step` and `view`, which need no terminal).
+
+## 10.7 Error-code coverage
 
 `compiler/tests/codes.rs` reads every expected `.stderr` file and checks
 that each code of the two catalogues — `E_CODES` in `diagnostic.rs` and
@@ -148,7 +177,7 @@ that each code of the two catalogues — `E_CODES` in `diagnostic.rs` and
 exempt). Adding a code without a golden test fails this test. Goldens for
 codes no earlier milestone needed live in `compiler/tests/golden/m9/`.
 
-## 10.7 Exercises
+## 10.8 Exercises
 
 1. Add a golden test `m1/mod_neg.vl` for `-1 % 7` (expect `6`).
 2. Break `int_arith`'s floor adjustment on purpose (remove `- 1`) and see
@@ -156,7 +185,7 @@ codes no earlier milestone needed live in `compiler/tests/golden/m9/`.
 3. Write a property test: for random `x`, the source text `format!("{x}")`
    lexes to exactly `[Int(x), NEWLINE, EOF]`.
 
-## 10.8 Further reading
+## 10.9 Further reading
 
 - insta documentation (insta.rs); proptest book (altsysrq.github.io/proptest-book).
 - The rustc test suite's "UI tests" — the industrial form of golden tests.

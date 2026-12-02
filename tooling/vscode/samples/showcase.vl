@@ -23,6 +23,7 @@
 # --- imports (S26) -----------------------------------------------------------
 import fs
 import io as input
+import term                                    # a library (S35)
 import ./lib/json
 import ../lib/disks as d
 from ./text import lines, trim as strip
@@ -186,6 +187,7 @@ match disks:
 # --- strings (S12, S24) ------------------------------------------------------
 let name = 'nas'
 let greeting = 'Disk {disks[0].mount} on {name}: {grade(bumped.used_pct)}'
+let state = term::bold(name) + ' ' + (term::style('red') + term::style('bold'))->paint('full')
 let nested = 'outer {'inner {name}'} and {{'k': 1}.k}'
 let escapes = 'tab\t newline\n quote\' " backslash\\ braces \{ \} smile \u{1F600}'
 let bad_escape = '\q is flagged'

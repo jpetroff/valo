@@ -12,6 +12,7 @@
 //! | `<name>.exit`     | expected exit code (absent = 0)                      |
 //! | `<name>.args`     | extra `run` flags, e.g. `--echo` (optional)          |
 //! | `<name>.stdin`    | standard input to feed (optional)                    |
+//! | `<name>.env`      | environment, one `KEY=VALUE` per line; `KEY` alone removes it (optional, L1) |
 //! | `<name>.files/`   | fixtures copied next to the program (optional, M7)  |
 //!
 //! **How to add a test:** create `tests/golden/mN/<name>.vl` and a
@@ -25,8 +26,13 @@
 //! Each program runs in a fresh directory holding only a copy of the `.vl`
 //! file (and the contents of `<name>.files/`), so paths in messages are
 //! stable (`name.vl:1:1`) and files the program writes go nowhere else.
+//! Extension libraries are found in `libs/` of the repository (`VALO_PATH`),
+//! which is called `<libs>` in the expected output. The environment says
+//! nothing about a terminal (`common::set_env`).
 //!
 //! **Textbook chapter:** `docs/10-testing.md`.
+
+mod common;
 
 use std::fs;
 use std::io::Write;
@@ -87,10 +93,17 @@ fn run_case(vl: &Path, scratch: &Path) -> Outcome {
     }
 
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_valo"));
-    cmd.arg("run")
-        .arg(name)
-        .current_dir(&dir)
-        .env("NO_COLOR", "1");
+    cmd.arg("run").arg(name).current_dir(&dir);
+    common::set_env(&mut cmd);
+    for line in read_opt(&vl.with_extension("env"))
+        .unwrap_or_default()
+        .lines()
+    {
+        match line.split_once('=') {
+            Some((key, value)) => cmd.env(key, value),
+            None => cmd.env_remove(line),
+        };
+    }
     if let Some(args) = read_opt(&vl.with_extension("args")) {
         cmd.args(args.split_whitespace());
     }
@@ -111,11 +124,32 @@ fn run_case(vl: &Path, scratch: &Path) -> Outcome {
             .expect("write stdin");
     }
     let out = child.wait_with_output().expect("wait for valo");
+    // Messages name a library by its full path or relative to the program.
+    let libs = common::libs();
+    let shown = libs.display().to_string();
+    let relative = relative(&dir, &libs);
+    let text = |bytes: &[u8]| {
+        String::from_utf8_lossy(bytes)
+            .replace(&shown, "<libs>")
+            .replace(&relative, "<libs>")
+    };
     Outcome {
-        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        stdout: text(&out.stdout),
+        stderr: text(&out.stderr),
         exit: out.status.code().unwrap_or(-1),
     }
+}
+
+/// The path from folder `from` to folder `to`, as `../../to`.
+fn relative(from: &Path, to: &Path) -> String {
+    let mut up = PathBuf::new();
+    for base in from.ancestors() {
+        if let Ok(down) = to.strip_prefix(base) {
+            return up.join(down).display().to_string();
+        }
+        up.push("..");
+    }
+    to.display().to_string()
 }
 
 fn golden_root() -> PathBuf {

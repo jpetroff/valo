@@ -1,0 +1,77 @@
+select
+up      0 of 0+3 []  |  2 of 1+3 []  |  4 of 3+3 []
+k       0 of 0+3 []  |  2 of 1+3 []  |  4 of 3+3 []
+down    1 of 0+3 []  |  4 of 2+3 []  |  5 of 3+3 []
+j       1 of 0+3 []  |  4 of 2+3 []  |  5 of 3+3 []
+home    0 of 0+3 []  |  0 of 0+3 []  |  0 of 0+3 []
+end     5 of 3+3 []  |  5 of 3+3 []  |  5 of 3+3 []
+pgup    0 of 0+3 []  |  0 of 0+3 []  |  2 of 2+3 []
+pgdn    3 of 1+3 []  |  5 of 3+3 []  |  5 of 3+3 []
+space   0 of 0+3 []  |  3 of 1+3 []  |  5 of 3+3 []
+a       0 of 0+3 []  |  3 of 1+3 []  |  5 of 3+3 []
+enter   0 of 0+3 [] chosen  |  3 of 1+3 [] chosen  |  5 of 3+3 [] chosen
+esc     0 of 0+3 [] cancelled  |  3 of 1+3 [] cancelled  |  5 of 3+3 [] cancelled
+ctrl-c  0 of 0+3 [] interrupted  |  3 of 1+3 [] interrupted  |  5 of 3+3 [] interrupted
+left    0 of 0+3 []  |  3 of 1+3 []  |  5 of 3+3 []
+tab     0 of 0+3 []  |  3 of 1+3 []  |  5 of 3+3 []
+unknown 0 of 0+3 []  |  3 of 1+3 []  |  5 of 3+3 []
+A       0 of 0+3 []  |  3 of 1+3 []  |  5 of 3+3 []
+K       0 of 0+3 []  |  3 of 1+3 []  |  5 of 3+3 []
+ctrl-d  0 of 0+3 []  |  3 of 1+3 []  |  5 of 3+3 []
+        0 of 0+3 []  |  3 of 1+3 []  |  5 of 3+3 []
+multiselect
+up      0 of 0+3 [3]  |  2 of 1+3 [3]
+k       0 of 0+3 [3]  |  2 of 1+3 [3]
+down    1 of 0+3 [3]  |  4 of 2+3 [3]
+j       1 of 0+3 [3]  |  4 of 2+3 [3]
+home    0 of 0+3 [3]  |  0 of 0+3 [3]
+end     5 of 3+3 [3]  |  5 of 3+3 [3]
+pgup    0 of 0+3 [3]  |  0 of 0+3 [3]
+pgdn    3 of 1+3 [3]  |  5 of 3+3 [3]
+space   0 of 0+3 [0, 3]  |  3 of 1+3 []
+a       0 of 0+3 [0, 1, 2, 3, 4, 5]  |  3 of 1+3 [0, 1, 2, 3, 4, 5]
+enter   0 of 0+3 [3] chosen  |  3 of 1+3 [3] chosen
+esc     0 of 0+3 [3] cancelled  |  3 of 1+3 [3] cancelled
+ctrl-c  0 of 0+3 [3] interrupted  |  3 of 1+3 [3] interrupted
+left    0 of 0+3 [3]  |  3 of 1+3 [3]
+tab     0 of 0+3 [3]  |  3 of 1+3 [3]
+unknown 0 of 0+3 [3]  |  3 of 1+3 [3]
+A       0 of 0+3 [3]  |  3 of 1+3 [3]
+K       0 of 0+3 [3]  |  3 of 1+3 [3]
+ctrl-d  0 of 0+3 [3]  |  3 of 1+3 [3]
+        0 of 0+3 [3]  |  3 of 1+3 [3]
+several
+down down down up up up up: 0 1 2 3 2 1 0 0  0 of 0+3 []
+end up up up down: 0 5 4 3 2 3  3 of 2+3 []
+pgdn pgdn pgdn: 0 3 5 5  5 of 3+3 []
+end pgup pgup pgup: 0 5 2 0 0  0 of 0+3 []
+down enter down home esc: 0 1 1 1 1 1  1 of 0+3 [] chosen
+ctrl-c enter: 0 0 0  0 of 0+3 [] interrupted
+space down down space: 0 0 1 2 2  2 of 0+3 [0, 2]
+space space: 0 0 0  0 of 0+3 []
+a down space: 0 0 1 1  1 of 0+3 [0, 2, 3, 4, 5]
+space a: 0 0 0  0 of 0+3 [0, 1, 2, 3, 4, 5]
+a a: 0 0 0  0 of 0+3 []
+space enter space a: 0 0 0 0 0  0 of 0+3 [0] chosen
+start
+0 of 0+3 []
+0 of 0+3 []
+2 of 0+3 []
+5 of 3+3 []
+5 of 3+3 []
+5 of 3+3 []
+marked
+0 of 0+10 [1, 5]
+height
+4 of 4+1 []
+4 of 4+1 []
+4 of 4+1 []
+4 of 0+99 []
+no items
+up 0 of 0+10 []
+down 0 of 0+10 []
+pgdn 0 of 0+10 []
+end 0 of 0+10 []
+space 0 of 0+10 []
+a 0 of 0+10 []
+enter 0 of 0+10 [] chosen

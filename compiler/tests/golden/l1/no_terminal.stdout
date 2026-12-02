@@ -1,0 +1,5 @@
+false
+false
+none
+err('no raw mode: standard input is not a terminal')
+err('no raw mode: standard input is not a terminal')

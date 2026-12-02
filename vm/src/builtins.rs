@@ -14,7 +14,7 @@
 //!
 //! **Milestones:** M4 (`print`, `int`, `float`), M7a (`str`, `print(end=…)`), M7b (`none`/Result helpers, files, stdin),
 //! M8 (`len`, `get`, `range`, `map`, `filter`, `reduce`, `flat_map`, `each`),
-//! C0 (`dict`), C3 (methods: `str->trim`, …). See
+//! C0 (`dict`), C3 (methods: `str->trim`, …), L1 (`env`, `tty`). See
 //! `.memory/plan-mvp.md`.
 //!
 //! **Callbacks (M8, plan D7):** `map`, `filter`, … call valo functions with
@@ -46,8 +46,10 @@ use std::sync::OnceLock;
 use crate::chunk::NativeId;
 use crate::error::RuntimeError;
 use crate::format;
+use crate::host::Stream;
 use crate::json;
 use crate::text;
+use crate::tty;
 use crate::value::{Dict, ErrVal, Value, quote};
 use crate::vm::{Vm, dict_key, values_equal};
 
@@ -610,6 +612,49 @@ pub static NATIVES: &[NativeDef] = &[
         effect: false,
         f: format::format,
     },
+    // ---- L1: the std modules `env` and `tty` (S35) ----
+    NativeDef {
+        name: "env::get",
+        params: &[req("name")],
+        effect: true,
+        f: native_env_get,
+    },
+    NativeDef {
+        name: "tty::input",
+        params: &[],
+        effect: true,
+        f: |vm, _| is(vm.host().is_terminal(Stream::Input)),
+    },
+    NativeDef {
+        name: "tty::output",
+        params: &[],
+        effect: true,
+        f: |vm, _| is(vm.host().is_terminal(Stream::Output)),
+    },
+    NativeDef {
+        name: "tty::size",
+        params: &[],
+        effect: true,
+        f: native_tty_size,
+    },
+    NativeDef {
+        name: "tty::width",
+        params: &[req("s")],
+        effect: false,
+        f: native_tty_width,
+    },
+    NativeDef {
+        name: "tty::raw",
+        params: &[req("f")],
+        effect: true,
+        f: native_tty_raw,
+    },
+    NativeDef {
+        name: "tty::read_key",
+        params: &[],
+        effect: true,
+        f: native_tty_read_key,
+    },
 ];
 
 /// The result of a type test `int::is(x)`.
@@ -1154,4 +1199,71 @@ fn native_regex_new(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeE
             Ok(new_err(vm, Value::Str(msg.into())))
         }
     }
+}
+
+// ---- L1: environment and terminal -------------------------------------------
+
+/// `env::get(name)`: the variable, or `none` when it is not set.
+fn native_env_get(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let name = str_arg("env::get", &args[0])?;
+    let value = vm.host().env(name);
+    Ok(value.map_or(Value::None, |v| Value::Str(v.into())))
+}
+
+/// `tty::size()`: (columns, rows), or `none`.
+fn native_tty_size(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
+    Ok(vm.host().size().map_or(Value::None, |(columns, rows)| {
+        let pair = [columns, rows].map(|n| Value::Int(n.into()));
+        Value::Tuple(Rc::new(pair))
+    }))
+}
+
+/// `tty::width(s)`: how many columns `s` takes.
+fn native_tty_width(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let s = str_arg("tty::width", &args[0])?;
+    Ok(Value::Int(tty::width(s) as i64))
+}
+
+/// `tty::raw(f)`: the result of `f()`, called in raw mode. Raw mode ends with
+/// the outermost call, also after a runtime error.
+fn native_tty_raw(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let f = args.swap_remove(0);
+    let outermost = !vm.host().is_raw();
+    if outermost {
+        if let Err(e) = vm.host().enter_raw() {
+            let msg = format!("no raw mode: {}", io_message(&e));
+            return Ok(new_err(vm, Value::Str(msg.into())));
+        }
+    }
+    let result = vm.call_value(f, Vec::new());
+    let left = match outermost {
+        true => vm.host().leave_raw(),
+        false => Ok(()),
+    };
+    let result = result?;
+    if !matches!(result, Value::Ok(_) | Value::Err(_)) {
+        let expected = "a function that returns a result (ok or err)";
+        return Err(arg_type_error("tty::raw", expected, &result));
+    }
+    match left {
+        // An err of the callback says more than one about the terminal.
+        Err(e) if matches!(result, Value::Ok(_)) => {
+            let msg = format!("cannot restore the terminal: {}", io_message(&e));
+            Ok(new_err(vm, Value::Str(msg.into())))
+        }
+        _ => Ok(result),
+    }
+}
+
+/// `tty::read_key()`: the name of the next key, or an err at the end of input.
+fn native_tty_read_key(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
+    if !vm.host().is_raw() {
+        return Err(RuntimeError::not_raw());
+    }
+    let msg = match vm.host().read_key() {
+        Ok(Some(key)) => return Ok(Value::Ok(Rc::new(Value::Str(key.into())))),
+        Ok(None) => "input ended".to_string(),
+        Err(e) => format!("cannot read a key: {}", io_message(&e)),
+    };
+    Ok(new_err(vm, Value::Str(msg.into())))
 }

@@ -1,0 +1,34 @@
+# Every shortcut: function, method and style.
+import term
+
+fn v(s: str) -> str = s \/ ('\u{1b}', '^')
+
+let t = term(color=2)
+let off = term(color=0)
+fn show(name: str, f: str, m: str, plain: str) -> () =
+    print('{name}: {v(f)} {f == m and f == t->style(name)->paint('x')} {plain}')
+
+show('black', term::black('x'), t->black('x'), off->black('x'))
+show('red', term::red('x'), t->red('x'), off->red('x'))
+show('green', term::green('x'), t->green('x'), off->green('x'))
+show('yellow', term::yellow('x'), t->yellow('x'), off->yellow('x'))
+show('blue', term::blue('x'), t->blue('x'), off->blue('x'))
+show('magenta', term::magenta('x'), t->magenta('x'), off->magenta('x'))
+show('cyan', term::cyan('x'), t->cyan('x'), off->cyan('x'))
+show('white', term::white('x'), t->white('x'), off->white('x'))
+show('gray', term::gray('x'), t->gray('x'), off->gray('x'))
+show('on_black', term::on_black('x'), t->on_black('x'), off->on_black('x'))
+show('on_red', term::on_red('x'), t->on_red('x'), off->on_red('x'))
+show('on_green', term::on_green('x'), t->on_green('x'), off->on_green('x'))
+show('on_yellow', term::on_yellow('x'), t->on_yellow('x'), off->on_yellow('x'))
+show('on_blue', term::on_blue('x'), t->on_blue('x'), off->on_blue('x'))
+show('on_magenta', term::on_magenta('x'), t->on_magenta('x'), off->on_magenta('x'))
+show('on_cyan', term::on_cyan('x'), t->on_cyan('x'), off->on_cyan('x'))
+show('on_white', term::on_white('x'), t->on_white('x'), off->on_white('x'))
+show('on_gray', term::on_gray('x'), t->on_gray('x'), off->on_gray('x'))
+show('bold', term::bold('x'), t->bold('x'), off->bold('x'))
+show('dim', term::dim('x'), t->dim('x'), off->dim('x'))
+show('italic', term::italic('x'), t->italic('x'), off->italic('x'))
+show('underline', term::underline('x'), t->underline('x'), off->underline('x'))
+show('inverse', term::inverse('x'), t->inverse('x'), off->inverse('x'))
+show('strike', term::strike('x'), t->strike('x'), off->strike('x'))

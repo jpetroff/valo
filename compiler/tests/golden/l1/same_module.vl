@@ -1,0 +1,7 @@
+# One file is one module: it runs once, and its types are the same.
+import counter
+import ./libs/counter as c
+import zero
+print(counter::counter(n=0) == zero::zero())
+let x: c::counter = zero::zero()
+print(x.n)

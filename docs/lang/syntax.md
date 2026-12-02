@@ -1309,7 +1309,7 @@ Some belong to a type and are written as a **path**, `type::name`:
 `let` or parameter can hide them: after `let int = 5`, `int::parse` still works.
 An unknown name before `::` is E0507, an unknown name after it E0503.
 
-`fs`, `io` and `json` are standard modules: `import fs`, …
+`fs`, `io`, `json`, `env` and `tty` are standard modules: `import fs`, …
 ([§20](#20-modules-import)).
 
 | Function                        | Result                                                    |
@@ -1331,6 +1331,12 @@ An unknown name before `::` is E0507, an unknown name after it E0503.
 | `json::parse(text)`             | `ok(value)` or `err('invalid JSON at 1:5: …')`            |
 | `json::encode(x, indent=0)`     | `x` as JSON text                                          |
 | `json::new(text)`, `json(d)`    | a JSON object ([§20](#20-modules-import))                 |
+| `env::get(name)`                | an environment variable, or `none` if it is not set       |
+| `tty::input()`, `tty::output()` | whether standard input / output is a terminal             |
+| `tty::size()`                   | `(columns, rows)` of the terminal, or `none`              |
+| `tty::width(s)`                 | terminal columns that `s` takes                           |
+| `tty::raw(f)`                   | `f()`, in raw mode; `f` returns a result ([§20](#20-modules-import)) |
+| `tty::read_key()`               | `ok(name)` of the next key; only inside of `tty::raw`     |
 | `len(x)`                        | number of elements of a list, tuple or dict, or characters of a str |
 | `get(xs, i)`                    | `xs[i]`, or `none` when `i` is out of range or a missing key |
 | `dict(pairs)`                   | a dict from a list of `(key, value)` tuples               |
@@ -1744,10 +1750,11 @@ print([1, 2] |> map(shapes::area))      # → ['2 cm²', '8 cm²']
 | `import ./lib/shapes as s`           | `s::…`                                          |
 | `from ./lib/shapes import area`      | `area`                                          |
 | `from ./lib/shapes import area as a` | `a`                                             |
-| `import fs`                          | `fs::…`, a standard module (`fs`, `io`, `json`) |
+| `import fs`                          | `fs::…`, a standard module (`fs`, `io`, `json`, `env`, `tty`) |
+| `import term`                        | `term::…`, a library (below)                    |
 
 - A path starts with `./` or `../`, is relative to the importing file, and
-  leaves out `.vl`. A bare name is a standard module.
+  leaves out `.vl`. A bare name is a standard module or a library.
 - Imports come first in the file. There is no `import *`.
 - Names are private unless they are marked `pub` (E0503). An imported name is
   not exported again; write `pub let area = shapes::area` for that.
@@ -1800,6 +1807,53 @@ print(json({'a': 1})->str(indent=2))
   becomes a `float`. A text nested more than 127 deep is an `err`.
 - `json::encode` writes a class as what it wraps. Records, tuples, results, functions,
   `NaN`, infinities and keys that are no strs are a runtime error (R0206).
+
+**Libraries** are files that are imported by a bare name. `import term` takes the first
+of these:
+
+1. a standard module of that name; they, and the names of built-in types, always win;
+2. `term.vl` in a folder of `--lib DIR`, in the order given (`valo run --lib vendor main.vl`);
+3. `term.vl` in a folder of the environment variable `VALO_PATH`, a list like `PATH`;
+4. `libs/term.vl` in the folder of the main file, or in one above it.
+
+The search starts at the main file, also for the imports of other modules. A file is one
+module, whether it is imported by name or by path. A name that is not found is E0501, which
+lists the places. The libraries of this repository are in `libs/`: `term` (colours),
+`layout` (boxes, tables, columns) and `prompt` (choosing from a list). Their guide is
+[`libs/README.md`](../../libs/README.md).
+
+```valo
+import layout
+import term
+
+let rows = [['nas', term::red('full')], ['pi', 'ok']]
+print(layout::table(rows, border='ascii'))
+```
+```text
++-----+------+
+| nas | full |
+| pi  | ok   |
++-----+------+
+```
+
+**The standard modules `env` and `tty`** are about the world around the program: its
+environment variables, and the terminal.
+
+```valo
+import env
+import tty
+
+print(or_else(env::get('NO_SUCH_VARIABLE'), 'default'))     # → default
+print(tty::width('日本'))                                   # → 4
+print(tty::raw(() => tty::read_key()))                      # e.g. ok('a'), ok('enter')
+```
+
+- `tty::raw(f)` calls `f` while keys arrive at once and are not shown, and restores the
+  terminal whatever happens. Without a terminal it is
+  `err('no raw mode: standard input is not a terminal')`, and `f` is not called.
+- In raw mode Ctrl+C is a key, `ctrl-c`: a loop that reads keys must handle it.
+- `tty::width` counts columns, not characters, and no escape sequences.
+- Names of keys, errors and limits: [`libs/README.md`](../../libs/README.md#tty-the-terminal).
 
 In messages and stack traces a module's functions carry its name; code of a standard
 module is in `<std>/json.vl`:

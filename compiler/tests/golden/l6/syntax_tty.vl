@@ -1,0 +1,7 @@
+# The `env` and `tty` example of docs/lang/syntax.md.
+import env
+import tty
+
+print(or_else(env::get('NO_SUCH_VARIABLE'), 'default'))     # → default
+print(tty::width('日本'))                                   # → 4
+print(tty::raw(() => tty::read_key()))                      # e.g. ok('a'), ok('enter')

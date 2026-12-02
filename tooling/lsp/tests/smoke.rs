@@ -267,6 +267,189 @@ fn imports_between_open_and_closed_files() {
     ed.stop();
 }
 
+/// `import name` finds `libs/name.vl` (S35), saved or not; its errors are
+/// shown there.
+#[test]
+fn libraries() {
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp libraries");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("libs")).unwrap();
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("libs/mylib.vl"), "pub fn f(n: int) -> int = n\n").unwrap();
+    let dir = dir.canonicalize().unwrap();
+    let uri = |name: &str| valo_lsp::uri::path_to_uri(&dir.join(name));
+    let (main, lib, unsaved) = (
+        uri("src/main.vl"),
+        uri("libs/mylib.vl"),
+        uri("libs/unsaved.vl"),
+    );
+    let ed = Editor::start();
+    let open = |uri: &str, text: &str| {
+        let doc = json!({ "uri": uri, "languageId": "valo", "version": 1, "text": text });
+        ed.notify(DidOpenTextDocument::METHOD, json!({ "textDocument": doc }));
+    };
+    let next = || {
+        let d = ed.diagnostics();
+        let messages: Vec<String> = d.diagnostics.into_iter().map(|d| d.message).collect();
+        (d.uri.as_str().to_string(), messages)
+    };
+
+    open(&unsaved, "pub let x = 1\n");
+    assert_eq!(next(), (unsaved.clone(), vec![]));
+    open(
+        &main,
+        "import mylib\nimport unsaved\nimport gone\nprint(mylib::f(unsaved::x))\n",
+    );
+    let (at, messages) = next();
+    assert_eq!((at, messages.len()), (main.clone(), 1));
+    assert!(messages[0].contains("`gone`"), "{messages:?}");
+    assert!(
+        messages[0].contains("looked for gone.vl in"),
+        "{messages:?}"
+    );
+    ed.notify(
+        DidChangeTextDocument::METHOD,
+        json!({
+            "textDocument": { "uri": main, "version": 2 },
+            "contentChanges": [{ "text": "import mylib\nprint(mylib::f(1))\n" }],
+        }),
+    );
+    assert_eq!(next(), (main.clone(), vec![]));
+    let at = json!({ "textDocument": { "uri": main }, "position": { "line": 1, "character": 13 } });
+    ed.request(5, GotoDefinition::METHOD, at);
+    let Message::Response(resp) = ed.recv() else {
+        panic!("expected a response")
+    };
+    assert_eq!(resp.response_result.unwrap()["uri"], json!(lib));
+    ed.stop();
+}
+
+/// Hover and go to definition through `import term`, with the libraries of the
+/// repository (S35): functions, values, types, methods, the module itself.
+#[test]
+fn names_of_libraries() {
+    let repository = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let repository = repository.join("../..").canonicalize().unwrap();
+    let uri = |name: &str| valo_lsp::uri::path_to_uri(&repository.join(name));
+    // `libs/` is in a folder above; the document is not saved.
+    let main = uri("examples/lsp_names_of_libraries.vl");
+    let ed = Editor::start();
+    let text = "import term\nimport layout as l\nfrom prompt import select\n\
+                print(term::red('x'))\nprint(l::rule(width=3))\n\
+                let b = term::style('red') + term::style('bold')\nprint(b->paint('x'))\n\
+                print(term::out.width)\nlet t: term = term(color=1)\nprint(t->bold('x'))\n\
+                print(select('q', ['x']))\n";
+    let doc = json!({ "uri": main, "languageId": "valo", "version": 1, "text": text });
+    ed.notify(DidOpenTextDocument::METHOD, json!({ "textDocument": doc }));
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+    let ask = |method: &str, line: u32, character: u32| {
+        let at = json!({ "textDocument": { "uri": main }, "position": { "line": line, "character": character } });
+        ed.request(5, method, at);
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        resp.response_result.expect("a result")
+    };
+    // The place, the hover's first line, a part of its documentation, and the
+    // line of the definition.
+    for (line, character, shown, doc, file, defined) in [
+        (
+            3,
+            8,
+            "fn term::red(s: str) -> str",
+            "Red text.",
+            "term",
+            "pub fn red(",
+        ),
+        (
+            3,
+            12,
+            "fn term::red(s: str) -> str",
+            "Red text.",
+            "term",
+            "pub fn red(",
+        ),
+        (
+            4,
+            10,
+            "fn layout::rule(title: str = ''",
+            "",
+            "layout",
+            "pub fn rule(",
+        ),
+        (
+            6,
+            11,
+            "fn term::brush->paint(s: str) -> str",
+            "The text in this style.",
+            "term",
+            "    fn paint(",
+        ),
+        (
+            7,
+            13,
+            "let term::out: term",
+            "The terminal of standard output",
+            "term",
+            "pub let out",
+        ),
+        (
+            8,
+            8,
+            "def term as\n    ## Colours",
+            "What a terminal can show.",
+            "term",
+            "pub def term as",
+        ),
+        (
+            8,
+            16,
+            "def term as\n    ## Colours",
+            "What a terminal can show.",
+            "term",
+            "pub def term as",
+        ),
+        (
+            9,
+            10,
+            "fn term->bold(s: str) -> str",
+            "Bold text.",
+            "term",
+            "    fn bold(",
+        ),
+        (
+            10,
+            8,
+            "fn prompt::select[T](question: str",
+            "Asks for one of `items`",
+            "prompt",
+            "pub fn select[",
+        ),
+    ] {
+        let hover = ask(HoverRequest::METHOD, line, character);
+        let hover = hover["contents"]["value"].as_str().unwrap_or_default();
+        assert!(
+            hover.starts_with(&format!("```valo\n{shown}")),
+            "{shown}: {hover}"
+        );
+        assert!(hover.contains(doc), "{shown}: {hover}");
+        let at = ask(GotoDefinition::METHOD, line, character);
+        let name = format!("libs/{file}.vl");
+        assert_eq!(at["uri"], json!(uri(&name)), "{shown}");
+        let source = std::fs::read_to_string(repository.join(&name)).unwrap();
+        let row = at["range"]["start"]["line"].as_u64().unwrap() as usize;
+        let found = source.lines().nth(row).unwrap();
+        assert!(found.starts_with(defined), "{shown}: {found}");
+    }
+    // The import lines: the file.
+    for (line, character, file) in [(0, 8, "term"), (1, 8, "layout"), (2, 6, "prompt")] {
+        let at = ask(GotoDefinition::METHOD, line, character);
+        assert_eq!(at["uri"], json!(uri(&format!("libs/{file}.vl"))));
+        assert_eq!(at["range"]["start"], json!({ "line": 0, "character": 0 }));
+    }
+    ed.stop();
+}
+
 /// Types made by `def` (C1): hover, go to definition, signature help.
 #[test]
 fn types() {

@@ -507,7 +507,7 @@ impl Parser<'_> {
             .label("expected a module here")
         };
         d = d.with(kw.span, "import starts here").help(
-            "write `./lib/json` for a file (relative to this one, without `.vl`), or the name of a standard module",
+            "write `./lib/json` for a file (relative to this one, without `.vl`), or the name of a standard module or library",
         );
         Err(self.error(d))
     }

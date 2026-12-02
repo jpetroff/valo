@@ -1,0 +1,7 @@
+import layout
+
+print(layout::box('text'))
+let borders = ['round', 'square', 'double', 'heavy', 'ascii', 'none']
+each(borders, b => print(layout::box('text\n' + b, title='T', border=b) \/ (' ', '.')))
+print(layout::box('a', title='long title', border='none', width=8) \/ (' ', '.'))
+print(layout::box('a', title='long title', border='double', width=8))

@@ -1,0 +1,14 @@
+error[R0701]: assertion failed: 0 <= n <= 255
+     ╭─[ <libs>/term.vl:421:12 ]
+     │
+ 421 │     assert 0 <= n <= 255
+     │            ──────┬──────  
+     │                  ╰──────── this is false
+─────╯
+stack trace (most recent call first):
+  0: term::check     at <libs>/term.vl:421:12
+  1: <native each>
+  2: term::rgb_codes at <libs>/term.vl:408:5
+  3: term->on_rgb    at <libs>/term.vl:33:21
+     (... 1 tail call elided ...)
+  4: <main>          at color_range.vl:5:7

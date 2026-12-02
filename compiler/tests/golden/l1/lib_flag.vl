@@ -1,0 +1,10 @@
+import greet
+import more
+import own as mine
+from own import where_is
+import ./sub/a
+print(greet::where_is())
+print(more::where_is())
+print(mine::where_is())
+print(where_is())
+print(a::where_is())

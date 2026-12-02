@@ -14,7 +14,9 @@
 //! ## Rules (S26)
 //!
 //! - `import ./a/b` names the file `a/b.vl`, relative to the importing file.
-//!   `import name` names a standard module (`fs`, `io`).
+//!   `import name` names a standard module (`fs`, `io`), else a library file
+//!   `name.vl` (S35): see [`Libraries`]. Standard modules and built-in types
+//!   always win.
 //! - A file is one module, however it is written: `Located::key` (the
 //!   canonical path) decides. It is parsed once and, later, runs once.
 //! - Errors: E0501 module not found, E0502 import cycle. Errors in several
@@ -28,6 +30,7 @@
 //! | I want to…                              | Look at                          |
 //! |-----------------------------------------|----------------------------------|
 //! | change which file an import names       | `Loader::resolve`, `import_path` |
+//! | change where libraries are searched     | `Libraries`                      |
 //! | read files from somewhere else          | implement `Loader`               |
 //! | add a standard module                   | a `NativeDef` called `module::name` (`vm/src/builtins.rs`); see `native_modules`; with valo code, `headers.rs` |
 //! | change E0501 / E0502                    | `Walk::not_found`, `Walk::cycle` |
@@ -67,6 +70,15 @@ pub trait Loader {
     fn resolve(&self, from: &Located, rel: &str) -> Located;
     /// Its text.
     fn load(&self, file: &Located) -> io::Result<String>;
+    /// The library file that `import name` names in a program whose main file
+    /// is `main` (S35).
+    fn library(&self, _main: &Located, _name: &str) -> Option<Located> {
+        None
+    }
+    /// The places `library` searches, for E0501.
+    fn searched(&self) -> Option<String> {
+        None
+    }
     /// What a standard module is called in messages.
     fn std_name(&self, module: &str) -> String {
         format!("<std>/{module}.vl")
@@ -89,10 +101,62 @@ impl Loader for NoLoader {
     }
 }
 
+/// Where library files are (S35), in the order of the search: the folders of
+/// `--lib`, those of `VALO_PATH`, then `libs/` in the folder of the main file
+/// and in each of its parents.
+#[derive(Debug, Clone, Default)]
+pub struct Libraries {
+    /// The folders of `--lib` and `VALO_PATH`.
+    paths: Vec<PathBuf>,
+}
+
+impl Libraries {
+    /// The given folders (`--lib`), then those of `VALO_PATH`.
+    pub fn new(mut paths: Vec<PathBuf>) -> Libraries {
+        if let Some(list) = std::env::var_os("VALO_PATH") {
+            paths.extend(std::env::split_paths(&list));
+        }
+        // `VALO_PATH=` and `a::b` hold empty folder names.
+        paths.retain(|p| !p.as_os_str().is_empty());
+        Libraries { paths }
+    }
+
+    /// The files that library `name` may be, the first one first.
+    pub fn candidates(&self, main: &Located, name: &str) -> Vec<PathBuf> {
+        let file = format!("{name}.vl");
+        let mut out: Vec<PathBuf> = self.paths.iter().map(|p| p.join(&file)).collect();
+        let main = Path::new(&main.key);
+        // A key that is no full path is no file (an unsaved new document).
+        if main.is_absolute() {
+            let folders = main.ancestors().skip(1);
+            out.extend(folders.map(|dir| dir.join("libs").join(&file)));
+        }
+        out
+    }
+
+    /// The places, for E0501.
+    pub fn places(&self) -> String {
+        let paths = self.paths.iter().map(|p| format!("{}, ", p.display()));
+        let mut out: String = paths.collect();
+        out.push_str("`libs` next to the main file and in the folders above");
+        out
+    }
+}
+
 /// Files on disk.
-pub struct DiskLoader;
+pub struct DiskLoader {
+    /// Where bare imports are searched.
+    pub libraries: Libraries,
+}
 
 impl DiskLoader {
+    /// Libraries from the folders `paths` (`--lib`) and `VALO_PATH`.
+    pub fn new(paths: Vec<PathBuf>) -> DiskLoader {
+        DiskLoader {
+            libraries: Libraries::new(paths),
+        }
+    }
+
     /// The file at `path`, as given on the command line.
     pub fn locate(path: &Path) -> Located {
         Located {
@@ -117,6 +181,32 @@ impl Loader for DiskLoader {
 
     fn load(&self, file: &Located) -> io::Result<String> {
         std::fs::read_to_string(&file.key)
+    }
+
+    fn library(&self, main: &Located, name: &str) -> Option<Located> {
+        let found = self.libraries.candidates(main, name);
+        let path = found.into_iter().find(|p| p.is_file())?;
+        let key = canonical(&path);
+        // As short as the name of the main file: `../libs/term.vl`.
+        let up = Path::new(&main.key).ancestors().skip(1);
+        let short = up.zip(0..).find_map(|(dir, n)| {
+            let rel = format!("./{}libs/{name}", "../".repeat(n));
+            let here = path.parent() == Some(&dir.join("libs"));
+            here.then(|| import_path(Path::new(&main.name), &rel))
+        });
+        let shown = match short {
+            // Not through a symlink in the name of the main file.
+            Some(p) if canonical(&p) == key => p,
+            _ => path,
+        };
+        Some(Located {
+            key: key.display().to_string(),
+            name: shown.display().to_string(),
+        })
+    }
+
+    fn searched(&self) -> Option<String> {
+        Some(self.libraries.places())
     }
 }
 
@@ -222,6 +312,7 @@ pub(crate) fn load_from(
     };
     let mut walk = Walk {
         sm,
+        main: located.clone(),
         loader,
         next_id: first_id,
         state: HashMap::new(),
@@ -259,6 +350,8 @@ struct Active {
 /// Depth-first search over the imports.
 struct Walk<'a> {
     sm: &'a mut SourceMap,
+    /// Libraries are searched from here.
+    main: Located,
     loader: &'a dyn Loader,
     next_id: u32,
     /// By `Located::key`.
@@ -337,16 +430,20 @@ impl Walk<'_> {
         if let (false, Some(text)) = (path.is_file(), headers::module_text(&path.text)) {
             return self.std_module(&path.text, text);
         }
-        if !path.is_file() {
-            return match native_modules().into_iter().find(|n| *n == path.text) {
-                Some(n) => Some(Target::Native(n)),
+        let mut at = if path.is_file() {
+            self.loader.resolve(from, &path.text)
+        } else {
+            if let Some(n) = native_modules().into_iter().find(|n| *n == path.text) {
+                return Some(Target::Native(n));
+            }
+            match self.library(&path.text) {
+                Some(at) => at,
                 None => {
                     self.unknown_std(from, import);
-                    None
+                    return None;
                 }
-            };
-        }
-        let mut at = self.loader.resolve(from, &path.text);
+            }
+        };
         match self.state.get(&at.key) {
             Some(State::Done(i)) => return Some(Target::File(*i)),
             Some(State::Failed) => return None,
@@ -377,6 +474,15 @@ impl Walk<'_> {
                 self.state.insert(key, State::Failed);
                 None
             }
+        }
+    }
+
+    /// The library file `import name` names. Not one called like a built-in
+    /// type: `str::` would mean two things.
+    fn library(&self, name: &str) -> Option<Located> {
+        match resolve::is_builtin_type(name) {
+            true => None,
+            false => self.loader.library(&self.main, name),
         }
     }
 
@@ -415,12 +521,12 @@ impl Walk<'_> {
         self.diags.push(d);
     }
 
-    /// E0501 for a name that is no standard module.
+    /// E0501 for a name that is neither a standard module nor a library.
     fn unknown_std(&mut self, from: &Located, import: &Import) {
         let path = &import.path;
         let mut d = Diagnostic::new(
             "E0501",
-            format!("there is no standard module `{}`", path.text),
+            format!("there is no standard module or library `{}`", path.text),
             path.span,
         )
         .label("not found");
@@ -439,6 +545,11 @@ impl Walk<'_> {
             d = d.help(format!("did you mean `{s}`?"));
         } else {
             d = d.help(format!("the standard modules are: {}", names.join(", ")));
+        }
+        if !resolve::is_builtin_type(&path.text) {
+            if let Some(places) = self.loader.searched() {
+                d = d.help(format!("looked for {}.vl in {places}", path.text));
+            }
         }
         self.diags.push(d);
     }
@@ -483,6 +594,152 @@ mod tests {
         assert_eq!(path("main.vl", "../../b"), "../../b.vl");
         assert_eq!(path("../main.vl", "../b"), "../../b.vl");
         assert_eq!(path("/main.vl", "../b"), "/b.vl");
+    }
+
+    /// A fresh folder for a test, with these (empty) files in it.
+    fn folder(test: &str, files: &[&str]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("valo-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for f in files {
+            let f = dir.join(f);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, "").unwrap();
+        }
+        canonical(&dir)
+    }
+
+    #[test]
+    fn libraries_are_searched_in_order() {
+        let dir = folder(
+            "libraries",
+            &[
+                "p/q/main.vl",
+                "a/one.vl",
+                "b/one.vl",
+                "b/two.vl",
+                "p/q/libs/one.vl",
+                "p/q/libs/two.vl",
+                "p/q/libs/three.vl",
+                "p/libs/three.vl",
+                "libs/four.vl",
+                // A folder is no library.
+                "a/three.vl/x",
+            ],
+        );
+        // As `--lib a`, `VALO_PATH=b:` would give.
+        let libraries = Libraries {
+            paths: vec![dir.join("a"), dir.join("b")],
+        };
+        let loader = DiskLoader { libraries };
+        let main = DiskLoader::locate(&dir.join("p/q/main.vl"));
+        let find = |name| loader.library(&main, name).map(|l| l.key);
+        let at = |file: &str| Some(dir.join(file).display().to_string());
+        assert_eq!(find("one"), at("a/one.vl"));
+        assert_eq!(find("two"), at("b/two.vl"));
+        assert_eq!(find("three"), at("p/q/libs/three.vl"));
+        assert_eq!(find("four"), at("libs/four.vl"));
+        assert_eq!(find("five"), None);
+
+        // Names as short as the one of the main file.
+        let name = |main_name: &str, lib| {
+            let main = Located {
+                name: main_name.to_string(),
+                ..main.clone()
+            };
+            loader.library(&main, lib).unwrap().name
+        };
+        let shown = dir.display().to_string();
+        assert_eq!(
+            name(&format!("{shown}/p/q/main.vl"), "four"),
+            format!("{shown}/libs/four.vl")
+        );
+        assert_eq!(
+            name(&format!("{shown}/p/q/main.vl"), "two"),
+            format!("{shown}/b/two.vl")
+        );
+        // A relative name that does not lead there is not used.
+        assert_eq!(name("main.vl", "four"), format!("{shown}/libs/four.vl"));
+
+        let places = loader.libraries.places();
+        assert_eq!(
+            places,
+            format!("{shown}/a, {shown}/b, `libs` next to the main file and in the folders above")
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_unsaved_document_has_no_folder() {
+        let main = Located {
+            key: "untitled:Untitled-1".into(),
+            name: "untitled:Untitled-1".into(),
+        };
+        assert!(Libraries::default().candidates(&main, "x").is_empty());
+    }
+
+    /// Standard modules and built-in types hide libraries; one file is one
+    /// module, whether it is imported by name or by path.
+    #[test]
+    fn libraries_and_other_modules() {
+        struct Lib(Files);
+        impl Loader for Lib {
+            fn resolve(&self, from: &Located, rel: &str) -> Located {
+                self.0.resolve(from, rel)
+            }
+            fn load(&self, file: &Located) -> io::Result<String> {
+                self.0.load(file)
+            }
+            fn library(&self, main: &Located, name: &str) -> Option<Located> {
+                let at = self.0.resolve(main, &format!("./libs/{name}"));
+                self.0.load(&at).is_ok().then_some(at)
+            }
+        }
+        let files = Lib(Files(&[
+            ("libs/fs.vl", "a syntax error"),
+            ("libs/json.vl", "syntax error"),
+            ("libs/str.vl", "syntax error"),
+            ("libs/term.vl", "import ./util\n"),
+            ("libs/util.vl", "pub let x = 1\n"),
+            // Searched from the main file, not from `sub`.
+            ("sub/a.vl", "import util\n"),
+        ]));
+        let program = "import fs\nimport json\nimport term\nimport ./libs/term as t\n\
+                       import util\nimport ./sub/a\n";
+        let mut sm = SourceMap::new("main.vl", program);
+        let modules = load(&mut sm, "main.vl", &files).unwrap();
+        use Target::{File, Native};
+        let main = modules.last().unwrap();
+        assert_eq!(
+            main.targets,
+            [Native("fs"), File(0), File(2), File(2), File(1), File(3)]
+        );
+        assert_eq!(modules[2].targets, [File(1)]);
+        assert_eq!(modules[3].targets, [File(1)]);
+
+        let mut sm = SourceMap::new("main.vl", "import str\n");
+        let errors = load(&mut sm, "main.vl", &files).unwrap_err();
+        assert_eq!(errors[0].code, "E0501");
+
+        // A library may import itself: a cycle like any other.
+        let mut sm = SourceMap::new("libs/util.vl", "import util\n");
+        let main = Located {
+            key: "libs/util.vl".into(),
+            name: "libs/util.vl".into(),
+        };
+        struct Own(Located);
+        impl Loader for Own {
+            fn resolve(&self, _: &Located, _: &str) -> Located {
+                self.0.clone()
+            }
+            fn load(&self, _: &Located) -> io::Result<String> {
+                Err(io::ErrorKind::NotFound.into())
+            }
+            fn library(&self, _: &Located, _: &str) -> Option<Located> {
+                Some(self.0.clone())
+            }
+        }
+        let errors = load(&mut sm, "libs/util.vl", &Own(main)).unwrap_err();
+        assert_eq!(errors[0].code, "E0502");
     }
 
     /// Files in memory: name → text.

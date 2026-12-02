@@ -338,7 +338,9 @@ Consequences worth knowing:
 - Imported modules run before the main file (chapter 7). Breakpoints and
   steps work in them; *stop on entry* waits for the first line of the main
   file. In a module's frame a name means the module's own global
-  (`DapHook::global_name`); the Globals view shows it as `json::limit`.
+  (`DapHook::global_name`); the Globals view shows it as `json::limit`. A library
+  (`import term`) is such a module: it is found in `libs/` and in `VALO_PATH` of the
+  adapter's own environment; there is no `--lib`.
 - Codegen puts the implicit end of `<main>` on the line after the last one.
   The debugger skips that line (`program::last_code_line`), so stepping past
   the last statement ends the program instead of stopping on an empty line.

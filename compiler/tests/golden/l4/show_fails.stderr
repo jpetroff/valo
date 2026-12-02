@@ -1,0 +1,12 @@
+error[R0102]: division by zero: 1 // 0
+   ╭─[ show_fails.vl:4:53 ]
+   │
+ 4 │ print(prompt::select('Host?', [1, 0], show=x => str(1 // x)))
+   │                                                     ───┬──  
+   │                                                        ╰──── divisor is zero
+───╯
+stack trace (most recent call first):
+  0: <lambda@4:44>  at show_fails.vl:4:53
+  1: <native map>
+  2: prompt::select at <libs>/prompt.vl:18:32
+  3: <main>         at show_fails.vl:4:7

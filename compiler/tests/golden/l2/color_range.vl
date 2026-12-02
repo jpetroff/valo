@@ -1,0 +1,5 @@
+# 0–255, also without colours.
+import term
+
+print(term::rgb('x', 255, 0, 255) + term::color256('x', 255))
+print(term::on_rgb('x', 255, 256, 0))

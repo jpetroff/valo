@@ -1,0 +1,447 @@
+# Colours, and what the terminal can show: `import term`. Guide: `libs/README.md`.
+import env
+import io
+import tty
+
+## What a terminal can show. `term::out` is the one of standard output;
+## `term(color=1)` is made by hand, for a test.
+pub def term as
+    ## Colours: 0 none (no bold either), 1 = 16 colours, 2 = 256, 3 = RGB.
+    color: int = 0
+    ## Whether it shows characters beyond ASCII.
+    unicode: bool = false
+    ## Columns.
+    width: int = 80
+    ## Rows.
+    height: int = 24
+    ## Whether standard input and standard output are both a terminal.
+    interactive: bool = false
+
+    ## The style of this name: `red`, `on_blue`, `bold`, … as the functions below.
+    ## Another name is a runtime error.
+    fn style(name: str) -> brush
+        let code = styles[name]
+        brush(codes=if self.color < 1 then [] else [code])
+
+    ## Text in a colour; red, green and blue are 0–255. With fewer colours: the
+    ## nearest one.
+    fn rgb(s: str, r: int, g: int, b: int) -> str =
+        brush(codes=rgb_codes([r, g, b], self.color, 30))->paint(s)
+
+    ## Text on a colour, as `rgb`.
+    fn on_rgb(s: str, r: int, g: int, b: int) -> str =
+        brush(codes=rgb_codes([r, g, b], self.color, 40))->paint(s)
+
+    ## Text in number `n` of the 256 colours. With 16 colours: the nearest one.
+    fn color256(s: str, n: int) -> str =
+        brush(codes=indexed_codes(n, self.color, 30))->paint(s)
+
+    ## Text on a colour, as `color256`.
+    fn on_color256(s: str, n: int) -> str =
+        brush(codes=indexed_codes(n, self.color, 40))->paint(s)
+
+    ## Asks on standard output, and returns the line that is typed: `default` if
+    ## it is empty, `none` at the end of the input.
+    fn ask(question: str, default: str = '') -> str | none
+        let hint = if default == '' then '' else self->dim('[{default}]') + ' '
+        print('{question} {hint}', end='')
+        match io::read_line():
+            none ~>
+                print('')
+                none
+            '' ~> default
+            answer ~> answer
+
+    ## The text without escape sequences.
+    fn strip(s: str) -> str = strip(s)
+
+    ## Black text.
+    fn black(s: str) -> str = self->style('black')->paint(s)
+
+    ## Red text.
+    fn red(s: str) -> str = self->style('red')->paint(s)
+
+    ## Green text.
+    fn green(s: str) -> str = self->style('green')->paint(s)
+
+    ## Yellow text.
+    fn yellow(s: str) -> str = self->style('yellow')->paint(s)
+
+    ## Blue text.
+    fn blue(s: str) -> str = self->style('blue')->paint(s)
+
+    ## Magenta text.
+    fn magenta(s: str) -> str = self->style('magenta')->paint(s)
+
+    ## Cyan text.
+    fn cyan(s: str) -> str = self->style('cyan')->paint(s)
+
+    ## White text.
+    fn white(s: str) -> str = self->style('white')->paint(s)
+
+    ## Gray text.
+    fn gray(s: str) -> str = self->style('gray')->paint(s)
+
+    ## Text on black.
+    fn on_black(s: str) -> str = self->style('on_black')->paint(s)
+
+    ## Text on red.
+    fn on_red(s: str) -> str = self->style('on_red')->paint(s)
+
+    ## Text on green.
+    fn on_green(s: str) -> str = self->style('on_green')->paint(s)
+
+    ## Text on yellow.
+    fn on_yellow(s: str) -> str = self->style('on_yellow')->paint(s)
+
+    ## Text on blue.
+    fn on_blue(s: str) -> str = self->style('on_blue')->paint(s)
+
+    ## Text on magenta.
+    fn on_magenta(s: str) -> str = self->style('on_magenta')->paint(s)
+
+    ## Text on cyan.
+    fn on_cyan(s: str) -> str = self->style('on_cyan')->paint(s)
+
+    ## Text on white.
+    fn on_white(s: str) -> str = self->style('on_white')->paint(s)
+
+    ## Text on gray.
+    fn on_gray(s: str) -> str = self->style('on_gray')->paint(s)
+
+    ## Bold text.
+    fn bold(s: str) -> str = self->style('bold')->paint(s)
+
+    ## Text in a weaker colour.
+    fn dim(s: str) -> str = self->style('dim')->paint(s)
+
+    ## Italic text.
+    fn italic(s: str) -> str = self->style('italic')->paint(s)
+
+    ## Underlined text.
+    fn underline(s: str) -> str = self->style('underline')->paint(s)
+
+    ## Text with its two colours exchanged.
+    fn inverse(s: str) -> str = self->style('inverse')->paint(s)
+
+    ## Text with a line through it.
+    fn strike(s: str) -> str = self->style('strike')->paint(s)
+
+## A style, made by `style`. `+` adds two; of two colours the right one wins.
+pub def brush as
+    ## What it writes between `ESC[` and `m`; nothing on a terminal without colours.
+    codes: list[str]
+
+    ## The text in this style. Styles inside of the text stay, and every line
+    ## starts and ends the style.
+    fn paint(s: str) -> str
+        if len(self.codes) == 0: s
+        else: [reduce(self.codes->reverse(), l, wrapped) for l in lines(s)]->join('\n')
+
+    ## Both styles.
+    fn +(other: brush) -> brush = brush(codes=self.codes + other.codes)
+
+
+# ---- what the terminal can show ----
+
+## The terminal of standard output, as it was when the program started.
+pub let out: term = detect()
+
+## A terminal that shows plain text only: its methods change nothing.
+pub fn plain() -> term = term()
+
+## What the environment says about the terminal. Every source can be replaced, for
+## a test; `var` gives an environment variable.
+pub fn detect(
+    input: bool = tty::input(),
+    output: bool = tty::output(),
+    size: (int, int) | none = tty::size(),
+    var: str -> str | none = env::get,
+) -> term
+    fn value(name: str) -> str = or_else(var(name), '')
+    fn number(name: str, default: int) -> int
+        match int::parse(value(name)):
+            n: int if n > 0 ~> n
+            _ ~> default
+    let cells = or_else(size, (number('COLUMNS', 80), number('LINES', 24)))
+    term(
+        color=color_level(output, value),
+        unicode=shows_unicode(value),
+        width=cells[0],
+        height=cells[1],
+        interactive=input and output,
+    )
+
+fn color_level(output: bool, value: str -> str) -> int
+    let force = value('FORCE_COLOR')
+    let known = known_level(value)
+    if value('NO_COLOR') != '': 0
+    elif force in ['0', 'false']: 0
+    elif force in ['1', '2', '3']: unwrap(int::parse(force))
+    elif force != '' or value('CLICOLOR_FORCE') not in ['', '0']:
+        if known == 0 then 1 else known
+    elif output: known
+    else: 0
+
+fn known_level(value: str -> str) -> int
+    if value('TERM') in ['', 'dumb']: 0
+    elif value('COLORTERM') in ['truecolor', '24bit']: 3
+    elif '256color' in value('TERM'): 2
+    else: 1
+
+fn shows_unicode(value: str -> str) -> bool
+    let locale = filter(map(['LC_ALL', 'LC_CTYPE', 'LANG'], value), v => v != '')
+    value('TERM') != 'linux' and or_else(get(locale, 0), '') \? re'(?i)utf-?8'
+
+
+# ---- the functions, on standard output ----
+
+## The style of this name: `red`, `on_blue`, `bold`, … as the functions below.
+## Another name is a runtime error.
+pub fn style(name: str) -> brush = out->style(name)
+
+## Text in a colour; red, green and blue are 0–255. With fewer colours: the
+## nearest one.
+pub fn rgb(s: str, r: int, g: int, b: int) -> str = out->rgb(s, r, g, b)
+
+## Text on a colour, as `rgb`.
+pub fn on_rgb(s: str, r: int, g: int, b: int) -> str = out->on_rgb(s, r, g, b)
+
+## Text in number `n` of the 256 colours. With 16 colours: the nearest one.
+pub fn color256(s: str, n: int) -> str = out->color256(s, n)
+
+## Text on a colour, as `color256`.
+pub fn on_color256(s: str, n: int) -> str = out->on_color256(s, n)
+
+## Asks on standard output, and returns the line that is typed: `default` if it is
+## empty, `none` at the end of the input.
+pub fn ask(question: str, default: str = '') -> str | none = out->ask(question, default=default)
+
+## Black text.
+pub fn black(s: str) -> str = out->black(s)
+
+## Red text.
+pub fn red(s: str) -> str = out->red(s)
+
+## Green text.
+pub fn green(s: str) -> str = out->green(s)
+
+## Yellow text.
+pub fn yellow(s: str) -> str = out->yellow(s)
+
+## Blue text.
+pub fn blue(s: str) -> str = out->blue(s)
+
+## Magenta text.
+pub fn magenta(s: str) -> str = out->magenta(s)
+
+## Cyan text.
+pub fn cyan(s: str) -> str = out->cyan(s)
+
+## White text.
+pub fn white(s: str) -> str = out->white(s)
+
+## Gray text.
+pub fn gray(s: str) -> str = out->gray(s)
+
+## Text on black.
+pub fn on_black(s: str) -> str = out->on_black(s)
+
+## Text on red.
+pub fn on_red(s: str) -> str = out->on_red(s)
+
+## Text on green.
+pub fn on_green(s: str) -> str = out->on_green(s)
+
+## Text on yellow.
+pub fn on_yellow(s: str) -> str = out->on_yellow(s)
+
+## Text on blue.
+pub fn on_blue(s: str) -> str = out->on_blue(s)
+
+## Text on magenta.
+pub fn on_magenta(s: str) -> str = out->on_magenta(s)
+
+## Text on cyan.
+pub fn on_cyan(s: str) -> str = out->on_cyan(s)
+
+## Text on white.
+pub fn on_white(s: str) -> str = out->on_white(s)
+
+## Text on gray.
+pub fn on_gray(s: str) -> str = out->on_gray(s)
+
+## Bold text.
+pub fn bold(s: str) -> str = out->bold(s)
+
+## Text in a weaker colour.
+pub fn dim(s: str) -> str = out->dim(s)
+
+## Italic text.
+pub fn italic(s: str) -> str = out->italic(s)
+
+## Underlined text.
+pub fn underline(s: str) -> str = out->underline(s)
+
+## Text with its two colours exchanged.
+pub fn inverse(s: str) -> str = out->inverse(s)
+
+## Text with a line through it.
+pub fn strike(s: str) -> str = out->strike(s)
+
+# ---- text with escape sequences ----
+
+let sequence = re'\x1b(?:\[[ -?]*[@-~]?|[\]PX^_](?s:.*?)(?:\x07|\x1b\\|\z)|[ -/]*[0-~])?|[^\x1b]+'
+
+## The escape sequences of the text and the text between them, in order.
+pub fn pieces(s: str) -> list[str] = s \?? sequence
+
+## The text without escape sequences.
+pub fn strip(s: str) -> str =
+    if esc in s then [p for p in pieces(s) if not p->starts_with(esc)]->join('') else s
+
+## The lines of the text, each with its styles: what is open at the end of a line is
+## closed there, and opened again in the next one.
+pub fn lines(s: str) -> list[str] =
+    if esc in s then styled_lines(s \ '\n', 0) else s \ '\n'
+
+@tail
+@acc(open: list[str] = [], done = [])
+fn styled_lines(xs: list[str], i: int) -> list[str]
+    if i == len(xs): done
+    else:
+        let line = opening(open) + xs[i]
+        let left = open_styles(line)
+        styled_lines(xs, i + 1, open=left, done=done->append(line + closing(left)))
+
+## The sequences of the styles that are open at the end of the text: `ESC[31m` for
+## `ESC[31mred`.
+pub fn open_codes(s: str) -> str = opening(open_styles(s))
+
+## The sequences that close the styles that are open at the end of the text: `ESC[39m`
+## for `ESC[31mred`.
+pub fn close_codes(s: str) -> str = closing(open_styles(s))
+
+# A style is written `ESC[CODEm`; the codes below are strs, as `1` or `38;5;208`.
+
+let esc = '\u{1b}'
+
+let sgr = re'\x1b\[[\d;:]*m'
+
+fn opening(codes: list[str]) -> str = [esc + '[' + c + 'm' for c in codes]->join('')
+
+fn closing(codes: list[str]) -> str =
+    [esc + '[' + str(closer(c)) + 'm' for c in codes->reverse()]->join('')
+
+# The line in a style, which starts again wherever the line ends it.
+fn wrapped(line: str, code: str) -> str
+    let own = slot(code)
+    let end = closer(code)
+    # Whether the slot of the style is still taken after code `c`.
+    fn taken(before: bool, c: str) -> bool
+        let n = number(c)
+        if n == 0 or n == end: false
+        else: before or slot(c) == own
+    fn again(seq: str) -> str =
+        if reduce(codes_of(seq), true, taken) then seq else seq + opening([code])
+    if line == '': ''
+    else: opening([code]) + line->replace(sgr, again) + closing([code])
+
+fn open_styles(s: str) -> list[str] = reduce(flat_map(s \?? sgr, codes_of), [], after)
+
+# `ESC[1;38;5;208m`: `1` and `38;5;208`.
+fn codes_of(seq: str) -> list[str] =
+    [c[1:] for c in (';' + seq[2:len(seq) - 1]) \?? re';(?:[345]8;(?:5;\d*|2;\d*;\d*;\d*)|[\d:]*)']
+
+# The open styles after one more code.
+fn after(open: list[str], code: str) -> list[str]
+    let n = number(code)
+    if n == 0: []
+    elif closer(code) == 0: filter(open, c => closer(c) != n)
+    else: filter(open, c => slot(c) != slot(code)) + [code]
+
+fn number(code: str) -> int = or_else(int::parse((code \?? re'^\d*')[0]), 0)
+
+# The code that ends a style; 0 if the code is not a style.
+fn closer(code: str) -> int
+    match number(code):
+        n if n in [1, 2] ~> 22
+        3 ~> 23
+        n if n in [4, 21] ~> 24
+        n if n in [5, 6] ~> 25
+        n if n in [7, 8, 9] ~> n + 20
+        n if 30 <= n <= 38 or 90 <= n <= 97 ~> 39
+        n if 40 <= n <= 48 or 100 <= n <= 107 ~> 49
+        53 ~> 55
+        58 ~> 59
+        _ ~> 0
+
+# Two styles in the same slot replace each other. Bold and dim do not, although
+# one code ends both.
+fn slot(code: str) -> int = if number(code) in [1, 2] then number(code) else closer(code)
+
+
+# ---- colours ----
+
+let names = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
+
+let styles = dict(
+    [(names[i], str(30 + i)) for i in range(8)]
+    + [('on_' + names[i], str(40 + i)) for i in range(8)]
+    + [('gray', '90'), ('on_gray', '100'), ('bold', '1'), ('dim', '2'), ('italic', '3')]
+    + [('underline', '4'), ('inverse', '7'), ('strike', '9')]
+)
+
+# The 16 colours, as xterm shows them.
+let basic = [
+    [0, 0, 0], [205, 0, 0], [0, 205, 0], [205, 205, 0],
+    [0, 0, 238], [205, 0, 205], [0, 205, 205], [229, 229, 229],
+    [127, 127, 127], [255, 0, 0], [0, 255, 0], [255, 255, 0],
+    [92, 92, 255], [255, 0, 255], [0, 255, 255], [255, 255, 255],
+]
+
+# The steps of the 6 × 6 × 6 colours 16–231 of the 256.
+let steps = [0, 95, 135, 175, 215, 255]
+
+# The codes of a colour; `base` is 30 for text, 40 for what is behind it.
+fn rgb_codes(c: list[int], level: int, base: int) -> list[str]
+    each(c, check)
+    if level < 1: []
+    elif level == 1: [basic_code(nearest_basic(c), base)]
+    elif level == 2: ['{base + 8};5;{nearest_indexed(c)}']
+    else: ['{base + 8};2;' + map(c, str)->join(';')]
+
+fn indexed_codes(n: int, level: int, base: int) -> list[str]
+    check(n)
+    if level < 1: []
+    elif level > 1: ['{base + 8};5;{n}']
+    else: [basic_code(if n < 16 then n else nearest_basic(rgb_of(n)), base)]
+
+fn check(n: int) -> ()
+    assert 0 <= n <= 255
+
+fn basic_code(i: int, base: int) -> str = str(if i < 8 then base + i else base + 52 + i)
+
+fn nearest_basic(c: list[int]) -> int = nearest(c, range(16))
+
+# One of the 6 × 6 × 6 colours, or one of the grays 232–255.
+fn nearest_indexed(c: list[int]) -> int
+    let s = map(c, nearest_step)
+    let mean = (c[0] + c[1] + c[2]) // 3
+    let gray = if mean < 3 then 0 else if mean > 238 then 23 else (mean - 3) // 10
+    nearest(c, [16 + 36 * s[0] + 6 * s[1] + s[2], 232 + gray])
+
+fn nearest_step(v: int) -> int = if v < 48 then 0 else if v < 115 then 1 else (v - 35) // 40
+
+fn nearest(c: list[int], among: list[int]) -> int =
+    reduce(among, among[0], (best, n) => if distance(n, c) < distance(best, c) then n else best)
+
+fn rgb_of(n: int) -> list[int]
+    let i = n - 16
+    if n < 16: basic[n]
+    elif n < 232: [steps[i // 36], steps[i // 6 % 6], steps[i % 6]]
+    else: [8 + 10 * (n - 232)] * 3
+
+fn distance(n: int, c: list[int]) -> int
+    let d = rgb_of(n)
+    (c[0] - d[0]) ** 2 + (c[1] - d[1]) ** 2 + (c[2] - d[2]) ** 2

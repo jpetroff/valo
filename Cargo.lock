@@ -692,6 +692,7 @@ dependencies = [
  "pretty_assertions",
  "proptest",
  "regex-syntax",
+ "rustix",
  "thiserror",
  "valo-vm",
 ]
@@ -724,9 +725,11 @@ dependencies = [
  "insta",
  "proptest",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "thiserror",
+ "unicode-width",
 ]
 
 [[package]]

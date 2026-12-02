@@ -1,0 +1,38 @@
+# RGB and the 256 colours, and what becomes of them with fewer colours.
+import term
+
+fn v(s: str) -> str = s \/ ('\u{1b}', '^')
+
+let levels = [term(color=n) for n in range(4)]
+
+fn rgb(r: int, g: int, b: int) -> () =
+    print([v(t->rgb('x', r, g, b)) for t in levels])
+fn indexed(n: int) -> () =
+    print([v(t->color256('x', n)) for t in levels])
+
+rgb(255, 0, 0)
+rgb(255, 128, 0)
+rgb(128, 128, 128)
+rgb(0, 0, 0)
+rgb(255, 255, 255)
+rgb(8, 8, 8)
+rgb(0, 0, 230)
+print('256')
+indexed(0)
+indexed(7)
+indexed(9)
+indexed(21)
+indexed(208)
+indexed(244)
+indexed(255)
+print('behind the text')
+print([v(t->on_rgb('x', 0, 0, 230)) for t in levels])
+print([v(t->on_rgb('x', 255, 0, 0)) for t in levels])
+print([v(t->on_color256('x', 208)) for t in levels])
+print([v(t->on_color256('x', 9)) for t in levels])
+print('on standard output')
+print(v(term::rgb('x', 255, 128, 0) + term::on_rgb('x', 255, 128, 0)))
+print(v(term::color256('x', 208) + term::on_color256('x', 208)))
+print(v(term::bold('a' + term::rgb('b', 255, 0, 0))))
+print('other levels')
+print([v(term(color=n)->rgb('x', 1, 2, 3)) for n in [-1, 4]])

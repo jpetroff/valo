@@ -1,0 +1,10 @@
+# Without a terminal: numbers are read, in any order.
+import prompt
+
+let disks = ['a', 'b', 'c', 'd']
+let ask = () => prompt::multiselect('Disks?', disks, marked=[0, 2, 9])
+
+each(range(9), _ => print(ask()))
+print(prompt::multiselect('None marked?', disks))
+print(prompt::multiselect('No items?', []))
+print(ask())

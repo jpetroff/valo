@@ -1,0 +1,26 @@
+# Colours in questions and labels: they stay, and end with their line.
+import prompt
+import term
+
+fn v(s: str) -> str = s \/ ('\u{1b}', '^')
+
+let t = term(color=1, unicode=true, width=30, height=20)
+let red = t->red('red')
+let labels = [red, 'a {red} b', '\u{1b}[1mopen', t->green('0123456789' * 4), t->bold('two\nlines')]
+
+fn show(s: prompt::state, t: term) -> ()
+    print('---')
+    each(prompt::view(s, t), l => print(v(l)))
+
+let s = prompt::new('Which {red}?', labels, start=1)
+show(s, t)
+show(prompt::step(s, 'down'), t)
+show(prompt::step(s, 'enter'), t)
+show(prompt::step(s, 'esc'), t)
+let m = prompt::new('Which?', labels, multi=true, marked=[0, 1], height=2)
+show(m, t)
+show(prompt::step(m, 'end'), t)
+show(prompt::step(m, 'enter'), t)
+print('without colours')
+show(s, term(width=30))
+show(prompt::step(m, 'enter'), term(width=30))

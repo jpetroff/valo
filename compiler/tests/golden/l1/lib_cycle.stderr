@@ -1,0 +1,17 @@
+error[E0502]: modules import each other
+   ╭─[ libs/pong.vl:1:8 ]
+   │
+ 1 │ import ./ping
+   │        ───┬──  
+   │           ╰──── this import closes the cycle
+   │
+   ├─[ libs/ping.vl:1:8 ]
+   │
+ 1 │ import pong
+   │        ──┬─  
+   │          ╰─── imported here
+   │ 
+   │ Help 1: the cycle is libs/ping.vl → libs/pong.vl → libs/ping.vl
+   │ 
+   │ Help 2: move what both need into a third module
+───╯

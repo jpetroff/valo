@@ -1,0 +1,39 @@
+nas       91%   raid1 of two disks|
+printer   3%|
+x|
+nas     91% raid1 of two disks|
+printer 3%|
+x|
+nas     91% raid1 of two disks|
+printer 3%|
+x|
+wrap
+the quick   a       free text, of any length|
+brown fox   longer|
+            text|
+cut
+the quick~  a lon~  free text, of any length|
+lines
+a    c    one|
+b         two|
+          three|
+     x    z|
+|
+     y|
+a       x|
+longe~|
+fewer cells
+a|
+|
+b   c|
+        d|
+other values
+1     none|
+2.5   [1]|
+no fixed column
+a|
+b|
+c|
+empty
+|
+|

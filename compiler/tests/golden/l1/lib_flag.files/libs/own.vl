@@ -1,0 +1,2 @@
+import greet
+pub fn where_is() -> str = 'libs, with greet of {greet::where_is()}'

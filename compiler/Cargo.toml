@@ -31,5 +31,9 @@ insta.workspace = true
 pretty_assertions.workspace = true
 proptest.workspace = true
 
+# A terminal for tests/tty.rs.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { workspace = true, features = ["pty"] }
+
 [lints]
 workspace = true

@@ -1,0 +1,7 @@
+# NO_COLOR is not empty: no colours, whatever else says.
+import term
+
+fn v(s: str) -> str = s \/ ('\u{1b}', '^')
+
+print(term::out.color)
+print(v(term::bold(term::red('x'))))

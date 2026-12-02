@@ -35,6 +35,7 @@
 //! | announce a new feature to VS Code           | `capabilities()` (e.g. `supportsConditionalBreakpoints`) |
 //! | answer a new request                        | `Session::handle_request`, one arm per command |
 //! | add a launch option (`args`, `cwd`)          | `Session::launch` + `package.json` `configurationAttributes` |
+//! | search other folders for libraries (S35)     | `Session::launch`, `DiskLoader::new`          |
 //! | ask a stopped program something new (D3)     | `program::Command` + `Session::ask`            |
 //!
 //! ## Rust features used here (see `docs/01-rust-primer.md`)
@@ -392,8 +393,9 @@ impl Session {
         };
         let mut sm = SourceMap::new(name, text);
         let key = DiskLoader::locate(Path::new(name)).key;
+        let loader = DiskLoader::new(Vec::new());
         // The program thread compiles the same files again, as loaded here.
-        let checked = modules::load(&mut sm, &key, &DiskLoader).and_then(|m| {
+        let checked = modules::load(&mut sm, &key, &loader).and_then(|m| {
             let compiled = compile_modules(&m, &sm, CompileOptions::default())?;
             Ok((m, LineTable::new(&compiled)))
         });

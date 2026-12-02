@@ -1,0 +1,11 @@
+error[R0102]: division by zero: 3 // 0
+   ╭─[ vendor/calc.vl:1:37 ]
+   │
+ 1 │ pub fn div(a: int, b: int) -> int = a // b
+   │                                     ───┬──  
+   │                                        ╰──── divisor is zero
+───╯
+stack trace (most recent call first):
+  0: calc::div    at vendor/calc.vl:1:37
+  1: halves::half at libs/halves.vl:3:13
+  2: <main>       at lib_errors.vl:2:7

@@ -13,8 +13,8 @@
 //! ## Commands
 //!
 //! ```text
-//! valo run   <file> [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode]
-//! valo check <file> [--dump tokens|ast|resolved|bytecode]
+//! valo run   <file> [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode]
+//! valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
 //! valo build <file> [-o out]          (not implemented yet)
 //! ```
 //!
@@ -92,6 +92,10 @@ enum Command {
         /// Print the value of every top-level expression.
         #[arg(long)]
         echo: bool,
+        /// Search this folder for imported libraries (may be repeated; comes
+        /// before the folders of `VALO_PATH`).
+        #[arg(long, value_name = "DIR")]
+        lib: Vec<PathBuf>,
         /// Trace every executed instruction to stderr (debugging aid).
         #[arg(long)]
         trace_exec: bool,
@@ -111,6 +115,10 @@ enum Command {
     Check {
         /// Source file (`.vl`).
         file: PathBuf,
+        /// Search this folder for imported libraries (may be repeated; comes
+        /// before the folders of `VALO_PATH`).
+        #[arg(long, value_name = "DIR")]
+        lib: Vec<PathBuf>,
         /// Print an intermediate representation to stdout.
         #[arg(long, value_enum)]
         dump: Option<Dump>,
@@ -172,10 +180,11 @@ fn command(cli: Cli) -> ExitCode {
         Command::Run {
             file,
             echo,
+            lib,
             trace_exec,
             dump,
-        } => run(&file, echo, trace_exec, dump, color),
-        Command::Check { file, dump } => check(&file, dump, color),
+        } => run(&file, &DiskLoader::new(lib), echo, trace_exec, dump, color),
+        Command::Check { file, lib, dump } => check(&file, &DiskLoader::new(lib), dump, color),
         Command::Build { .. } => {
             eprintln!(
                 "error: `valo build` is not implemented yet (bytecode files are planned after the MVP)"
@@ -211,6 +220,7 @@ fn report(sm: &SourceMap, diags: &[Diagnostic], color: bool) -> ExitCode {
 fn dump_text(
     sm: &mut SourceMap,
     key: &str,
+    loader: &DiskLoader,
     dump: Dump,
     echo: bool,
     color: bool,
@@ -225,12 +235,11 @@ fn dump_text(
             }
         }
         Dump::Ast => parse_source(sm).map(|p| ast::dump(&p)),
-        Dump::Resolved => modules::load(sm, key, &DiskLoader)
+        Dump::Resolved => modules::load(sm, key, loader)
             .and_then(|m| resolve::resolve(&m))
             .map(|r| resolve::dump(&r, sm)),
-        Dump::Bytecode => {
-            compile(sm, key, CompileOptions { echo }).map(|p| valo_vm::disasm::disassemble(&p))
-        }
+        Dump::Bytecode => compile(sm, key, loader, CompileOptions { echo })
+            .map(|p| valo_vm::disasm::disassemble(&p)),
     };
     result.map_err(|d| report(sm, &d, color))
 }
@@ -239,19 +248,20 @@ fn dump_text(
 fn compile(
     sm: &mut SourceMap,
     key: &str,
+    loader: &DiskLoader,
     opts: CompileOptions,
 ) -> Result<valo_vm::chunk::Program, Vec<Diagnostic>> {
-    compile_program(sm, key, &DiskLoader, opts)
+    compile_program(sm, key, loader, opts)
 }
 
 /// `valo check`: compile only (or print a dump to stdout).
-fn check(path: &Path, dump: Option<Dump>, color: bool) -> ExitCode {
+fn check(path: &Path, loader: &DiskLoader, dump: Option<Dump>, color: bool) -> ExitCode {
     let (mut sm, key) = match load(path) {
         Ok(loaded) => loaded,
         Err(code) => return code,
     };
     if let Some(d) = dump {
-        return match dump_text(&mut sm, &key, d, false, color) {
+        return match dump_text(&mut sm, &key, loader, d, false, color) {
             Ok(text) => {
                 print!("{text}");
                 ExitCode::SUCCESS
@@ -259,7 +269,7 @@ fn check(path: &Path, dump: Option<Dump>, color: bool) -> ExitCode {
             Err(code) => code,
         };
     }
-    match compile(&mut sm, &key, CompileOptions::default()) {
+    match compile(&mut sm, &key, loader, CompileOptions::default()) {
         Ok(_) => ExitCode::SUCCESS,
         Err(diags) => report(&sm, &diags, color),
     }
@@ -267,19 +277,26 @@ fn check(path: &Path, dump: Option<Dump>, color: bool) -> ExitCode {
 
 /// `valo run`: compile, then execute on the VM. Dumps go to stderr so that
 /// stdout contains only the program's own output.
-fn run(path: &Path, echo: bool, trace_exec: bool, dump: Option<Dump>, color: bool) -> ExitCode {
+fn run(
+    path: &Path,
+    loader: &DiskLoader,
+    echo: bool,
+    trace_exec: bool,
+    dump: Option<Dump>,
+    color: bool,
+) -> ExitCode {
     let (mut sm, key) = match load(path) {
         Ok(loaded) => loaded,
         Err(code) => return code,
     };
     if let Some(d) = dump {
         // A copy: compiling below adds the imported files again.
-        match dump_text(&mut sm.clone(), &key, d, echo, color) {
+        match dump_text(&mut sm.clone(), &key, loader, d, echo, color) {
             Ok(text) => eprint!("{text}"),
             Err(code) => return code,
         }
     }
-    let program = match compile(&mut sm, &key, CompileOptions { echo }) {
+    let program = match compile(&mut sm, &key, loader, CompileOptions { echo }) {
         Ok(p) => p,
         Err(diags) => return report(&sm, &diags, color),
     };

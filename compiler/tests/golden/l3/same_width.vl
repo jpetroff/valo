@@ -1,0 +1,56 @@
+# All lines of a box or table have the same width, whatever is in them; nothing is
+# wider than asked for, and wrapping loses no character.
+import layout
+import term
+import tty
+
+let texts = [
+    '', 'a', 'two words', 'a\nlonger text\n', '\n\n', '   ', 'x' * 30, '日本語 日本', '日\n本',
+    '👨\u{200d}👩\u{200d}👧 and 😀😀😀', '🇩🇪🇫🇷🇮🇹', '👍🏽❤\u{fe0f}1\u{fe0f}\u{20e3}', 'e\u{301}e\u{301}e\u{301}',
+    '\u{301}', 'لالالا', '한국어', 'tab\there', 'a\r\nb',
+    '\u{1b}[31mred text\u{1b}[39m that \u{1b}[1mgoes on', 'a\u{1b}[44m  \u{1b}[49mb', '\u{1b}[31m日本\n語\u{1b}[0m',
+]
+let some = [texts[i] for i in range(len(texts)) if i % 3 == 0]
+
+fn widths(s: str) -> list[int] = map(s \ '\n', tty::width)
+fn is_even(s: str) -> bool
+    let ws = widths(s)
+    len([w for w in ws if w != ws[0]]) == 0
+fn within(s: str, n: int) -> bool = len([w for w in widths(s) if w > n]) == 0
+
+fn count(name: str, results: list[bool]) -> () =
+    print('{name}: {len(results)}, wrong: {len(filter(results, r => not r))}')
+
+count('box', [
+    is_even(layout::box(x, title=t, border=b, width=w, pad=p))
+    for x in texts for t in ['', 'Title', '日本\u{1b}[1m語'] for b in ['round', 'none'] for w in [0, 1, 5, 9, 20] for p in [0, 1]
+])
+count('box width', [
+    widths(layout::box(x, title=t, border=b, width=w))[0] == w
+    for x in texts for t in ['', 'Title', '日本\u{1b}[1m語'] for b in ['round', 'none'] for w in [5, 6, 7, 20, 33]
+])
+count('table', [
+    is_even(layout::table([[x, y], [y]], head=[y, x, x], align=['>', '^'], border=b, max=m))
+    for x in texts for y in some for b in ['square', 'none'] for m in [0, 1, 17, 30]
+])
+count('table max', [
+    within(layout::table([[x, y]], max=m), m) for x in texts for y in some for m in [9, 12, 30]
+])
+count('wrap', [within(layout::wrap(x, n), n) for x in texts for n in range(1, 35)])
+count('cut', [within(layout::cut(x, n), n) for x in texts for n in range(35)])
+count('pad', [is_even(layout::pad(x, 40, align=a)) for x in texts for a in ['<', '^', '>']])
+count('columns', [
+    within(layout::columns([[x, y, x]], [4, 0], max=40, overflow=o), 40)
+    for x in texts for y in some for o in ['wrap', 'cut']
+])
+count('columns end', [
+    not layout::columns([[x, 'ab cd'], [x]], [7], max=12, overflow=o) \? re'[^ ] +(\n|$)'
+    for x in texts if not x \? re' $|\x1b' for o in ['wrap', 'cut']
+])
+
+fn chars(s: str) -> str = term::strip(s) \- re'[\t\r\n ]'
+count('nothing lost', [chars(layout::wrap(x, n)) == chars(x) for x in texts for n in [2, 3, 4, 5, 7, 10, 20]])
+fn one(s: str) -> str = term::open_codes(s) + term::close_codes(s)
+count('closed', [
+    one(l) == '' for x in texts for n in [1, 2, 3, 5, 8] for l in (layout::wrap(x, n) + '\n' + layout::cut(x, n)) \ '\n'
+])

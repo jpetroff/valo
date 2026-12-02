@@ -176,7 +176,9 @@ half-typed code costs one round of diagnostics, not the whole server.
 collects the errors by the file they are in — which may be an imported file
 that is not open. It then sends the lists that differ from what the editor
 shows. `EditorLoader` is the compiler's `Loader` here: an open document wins
-over the file on disk, because it may have unsaved changes.
+over the file on disk, because it may have unsaved changes. Libraries (`import term`)
+are searched as by `valo check` (chapter 4), from the checked document; `VALO_PATH` is
+that of the server's own environment, and there is no `--lib`.
 
 **Hover, go to definition, signature help** (`analysis.rs`). A check also
 returns what the compiler knows: the parsed modules and

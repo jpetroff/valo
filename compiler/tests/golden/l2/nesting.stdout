@@ -1,0 +1,30 @@
+two colours
+^[31ma^[32mb^[39m^[31mc^[39m
+^[31m^[32mb^[39m^[31m^[39m
+^[31ma^[32mb^[34mc^[39m^[31m^[32md^[39m^[31me^[39m
+^[41ma^[48;2;0;0;39mb^[49m^[41mc^[49m
+one colour
+^[31ma^[31mb^[39m^[31mc^[39m
+kinds that do not touch each other
+^[31ma^[1mb^[22mc^[39m
+^[1ma^[41m^[31mb^[39m^[49mc^[22m
+bold and dim
+^[1ma^[2mb^[22m^[1mc^[22m
+^[2ma^[1mb^[22m^[2mc^[22m
+^[1ma^[1mb^[22m^[1mc^[22m
+text that has codes
+^[31ma^[0m^[31mb^[39m
+^[31ma^[m^[31mb^[39m
+^[31m^[01;34ma^[0m^[31m b^[39m
+^[31m^[32ma^[0;34mb^[39m^[31m^[39m
+^[31m^[32ma^[0;1m^[31mb^[22m^[39m
+^[31ma^[1;39;4m^[31mb^[24m^[22m^[39m
+^[31ma^[38;5;0mb^[39m^[31m^[39m
+^[31ma^[38;2;0;39;0mb^[39m^[31m^[39m
+^[31ma^[38:5:39mb^[39m^[31m^[39m
+^[31ma^[48;5;39mb^[49m^[39m
+^[1ma^[0;2m^[1mb^[22m^[1mc^[22m
+^[4ma^[21mb^[24m^[4mc^[24m
+^[31ma^[2K^[0Kb^[39m
+text that leaves a style open
+^[31ma^[1mb^[22m^[39mc

@@ -1,0 +1,5 @@
+# `show` must return a str.
+import prompt
+
+fn port(x: int) -> int = x
+print(prompt::select('Host?', [1, 0], show=port))

@@ -512,7 +512,7 @@ mod tests {
         let main = sm.files().len() - 1;
         let key = path.display().to_string();
         // 1000: as if earlier files had used up some node ids.
-        let compiled = load_from(sm, main, &key, 1000, &DiskLoader)
+        let compiled = load_from(sm, main, &key, 1000, &DiskLoader::new(Vec::new()))
             .and_then(|m| crate::compile_modules(&m, sm, crate::CompileOptions::default()));
         match compiled {
             Err(diags) => render(sm, &diags, false),

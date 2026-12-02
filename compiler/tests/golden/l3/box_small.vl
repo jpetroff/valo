@@ -1,0 +1,12 @@
+# A box is never narrower than its border, its padding and one column.
+import layout
+
+print(layout::box('abc', width=1))
+print(layout::box('abc', width=6, title='T'))
+print(layout::box('abc', width=-9))
+print(layout::box('ab', width=2, pad=0))
+print(layout::box('', width=1, pad=0))
+print(layout::box('ab', width=1, pad=0, border='none'))
+print(layout::box('ab', width=0))
+print(layout::box('日', width=1))
+print(layout::box('a', title='Title', width=8, pad=0))

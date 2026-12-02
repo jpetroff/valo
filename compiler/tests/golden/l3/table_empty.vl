@@ -1,0 +1,11 @@
+import layout
+
+fn show(s: str) -> () = print('[{s}]')
+
+show(layout::table([]))
+show(layout::table([[]]))
+show(layout::table([[], []], head=[]))
+show(layout::table([], border='none'))
+show(layout::table([], head=['a', 'b']))
+show(layout::table([['']]))
+show(layout::table([['', '']], head=['']))

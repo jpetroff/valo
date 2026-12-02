@@ -134,6 +134,9 @@ and failed asserts. Conditional breakpoints and logpoints come in step D5
   compile error fails to launch with a dialog, and
   the error text is in the Debug Console. *Run Without Debugging* (Ctrl+F5)
   ignores breakpoints.
+- **Libraries and the terminal:** `import term` is found in `libs/` and in the folders of
+  `VALO_PATH`, as `valo-dap` finds it in its own environment. There is no `--lib`. A
+  program has no terminal and no input, so prompts end with `err('input ended')`.
 - **Troubleshooting:** *Couldn't spawn debug adapter* → `valo-dap` was not
   found: install it (step 1) or set `valo.debugger.path`. To see the
   protocol, set `"valo.trace.debugger": true` and open Output →
@@ -158,6 +161,12 @@ and failed asserts. Conditional breakpoints and logpoints come in step D5
 | `valo.trace.server` | `"off"` | log LSP traffic (`messages`, `verbose`) |
 | `valo.debugger.path` | `""` | path to `valo-dap`; empty = `target/debug/valo-dap` of an open checkout, else `PATH` |
 | `valo.trace.debugger` | `false` | log DAP traffic to the **Valo Debug Adapter** output channel |
+
+## Libraries
+
+`valo-lsp` looks for `import term` as `valo check` does: `VALO_PATH`, then `libs/` next to
+the file and in the folders above. It has no `--lib`, and takes `VALO_PATH` from its own
+environment: that of the editor, or with Remote-SSH of the server it runs on.
 
 ## Other editors
 

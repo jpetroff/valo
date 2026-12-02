@@ -83,7 +83,7 @@ Variants you will see:
 - **tuple struct** with unnamed fields: `pub struct Instr(pub u32);` — the
   field is `instr.0` (`vm/src/opcode.rs`). A one-field tuple struct is a
   *newtype*: a distinct type wrapping another (`NodeId(u32)` in `ast.rs`).
-- **unit struct** with no fields: `pub struct StdHost;` (`vm/src/host.rs`).
+- **unit struct** with no fields: `pub struct NoLoader;` (`compiler/src/modules.rs`).
 - Field init shorthand: `SrcSpan { start, end }` means
   `SrcSpan { start: start, end: end }`.
 

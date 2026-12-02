@@ -39,7 +39,7 @@ it. Codes never change once a golden test uses them.
 | R06xx | results | R0601 unhandled `err` at the top level (context chain, origin, `?` sites) |
 | R07xx | assertions | R0701 assertion failed |
 | R08xx | interruption | R0801 run stopped from outside (the debugger's Stop; see chapter 13) |
-| R05xx | host | R0501 output write failed |
+| R05xx | host | R0501 writing output or reading input failed, or a key read outside of raw mode |
 | R09xx | internal | R0901 bad bytecode / unimplemented opcode |
 
 The full catalogue, including codes reserved for later milestones, is in

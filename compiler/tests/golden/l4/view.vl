@@ -1,0 +1,66 @@
+# The lines of a prompt, for terminals made by hand.
+import prompt
+import term
+import tty
+
+fn show(s: prompt::state, t: term) -> ()
+    let lines = prompt::view(s, t)
+    print('--- {t.width}x{t.height}')
+    each(lines, l => print(l))
+    assert len(lines) <= t.height
+    assert len(filter(lines, l => tty::width(l) >= t.width)) == 0
+
+fn keys(s: prompt::state, t: term, line: str) -> prompt::state =
+    reduce(line->words(), prompt::fit(s, t), prompt::step)
+
+let t = term(unicode=true, width=60, height=12)
+let ascii = term(width=60, height=12)
+let hosts = ['nas', 'pi', 'mac']
+let one = prompt::new('Host?', hosts, start=1)
+let many = prompt::new('Hosts?', hosts, multi=true, marked=[0, 2])
+
+print('unicode, ascii')
+show(one, t)
+show(many, t)
+show(one, ascii)
+show(many, ascii)
+
+print('done')
+each(['enter', 'esc', 'ctrl-c'], k => show(prompt::step(one, k), t))
+each(['enter', 'esc', 'a a enter'], k => show(keys(many, t, k), t))
+show(prompt::state(**one, done='input ended'), t)
+show(prompt::step(prompt::new('', hosts), 'enter'), t)
+
+print('scrolled')
+let numbers = [str(i) for i in range(100)]
+let s = prompt::new('Which?', numbers, height=4)
+show(s, t)
+show(keys(s, t, 'down down down'), t)
+show(keys(s, t, 'down down down down'), t)
+show(keys(s, t, 'pgdn pgdn'), t)
+show(keys(s, t, 'end up'), t)
+show(keys(s, t, 'end up up up up'), ascii)
+show(prompt::new('Which?', numbers, height=3, start=50, multi=true), ascii)
+
+print('rows')
+let six = prompt::new('Which?', numbers[:6], start=3)
+each([100, 10, 9, 8, 5, 4, 3, 2, 1], h => show(six, term(unicode=true, width=60, height=h)))
+each([3, 2, 1], h => show(prompt::step(six, 'enter'), term(unicode=true, width=60, height=h)))
+
+print('columns')
+each([30, 20, 17, 16, 12, 5, 3, 2, 1], w => show(six, term(unicode=true, width=w, height=6)))
+each([9, 2], w => show(prompt::step(many, 'enter'), term(width=w)))
+
+print('labels')
+let labels = [
+    '0123456789' * 5, 'two\nlines\r\nhere', 'tab\tend', '日本語' * 8, '', 'a\rb\u{8}\u{7f}c',
+    '👨‍👩‍👧 family', 'e\u{301}e\u{301}', '\u{1b}[2Jx\u{1b}[5Ay\u{1b}]8;;http://x\u{7}z\u{1b}',
+]
+let s = prompt::new('A question that is\nlonger than the line is', labels)
+show(s, term(unicode=true, width=24, height=20))
+show(s, term(width=24, height=20))
+show(prompt::step(prompt::new('Which?', labels, multi=true, marked=[1, 8]), 'enter'), t)
+
+print('no items')
+show(prompt::new('Which?', []), t)
+show(prompt::step(prompt::new('Which?', []), 'enter'), t)

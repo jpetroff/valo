@@ -430,6 +430,19 @@ text \/ (re'(\w+)=(\w+)', '$2=$1')
 - **U** Text patterns: `'GET {path} HTTP/{v}' ~>` matches the whole string; `re'(?<pct>\d+)%' ~>` matches if found, named groups bind (**D**: `{n: int}`, `float`, `str`; adjacent holes E0606).
 - **U** Format specs `'{x:>8.2}'` (**D**: `[[fill] < > ^] [+] [0] [width] [,] [.digits] [x X b o e %]`; no space after `:`).
 
+## Round 12 — 2026-12-01 (milestones in `plan-stage-6.md`)
+
+### S35 Extension libraries and terminal support — IMPLEMENTED (L1–L4, L6); live output is research only (L5)
+Marks: **U** = the user asked for it or picked it from options, **D** = agent default in the plan, not chosen one by one.
+
+1. **U** `libs/` holds extension libraries written in valo, separate from the std modules. `print` and `io::read_line` stay plain.
+2. **U** A bare `import name` also searches a library path. **D** Order: std module, `--lib DIR`, `VALO_PATH`, `libs/` beside the main file and in its parents. First hit wins, std always wins.
+3. **U** Rust part: std modules `env` and `tty`, with `rustix`. **D** `env::get`, `tty::input`, `tty::output`, `tty::size`, `tty::width`, `tty::raw(f)`, `tty::read_key`.
+4. **D** Raw mode is a callback, `tty::raw(f)`, that always restores the terminal; `with` (S33) may replace it. `ISIG` is off in it, `OPOST` stays on.
+5. **D** Libraries: `term` (colour, support, `ask`), `layout` (boxes, tables, columns), `prompt` (selectors). Without support all text is plain.
+6. **U** `prompt::select` / `multiselect`: Esc gives `ok(none)`, Ctrl+C gives `err('interrupted')`. In a multiselect Space selects, Enter confirms, arrows move.
+7. **U** Live output is research only: `considerations-live-output.md`.
+
 ## Implementation notes from M1 (PROVISIONAL, chosen while building the lexer; not yet confirmed by the user)
 - Indentation: spaces only; a tab inside indentation = E0006. Any consistent width; dedent must return to an earlier level (E0003).
 - Integer literals: decimal, `0x`/`0o`/`0b` (Python); `_` separators only between digits (`1_000`, not `1__0`/`_1`/`1_`); decimal leading zeros rejected (`007` = E0010, hint `0o`), `0`/`00` allowed (Python).

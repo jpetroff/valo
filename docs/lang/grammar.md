@@ -254,7 +254,7 @@ import       = ( "import" module [ "as" IDENT ]
                | "from" module "import" import_name { "," import_name } [ "," ] )
                item_end ;
 import_name  = IDENT [ "as" IDENT ] ;
-module       = IDENT                                     (* a standard module *)
+module       = IDENT                          (* a standard module or library *)
              | ( "." | ".." ) "/" { ( "." | ".." ) "/" } { seg "/" } seg ;
 seg          = IDENT | keyword ;
 
@@ -266,6 +266,10 @@ item_end     = NEWLINE | EOF
 block        = NEWLINE INDENT item { item } DEDENT ;
 body         = block | expr ;
 ```
+
+A `module` that is an `IDENT` names a standard module (`fs`, `io`, `json`, `env`, `tty`),
+else the first file `IDENT.vl` in the folders of `--lib`, those of `VALO_PATH`, and `libs/`
+next to the main file and in the folders above it. One that names a built-in type is E0501.
 
 The tokens of a `module` touch each other (`./lib/json`, no spaces). The last
 `seg` must be an `IDENT` unless `as` or `from` is used; `_` is not allowed in

@@ -1,0 +1,243 @@
+unicode, ascii
+--- 60x12
+Host?
+  nas
+❯ pi
+  mac
+↑↓ move · enter choose · esc cancel
+--- 60x12
+Hosts?
+❯ ◉ nas
+  ◯ pi
+  ◉ mac
+↑↓ move · space mark · a all · enter accept · esc cancel
+--- 60x12
+Host?
+  nas
+> pi
+  mac
+up/down move, enter choose, esc cancel
+--- 60x12
+Hosts?
+> [x] nas
+  [ ] pi
+  [x] mac
+up/down move, space mark, a all, enter accept, esc cancel
+done
+--- 60x12
+Host? pi
+--- 60x12
+Host? (cancelled)
+--- 60x12
+Host? (interrupted)
+--- 60x12
+Hosts? nas, mac
+--- 60x12
+Hosts? (cancelled)
+--- 60x12
+Hosts? (none)
+--- 60x12
+Host? (input ended)
+--- 60x12
+nas
+scrolled
+--- 60x12
+Which?
+❯ 0
+  1
+  2
+  3
+↓ 96 more · ↑↓ move · enter choose · esc cancel
+--- 60x12
+Which?
+  0
+  1
+  2
+❯ 3
+↓ 96 more · ↑↓ move · enter choose · esc cancel
+--- 60x12
+Which?  ↑ 1 more
+  1
+  2
+  3
+❯ 4
+↓ 95 more · ↑↓ move · enter choose · esc cancel
+--- 60x12
+Which?  ↑ 5 more
+  5
+  6
+  7
+❯ 8
+↓ 91 more · ↑↓ move · enter choose · esc cancel
+--- 60x12
+Which?  ↑ 96 more
+  96
+  97
+❯ 98
+  99
+↑↓ move · enter choose · esc cancel
+--- 60x12
+Which?  ^ 95 more
+> 95
+  96
+  97
+  98
+v 1 more, up/down move, enter choose, esc cancel
+--- 60x12
+Which?  ^ 48 more
+  [ ] 48
+  [ ] 49
+> [ ] 50
+v 49 more, up/down move, space mark, a all, enter accept, ~
+rows
+--- 60x100
+Which?
+  0
+  1
+  2
+❯ 3
+  4
+  5
+↑↓ move · enter choose · esc cancel
+--- 60x10
+Which?
+  0
+  1
+  2
+❯ 3
+  4
+  5
+↑↓ move · enter choose · esc cancel
+--- 60x9
+Which?
+  0
+  1
+  2
+❯ 3
+  4
+  5
+↑↓ move · enter choose · esc cancel
+--- 60x8
+Which?
+  0
+  1
+  2
+❯ 3
+  4
+↓ 1 more · ↑↓ move · enter choose · esc cancel
+--- 60x5
+Which?  ↑ 2 more
+  2
+❯ 3
+↓ 2 more · ↑↓ move · enter choose · esc cancel
+--- 60x4
+Which?  ↑ 3 more
+❯ 3
+↓ 2 more · ↑↓ move · enter choose · esc cancel
+--- 60x3
+Which?  ↑ 3 more
+❯ 3
+↓ 2 more · ↑↓ move · enter choose · esc cancel
+--- 60x2
+Which?  ↑ 3 more
+❯ 3
+--- 60x1
+❯ 3
+--- 60x3
+Which? 3
+--- 60x2
+Which? 3
+--- 60x1
+Which? 3
+columns
+--- 30x6
+Which?  ↑ 1 more
+  1
+  2
+❯ 3
+↓ 2 more · ↑↓ move · enter c…
+--- 20x6
+Which?  ↑ 1 more
+  1
+  2
+❯ 3
+↓ 2 more · ↑↓ move…
+--- 17x6
+Which?  ↑ 1 more
+  1
+  2
+❯ 3
+↓ 2 more · ↑↓ m…
+--- 16x6
+Which?
+  1
+  2
+❯ 3
+↓ 2 more · ↑↓ …
+--- 12x6
+Which?
+  1
+  2
+❯ 3
+↓ 2 more ·…
+--- 5x6
+Whi…
+  1
+  2
+❯ 3
+↓ 2…
+--- 3x6
+W…
+ …
+ …
+❯…
+↓…
+--- 2x6
+…
+…
+…
+…
+…
+--- 1x6
+
+
+
+
+
+--- 9x24
+Hosts? ~
+--- 2x24
+~
+labels
+--- 24x20
+A question that is lon…
+❯ 01234567890123456789…
+  two lines here
+  tab    end
+  日本語日本語日本語日…
+  
+  abc
+  👨‍👩‍👧 family
+  éé
+  xyz
+↑↓ move · enter choose…
+--- 24x20
+A question that is lon~
+> 01234567890123456789~
+  two lines here
+  tab    end
+  日本語日本語日本語日~
+  
+  abc
+  👨‍👩‍👧 family
+  éé
+  xyz
+up/down move, enter ch~
+--- 60x12
+Which? two lines here, xyz
+no items
+--- 60x12
+Which?
+↑↓ move · enter choose · esc cancel
+--- 60x12
+Which? (none)

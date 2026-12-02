@@ -1,0 +1,4 @@
+import tty
+fn ask() -> str ! err
+    tty::read_key()
+ask()

@@ -205,6 +205,7 @@ Every milestone checks this table.
 | M13 records, unions | record fields as children; variant name as `value` |
 | M14 commands, OS layer | child-process output → Debug Console; `--dry-run` as a launch option |
 | ~~S26 imports~~ (I3) | **done**: one `Source` per frame, breakpoints per file, stop on entry in the main file, module globals in hover (`json::limit`). Still open: `loadedSources` |
+| ~~S35 libraries, `env`, `tty`~~ (L1) | **done**: libraries are debugged like imported files; `env::get` is the environment of `valo-dap`; no terminal (`tty::input()` is false). Still open: a terminal → D6 |
 | S25 test files | "Debug test" code lens above `test '…':` (from valo-lsp, launches valo-dap) |
 | effect handler (`--record` / `--replay`) | D7 reverse debugging |
 

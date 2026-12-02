@@ -1,0 +1,12 @@
+# Names imported one by one; the module's own name is its type.
+import term as t
+from term import red, style, term as terminal
+
+fn v(s: str) -> str = s \/ ('\u{1b}', '^')
+fn show(x: t, s: str) -> str = v(x->red(s))
+
+print(v(red('a') + style('bold')->paint('b')))
+print(show(t(color=1), 'c'))
+print(show(terminal(color=0), 'd'))
+let b: t::brush = t(color=1)->style('dim')
+print(v(b->paint('e')))

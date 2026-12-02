@@ -24,7 +24,7 @@ appear, and collected in [chapter 1](01-rust-primer.md).
 | 7  | [The virtual machine](07-virtual-machine.md) | fetch–decode–execute, values, arithmetic semantics, the host | `vm/src/vm.rs`, `value.rs`, `host.rs` |
 | 8  | [Errors and diagnostics](08-errors-and-diagnostics.md) | compile errors, runtime errors, stack traces, error codes | `compiler/src/diagnostic.rs`, `vm/src/error.rs` |
 | 9  | [The driver and the CLI](09-driver-and-cli.md) | the `valo` command, flags, exit codes | `compiler/src/main.rs` |
-| 10 | [Testing](10-testing.md) | unit, snapshot, property and golden tests | `compiler/tests/`, `#[cfg(test)]` modules |
+| 10 | [Testing](10-testing.md) | unit, snapshot, property and golden tests, tests with a terminal | `compiler/tests/`, `#[cfg(test)]` modules |
 | 11 | [Roadmap: what comes next](11-roadmap.md) | how M2–M10 extend each part | `.memory/plan-mvp.md` |
 | 12 | [Editor tooling](12-editor-tooling.md) | TextMate highlighting, the Language Server Protocol, VS Code extension | `tooling/lsp/`, `tooling/vscode/` |
 | 13 | [The debugger](13-debugger.md) | how VS Code debuggers work, the Debug Adapter Protocol, what a VM needs to be debuggable | `tooling/dap/`, `vm/src/debug.rs`, `tooling/vscode/extension.js` |
@@ -48,6 +48,9 @@ want to change something quickly, use the table below.
 | add a CLI flag | `compiler/src/main.rs` → `enum Command` |
 | add a test program | `compiler/tests/golden/mN/<name>.vl` + `<name>.stdout` |
 | highlight new syntax in VS Code | `tooling/vscode/syntaxes/valo.tmLanguage.json` |
+| add a library, or change one | `libs/NAME.vl`; guide and examples in `libs/README.md` |
+| change where `import name` searches | `compiler/src/modules.rs` → `Libraries` |
+| name another key | `vm/src/tty.rs` → `sequence`, `control` |
 | add an editor feature (hover, …) | `tooling/lsp/src/server.rs` → `capabilities`, `handle_request` |
 | add a debugger feature (stepping, …) | `tooling/dap/src/session.rs` → `capabilities`, `Session::handle_request`; plan in `tooling/dap/README.md` |
 
@@ -71,6 +74,8 @@ want to change something quickly, use the table below.
 
 - [`lang/`](lang/README.md) — the language itself: a [syntax guide](lang/syntax.md)
   with runnable examples and the [formal grammar](lang/grammar.md).
+- [`libs/README.md`](../libs/README.md) — the extension libraries: colours, boxes and
+  tables, prompts.
 - `.memory/plan-mvp.md` — the implementation plan (milestones M0–M10, design
   decisions D1–D29, error-code catalogue). Written for AI agents: dense.
 - `.memory/syntax.md` — every syntax decision made so far.

@@ -1,0 +1,35 @@
+error[E0404]: parameter f of tty::raw: expected () -> T ! err, got () -> int
+   ╭─[ raw_wrong.vl:5:10 ]
+   │
+ 5 │ tty::raw(number)
+   │          ───┬──  
+   │             ╰──── this is () -> int
+───╯
+error[E0404]: parameter f of tty::raw: expected () -> T ! err, got int -> int ! err
+   ╭─[ raw_wrong.vl:6:10 ]
+   │
+ 6 │ tty::raw(one)
+   │          ─┬─  
+   │           ╰─── this is int -> int ! err
+───╯
+error[E0401]: parameter f of tty::raw: expected () -> T ! err, got str ('f')
+   ╭─[ raw_wrong.vl:7:10 ]
+   │
+ 7 │ tty::raw('f')
+   │          ─┬─  
+   │           ╰─── this is str
+───╯
+error[E0401]: parameter s of tty::width: expected str, got int (3)
+   ╭─[ raw_wrong.vl:8:12 ]
+   │
+ 8 │ tty::width(3)
+   │            ┬  
+   │            ╰── this is int
+───╯
+error[E0205]: `tty::read_key` takes 0 arguments but 1 was given
+   ╭─[ raw_wrong.vl:9:1 ]
+   │
+ 9 │ tty::read_key(1)
+   │ ────────┬───────  
+   │         ╰───────── called with 1 argument
+───╯

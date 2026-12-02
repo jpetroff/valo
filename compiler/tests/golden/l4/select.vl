@@ -1,0 +1,20 @@
+# Without a terminal: numbers are read.
+import prompt
+
+def host as
+    name: str
+    port: int = 22
+
+let hosts = [host(name='nas'), host(name='pi\nzero', port=2222), host(name='mac')]
+let ask = () => prompt::select('Host?', hosts, show=h => h.name, height=1, start=2)
+
+print(ask())                # 2
+print(ask())                # spaces around it
+print(ask())                # an empty line
+print(ask())                # spaces only
+print(ask())                # wrong ones, then 1
+print(prompt::select('Host?', [1.5, 2.5], show=str))
+print(prompt::select('Or none?', [none, 'x']))
+print(prompt::select('No items?', []))
+print(ask())                # the end of the input
+print(ask())

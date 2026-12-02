@@ -1,0 +1,4 @@
+# The default is dim.
+import term
+
+print([term::ask('Name?', default='nas')] + [term::ask('Name?', default='nas')])

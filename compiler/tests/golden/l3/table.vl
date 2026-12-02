@@ -1,0 +1,14 @@
+import layout
+
+let rows = [['nas', '91%', 'raid'], ['printer', '3%', 'a']]
+print(layout::table(rows))
+print(layout::table(rows, head=['host', 'used', 'note']))
+print('align')
+print(layout::table(rows, head=['host', 'used', 'note'], align=['<', '>', '^']))
+print(layout::table(rows, align=['>']))
+print('rows of different lengths')
+print(layout::table([['a'], ['b', 'c', 'd'], []], head=['one', 'two']))
+print('other values')
+print(layout::table([[1, 2.5, true], [none, [1, 'x'], ok(3)]]))
+print('lines')
+print(layout::table([['a\nbb', 'c'], ['', 'one\n\nthree']]))

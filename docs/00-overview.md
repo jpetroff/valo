@@ -153,7 +153,7 @@ valo/
 │   │   ├── codegen.rs      compile()                              (ch. 6)
 │   │   ├── diagnostic.rs   Diagnostic, render, render_runtime     (ch. 8)
 │   │   └── snapshots/      expected outputs of snapshot tests     (ch. 10)
-│   └── tests/              golden.rs + golden/ programs, cli.rs   (ch. 10)
+│   └── tests/              golden.rs + golden/ programs, cli.rs, … (ch. 10)
 ├── vm/                     crate valo-vm (library valo_vm + binary `valo-vm`)
 │   └── src/
 │       ├── lib.rs
@@ -164,9 +164,12 @@ valo/
 │       ├── vm.rs           Vm, int_arith                          (ch. 7)
 │       ├── signature.rs    fn_fits, TypeEnv                       (ch. 7)
 │       ├── host.rs         Host, StdHost, TestHost                (ch. 7)
+│       ├── tty.rs          keys, raw mode, width of a text        (ch. 7)
 │       ├── error.rs        RuntimeError, ErrorKind                (ch. 8)
 │       ├── builtins.rs     native functions (`print`, `int`, `float`)
 │       └── bin/valo-vm.rs  standalone runner (placeholder)
+├── libs/                   extension libraries in valo: term, layout, prompt; README.md is their guide
+├── examples/               programs to try
 ├── docs/                   this textbook
 ├── .memory/                plan-mvp.md, syntax.md (design documents)
 └── notes/                  feasibility report

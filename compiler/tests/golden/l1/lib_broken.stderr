@@ -1,0 +1,27 @@
+error[E0101]: expected an expression, found end of line
+   ╭─[ libs/broken.vl:1:9 ]
+   │
+ 1 │ let x =
+   │         ┬  
+   │         ╰── expected an expression here
+───╯
+error[E0501]: there is no standard module or library `missing`
+   ╭─[ lib_broken.vl:2:8 ]
+   │
+ 2 │ import missing
+   │        ───┬───  
+   │           ╰───── not found
+   │ 
+   │ Help 1: the standard modules are: io, fs, json, env, tty
+   │ 
+   │ Help 2: looked for missing.vl in `libs` next to the main file and in the folders above
+───╯
+error[E0501]: there is no standard module or library `str`
+   ╭─[ lib_broken.vl:3:8 ]
+   │
+ 3 │ import str
+   │        ─┬─  
+   │         ╰─── not found
+   │ 
+   │ Help: `str` is a built-in type: `str::` needs no import
+───╯

@@ -21,6 +21,7 @@
 //! | [`debug`]       | debugger hook (`DebugHook`), paused-VM view, line table          | 13-debugger |
 //! | [`format`](mod@format) | format specs `'{x:>8}'` (S34)                                | 07-virtual-machine |
 //! | [`text`]        | the built-ins behind the text operators (S34)                    | 07-virtual-machine |
+//! | [`tty`]         | keys, raw mode, the width of a text (S35)                        | 07-virtual-machine |
 //! | [`json`]        | JSON text to values and back (serde_json)                        | 07-virtual-machine |
 //! | `bin/valo-vm.rs`| standalone bytecode runner (placeholder until M11)               | 09-driver-and-cli |
 //!
@@ -48,6 +49,7 @@ pub mod opcode;
 pub mod signature;
 pub mod suggest;
 pub mod text;
+pub mod tty;
 pub mod value;
 pub mod vm;
 

@@ -1,0 +1,3 @@
+import layout
+
+print(layout::columns([['a', 'b', 'c']], [3]))

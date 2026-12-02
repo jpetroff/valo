@@ -1,0 +1,54 @@
+Host?
+  1) nas
+  2) pi zero
+  3) mac
+Number (empty: none): ok(host(name='pi\nzero', port=2222))
+Host?
+  1) nas
+  2) pi zero
+  3) mac
+Number (empty: none): ok(host(name='mac', port=22))
+Host?
+  1) nas
+  2) pi zero
+  3) mac
+Number (empty: none): ok(none)
+Host?
+  1) nas
+  2) pi zero
+  3) mac
+Number (empty: none): ok(none)
+Host?
+  1) nas
+  2) pi zero
+  3) mac
+Number (empty: none): A number from 1 to 3.
+Number (empty: none): A number from 1 to 3.
+Number (empty: none): A number from 1 to 3.
+Number (empty: none): A number from 1 to 3.
+Number (empty: none): A number from 1 to 3.
+Number (empty: none): A number from 1 to 3.
+Number (empty: none): A number from 1 to 3.
+Number (empty: none): A number from 1 to 3.
+Number (empty: none): ok(host(name='nas', port=22))
+Host?
+  1) 1.5
+  2) 2.5
+Number (empty: none): ok(2.5)
+Or none?
+  1) none
+  2) x
+Number (empty: none): ok(none)
+ok(none)
+Host?
+  1) nas
+  2) pi zero
+  3) mac
+Number (empty: none): 
+err('input ended')
+Host?
+  1) nas
+  2) pi zero
+  3) mac
+Number (empty: none): 
+err('input ended')

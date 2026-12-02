@@ -1,0 +1,11 @@
+error[R0501]: `tty::read_key` reads keys only inside of `tty::raw`
+   ╭─[ not_raw.vl:3:5 ]
+   │
+ 3 │     tty::read_key()
+   │     ───────┬───────  
+   │            ╰───────── input/output failed
+───╯
+  help: call it in a function `f`, and write `tty::raw(f)`
+stack trace (most recent call first):
+  0: ask    at not_raw.vl:3:5
+  1: <main> at not_raw.vl:4:1

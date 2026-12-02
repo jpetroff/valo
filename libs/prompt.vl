@@ -1,0 +1,282 @@
+# Choosing from a list with the keys: `import prompt`. Guide: `libs/README.md`.
+import ./layout
+import ./term
+import env
+import io
+import tty
+
+## Asks for one of `items`: `none` if nothing was chosen (Esc, or no items), an err
+## after Ctrl+C or at the end of the input. `show` is the text of an item, `start` the
+## index of the first one the cursor is on.
+pub fn select[T](
+    question: str,
+    items: list[T],
+    show: T -> str = x => str(x),
+    height: int = 10,
+    start: int = 0,
+) -> T | none ! err
+    match chosen(new(question, map(items, show), height=height, start=start))?:
+        none ~> ok(none)
+        indices ~> ok(items[indices[0]])
+
+## Asks for any of `items`, in their order; otherwise as `select`. `marked` are the
+## indices of those that are marked at first.
+pub fn multiselect[T](
+    question: str,
+    items: list[T],
+    show: T -> str = x => str(x),
+    height: int = 10,
+    start: int = 0,
+    marked: list[int] = [],
+) -> list[T] | none ! err
+    let s = new(question, map(items, show), multi=true, height=height, start=start, marked=marked)
+    match chosen(s)?:
+        none ~> ok(none)
+        indices ~> ok([items[i] for i in indices])
+
+
+# ---- without a terminal: what happens at a key, and what is shown ----
+
+## A prompt at one moment; made by `new`.
+pub def state as
+    question: str
+    ## The texts of the items.
+    labels: list[str]
+    ## Whether several can be chosen.
+    multi: bool = false
+    ## The index of the item the cursor is on.
+    cursor: int = 0
+    ## Whether each item is marked.
+    marked: list[bool] = map(labels, _ => false)
+    ## How many items are shown at most.
+    height: int = 10
+    ## How many are shown, and the first one.
+    page: int = height
+    top: int = 0
+    ## `''` while it is open, then `chosen`, `cancelled`, `interrupted` or `input ended`.
+    done: str = ''
+
+## A prompt before the first key. A `start` outside of the items is the nearest one;
+## `marked` indices outside are ignored.
+pub fn new(
+    question: str,
+    labels: list[str],
+    multi: bool = false,
+    height: int = 10,
+    start: int = 0,
+    marked: list[int] = [],
+) -> state
+    let given = {i: true for i in marked}
+    placed(state(
+        question=question,
+        labels=labels,
+        multi=multi,
+        cursor=start,
+        marked=[i in given for i in range(len(labels))],
+        height=larger(height, 1),
+    ))
+
+## The prompt after a key, named as by `tty::read_key`. Other keys do nothing.
+pub fn step(s: state, key: str) -> state
+    fn to(i: int) -> state = placed(state(**s, cursor=i))
+    match key:
+        _ if s.done != '' ~> s
+        k if k in ['up', 'k'] ~> to(s.cursor - 1)
+        k if k in ['down', 'j'] ~> to(s.cursor + 1)
+        'pgup' ~> to(s.cursor - s.page)
+        'pgdn' ~> to(s.cursor + s.page)
+        'home' ~> to(0)
+        'end' ~> to(len(s.labels) - 1)
+        'enter' ~> state(**s, done='chosen')
+        'esc' ~> state(**s, done='cancelled')
+        'ctrl-c' ~> state(**s, done='interrupted')
+        'space' if s.multi ~>
+            let toggled = i => if i == s.cursor then not s.marked[i] else s.marked[i]
+            state(**s, marked=map(range(len(s.marked)), toggled))
+        'a' if s.multi ~>
+            let all = false in s.marked
+            state(**s, marked=map(s.marked, _ => all))
+        _ ~> s
+
+## The prompt for the size of a terminal. `view` does that itself; `step` uses it for
+## Page Up and Page Down, and to keep the scroll position.
+pub fn fit(s: state, t: term) -> state =
+    placed(state(**s, page=larger(smaller(s.height, t.height - 3), 1)))
+
+## The lines of the prompt, all narrower than the terminal and not more than its rows.
+## One line if the prompt is done: the question and the answer.
+pub fn view(s: state, t: term) -> list[str]
+    let s = fit(s, t)
+    let question = t->bold(clean(s.question, t))
+    let lines = if s.done != '': [words([question, outcome(s, t)])]
+    elif t.height < 2: rows(s, t)
+    else: [heading(question, s.top, t)] + rows(s, t)
+    let lines = if s.done != '' or t.height < 3 then lines else lines + [hint(s, t)]
+    map(lines, l => cut(l, t.width - 1, t))
+
+# With the cursor on an item and that in the window, and no empty rows below the items.
+fn placed(s: state) -> state
+    let n = len(s.labels)
+    let cursor = clamp(s.cursor, 0, n - 1)
+    let top = clamp(clamp(s.top, cursor - s.page + 1, cursor), 0, n - s.page)
+    state(**s, cursor=cursor, top=top)
+
+fn rows(s: state, t: term) -> list[str]
+    let mark = if t.unicode then '❯' else '>'
+    let on = if t.unicode then '◉' else '[x]'
+    let off = if t.unicode then '◯' else '[ ]'
+    fn row(i: int) -> str
+        let here = i == s.cursor
+        let box = if s.multi then (if s.marked[i] then on else off) + ' ' else ''
+        let text = box + clean(s.labels[i], t)
+        if here then t->cyan('{mark} {text}') else '  {text}'
+    [row(i) for i in range(s.top, s.top + s.page) if i < len(s.labels)]
+
+# The question, with the number of items above the window if there is room for it.
+fn heading(question: str, above: int, t: term) -> str
+    let more = '  {if t.unicode then '↑' else '^'} {above} more'
+    let room = t.width - 1 - len(more)
+    if above == 0 or (room < 8 and room < tty::width(question)): question
+    else: cut(question, room, t) + t->dim(more)
+
+# The number of items below the window, and the keys.
+fn hint(s: state, t: term) -> str
+    let below = len(s.labels) - s.top - s.page
+    let more = if below < 1 then [] else ['{if t.unicode then '↓' else 'v'} {below} more']
+    let move = if t.unicode then '↑↓ move' else 'up/down move'
+    let keys = if s.multi then ['space mark', 'a all', 'enter accept'] else ['enter choose']
+    t->dim((more + [move] + keys + ['esc cancel'])->join(if t.unicode then ' · ' else ', '))
+
+fn outcome(s: state, t: term) -> str
+    let texts = [clean(s.labels[i], t) for i in picked(s)]
+    if s.done != 'chosen': t->dim('({s.done})')
+    elif len(texts) == 0: t->dim('(none)')
+    else: t->cyan(texts->join(', '))
+
+# The indices of the chosen items.
+fn picked(s: state) -> list[int]
+    if s.multi: [i for i in range(len(s.labels)) if s.marked[i]]
+    elif len(s.labels) == 0: []
+    else: [s.cursor]
+
+fn words(texts: list[str]) -> str = filter(texts, x => x != '')->join(' ')
+
+fn cut(line: str, n: int, t: term) -> str =
+    layout::cut(line, n, mark=if t.unicode then '…' else '~')
+
+let esc = '\u{1b}'
+
+# A text as one line, without what would move the cursor: only styles stay of the escape
+# sequences, and they only if the terminal has colours. They end with the text.
+fn clean(s: str, t: term) -> str
+    let shown = p => not p->starts_with(esc) or t.color > 0 and p \? re'^\x1b\[[\d;:]*m$'
+    let line = filter(term::pieces(s \/ (re'\r?\n', ' ')), shown)->join('')
+    line \- re'[\x00-\x08\x0b-\x1a\x1c-\x1f\x7f-\x{9f}]' + term::close_codes(line)
+
+
+# ---- in a terminal ----
+
+# The indices of the chosen items, or none.
+fn chosen(s: state) -> list[int] | none ! err
+    let t = term::detect()
+    let moves = or_else(env::get('TERM'), '') not in ['', 'dumb']
+    if len(s.labels) == 0: ok(none)
+    elif t.interactive and moves: tty::raw(() => run(s))
+    else: listed(s, t)
+
+# The only function that draws and reads keys. The cursor stands at the start of the last
+# line of the frame, where it stays when a terminal wraps lines anew.
+fn run(s: state) -> list[int] | none ! err
+    @tail
+    fn go(s: state, before: list[str]) -> list[int] | none ! err
+        let key = tty::read_key()
+        let t = term::detect()
+        let s = if is_err(key) then state(**s, done='input ended') else step(s, unwrap(key))
+        let s = fit(s, t)
+        let lines = view(s, t)
+        let frame = upwards(before, t.width) + drawn(lines)
+        if s.done == '':
+            print(frame + '\r', end='')
+            go(s, lines)
+        else:
+            print(frame + '\n{esc}[?25h', end='')
+            if is_err(key): key
+            elif s.done == 'interrupted': err('interrupted')
+            elif s.done == 'cancelled': ok(none)
+            else: ok(picked(s))
+    let t = term::detect()
+    let lines = view(s, t)
+    # A row of spaces ends at the end of this line, or, if something stands in it, on the
+    # next one: that is then the first line of the frame.
+    print('{esc}[?25l' + ' ' * t.width + '\r' + drawn(lines) + '\r', end='')
+    go(fit(s, t), lines)
+
+# A frame, from its first line.
+fn drawn(lines: list[str]) -> str = [esc + '[2K' + l for l in lines]->join('\n') + esc + '[J'
+
+# From the last line of a frame to the first, if the terminal has `width` columns now.
+fn upwards(lines: list[str], width: int) -> str
+    let n = reduce(lines[:len(lines) - 1], 0, (a, l) => a + wrapped(l, width))
+    if n == 0 then '' else '{esc}[{n}A'
+
+# How many rows a line takes.
+fn wrapped(line: str, width: int) -> int
+    let w = tty::width(line)
+    let chars = term::strip(line) \ 1
+    @tail
+    @acc(n = 1, col = 0)
+    fn filling(i: int) -> int
+        let next = if i < len(chars) then col + tty::width(chars[i]) else 0
+        if i == len(chars): n
+        elif next <= width: filling(i + 1, col=next)
+        else: filling(i + 1, n=n + 1, col=next - col)
+    let known = reduce(chars, 0, (a, c) => a + tty::width(c)) == w
+    if w <= width: 1
+    elif known: filling(0)
+    # With an emoji made of several characters.
+    else: (w + width - 1) // width
+
+
+# ---- without keys ----
+
+fn listed(s: state, t: term) -> list[int] | none ! err
+    let what = if not s.multi: 'Number (empty: none): '
+    elif true in s.marked: 'Numbers, as 1,3 (empty: the marked ones): '
+    else: 'Numbers, as 1,3 (empty: none): '
+    fn row(i: int) -> ()
+        let box = if not s.multi then '' else if s.marked[i] then '[x] ' else '[ ] '
+        print('  {i + 1}) {box}{clean(s.labels[i], t)}')
+    @tail
+    fn ask() -> list[int] | none ! err
+        print(what, end='')
+        match io::read_line():
+            none ~>
+                print('')
+                err('input ended')
+            line ~>
+                match numbers(s, line):
+                    err(problem) ~>
+                        print(problem)
+                        ask()
+                    answer ~> answer
+    print(t->bold(clean(s.question, t)))
+    each(range(len(s.labels)), row)
+    ask()
+
+# The indices that a line asks for; an err says what it should have been.
+fn numbers(s: state, line: str) -> list[int] | none ! err
+    let n = len(s.labels)
+    let given = map(line \?? re'[^,\s]+', int::parse)
+    let among = [i in given for i in range(1, n + 1)]
+    fn known(x: int | none) -> bool = x != none and 1 <= x <= n
+    let valid = len(given) > 0 and len(filter(given, known)) == len(given)
+    if line->trim() == '': ok(if s.multi then picked(s) else none)
+    elif s.multi and valid: ok(picked(state(**s, marked=among)))
+    elif valid and len(given) == 1: ok([given[0] - 1])
+    else: err(if s.multi then 'Numbers from 1 to {n}, as 1,3.' else 'A number from 1 to {n}.')
+
+fn clamp(x: int, low: int, high: int) -> int = larger(smaller(x, high), low)
+
+fn larger(a: int, b: int) -> int = if a > b then a else b
+
+fn smaller(a: int, b: int) -> int = if a < b then a else b

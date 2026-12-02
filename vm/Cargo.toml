@@ -25,6 +25,10 @@ serde.workspace = true
 # `float_roundtrip`: a float that is written reads back as the same float.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror.workspace = true
+unicode-width.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
 
 # Libraries used only by tests (`cargo test`).
 [dev-dependencies]

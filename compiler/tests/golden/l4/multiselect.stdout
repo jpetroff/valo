@@ -1,0 +1,71 @@
+Disks?
+  1) [x] a
+  2) [ ] b
+  3) [x] c
+  4) [ ] d
+Numbers, as 1,3 (empty: the marked ones): ok(['a', 'c'])
+Disks?
+  1) [x] a
+  2) [ ] b
+  3) [x] c
+  4) [ ] d
+Numbers, as 1,3 (empty: the marked ones): ok(['b', 'd'])
+Disks?
+  1) [x] a
+  2) [ ] b
+  3) [x] c
+  4) [ ] d
+Numbers, as 1,3 (empty: the marked ones): ok(['a', 'c'])
+Disks?
+  1) [x] a
+  2) [ ] b
+  3) [x] c
+  4) [ ] d
+Numbers, as 1,3 (empty: the marked ones): ok(['b'])
+Disks?
+  1) [x] a
+  2) [ ] b
+  3) [x] c
+  4) [ ] d
+Numbers, as 1,3 (empty: the marked ones): ok(['a', 'c'])
+Disks?
+  1) [x] a
+  2) [ ] b
+  3) [x] c
+  4) [ ] d
+Numbers, as 1,3 (empty: the marked ones): ok(['a', 'c'])
+Disks?
+  1) [x] a
+  2) [ ] b
+  3) [x] c
+  4) [ ] d
+Numbers, as 1,3 (empty: the marked ones): Numbers from 1 to 4, as 1,3.
+Numbers, as 1,3 (empty: the marked ones): Numbers from 1 to 4, as 1,3.
+Numbers, as 1,3 (empty: the marked ones): Numbers from 1 to 4, as 1,3.
+Numbers, as 1,3 (empty: the marked ones): Numbers from 1 to 4, as 1,3.
+Numbers, as 1,3 (empty: the marked ones): ok(['d'])
+Disks?
+  1) [x] a
+  2) [ ] b
+  3) [x] c
+  4) [ ] d
+Numbers, as 1,3 (empty: the marked ones): ok(['a', 'b', 'c', 'd'])
+Disks?
+  1) [x] a
+  2) [ ] b
+  3) [x] c
+  4) [ ] d
+Numbers, as 1,3 (empty: the marked ones): ok(['a', 'b'])
+None marked?
+  1) [ ] a
+  2) [ ] b
+  3) [ ] c
+  4) [ ] d
+Numbers, as 1,3 (empty: none): ok([])
+ok(none)
+Disks?
+  1) [x] a
+  2) [ ] b
+  3) [x] c
+  4) [ ] d
+Numbers, as 1,3 (empty: the marked ones): ok(['c'])

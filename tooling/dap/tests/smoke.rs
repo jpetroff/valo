@@ -978,6 +978,27 @@ fn imported_modules_can_be_debugged() {
     c.disconnect();
 }
 
+/// `import name` finds `libs/name.vl` next to the program (S35); there is no
+/// terminal, but the environment.
+#[test]
+fn libraries_and_no_terminal() {
+    std::fs::create_dir_all(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("libs")).unwrap();
+    program("libs/dap_library.vl", "pub let x = 3\n");
+    let main = program(
+        "dap_uses_library.vl",
+        "import dap_library\nimport env\nimport tty\nprint(dap_library::x)\n\
+         print(env::get('CARGO_PKG_NAME'))\nprint(tty::input())\n\
+         print(is_err(tty::raw(() => tty::read_key())))\n",
+    );
+    let mut c = Client::start();
+    let launch = c.launch(&main);
+    assert_eq!(launch["success"], true, "{launch:#}");
+    c.request("configurationDone", json!({}));
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    assert_eq!(c.output("stdout"), "3\nvalo-dap\nfalse\ntrue\n");
+    c.disconnect();
+}
+
 /// Stepping into an overloaded call lands in the member; the dispatcher is
 /// not a place to stop (O1).
 #[test]

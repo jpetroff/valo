@@ -1,0 +1,7 @@
+import layout
+
+fn show(b: str) -> () =
+    print(layout::table([['a', 'b'], ['ccc', 'd']], head=['x', 'yy'], border=b) \/ (' ', '.'))
+
+print(layout::table([['a']]))
+each(['round', 'square', 'double', 'heavy', 'ascii', 'none'], show)

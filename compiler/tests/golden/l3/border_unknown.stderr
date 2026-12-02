@@ -1,0 +1,11 @@
+error[R0401]: borders['rund']: missing key 'rund'
+    ╭─[ <libs>/layout.vl:16:13 ]
+    │
+ 16 │     let b = borders[border]
+    │             ───────┬───────  
+    │                    ╰───────── no such key
+────╯
+  help: did you mean 'round'?
+stack trace (most recent call first):
+  0: layout::box at <libs>/layout.vl:16:13
+  1: <main>      at border_unknown.vl:3:7

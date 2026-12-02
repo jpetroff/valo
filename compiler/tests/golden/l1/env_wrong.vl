@@ -1,0 +1,3 @@
+import env
+let name: any = 3
+env::get(name)

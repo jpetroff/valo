@@ -1,0 +1,9 @@
+# Literal and declared types are checked when compiling.
+import tty
+fn number() -> int = 3
+fn one(x: int) -> int ! err = ok(x)
+tty::raw(number)
+tty::raw(one)
+tty::raw('f')
+tty::width(3)
+tty::read_key(1)
