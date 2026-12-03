@@ -308,6 +308,11 @@ pub struct Resolved {
     /// The parameters among them without an annotation, for the language
     /// server.
     pub inherited: HashMap<BindingId, Type>,
+    /// Calls of a built-in that call a special method of their first
+    /// argument, whose type is known (S36: `len(t)` calls `tree->len`), for
+    /// the language server: the span of the callee (for `x in v`, the text
+    /// between `x` and `v`) → the method.
+    pub hooks: HashMap<Span, GlobalId>,
 }
 
 /// The types of a lambda (S32), besides its own annotations.
@@ -2275,6 +2280,41 @@ impl Resolver {
         })
     }
 
+    /// The special method (S36) that a call of the built-in `native` calls on
+    /// its first argument, when the type of that argument is known: the
+    /// method of the built-in's own name, else `iter` where the built-in
+    /// falls back to it (a record; a class uses the value it wraps first).
+    fn hook_called(&self, native: &str, args: &[Arg]) -> Option<GlobalId> {
+        let (own, fallback) = match native {
+            "len" | "head" | "last" => (native, true),
+            "list->contains" => ("contains", true),
+            "str" | "int" | "float" | "get" => (native, false),
+            "map" | "filter" | "reduce" | "flat_map" | "each" | "sort" | "min" | "max" => {
+                ("iter", false)
+            }
+            _ => return None,
+        };
+        let Some(Arg::Positional(x)) = args.first() else {
+            return None;
+        };
+        let t = self.type_of(x)?;
+        // Its own method, not one of what it wraps.
+        let found = |name: &str| match self.method_of(t, name) {
+            Member::Found(g, 0) => {
+                let slot = self.out.globals[g.0 as usize].slot;
+                (!matches!(slot, GlobalSlot::Native(_))).then_some(g)
+            }
+            _ => None,
+        };
+        let record = || match head(t, &self.out.types) {
+            Type::Named(id, _) => {
+                matches!(self.out.types[id.0 as usize].body, TypeBody::Record(_))
+            }
+            _ => false,
+        };
+        found(own).or_else(|| (fallback && record()).then(|| found("iter")).flatten())
+    }
+
     /// Whether `t` has a method `name` made by a `def`, not by a built-in type.
     fn has_own_method(&self, t: &Type, name: &str) -> bool {
         match self.method_of(t, name) {
@@ -2834,6 +2874,31 @@ impl Resolver {
             (None, None) => {}
         }
         self.args(args, callee.span);
+        // (`x in v` calls the built-in `list->contains` directly.)
+        let native = match callee.kind {
+            ExprKind::Builtin(id) => Some(id as usize),
+            _ => sig.and_then(|i| self.out.sigs[i].native).map(usize::from),
+        };
+        if let Some(n) = native {
+            let name = NATIVES[n].name;
+            if let Some(g) = self.hook_called(name, args) {
+                let span = match (&callee.kind, args) {
+                    // `item in coll` is `contains(coll, item)`: what lies
+                    // between them is the `in` (or `not in`).
+                    (ExprKind::Builtin(_), [Arg::Positional(coll), Arg::Positional(item)])
+                        if name == "list->contains" =>
+                    {
+                        Some(Span::new(item.span.end as usize, coll.span.start as usize))
+                    }
+                    // A comprehension: no name to show it at.
+                    (ExprKind::Builtin(_), _) => None,
+                    _ => Some(callee.span),
+                };
+                if let Some(span) = span {
+                    self.out.hooks.insert(span, g);
+                }
+            }
+        }
         let own = match self.out.names.get(&callee.id) {
             Some(&res) => self.own_call(e, sig_key(res), args),
             None => None,

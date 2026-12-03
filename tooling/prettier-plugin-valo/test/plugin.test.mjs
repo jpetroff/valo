@@ -69,3 +69,28 @@ test('formats with 4 spaces or tabs, and back', async () => {
   assert.equal(await prettier.check(tabs, { filepath: 'demo.vl', plugins: [plugin], useTabs: true }), true);
   await assert.rejects(format(src, { tabWidth: 8 }), /not with tabWidth 8/);
 });
+
+test('special-method and generic def headers stay as they are (S36)', async () => {
+  const src = [
+    'def tree<T> as',
+    '  value: T',
+    '  kids: list<tree<T>> = []',
+    '  fn [](i: int) -> tree<T>',
+    '    self.kids[i]',
+    '  fn -() -> tree<T> = self',
+    '',
+    'def pair<A, B> as (A, B)',
+    '',
+    'def box<T> as',
+    '  v: T',
+    '  fn [](i: int) -> T = self.v',
+    '  fn -() -> box<T> = self',
+    '  fn -(o: box<T>) -> box<T> = o',
+    '',
+  ].join('\n');
+  assert.equal(await format(src), src);
+  const four = await format(src, { tabWidth: 4 });
+  assert.match(four, /^ {4}fn \[\]\(i: int\) -> tree<T>$/m);
+  assert.match(four, /^ {4}fn -\(\) -> box<T> = self$/m);
+  assert.equal(await format(four), src);
+});

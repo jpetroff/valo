@@ -351,13 +351,29 @@ type_def     = "def" IDENT [ type_params ] "as" type                            
              | "def" IDENT [ type_params ] "as" type NEWLINE INDENT method { method } DEDENT   (* class *)
              | "def" IDENT [ type_params ] "as" NEWLINE INDENT member { member } DEDENT ;      (* record *)
 member       = field | method ;
-method       = decorators fn_def item_end ;          (* its name may be an operator: see below *)
+method       = decorators method_def item_end ;
+method_def   = "fn" method_name [ type_params ] "(" [ param_list ] ")"
+               "->" type fn_body ;                  (* fn_def with another name *)
+method_name  = IDENT
+             | "+" | "-" | "*" | "/" | "//" | "%" | "**" | "<" | "<="   (* operators, C3 *)
+             | "[" "]" ;                                                (* v[k], S36 *)
 field        = IDENT ":" type [ "=" expr ] NEWLINE ;
+```
+
+```text
+def tree<T> as
+    value: T
+    kids: list<tree<T>> = []
+    fn [](i: int) -> tree<T> = self.kids[i]
+    fn -() -> tree<T> = self
 ```
 
 The name of a method may also be one of `+ - * / // % ** < <=` (C3); it then has
 exactly one parameter, without a default (E0101). `fn -()` without a parameter is unary
-minus, and `fn [](k)` the method behind `v[k]` (S36). The type variables of a `def`
+minus, and `fn [](k)` the method behind `v[k]` (S36); `[` `]` are two tokens, so `fn [ ](k)`
+is the same. Methods named like a built-in they serve (`len`, `iter`, `contains`, `get`,
+`slice`, `int`, `float`, `head`, `last`, `json`, `str`) must have that built-in's shape
+(E0705, see syntax §19). The type variables of a `def`
 (S36) are also those of its methods, before their own; declaring one twice is E0207. A method gets a hidden first parameter `self`; `pub` (E0101) and `overload` (E0603)
 have no place before it. A `type_def` may stand only at the top level of a file (E0101). A field without
 `: type` is E0410.

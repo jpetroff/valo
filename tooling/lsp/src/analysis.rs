@@ -13,7 +13,7 @@
 //!
 //! | request           | method                      | built on                    |
 //! |-------------------|-----------------------------|-----------------------------|
-//! | hover             | `Analysis::hover`           | `Use`, `Sig::label`, `##` lines |
+//! | hover             | `Analysis::hover`           | `Use`, `Sig::label`, `##` lines, `Resolved::hooks` |
 //! | go to definition  | `Analysis::definition`      | `Use`, `GlobalInfo`, `DefInfo` |
 //! | signature help    | `Analysis::signature_help`  | the tokens before the cursor |
 //! | completion        | `Analysis::completion`      | the same: keyword arguments |
@@ -60,21 +60,47 @@ pub struct Analysis {
 impl Analysis {
     /// What the word at byte `offset` of `text` shows when hovered.
     pub fn hover(&self, text: &str, offset: usize) -> Option<Hover> {
-        let word = word_at(text, offset)?;
-        let (shown, doc) = match self.type_of(text, &word) {
-            Some(id) => {
-                let info = &self.resolved.type_defs[id.0 as usize];
-                (self.sm.slice(info.def).to_string(), self.doc_at(info.span))
+        let word = word_at(text, offset).or_else(|| in_at(text, offset))?;
+        let hook = self.hook(text, &word);
+        let mut value = String::new();
+        // `x in v` is no name: only the method it calls.
+        if word.name != "in" {
+            let (shown, doc) = match self.type_of(text, &word) {
+                Some(id) => {
+                    let info = &self.resolved.type_defs[id.0 as usize];
+                    (self.sm.slice(info.def).to_string(), self.doc_at(info.span))
+                }
+                None => {
+                    let res = self.target(text, &word)?;
+                    (self.describe(res), self.doc(res))
+                }
+            };
+            value = format!("```valo\n{shown}\n```");
+            if !doc.is_empty() {
+                value.push_str("\n\n");
+                value.push_str(&doc);
             }
-            None => {
-                let res = self.target(text, &word)?;
-                (self.describe(res), self.doc(res))
+        }
+        // `len(t)` calls `t->len()` (S36): the built-in, then the method.
+        if let Some(m) = hook {
+            let res = Res::Global(m);
+            let name = &self.resolved.globals[m.0 as usize].name;
+            if !value.is_empty() {
+                value.push_str("\n\n---\n\n");
             }
-        };
-        let mut value = format!("```valo\n{shown}\n```");
-        if !doc.is_empty() {
-            value.push_str("\n\n");
-            value.push_str(&doc);
+            value.push_str(&format!(
+                "`{}` calls the method `{name}` here:\n\n```valo\n{}\n```",
+                word.name,
+                self.describe(res)
+            ));
+            let doc = self.doc(res);
+            if !doc.is_empty() {
+                value.push_str("\n\n");
+                value.push_str(&doc);
+            }
+        }
+        if value.is_empty() {
+            return None;
         }
         let ix = LineIndex::new(text);
         Some(Hover {
@@ -243,6 +269,22 @@ impl Analysis {
                 found.map(|(_, id)| *id)
             }
         }
+    }
+
+    /// The special method (S36) that the built-in call at `word` calls on a
+    /// value of a known type: `len` of `len(t)`, or `in` of `x in t`. Only
+    /// in the analysed text; the analysis knows no types of other values.
+    fn hook(&self, text: &str, word: &Word) -> Option<GlobalId> {
+        if text != self.sm.main().text {
+            return None;
+        }
+        let hooks = &self.resolved.hooks;
+        if word.name != "in" {
+            return hooks.get(&word.span).copied();
+        }
+        // `x in v` is recorded by the text between `x` and `v`.
+        let around = |s: &&Span| s.start <= word.span.start && word.span.end <= s.end;
+        hooks.iter().find(|(s, _)| around(s)).map(|(_, g)| *g)
     }
 
     /// What a word refers to.
@@ -453,6 +495,20 @@ fn word_at(text: &str, offset: usize) -> Option<Word> {
                 .position(|t| touches(t) && t.kind == TokenKind::ColonColon)
         })?;
     word_of(&tokens, i)
+}
+
+/// The keyword `in` at byte `offset` of `text` (of `x in v`, `x not in v`,
+/// or a comprehension's `for x in xs`, which has no method to show).
+fn in_at(text: &str, offset: usize) -> Option<Word> {
+    let offset = offset as u32;
+    let tokens = lex(text).tokens;
+    let t = tokens.iter().find(|t| {
+        t.kind == TokenKind::Kw(Keyword::In) && t.span.start <= offset && offset <= t.span.end
+    })?;
+    Some(Word {
+        name: "in".to_string(),
+        span: t.span,
+    })
 }
 
 /// The names of the fns around byte `offset` of `text`: the lines above that

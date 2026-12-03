@@ -1401,6 +1401,9 @@ An unknown name before `::` is E0507, an unknown name after it E0503.
 | `sort(xs, key=none)`            | the elements in ascending order of `<` or of `key(x)`; equal ones keep their order |
 | `min(xs, key=none)`, `max(xs, key=none)` | the first least / greatest element, or `none`    |
 
+Given a record or class, `str int float len get head last`, the list functions and `in`
+call its [special methods](#special-methods-and-operators) (`len(t)` calls `t->len()`).
+
 The built-in types also have **methods** ([§19](#19-types-def)), called with `->`.
 Like all methods, they are not values: write `x => x->trim()`.
 

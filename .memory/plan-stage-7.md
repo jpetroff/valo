@@ -116,7 +116,14 @@ pub def tree<T> as
 - Module fns: `tree::leaf(v)`, `tree::unfold(seed, f: S -> (T, list<S>))`, `tree::from_edges(root, edges: list<(T, T)>) -> tree<T> ! err` (err on cycle, second parent, unreachable node).
 - Speed bar: `dfs`/`bfs`/`len` on a 10 000-node tree and a 5 000-deep chain < 0.5 s in release, no R0301/stack error. Valo first (`@acc` work-lists, `@tail`); a Rust helper only if valo cannot meet it, reported as a deviation.
 
-### X5 Docs and tooling
+### X5 Docs and tooling — done 2026-12-03
+Notes from the implementation:
+- VS Code grammar: `fn [](k)` is a method name now (`method-header` and `fn-declaration` regexes, `\[\](?=\s*\()`); `fn -()` and generic `def name<T, U> as` (`type-parameters` after the def name) were already highlighted, checked with vscode-textmate. `samples/showcase.vl` gained `import tree`, a generic `def stack<T>` with `fn []`, `fn -()`, `fn -(other)`, `len iter contains json`, `def pair<A, B> as (A, B)` and uses of `tree`/`tree::leaf` (the added lines run as a program).
+- Prettier: `valo fmt` already printed the headers unchanged; a test in `test/plugin.test.mjs` pins `fn [](i: int) -> tree<T>`, `fn -() -> box<T>`, `def tree<T> as`, `def pair<A, B> as (A, B)` at 2 and 4 spaces.
+- LSP hover: the resolver records `Resolved::hooks` (callee span → method global) in `Resolver::call` via `hook_called` when the first argument's type is known at compile time: `len str int float get head last`, `x in v` (desugared `list->contains`, keyed by the text between `x` and `v`, so nested `in`s and comprehensions never overlap; other desugared built-in calls, i.e. comprehensions, are not recorded), and `map filter reduce flat_map each sort min max` → `iter`. `len head last in` fall back to `iter` only for records (a class uses its wrapped value first, as the VM does). Hover shows the built-in, then "`len` calls the method `tree->len` here:" with the method's signature and `##` doc; on the keyword `in` (`in_at`) only the method; a comprehension's `for x in` shows nothing. Test `hover_on_special_method_calls` (smoke.rs). Limit: only types the resolver knows (annotated lets/params, constructor results, method results); not in a text that differs from the analysed one.
+- Docs: `grammar.md` §4.3a has `method_def` / `method_name` (operators, `[` `]`) and an example; `syntax.md` §17 points to the special methods; `docs/12-editor-tooling.md` §12.3 describes the hover; `plan-stage-6.md` limit list marks what S36 resolved; roadmap row X5.
+
+### X5 Docs and tooling (plan)
 - `docs/lang/syntax.md` §19 "Hooks and operators" table → the full protocol; §17 new prelude fns; §20 `json` and a new `tree` part; `docs/lang/grammar.md` (`fn []`, `fn -()`, `def name<T>`); `docs/11-roadmap.md` rows X1–X4; `.memory/plan-stage-6.md` limit list updated.
 - `tooling/vscode/syntaxes/valo.tmLanguage.json` + `samples/showcase.vl`; `tooling/prettier-plugin-valo` (new method headers); LSP hover on `len(t)` names `tree->len`.
 
