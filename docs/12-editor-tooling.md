@@ -190,6 +190,15 @@ returns what the compiler knows: the parsed modules and
 3. `globals` / `locals` give the definition's span; `Resolved::sig` the
    signature, printed by `Sig::label` from the source text, so types look as
    they were written. `##` lines above a definition are its documentation.
+4. A built-in that calls a special method of its first argument (S36:
+   `len str int float get head last`, the list built-ins through `iter`, and
+   `x in v`) adds that method when the argument's type is known at compile
+   time: `len(t)` shows `fn len(…)`, then "`len` calls the method
+   `tree->len` here". The resolver records these calls in
+   `Resolved::hooks` (callee span → method); `x in v` has no name, so it is
+   recorded by the text between `x` and `v`, and `in_at` finds the keyword.
+   Values whose type is not known (a parameter without annotation, the
+   result of most built-ins) show the built-in alone.
 
 While the user types, the text usually does not parse. The analysis then
 belongs to an older text whose spans no longer fit, so names are looked up by

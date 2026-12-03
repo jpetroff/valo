@@ -1,4 +1,4 @@
 def vec as
     x: int
-    fn str() -> int = self.x
+    fn str() -> any = self.x
 print(vec(x=1))

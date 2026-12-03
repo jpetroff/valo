@@ -1,0 +1,9 @@
+def p as
+    x: int
+    fn len(unit: str) -> int = 1
+    fn iter() -> int = 1
+    fn contains() -> bool = true
+    fn int() -> str = ''
+    fn get(a: int, b: int) -> int = a
+    fn <(other: p) -> int = 1
+    fn str(width: int = 0) -> str = ''

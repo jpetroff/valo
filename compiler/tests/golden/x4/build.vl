@@ -1,0 +1,17 @@
+# Trees from seeds and from edges.
+import json
+import tree
+let doc = json::parse('\{"name": "/", "dirs": [\{"name": "etc", "dirs": []\}, \{"name": "home", "dirs": [\{"name": "me", "dirs": []\}]\}]\}')?
+fn split(d: any) -> (str, list<any>) = (d['name'], d['dirs'])
+let fs = tree::unfold(doc, split)
+print(fs)
+print(tree::unfold(1, n => (n, if n < 8 then [2 * n, 2 * n + 1] else []))->levels())
+let edges = [('a', 'b'), ('b', 'c'), ('a', 'd'), ('b', 'e')]
+print(tree::from_edges('a', edges)?)
+print(tree::from_edges('x', [])?)
+print(tree::from_edges(1, [(1, 2), (3, 2)]))
+print(tree::from_edges(1, [(1, 2), (1, 2)]))
+print(tree::from_edges(1, [(1, 2), (2, 1)]))
+print(tree::from_edges(1, [(1, 2), (3, 4), (4, 3)]))
+print(tree::from_edges(1, [(1, 2), (5, 6)]))
+print(json::encode(tree::from_edges(1, [(1, 2)])?, indent=1))

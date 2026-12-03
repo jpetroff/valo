@@ -1,0 +1,19 @@
+# Paths into a JSON object (S36).
+import json
+let doc = json::new('\{"name": "nas", "disks": [\{"mount": "/", "used": 91\}, \{"mount": "/data", "used": 40\}], "tags": \{"a/b": 1, "m~n": 2\}\}')?
+print((doc->at(['disks', 1, 'mount']), doc->at(['disks', 5]), doc->at(['name', 0]), doc->at([])))
+print((doc->pointer('/disks/0/used'), doc->pointer('/tags/a~1b'), doc->pointer('/tags/m~0n')))
+print((doc->pointer('/disks/01'), doc->pointer('/nope'), doc->pointer('disks'), doc->pointer('') == doc))
+print(doc->set(['disks', 0, 'used'], 95)?->at(['disks', 0]))
+print(doc->set(['disks', 2], {'mount': '/tmp', 'used': 1})?->at(['disks', 2, 'mount']))
+print(doc->set(['owner'], 'me')?->keys())
+print(doc->set(['nope', 'x'], 1))
+print(doc->set(['disks', 'x'], 1))
+print(doc->set([], 1))
+print(doc->remove(['disks', 0])->at(['disks']))
+print(doc->remove(['tags'])->keys())
+print((doc->remove(['missing']) == doc, doc->remove([]) == doc))
+print(doc->merge({'name': none, 'tags': {'a/b': none, 'new': 3}, 'x': {'y': none, 'z': 1}}))
+print(doc->merge(json({'name': 'pi'})).name)
+print(doc->paths())
+print(json({})->paths())

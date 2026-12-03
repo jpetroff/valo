@@ -1,0 +1,4 @@
+def p as
+    x: int
+    fn -() -> p = p(x=-self.x)
+    fn -() -> p = self

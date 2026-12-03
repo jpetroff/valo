@@ -1,0 +1,52 @@
+error[E0403]: `box` needs type arguments, e.g. box<int>
+   ╭─[ errors.vl:5:9 ]
+   │
+ 5 │ fn f(b: box) -> int = 1
+   │         ─┬─  
+   │          ╰─── missing `<…>`
+───╯
+error[E0403]: `box` takes 1 type argument, found 2
+   ╭─[ errors.vl:6:9 ]
+   │
+ 6 │ fn g(b: box<int, str>) -> int = 1
+   │         ──────┬──────  
+   │               ╰──────── wrong number of type arguments
+───╯
+error[E0403]: `plain` takes no type arguments
+   ╭─[ errors.vl:7:9 ]
+   │
+ 7 │ fn h(p: plain<int>) -> int = 1
+   │         ─────┬────  
+   │              ╰────── remove the `<…>`
+───╯
+error[E0207]: type variable `T` is declared twice
+   ╭─[ errors.vl:8:14 ]
+   │
+ 8 │ def twice<T, T> as
+   │           ┬  ┬  
+   │           ╰───── first declared here
+   │              │  
+   │              ╰── second declaration
+───╯
+error[E0402]: unknown type `U`
+    ╭─[ errors.vl:11:6 ]
+    │
+ 11 │   x: U
+    │      ┬  
+    │      ╰── not a type
+    │ 
+    │ Help: did you mean `T`?
+────╯
+error[E0207]: type variable `T` is declared twice
+    ╭─[ errors.vl:14:8 ]
+    │
+ 14 │   fn m<T>(y: T) -> T = y
+    │        ┬  
+    │        ╰── second declaration
+    │
+    ├─[ errors.vl:14:8 ]
+    │
+ 12 │ def again<T> as
+    │           ┬  
+    │           ╰── first declared here
+────╯

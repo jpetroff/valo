@@ -1,0 +1,5 @@
+# A generic alias stands for its type with the arguments put in.
+def pair<A, B> as (A, B)
+let good: pair<int, str> = (1, 'a')
+print(good)
+let bad: pair<int, str> = (1, 2)

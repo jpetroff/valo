@@ -38,10 +38,12 @@ pub fn unwrap(x: any) -> any
 pub fn or_else(x: any, default: any) -> any
 
 ## The number of elements of a list, tuple or dict, or of characters of a str;
-## of any other value, the result of its method `len`.
+## of any other value, the result of its method `len`, or the number of elements
+## its method `iter` returns.
 pub fn len(x: list<any> | tuple | dict<any, any> | str) -> int
 
-## `xs[i]`, or `none` when `i` is out of range or a key that is not there.
+## `xs[i]`, or `none` when `i` is out of range or a key that is not there. A
+## value with a method `get` says itself.
 pub fn get<T>(xs: list<T> | tuple | dict<any, T>, i: int | str | bool | tuple) -> T | none
 
 ## `range(n)` is `[0, …, n-1]`, `range(a, b)` is `[a, …, b-1]`.
@@ -64,3 +66,22 @@ pub fn each<T>(xs: list<T>, f: T -> any) -> ()
 
 ## A dict from its (key, value) pairs; a later equal key wins.
 pub fn dict<K, V>(pairs: list<tuple<K, V>>) -> dict<K, V>
+
+## The first element of a list, tuple or str, or `none` if it is empty. A
+## value with a method `head` says itself; with `iter`, its first element.
+pub fn head<T>(xs: list<T> | tuple | str) -> T | none
+
+## The last element of a list, tuple or str, or `none` if it is empty. A value
+## with a method `last` says itself; with `iter`, its last element.
+pub fn last<T>(xs: list<T> | tuple | str) -> T | none
+
+## The elements in ascending order of `<`, or of `key(x)`. Equal ones keep
+## their order. A record or class takes part with its method `<`.
+pub fn sort<T>(xs: list<T> | tuple | str, key: (T -> any) | none = none) -> list<T>
+
+## The first least element (by `<`, or by `key(x)`), or `none` if there is none.
+pub fn min<T>(xs: list<T> | tuple | str, key: (T -> any) | none = none) -> T | none
+
+## The first greatest element (by `<`, or by `key(x)`), or `none` if there is
+## none.
+pub fn max<T>(xs: list<T> | tuple | str, key: (T -> any) | none = none) -> T | none

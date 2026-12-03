@@ -65,7 +65,7 @@
 
 use std::rc::Rc;
 
-use crate::builtins::{NATIVES, native_method};
+use crate::builtins::{INDEX_METHOD, NATIVES, NEG_METHOD, native_method};
 use crate::chunk::{
     Const, FnSig, GlobalKind, NativeId, Program, Proto, SrcSpan, Type, TypeBody, TypeDesc, UpvalSrc,
 };
@@ -710,6 +710,14 @@ impl<'h> Vm<'h> {
                                 .ok_or_else(|| RuntimeError::int_overflow(&format!("-({n})")))?,
                         ),
                         Value::Float(x) => Value::Float(-x),
+                        // `fn -()` of the type itself, not of what it wraps,
+                        // like the other operators (S36).
+                        Value::Obj(o) if o.ty.method(NEG_METHOD).is_some() => {
+                            let v = Value::Obj(Rc::clone(o));
+                            let slot = o.ty.method(NEG_METHOD).expect("tested above");
+                            let f = self.method_value(Method::Global(slot), NEG_METHOD)?;
+                            self.call_value(f, vec![v])?
+                        }
                         // Any other type cannot be negated.
                         // RUST: a bare name in a pattern matches anything and
                         // binds it, here to `other`.
@@ -857,7 +865,17 @@ impl<'h> Vm<'h> {
                 OpCode::INDEX => {
                     let b = &self.stack[base + instr.b() as usize];
                     let c = &self.stack[base + instr.c() as usize];
-                    let v = index(b, c)?;
+                    let v = match b {
+                        // `fn [](k)` (S36).
+                        Value::Obj(_) => {
+                            let (b, c) = (b.clone(), c.clone());
+                            match self.hook_with(&b, INDEX_METHOD, vec![c.clone()])? {
+                                Some(v) => v,
+                                None => index(&b, &c)?,
+                            }
+                        }
+                        _ => index(b, c)?,
+                    };
                     self.stack[ra].store(v);
                 }
                 OpCode::ECHO => {
@@ -1182,18 +1200,69 @@ impl<'h> Vm<'h> {
         }
     }
 
-    /// The result of the hook `name` (`str`, `len`) of `v` (C3): a method of a
-    /// `def` that can be called without arguments. `None` if `v` has none.
+    /// The result of the special method `name` (`str`, `len`, `iter`, …) of
+    /// `v` (C3, S36): a method of a `def` that can be called without
+    /// arguments. `None` if `v` has none.
     pub fn hook(&mut self, v: &Value, name: &str) -> Result<Option<Value>, RuntimeError> {
+        self.hook_with(v, name, Vec::new())
+    }
+
+    /// The result of the special method `name` of `v`, called with `args`
+    /// (S36): a method of `v`'s `def`, or of a `def` it wraps, that can be
+    /// called with them (E0705 sees to that). The methods of built-in types
+    /// are no hooks: `None`, and the caller does what the built-in does.
+    pub fn hook_with(
+        &mut self,
+        v: &Value,
+        name: &str,
+        args: Vec<Value>,
+    ) -> Result<Option<Value>, RuntimeError> {
+        if !matches!(v, Value::Obj(_)) {
+            return Ok(None);
+        }
         let Some((m @ Method::Global(_), receiver)) = method(v, name) else {
             return Ok(None);
         };
         let f = self.method_value(m, name)?;
         match &f {
-            Value::Closure(c) if c.proto.required <= 1 => {}
+            Value::Closure(c) if usize::from(c.proto.required) <= 1 + args.len() => {}
             _ => return Ok(None),
         }
-        self.call_value(f, vec![receiver.clone()]).map(Some)
+        let mut all = Vec::with_capacity(1 + args.len());
+        all.push(receiver.clone());
+        all.extend(args);
+        self.call_value(f, all).map(Some)
+    }
+
+    /// The special method `name` of `v` with a result that `ok` accepts
+    /// (S36); R0206 for another result, which says `expected`.
+    pub fn checked_hook(
+        &mut self,
+        v: &Value,
+        name: &str,
+        args: Vec<Value>,
+        expected: &str,
+        ok: fn(&Value) -> bool,
+    ) -> Result<Option<Value>, RuntimeError> {
+        match self.hook_with(v, name, args)? {
+            Some(r) if !ok(&r) => Err(RuntimeError::hook_result(v, name, expected, &r)),
+            found => Ok(found),
+        }
+    }
+
+    /// `a < b`, as the operator computes it: with the method `<` of a record
+    /// or class (C3). For `sort`, `min` and `max` (S36).
+    pub fn less_than(&mut self, a: &Value, b: &Value) -> Result<bool, RuntimeError> {
+        if let Value::Obj(o) = a {
+            if let Some(slot) = o.ty.method("<") {
+                let f = self.method_value(Method::Global(slot), "<")?;
+                return match self.call_value(f, vec![a.clone(), b.clone()])? {
+                    Value::Bool(x) => Ok(x),
+                    other => Err(RuntimeError::hook_result(a, "<", "a bool", &other)),
+                };
+            }
+        }
+        less(a, b, false)
     }
 
     /// The text of a value as `print`, `str` and interpolation show it: like

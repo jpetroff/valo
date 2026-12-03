@@ -1,0 +1,25 @@
+/
+├── etc
+└── home
+    └── me
+[[1], [2, 3], [4, 5, 6, 7], [8, 9, 10, 11, 12, 13, 14, 15]]
+a
+├── b
+│   ├── c
+│   └── e
+└── d
+x
+err('2 has two parents, 1 and 3')
+err('the edge (1, 2) comes twice')
+err('the root 1 has a parent, 2')
+err('a cycle through 4')
+err('6 cannot be reached from the root 1')
+{
+ "value": 1,
+ "kids": [
+  {
+   "value": 2,
+   "kids": []
+  }
+ ]
+}

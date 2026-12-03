@@ -1,0 +1,4 @@
+pub def box<T> as
+  value: T
+  fn take() -> T = self.value
+pub fn wrap<T>(x: T) -> box<T> = box(value=x)

@@ -1,0 +1,33 @@
+# Built-ins and operators call the special methods of a type (S36).
+def vec as
+  xs: list<float>
+  fn +(other: vec) -> vec = vec(xs=[self.xs[i] + other.xs[i] for i in range(len(self.xs))])
+  fn -(other: vec) -> vec = self + -other
+  fn -() -> vec = vec(xs=[-x for x in self.xs])
+  fn *(k: float) -> vec = vec(xs=[x * k for x in self.xs])
+  fn [](i: int) -> float = self.xs[i]
+  fn slice(a: int | none, b: int | none) -> vec = vec(xs=self.xs->slice(a, b))
+  fn get(i: int) -> float | none = get(self.xs, i)
+  fn iter() -> list<float> = self.xs
+  fn len() -> int = len(self.xs)
+  fn contains(x: float) -> bool = x in self.xs
+  fn float() -> float = reduce(self.xs, 0.0, (a, x) => a + x * x)
+  fn int() -> int = len(self.xs)
+  fn str() -> str = '<{[str(x) for x in self.xs] \* ' '}>'
+
+let v = vec(xs=[1.0, 2.0, 3.0])
+let w = vec(xs=[0.5, 0.5, 0.5])
+print(v + w)
+print(-v)
+print(v - w)
+print(v * 2.0)
+print((v[1], v[1:], v[:1], len(v), get(v, 1), get(v, 5)))
+print((2.0 in v, 4.0 not in v, 4.0 in v))
+print([x * 10.0 for x in v if x > 1.0])
+print(map(v, x => x + 1.0))
+print(reduce(v, 0.0, (a, x) => a + x))
+print((float(v), int(v)))
+print((head(v), last(v), min(v), max(v), sort(-v)))
+print(v->len() == len(v))
+fn total(x: any) -> any = reduce(x, 0.0, (a, y) => a + y)
+print(total(v))

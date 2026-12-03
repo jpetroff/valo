@@ -33,7 +33,8 @@ The main session reads the diff and re-runs the tests before it starts the next 
 
 ## Language limits (tested; for all subagents)
 Works: `\u{1b}`, `'─' * n`, `'{x:<10}'` (constant width, counts **characters**), `T | none ! err` with `ok(none)` patterns, generic fns with a lambda as keyword default, operators as methods (`bold + red`), `def` with methods + module fns of the same name, `@tail`/`@acc`, module-level `let` with effects, `a(**self, x=1)`, `(80, 24)` with `t[0]`.
-Does not exist: tagged unions, or-patterns, tuple patterns, `let (a, b) =`, inline `elif` after `then`, a variable width in `{x:<{w}}`, block lambdas as call arguments (use a local `fn`), `max`/`min`, `sort`, re-export of imports.
+Does not exist: tagged unions, or-patterns, tuple patterns, `let (a, b) =`, inline `elif` after `then`, a variable width in `{x:<{w}}`, block lambdas as call arguments (use a local `fn`), ~~`max`/`min`, `sort`~~, re-export of imports.
+Resolved since by S36 (stage 7, `plan-stage-7.md`, X1–X5, 2026-12-03): prelude `head last sort min max` (`sort(xs, key=…)`); generic `def name<T, …> as` (records, classes, aliases; was E0009); built-ins and operators call special methods of records/classes (`str len iter contains get slice int float head last json`, `fn [](k)`, unary `fn -()`; wrong shape = E0705); std `tree` (rose tree) and fuller std `json` (`encode(…, sort_keys, ascii)`, `minify`, `indent`, path tools).
 A module holds only `import`, `fn`, `def`, `let`. Optional parameters are keyword-only. A `pub fn print` in a module would hide the prelude's inside it: do not name one so.
 
 ## L0 Record (main session)

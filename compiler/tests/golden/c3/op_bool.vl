@@ -1,4 +1,4 @@
 def vec as
     x: int
-    fn <(other: vec) -> int = self.x - other.x
+    fn <(other: vec) -> any = self.x - other.x
 vec(x=1) < vec(x=2)

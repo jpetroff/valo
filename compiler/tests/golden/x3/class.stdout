@@ -1,0 +1,16 @@
+('/data', none, none, {"name":"nas","disks":[{"mount":"/","used":91},{"mount":"/data","used":40}],"tags":{"a/b":1,"m~n":2}})
+(91, 1, 2)
+(none, none, none, true)
+{'mount': '/', 'used': 95}
+/tmp
+['name', 'disks', 'tags', 'owner']
+err('no value at /nope')
+err('no value at /disks/x')
+err('json->set() needs a path; json(…) makes a new object')
+[{'mount': '/data', 'used': 40}]
+['name', 'disks']
+(true, true)
+{"disks":[{"mount":"/","used":91},{"mount":"/data","used":40}],"tags":{"m~n":2,"new":3},"x":{"z":1}}
+pi
+[['name'], ['disks', 0, 'mount'], ['disks', 0, 'used'], ['disks', 1, 'mount'], ['disks', 1, 'used'], ['tags', 'a/b'], ['tags', 'm~n']]
+[]

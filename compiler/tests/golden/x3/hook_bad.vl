@@ -1,0 +1,5 @@
+import json
+def p as
+  x: int
+  fn json() -> any = (self.x, 1)
+print(json::encode({'a': [p(x=1)]}))

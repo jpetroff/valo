@@ -1,0 +1,9 @@
+error[R0206]: method `json` of p must return a JSON value, got tuple ((1, 1))
+   ╭─[ hook_bad.vl:5:7 ]
+   │
+ 5 │ print(json::encode({'a': [p(x=1)]}))
+   │       ──────────────┬──────────────  
+   │                     ╰──────────────── calls this method
+───╯
+stack trace (most recent call first):
+  0: <main> at hook_bad.vl:5:7

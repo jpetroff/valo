@@ -735,6 +735,111 @@ fn hover_on_pattern_names() {
     ed.stop();
 }
 
+/// A type with type variables (S36): its name shows the `def`, the arguments
+/// show themselves.
+#[test]
+fn hover_on_generic_types() {
+    let ed = Editor::start();
+    ed.open("def box<T> as\n    value: T\nfn f(b: box<int>) -> int = 1\nfn g(b: list<box<str>>) -> int = 1\n");
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+    let ask = |line: u32, character: u32| {
+        ed.request(
+            5,
+            HoverRequest::METHOD,
+            json!({ "textDocument": { "uri": URI }, "position": { "line": line, "character": character } }),
+        );
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        resp.response_result.expect("a result")
+    };
+    let def = "```valo\ndef box<T> as\n    value: T\n```";
+    assert_eq!(ask(2, 9)["contents"]["value"], def);
+    assert_eq!(ask(3, 15)["contents"]["value"], def);
+    assert_ne!(ask(2, 13)["contents"]["value"], def);
+    ed.stop();
+}
+
+/// A built-in that calls a special method (S36) of a value of a known type
+/// names the method: `len(t)` calls `tree->len`, `x in t` `tree->contains`.
+#[test]
+fn hover_on_special_method_calls() {
+    let ed = Editor::start();
+    ed.open(
+        "import tree\n\
+         ## Stacked values.\n\
+         def stack as\n    items: list<int> = []\n    ## How many.\n    fn len() -> int = 2\n    \
+         fn iter() -> list<int> = self.items\n    fn str() -> str = 's'\n\
+         let s = stack(items=[1])\n\
+         let t: tree<int> = tree::leaf(1)\n\
+         print((len(s), head(s), str(s), 1 in s, 2 not in t, len(t), len([1]), str(1), len(t) in [1]))\n\
+         print(1 in stack(items=[x for x in [1]]))\n\
+         print([1 in [y] for y in s])\n",
+    );
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+    let ask = |character: u32| {
+        ed.request(
+            5,
+            HoverRequest::METHOD,
+            json!({ "textDocument": { "uri": URI }, "position": { "line": 10, "character": character } }),
+        );
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        let v = resp.response_result.expect("a result");
+        v["contents"]["value"].as_str().unwrap_or("").to_string()
+    };
+    let line = "print((len(s), head(s), str(s), 1 in s, 2 not in t, len(t), len([1]), str(1), len(t) in [1]))";
+    let at = |what: &str, nth: usize| line.match_indices(what).nth(nth).unwrap().0 as u32 + 1;
+    let len_s = ask(at("len", 0));
+    let want = "```valo\nfn len(";
+    assert!(len_s.starts_with(want), "{len_s}");
+    let want = "\n\n---\n\n`len` calls the method `stack->len` here:\n\n```valo\nfn stack->len() -> int\n```\n\nHow many.";
+    assert!(len_s.ends_with(want), "{len_s}");
+    // `head` and `in` fall back to `iter` for a record without the method.
+    assert!(ask(at("head", 0)).contains("`head` calls the method `stack->iter` here"));
+    assert!(ask(at("str", 0)).contains("`str` calls the method `stack->str` here"));
+    let want =
+        "`in` calls the method `stack->iter` here:\n\n```valo\nfn stack->iter() -> list<int>\n```";
+    assert_eq!(ask(at(" in ", 0) + 1), want);
+    let not_in = ask(at(" in ", 1) + 1);
+    let want = "`in` calls the method `tree->contains` here:\n\n```valo\nfn tree->contains<T>(x: T) -> bool\n```";
+    assert!(not_in.starts_with(want), "{not_in}");
+    assert!(ask(at("len", 1)).contains("`len` calls the method `tree->len` here"));
+    // A list, and a value without methods: the built-in alone.
+    assert!(!ask(at("len", 2)).contains("calls the method"));
+    assert!(!ask(at("str", 1)).contains("calls the method"));
+    // The innermost `x in v` is that of a list: nothing to show.
+    assert_eq!(ask(at(" in ", 2) + 1), "");
+    // A comprehension's `in` is not the `x in v` around it.
+    ed.request(
+        6,
+        HoverRequest::METHOD,
+        json!({ "textDocument": { "uri": URI }, "position": { "line": 11, "character": 33 } }),
+    );
+    let Message::Response(resp) = ed.recv() else {
+        panic!("expected a response")
+    };
+    assert_eq!(
+        resp.response_result.expect("a result"),
+        serde_json::Value::Null
+    );
+    // Nor is a list's `x in v` inside a comprehension over `s`.
+    ed.request(
+        7,
+        HoverRequest::METHOD,
+        json!({ "textDocument": { "uri": URI }, "position": { "line": 12, "character": 10 } }),
+    );
+    let Message::Response(resp) = ed.recv() else {
+        panic!("expected a response")
+    };
+    assert_eq!(
+        resp.response_result.expect("a result"),
+        serde_json::Value::Null
+    );
+    ed.stop();
+}
+
 /// Accumulators (S31) are no part of a fn's signature; only its own calls are
 /// offered their names.
 #[test]

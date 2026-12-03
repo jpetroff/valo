@@ -1,0 +1,14 @@
+def box<T> as
+  value: T
+def plain as
+  x: int
+fn f(b: box) -> int = 1
+fn g(b: box<int, str>) -> int = 1
+fn h(p: plain<int>) -> int = 1
+def twice<T, T> as
+  x: T
+def unknown<T> as
+  x: U
+def again<T> as
+  x: T
+  fn m<T>(y: T) -> T = y

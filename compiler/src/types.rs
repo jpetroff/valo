@@ -69,6 +69,19 @@ impl<'r> Types<'r> {
         Type::Named(id, self.table[id.0 as usize].name.clone())
     }
 
+    /// `id<args>` (S36). The arguments of a record or class are not checked
+    /// when the program runs (S20): it is `id`. Those of an alias are put in
+    /// for its type variables.
+    pub fn instance(self, id: TypeId, args: Vec<Type>) -> Type {
+        let desc = &self.table[id.0 as usize];
+        match &desc.body {
+            TypeBody::Alias(t) if desc.params.len() == args.len() => {
+                substitute(t, &desc.params, &args)
+            }
+            _ => self.named(id),
+        }
+    }
+
     /// The checkable form of an annotation (M10). The resolver has already
     /// rejected unknown names (E0402) and wrong type-argument counts (E0403),
     /// so a name that is neither built in nor in the table is a type variable.
@@ -76,9 +89,13 @@ impl<'r> Types<'r> {
     /// not checked (MVP).
     pub fn lower(self, t: &TypeExpr) -> Type {
         let lower = |t: &TypeExpr| self.lower(t);
-        if let TypeKind::Name(_) | TypeKind::Path(_) = &t.kind {
-            if let Some(id) = self.names.and_then(|n| n.get(&t.span)) {
-                return self.named(*id);
+        if let Some(id) = self.names.and_then(|n| n.get(&t.span)) {
+            match &t.kind {
+                TypeKind::Name(_) | TypeKind::Path(_) => return self.named(*id),
+                TypeKind::Generic(_, args) | TypeKind::PathGeneric(_, args) => {
+                    return self.instance(*id, args.iter().map(lower).collect());
+                }
+                _ => {}
             }
         }
         match &t.kind {
@@ -107,7 +124,7 @@ impl<'r> Types<'r> {
             TypeKind::Generic(n, ts) if n == "tuple" => Type::Tuple(ts.iter().map(lower).collect()),
             TypeKind::Tuple(ts) => Type::Tuple(ts.iter().map(lower).collect()),
             // (After an error.)
-            TypeKind::Path(_) | TypeKind::Generic(..) => Type::Any,
+            TypeKind::Path(_) | TypeKind::Generic(..) | TypeKind::PathGeneric(..) => Type::Any,
             TypeKind::Union(a, b) => {
                 let mut members: Vec<Type> = Vec::new();
                 for side in [lower(a), lower(b)] {
@@ -344,4 +361,39 @@ pub fn type_mismatch(
         (Type::Float, Value::Int(n)) => d.help(format!("write it as a float: {n}.0")),
         _ => d,
     })
+}
+
+/// `t` with the type variables `vars` replaced by `args` (S36).
+pub fn substitute(t: &Type, vars: &[Rc<str>], args: &[Type]) -> Type {
+    let sub = |t: &Type| substitute(t, vars, args);
+    match t {
+        Type::Var(v) => match vars.iter().position(|x| x == v) {
+            Some(i) => args[i].clone(),
+            None => t.clone(),
+        },
+        Type::List(x) => Type::List(Box::new(sub(x))),
+        Type::Dict(k, v) => Type::Dict(Box::new(sub(k)), Box::new(sub(v))),
+        Type::Tuple(ts) => Type::Tuple(ts.iter().map(sub).collect()),
+        Type::Union(ts) => {
+            let mut members: Vec<Type> = Vec::new();
+            for t in ts.iter().map(sub) {
+                let parts = match t {
+                    Type::Union(ts) => ts,
+                    t => vec![t],
+                };
+                for t in parts {
+                    if !members.contains(&t) {
+                        members.push(t);
+                    }
+                }
+            }
+            match members.contains(&Type::Any) {
+                true => Type::Any,
+                false => Type::Union(members),
+            }
+        }
+        Type::Result(a, b) => Type::Result(Box::new(sub(a)), Box::new(sub(b))),
+        Type::Fn(ps, r) => Type::Fn(ps.iter().map(sub).collect(), Box::new(sub(r))),
+        other => other.clone(),
+    }
 }

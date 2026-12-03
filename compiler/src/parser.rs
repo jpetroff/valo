@@ -110,10 +110,10 @@ use regex_syntax::ast::{Ast, GroupKind, RepetitionKind, RepetitionRange};
 use valo_vm::text::HoleType;
 
 use crate::ast::{
-    Arg, Arm, BinOp, Binding, Clause, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Hole, Import,
-    ImportName, ImportPath, ImportWhat, Item, Lambda, LambdaOrigin, LogicOp, Match, NodeId, Param,
-    Path, Pattern, PatternKind, Program, SELF, StrPart, TextOp, TextPat, TextSource, TypeDef,
-    TypeExpr, TypeKind, UnaryOp,
+    Arg, Arm, BinOp, Binding, Clause, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Hole,
+    INDEX_METHOD, Import, ImportName, ImportPath, ImportWhat, Item, Lambda, LambdaOrigin, LogicOp,
+    Match, NodeId, Param, Path, Pattern, PatternKind, Program, SELF, StrPart, TextOp, TextPat,
+    TextSource, TypeDef, TypeExpr, TypeKind, UnaryOp,
 };
 use crate::diagnostic::Diagnostic;
 use crate::lexer::bad_format;
@@ -217,6 +217,32 @@ fn operator_name(t: &TokenKind) -> Option<&'static str> {
         TokenKind::Le => "<=",
         _ => return None,
     })
+}
+
+/// A method of a `def` with type variables (S36): it has them too, before its
+/// own, and `self` is the type with them as arguments: `tree<T>`.
+fn generic_method(m: &mut FnDef, vars: &[(String, Span)]) {
+    let mut all = vars.to_vec();
+    all.append(&mut m.type_params);
+    m.type_params = all;
+    let receiver = m.params.first_mut().and_then(|p| p.ann.as_mut());
+    if let Some(TypeExpr {
+        kind: kind @ TypeKind::Name(_),
+        ..
+    }) = receiver
+    {
+        let TypeKind::Name(name) = std::mem::replace(kind, TypeKind::Unit) else {
+            unreachable!("matched above")
+        };
+        let args = vars
+            .iter()
+            .map(|(v, at)| TypeExpr {
+                span: *at,
+                kind: TypeKind::Name(v.clone()),
+            })
+            .collect();
+        *kind = TypeKind::Generic(name, args);
+    }
 }
 
 /// E0101 for an operator after `fn` that cannot be defined (here).
@@ -1010,14 +1036,15 @@ impl Parser<'_> {
     }
 
     /// ```text
-    /// type_def := 'def' NAME 'as' type                          alias
+    /// type_def := 'def' NAME type_vars? 'as' type                alias
     ///           | 'def' NAME 'as' type NEWLINE INDENT fn_def+ DEDENT        class
     ///           | 'def' NAME 'as' NEWLINE INDENT (field | fn_def)+ DEDENT  record
     /// field    := NAME ':' type ('=' expr)? NEWLINE
     /// ```
     ///
-    /// Tagged unions (M13) and type variables are E0009. The `span` covers the
-    /// fields, not the methods.
+    /// Tagged unions (M13) are E0009. Type variables (`def tree<T> as`, S36)
+    /// are also those of the methods. The `span` covers the fields, not the
+    /// methods.
     fn type_def(&mut self) -> PResult<TypeDef> {
         let kw = self.bump();
         let t = self.peek().clone();
@@ -1038,7 +1065,7 @@ impl Parser<'_> {
             }
         };
         self.bump();
-        if self.header && self.peek().kind != TokenKind::Kw(Keyword::As) {
+        if self.header && !self.def_as_follows() {
             return self.builtin_type(kw.span, name, t.span);
         }
         if self.peek().kind == TokenKind::LBracket {
@@ -1046,11 +1073,10 @@ impl Parser<'_> {
             let failed = self.square_type_args(at, &format!("def {name}<T> as …"));
             return Err(self.skip_def(failed));
         }
-        if self.peek().kind == TokenKind::Lt {
-            let at = self.peek().span;
-            let failed = self.unsupported("types with type variables are", at);
-            return Err(self.skip_def(failed));
-        }
+        let type_params = match self.type_vars() {
+            Ok(vars) => vars,
+            Err(failed) => return Err(self.skip_def(failed)),
+        };
         self.expect(&TokenKind::Kw(Keyword::As), "`as`")?;
         let mut methods = Vec::new();
         let body = if self.indent_follows() {
@@ -1114,10 +1140,16 @@ impl Parser<'_> {
                 p.default.as_ref().map_or(ann, |d| d.span)
             }),
         };
+        if !type_params.is_empty() {
+            for m in &mut methods {
+                generic_method(m, &type_params);
+            }
+        }
         Ok(TypeDef {
             id: self.id(),
             name,
             name_span: t.span,
+            type_params,
             body,
             methods,
             span: kw.span.to(end),
@@ -1138,6 +1170,7 @@ impl Parser<'_> {
             id: self.id(),
             name,
             name_span,
+            type_params: Vec::new(),
             body: DefBody::Record(Vec::new()),
             methods,
             span: kw.to(name_span),
@@ -1245,7 +1278,9 @@ impl Parser<'_> {
         }
         let mut m = self.fn_def(true)?;
         if !m.name.starts_with(|c: char| c.is_alphabetic() || c == '_') {
-            let ok = matches!(&m.params[..], [p] if p.default.is_none());
+            // `fn -()` is unary minus (S36).
+            let ok = matches!(&m.params[..], [p] if p.default.is_none())
+                || (m.name == "-" && m.params.is_empty());
             if !ok {
                 self.diags.push(
                     Diagnostic::new(
@@ -1363,6 +1398,56 @@ impl Parser<'_> {
         })
     }
 
+    /// `('<' NAME (',' NAME)* ','? '>')?`: the type variables of a `fn` (S20)
+    /// or a `def` (S36).
+    /// Whether `as` comes next, maybe after type variables `<T, …>`: in a
+    /// std header, `def list<T>` without it holds the methods of a built-in
+    /// type, `def tree<T> as` is a type of a std module (X4).
+    fn def_as_follows(&self) -> bool {
+        let mut at = self.pos;
+        if self.tokens.get(at).map(|t| &t.kind) == Some(&TokenKind::Lt) {
+            while let Some(t) = self.tokens.get(at) {
+                at += 1;
+                match t.kind {
+                    TokenKind::Gt => break,
+                    TokenKind::Newline | TokenKind::Eof => return false,
+                    _ => {}
+                }
+            }
+        }
+        self.tokens.get(at).map(|t| &t.kind) == Some(&TokenKind::Kw(Keyword::As))
+    }
+
+    fn type_vars(&mut self) -> PResult<Vec<(String, Span)>> {
+        let mut type_params = Vec::new();
+        if self.peek().kind != TokenKind::Lt {
+            return Ok(type_params);
+        }
+        self.bump();
+        loop {
+            let p = self.bump();
+            let TokenKind::Ident(tv) = p.kind else {
+                return Err(self.error(
+                    Diagnostic::new(
+                        "E0101",
+                        format!("expected a type variable, found {}", p.kind.describe()),
+                        p.span,
+                    )
+                    .label("expected a name such as `T` here"),
+                ));
+            };
+            type_params.push((tv, p.span));
+            if self.peek().kind == TokenKind::Comma {
+                self.bump();
+                if self.peek().kind != TokenKind::Gt {
+                    continue;
+                }
+            }
+            self.expect(&TokenKind::Gt, "`,` or `>`")?;
+            return Ok(type_params);
+        }
+    }
+
     /// ```text
     /// fn_def := 'fn' NAME ('<' NAME (',' NAME)* ','? '>')? '(' params ')'
     ///           ('->' type)? fn_body
@@ -1380,9 +1465,14 @@ impl Parser<'_> {
     /// name may be an operator (C3).
     fn fn_def(&mut self, method: bool) -> PResult<FnDef> {
         let kw = self.bump();
-        let t = self.bump();
+        let mut t = self.bump();
         let name = match &t.kind {
             TokenKind::Ident(name) => Some(name.clone()),
+            // `fn [](k)`: the method behind `v[k]` (S36).
+            TokenKind::LBracket if method && self.peek().kind == TokenKind::RBracket => {
+                t.span = t.span.to(self.bump().span);
+                Some(INDEX_METHOD.to_string())
+            }
             op if method => operator_name(op).map(str::to_string),
             _ => None,
         };
@@ -1405,36 +1495,11 @@ impl Parser<'_> {
                 .label("expected a name here"),
             ));
         };
-        let mut type_params = Vec::new();
         if self.peek().kind == TokenKind::LBracket {
             let at = self.peek().span;
             return Err(self.square_type_args(at, &format!("fn {name}<T>(…)")));
         }
-        if self.peek().kind == TokenKind::Lt {
-            self.bump();
-            loop {
-                let p = self.bump();
-                let TokenKind::Ident(tv) = p.kind else {
-                    return Err(self.error(
-                        Diagnostic::new(
-                            "E0101",
-                            format!("expected a type variable, found {}", p.kind.describe()),
-                            p.span,
-                        )
-                        .label("expected a name such as `T` here"),
-                    ));
-                };
-                type_params.push((tv, p.span));
-                if self.peek().kind == TokenKind::Comma {
-                    self.bump();
-                    if self.peek().kind != TokenKind::Gt {
-                        continue;
-                    }
-                }
-                self.expect(&TokenKind::Gt, "`,` or `>`")?;
-                break;
-            }
-        }
+        let type_params = self.type_vars()?;
         self.expect(&TokenKind::LParen, "`(` and the parameters")?;
         let (params, close) = self.params(&name)?;
         let ret = if self.peek().kind == TokenKind::Arrow {
@@ -1769,6 +1834,14 @@ impl Parser<'_> {
             TokenKind::Ident(name) => {
                 if self.peek().kind == TokenKind::ColonColon {
                     let path = self.path(name, t.span)?;
+                    if self.peek().kind == TokenKind::Lt {
+                        self.bump();
+                        let (args, close) = self.type_list(&TokenKind::Gt, "`,` or `>`")?;
+                        return Ok(TypeExpr {
+                            span: path.span().to(close),
+                            kind: TypeKind::PathGeneric(path, args),
+                        });
+                    }
                     return Ok(TypeExpr {
                         span: path.span(),
                         kind: TypeKind::Path(path),
@@ -4224,9 +4297,15 @@ mod tests {
              (pub (def disk (record (host : str) (used : int = (+ 1 1)))))\n\
              (expr (call disk **d used=2))\n"
         );
+        // Type variables (S36), also of the methods, before their own.
+        assert_eq!(
+            parse_ok(
+                "def box<T> as\n    v: T\n    fn map<U>(f: T -> U) -> box<U> = box(v=f(self.v))"
+            ),
+            "(def box [T] (record (v : T)) (fn map [T U] ((self : (box T)) (f : (-> (T) U))) -> (box U) (call box v=(call f (. self v)))))\n"
+        );
         // The line after a broken def is parsed normally.
         for src in [
-            "def f<T> as\n    x: T\n",
             "def f as\n    | up(x: int)\n    | down\n",
             "def f as up(x: int) | down\n",
         ] {

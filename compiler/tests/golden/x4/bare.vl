@@ -1,0 +1,2 @@
+import tree
+fn size(t: tree) -> int = len(t)

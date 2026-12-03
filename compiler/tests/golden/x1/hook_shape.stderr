@@ -1,0 +1,54 @@
+error[E0705]: method `len` of p must take no arguments and return an int
+   ╭─[ hook_shape.vl:3:8 ]
+   │
+ 3 │     fn len(unit: str) -> int = 1
+   │        ─┬─  
+   │         ╰─── `len(x)` calls this method
+   │ 
+   │ Help: give it another name if it is not meant for `len(x)`
+───╯
+error[E0705]: method `iter` of p must return a list
+   ╭─[ hook_shape.vl:4:18 ]
+   │
+ 4 │     fn iter() -> int = 1
+   │                  ─┬─  
+   │                   ╰─── `for x in v` calls this method
+   │ 
+   │ Help: give it another name if it is not meant for `for x in v`
+───╯
+error[E0705]: method `contains` of p must take one argument and return a bool
+   ╭─[ hook_shape.vl:5:8 ]
+   │
+ 5 │     fn contains() -> bool = true
+   │        ────┬───  
+   │            ╰───── `x in v` calls this method
+   │ 
+   │ Help: give it another name if it is not meant for `x in v`
+───╯
+error[E0705]: method `int` of p must return an int
+   ╭─[ hook_shape.vl:6:17 ]
+   │
+ 6 │     fn int() -> str = ''
+   │                 ─┬─  
+   │                  ╰─── `int(x)` calls this method
+   │ 
+   │ Help: give it another name if it is not meant for `int(x)`
+───╯
+error[E0705]: method `get` of p must take one argument
+   ╭─[ hook_shape.vl:7:8 ]
+   │
+ 7 │     fn get(a: int, b: int) -> int = a
+   │        ─┬─  
+   │         ╰─── `get(v, k)` calls this method
+   │ 
+   │ Help: give it another name if it is not meant for `get(v, k)`
+───╯
+error[E0705]: method `<` of p must return a bool
+   ╭─[ hook_shape.vl:8:23 ]
+   │
+ 8 │     fn <(other: p) -> int = 1
+   │                       ─┬─  
+   │                        ╰─── `a < b` calls this method
+   │ 
+   │ Help: give it another name if it is not meant for `a < b`
+───╯

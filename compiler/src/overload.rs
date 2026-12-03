@@ -213,6 +213,7 @@ mod tests {
     fn kinds_of_types() {
         let record = |id, name: &str| TypeDesc {
             name: name.into(),
+            params: Vec::new(),
             body: TypeBody::Record(Rc::new(RecordType {
                 id: TypeId(id),
                 name: name.into(),
@@ -227,6 +228,7 @@ mod tests {
             record(1, "b"),
             TypeDesc {
                 name: "ab".into(),
+                params: Vec::new(),
                 body: TypeBody::Alias(Type::Union(vec![named(0), named(1)])),
             },
         ];

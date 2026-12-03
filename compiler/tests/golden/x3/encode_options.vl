@@ -1,0 +1,8 @@
+import json
+let d = {'b': [1, 'é'], 'a': {'z': none, 'y': true}}
+print(json::encode(d))
+print(json::encode(d, sort_keys=true))
+print(json::encode(d, ascii=true))
+print(json::encode('😀', ascii=true))
+print(json::encode(d, indent=2, sort_keys=true))
+print(json({'b': 1, 'a': 2})->str(sort_keys=true))

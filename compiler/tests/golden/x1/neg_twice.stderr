@@ -1,0 +1,13 @@
+error[E0207]: method `-()` is defined twice in p
+   ╭─[ neg_twice.vl:4:8 ]
+   │
+ 4 │     fn -() -> p = self
+   │        ┬  
+   │        ╰── second definition
+   │
+   ├─[ neg_twice.vl:4:8 ]
+   │
+ 3 │     fn -() -> p = p(x=-self.x)
+   │        ┬  
+   │        ╰── first defined here
+───╯

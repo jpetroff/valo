@@ -17,8 +17,9 @@
 //! A `pub def` without `as` (only allowed there, C3) holds the methods of a
 //! built-in type. `self` is the first parameter of the native.
 //!
-//! A standard module may also hold valo code (C4, `json`): what has a body is
-//! compiled like a file of the program, what has none is a native as above.
+//! A standard module may also hold valo code (C4 `json`, X4 `tree`): what has a
+//! body is compiled like a file of the program, what has none is a native as
+//! above.
 //!
 //! **Used by:** `resolve.rs` (signatures: E0401 for literal arguments) and
 //! the language server (hover, signature help). The VM does not read them:
@@ -65,11 +66,12 @@ const FILES: &[(&str, &str)] = &[
     ("env", include_str!("std/env.vl")),
     ("tty", include_str!("std/tty.vl")),
     ("json", include_str!("std/json.vl")),
+    ("tree", include_str!("std/tree.vl")),
 ];
 
 /// Those that also hold valo code: they are modules of a program that imports
 /// them (`modules.rs`).
-const MODULES: &[&str] = &["json"];
+const MODULES: &[&str] = &["json", "tree"];
 
 /// The text of a standard module written in valo.
 pub fn module_text(name: &str) -> Option<&'static str> {

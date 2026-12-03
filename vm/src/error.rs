@@ -892,6 +892,16 @@ impl RuntimeError {
         .help("a callback that calls map/filter/reduce on deeper and deeper data recurses through the built-in; use a recursive fn instead")
     }
 
+    /// R0301 `json::encode` met more than `max` methods `json` inside each
+    /// other's results (S36).
+    pub fn json_hook_overflow(max: usize) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::StackOverflow,
+            format!("stack overflow: more than {max} methods `json` inside each other's results"),
+        )
+        .help("a method `json` that returns `self`, or a value holding it, has no end: return its fields")
+    }
+
     /// R0302 a global read before its `SETGLOBAL` ran (D4).
     pub fn global_uninit(name: &str) -> RuntimeError {
         RuntimeError::new(

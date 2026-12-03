@@ -7,13 +7,32 @@ pub def value as none | bool | int | float | str | list<value> | dict<str, value
 ## that is too large becomes a float; a later equal key wins.
 pub fn parse(text: str) -> any ! err
 
-## `x` as JSON text: on one line, or with `indent` spaces per level.
-pub fn encode(x: any, indent: int = 0) -> str
+## `x` as JSON text: on one line, or with `indent` spaces per level; with
+## `sort_keys` the keys of objects in sorted order, with `ascii` every other
+## character as `\uXXXX`. A record or class with a method `json` is written as
+## what it returns, also inside lists and dicts.
+pub fn encode(x: any, indent: int = 0, sort_keys: bool = false, ascii: bool = false) -> str
+
+## The JSON `text` on one line, without spaces; an err if it is no JSON. Order,
+## repeated keys and the spelling of numbers and strings stay as written.
+pub fn minify(text: str) -> str ! err
+
+## The JSON `text` with `width` spaces per level (one line for 0); an err if it
+## is no JSON. Only the space between tokens changes, as in `minify`.
+pub fn indent(text: str, width: int = 2) -> str ! err
+
+## The body of a JSON string for `s`, without the quotes: `"`, `\` and control
+## characters escaped.
+pub fn escape(s: str) -> str
+
+## The text of a JSON string body, its escapes undone; an err if it is none.
+pub fn unescape(s: str) -> str ! err
 
 ## A JSON object. `json(d)` wraps a dict; nested objects stay dicts.
 pub def json as dict<str, value>
-    ## The object as JSON text; also what `print` shows.
-    fn str(indent: int = 0) -> str = encode(self, indent=indent)
+    ## The object as JSON text, as `encode` writes it; also what `print` shows.
+    fn str(indent: int = 0, sort_keys: bool = false) -> str =
+        encode(self, indent=indent, sort_keys=sort_keys)
 
     ## The number of entries.
     fn len() -> int = self->keys()->len()
@@ -24,6 +43,42 @@ pub def json as dict<str, value>
     ## The object without the entries for which `drop(key, value)` is `true`,
     ## also in nested objects.
     fn prune(drop: (str, any) -> bool) -> json = json(pruned(self, self->keys(), drop))
+
+    ## The value at `path`: keys of objects and indexes of arrays, from the top;
+    ## the object itself for `[]`. `none` when there is nothing there.
+    fn at(path: list<str | int>) -> any =
+        if len(path) == 0 then self else value_at(first(self, path[0]), path[1:])
+
+    ## The value at the JSON Pointer `p` (RFC 6901): `''` is the object,
+    ## `'/disks/0'` a path, with `~1` for `/` and `~0` for `~` in a key. `none`
+    ## when there is nothing there or `p` is no pointer.
+    fn pointer(p: str) -> any
+        if p == '': self
+        elif p->starts_with('/'):
+            let tokens = p \ '/'
+            pointed(first(self, unescaped(tokens[1])), tokens[2:])
+        else: none
+
+    ## The object with `value` at `path`: an entry of an object is replaced or
+    ## added at the end, an element of an array replaced or, one past the end,
+    ## added. An err when the path leads elsewhere or is empty.
+    fn set(path: list<str | int>, value: any) -> json ! err
+        if len(path) == 0: err('json->set() needs a path; json(…) makes a new object')
+        else: ok(json(put(plain(self), path, 0, value)?))
+
+    ## The object without the value at `path`; unchanged when there is none.
+    fn remove(path: list<str | int>) -> json =
+        if len(path) == 0 then self else json(without(plain(self), path, 0))
+
+    ## The object with `patch` applied as a JSON merge patch (RFC 7386): its
+    ## objects are merged into those here, `none` deletes an entry, any other
+    ## value replaces it. New entries come at the end.
+    fn merge(patch: json | dict<str, any>) -> json = json(merged_dict(plain(self), plain(patch)))
+
+    ## The paths of all values that are no object or array, or an empty one, in
+    ## the order of the text: what `at` takes.
+    fn paths() -> list<list<str | int>> =
+        [p for k in self->keys() for p in leaf_paths(self[k], [k])]
 
 ## The JSON object written in `input`; an err if it is another JSON value.
 pub fn new(input: str) -> json ! err
@@ -47,3 +102,106 @@ fn inside(v: any, drop: (str, any) -> bool) -> any
         d: dict<str, any> ~> pruned(d, d->keys(), drop)
         xs: list<any> ~> [inside(x, drop) for x in xs]
         _ ~> v
+
+# ---- paths (X3) ----
+
+## The entries of a `json` (or a dict) as a plain dict.
+fn plain(j: any) -> dict<str, any> = {k: j[k] for k in j->keys()}
+
+## The value of the object `j` at the first step of a path.
+fn first(j: json, k: str | int) -> any
+    | j, k: str ~> j->get(k)
+    | _, _ ~> none
+
+## One step down: a key of an object or an index of an array.
+fn step(v: any, k: str | int) -> any
+    | d: dict<str, any>, k: str ~> get(d, k)
+    | xs: list<any>, n: int if n >= 0 and n < len(xs) ~> xs[n]
+    | _, _ ~> none
+
+@tail
+@acc(i = 0)
+fn value_at(v: any, path: list<str | int>) -> any =
+    if i == len(path) then v else value_at(step(v, path[i]), path, i=i + 1)
+
+## The JSON Pointer of `path`.
+fn pointer_of(path: list<str | int>) -> str =
+    ['/' + str(k)->replace('~', '~0')->replace('/', '~1') for k in path]->join('')
+
+## A key of a JSON Pointer, `~1` and `~0` undone.
+fn unescaped(t: str) -> str = t->replace('~1', '/')->replace('~0', '~')
+
+## The step a pointer token takes from `v`: an index into an array if it is
+## written as one (`0`, `12`, not `01`), else a key.
+fn token(v: any, t: str) -> str | int
+    match v:
+        _: list<any> if t \? re'^(0|[1-9][0-9]*)$' ~> or_else(int::parse(t), -1)
+        _ ~> unescaped(t)
+
+@tail
+@acc(i = 0)
+fn pointed(v: any, tokens: list<str>) -> any =
+    if i == len(tokens) then v else pointed(step(v, token(v, tokens[i])), tokens, i=i + 1)
+
+## `d` with `v` at `k`: in its place if `k` is there, else at the end.
+fn with_key(d: dict<str, any>, k: str, v: any) -> dict<str, any> =
+    dict([(j, d[j]) for j in d->keys()]->append((k, v)))
+
+## `v` with `value` at `path[i:]`.
+fn put(v: any, path: list<str | int>, i: int, value: any) -> any ! err
+    if i == len(path): ok(value)
+    else: put_at(v, path[i], path, i, value)
+
+fn put_at(v: any, k: str | int, path: list<str | int>, i: int, value: any) -> any ! err
+    | d: dict<str, any>, k: str, _, _, _ if k in d or i + 1 == len(path) ~>
+        let inner = if k in d then d[k] else none
+        ok(with_key(d, k, put(inner, path, i + 1, value)?))
+    | xs: list<any>, n: int, _, _, _ if n >= 0 and n < len(xs) ~>
+        ok(xs[:n] + [put(xs[n], path, i + 1, value)?] + xs[n + 1:])
+    | xs: list<any>, n: int, _, _, _ if n == len(xs) and i + 1 == len(path) ~>
+        ok(xs->append(value))
+    | _, _, _, _, _ ~> err('no value at {pointer_of(path[:i + 1])}')
+
+## `v` without the value at `path[i:]`.
+fn without(v: any, path: list<str | int>, i: int) -> any = removed_at(v, path[i], path, i)
+
+fn removed_at(v: any, k: str | int, path: list<str | int>, i: int) -> any
+    | d: dict<str, any>, k: str, _, _ if k in d ~>
+        if i + 1 == len(path): {j: d[j] for j in d->keys() if j != k}
+        else: with_key(d, k, without(d[k], path, i + 1))
+    | xs: list<any>, n: int, _, _ if n >= 0 and n < len(xs) ~>
+        if i + 1 == len(path): xs[:n] + xs[n + 1:]
+        else: xs[:n] + [without(xs[n], path, i + 1)] + xs[n + 1:]
+    | v, _, _, _ ~> v
+
+fn is_none(v: any) -> bool
+    | none ~> true
+    | _ ~> false
+
+## RFC 7386: `patch` applied to `target`.
+fn merged(target: any, patch: any) -> any
+    match patch:
+        p: dict<str, any> ~> merged_dict(as_dict(target), p)
+        _ ~> patch
+
+fn merged_dict(t: dict<str, any>, p: dict<str, any>) -> dict<str, any>
+    let kept = [
+        (k, if k in p then merged(t[k], p[k]) else t[k])
+        for k in t->keys()
+        if not (k in p and is_none(p[k]))
+    ]
+    let added = [(k, merged(none, p[k])) for k in p->keys() if k not in t and not is_none(p[k])]
+    dict(kept + added)
+
+fn as_dict(v: any) -> dict<str, any>
+    match v:
+        d: dict<str, any> ~> d
+        _ ~> {}
+
+fn leaf_paths(v: any, at: list<str | int>) -> list<list<str | int>>
+    match v:
+        d: dict<str, any> if len(d) > 0 ~>
+            [p for k in d->keys() for p in leaf_paths(d[k], at->append(k))]
+        xs: list<any> if len(xs) > 0 ~>
+            [p for i in range(len(xs)) for p in leaf_paths(xs[i], at->append(i))]
+        _ ~> [at]

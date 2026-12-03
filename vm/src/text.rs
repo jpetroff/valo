@@ -466,7 +466,12 @@ pub fn char_at(s: &str, i: i64) -> Native {
 
 /// `x[a:b]`: the part of a list or str from `a` up to `b` (exclusive). `none`
 /// is an open end; a bound after the end is the end.
-pub fn slice(_vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
+pub fn slice(vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
+    // `fn slice(a, b)` (S36).
+    let bounds = vec![args[1].clone(), args[2].clone()];
+    if let Some(v) = vm.hook_with(&args[0], "slice", bounds)? {
+        return Ok(v);
+    }
     let len = match args[0].unwrapped() {
         Value::List(xs) => xs.len(),
         Value::Str(s) if s.is_ascii() => s.len(),

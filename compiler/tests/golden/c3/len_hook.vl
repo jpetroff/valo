@@ -9,5 +9,5 @@ fn length(x: any) -> int = len(x)
 print((length(s), length('ab')))
 def bad as
     x: int
-    fn len() -> str = 'long'
+    fn len() -> any = 'long'
 print(length(bad(x=1)))

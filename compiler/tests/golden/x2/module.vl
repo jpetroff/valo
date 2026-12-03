@@ -1,0 +1,6 @@
+import ./lib
+
+let b: lib::box<int> = lib::wrap(5)
+print((b, b->take()))
+fn twice(b: lib::box<int>) -> int = b.value * 2
+print(twice(b))

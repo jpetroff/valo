@@ -25,15 +25,6 @@ error[E0101]: `>` cannot be defined here
    │ 
    │ Help: `a > b` is `b < a`, and `a >= b` is `b <= a`: define `<` and `<=`
 ───╯
-error[E0101]: operator `-` needs one parameter
-   ╭─[ op_syntax.vl:6:8 ]
-   │
- 6 │     fn -() -> vec = self
-   │        ┬  
-   │        ╰── the right operand
-   │ 
-   │ Help: the left operand is `self`
-───╯
 error[E0101]: operator `*` needs one parameter
    ╭─[ op_syntax.vl:7:8 ]
    │

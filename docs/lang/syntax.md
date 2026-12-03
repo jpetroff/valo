@@ -1358,7 +1358,7 @@ Some belong to a type and are written as a **path**, `type::name`:
 `let` or parameter can hide them: after `let int = 5`, `int::parse` still works.
 An unknown name before `::` is E0507, an unknown name after it E0503.
 
-`fs`, `io`, `json`, `env` and `tty` are standard modules: `import fs`, …
+`fs`, `io`, `json`, `tree`, `env` and `tty` are standard modules: `import fs`, …
 ([§20](#20-modules-import)).
 
 | Function                        | Result                                                    |
@@ -1378,7 +1378,9 @@ An unknown name before `::` is E0507, an unknown name after it E0503.
 | `fs::read(path)`                | `ok(text)` or `err('cannot read …')`                      |
 | `fs::write(path, content)`      | `ok(())` or `err('cannot write …')`                       |
 | `json::parse(text)`             | `ok(value)` or `err('invalid JSON at 1:5: …')`            |
-| `json::encode(x, indent=0)`     | `x` as JSON text                                          |
+| `json::encode(x, indent=0)`     | `x` as JSON text; also `sort_keys=`, `ascii=`             |
+| `json::minify(t)`, `json::indent(t, width=2)` | JSON text `t` rewritten, or an `err`        |
+| `json::escape(s)`, `json::unescape(s)` | the body of a JSON string and back                 |
 | `json::new(text)`, `json(d)`    | a JSON object ([§20](#20-modules-import))                 |
 | `env::get(name)`                | an environment variable, or `none` if it is not set       |
 | `tty::input()`, `tty::output()` | whether standard input / output is a terminal             |
@@ -1395,6 +1397,12 @@ An unknown name before `::` is E0507, an unknown name after it E0503.
 | `reduce(xs, init, f)`           | `f(…f(f(init, x0), x1)…)`                                 |
 | `flat_map(xs, f)`               | the lists `f(x)` joined                                   |
 | `each(xs, f)`                   | calls `f(x)` for every element; `()`                      |
+| `head(xs)`, `last(xs)`          | the first / last element of a list, tuple or str, or `none` |
+| `sort(xs, key=none)`            | the elements in ascending order of `<` or of `key(x)`; equal ones keep their order |
+| `min(xs, key=none)`, `max(xs, key=none)` | the first least / greatest element, or `none`    |
+
+Given a record or class, `str int float len get head last`, the list functions and `in`
+call its [special methods](#special-methods-and-operators) (`len(t)` calls `t->len()`).
 
 The built-in types also have **methods** ([§19](#19-types-def)), called with `->`.
 Like all methods, they are not values: write `x => x->trim()`.
@@ -1706,44 +1714,93 @@ print(s->only(['bob']))             # → scores({'bob': 5})
   a `str`, `list`, `tuple` or `dict` has the methods of that type. Its own methods
   come first.
 
-### Hooks and operators
+### Special methods and operators
 
-Some methods are also called by the language:
+Some methods are also called by the language: the built-in of the same name
+calls them, or an operator does. Calling one yourself (`v->len()`) is the same.
 
 | Method                        | Called by                                           |
 |-------------------------------|-----------------------------------------------------|
 | `fn str() -> str`             | `print(x)`, `str(x)`, `'{x}'`, also inside a list, dict, … |
 | `fn len() -> int`             | `len(x)`                                            |
+| `fn iter() -> list<T>`        | `[… for x in v]`, `map` `filter` `reduce` `flat_map` `each` `dict`, `sort` `min` `max` `head` `last` |
+| `fn contains(x: T) -> bool`   | `x in v`, `x not in v`                              |
+| `fn [](k: K) -> V`            | `v[k]`                                              |
+| `fn slice(a: int \| none, b: int \| none) -> …` | `v[a:b]` (an open end is `none`) |
+| `fn get(k: K) -> V \| none`   | `get(v, k)`                                         |
+| `fn int() -> int`, `fn float() -> float` | `int(v)`, `float(v)`                     |
+| `fn head()`, `fn last()`      | `head(v)`, `last(v)`                                |
+| `fn json() -> any`            | `json::encode(x)`, also inside a list, dict, …: must return a JSON value |
 | `fn +(other: T) -> U`         | `x + other`; also `-` `*` `/` `//` `%` `**`         |
-| `fn <(other: T) -> bool`      | `x < other`, and `other > x`                        |
+| `fn -() -> U`                 | `-x`                                                |
+| `fn <(other: T) -> bool`      | `x < other`, and `other > x`; `sort`, `min`, `max`  |
 | `fn <=(other: T) -> bool`     | `x <= other`, and `other >= x`                      |
 
 ```valo
 def vec as
-    x: int
-    y: int
-    fn +(other: vec) -> vec = vec(x=self.x + other.x, y=self.y + other.y)
-    fn *(k: int) -> vec = vec(x=self.x * k, y=self.y * k)
-    fn <(other: vec) -> bool = self->len() < other->len()
-    fn len() -> int = self.x ** 2 + self.y ** 2
-    fn str() -> str = '<{self.x} {self.y}>'
+    xs: list<float>
+    fn +(other: vec) -> vec = vec(xs=[self.xs[i] + other.xs[i] for i in range(len(self.xs))])
+    fn -() -> vec = vec(xs=[-x for x in self.xs])
+    fn *(k: float) -> vec = vec(xs=[x * k for x in self.xs])
+    fn [](i: int) -> float = self.xs[i]
+    fn iter() -> list<float> = self.xs
+    fn str() -> str = '<{[str(x) for x in self.xs] \* ' '}>'
 
-let v = vec(x=1, y=2)
-print(v + v * 2)                    # → <3 6>
-print([v])                          # → [<1 2>]
-print(v < v * 2)                    # → true
-print(len(v))                       # → 5
-print(2 * v)                        # error[R0201]: unsupported operand types for `*`: int (2) and vec(x=1, y=2)
+let v = vec(xs=[1.0, 2.0])
+print(v + v * 2.0)                  # → <3.0 6.0>
+print((-v, v[1], len(v), 2.0 in v)) # → (<-1.0 -2.0>, 2.0, 2, true)
+print([x * 10.0 for x in v])        # → [10.0, 20.0]
+print((max(v), sort(-v)))           # → (2.0, [-2.0, -1.0])
+print(2.0 * v)                      # error[R0201]: unsupported operand types for `*`: float (2.0) and vec(xs=[1.0, 2.0])
 ```
 
-- An operator is a method of the **left** operand, with exactly one parameter. It is
-  not found through a wrapped value.
+- A method with one of these names must fit: take those arguments (more with a default
+  are fine) and, where the table says, return that type. Otherwise it is E0705: give it
+  another name if it means something else.
+- `iter` stands in for the others: a type with only `iter` can be counted with `len`,
+  searched with `in` and gone through by every list built-in. Their results are plain
+  lists: `map(v, f)` is a list, whatever `v` is.
+- The type's own method comes first; without one, a class uses what it wraps, so a class
+  over a list needs none of them.
+- An operator is a method of the **left** operand, with exactly one parameter (`fn -()`
+  has none). It is not found through a wrapped value.
 - `==` and `!=` always compare the fields.
-- `str` and `len` are hooks if they can be called without arguments. A wrong result
-  type is R0206. Error messages do not call `str`; they show `vec(x=1, y=2)`.
-- Inside `fn str()`, `'{self}'` calls `str` again, without end (R0301). Show the
-  fields instead. `int(self)` and `float(self)` read a wrapped number.
-- Hooks and operators may be nested 200 calls deep (R0301).
+- A result of the wrong type is R0206 when the method runs. Error messages do not call
+  `str`; they show `vec(xs=[1.0, 2.0])`.
+- Inside `fn str()`, `'{self}'` calls `str` again, without end (R0301); so does `int(self)`
+  inside `fn int()`. Show the fields instead. Without a method `int` or `float`,
+  `int(self)` and `float(self)` read a wrapped number.
+- Special methods and operators may be nested 200 calls deep (R0301).
+
+### Types with type variables
+
+A `def` may declare type variables, like a `fn`. Its fields, the type it wraps and its
+methods use them; a method may add its own.
+
+```valo
+def box<T> as
+    value: T
+    fn map<U>(f: T -> U) -> box<U> = box(value=f(self.value))
+def stack<T> as list<T>
+    fn push(x: T) -> stack<T> = stack(self->append(x))
+def pair<A, B> as (A, B)
+
+let b: box<int> = box(value=20)
+print(b->map(x => x + 1).value)     # → 21
+let s: stack<str> = stack([])->push('a')
+print((s, len(s)))                  # → (stack(['a']), 1)
+let p: pair<int, str> = (1, 'one')
+print(p[1])                         # → one
+```
+
+- Where the type is used it gets its arguments: `box<int>`, also `shapes::box<int>` from a
+  module. `box` alone or with the wrong number is E0403. A constructor takes none:
+  `box(value=20)`.
+- The arguments of a record or class are not checked when the program runs: a `box<int>`
+  is checked to be a `box`, and its field `value` (of type `T`) accepts anything, as a
+  type variable of a `fn` does. An alias puts its arguments in: `pair<int, str>` is
+  checked as `(int, str)`.
+- A type variable declared twice, also by a method, is E0207.
 
 ### Records as types
 
@@ -1799,7 +1856,7 @@ print([1, 2] |> map(shapes::area))      # → ['2 cm²', '8 cm²']
 | `import ./lib/shapes as s`           | `s::…`                                          |
 | `from ./lib/shapes import area`      | `area`                                          |
 | `from ./lib/shapes import area as a` | `a`                                             |
-| `import fs`                          | `fs::…`, a standard module (`fs`, `io`, `json`, `env`, `tty`) |
+| `import fs`                          | `fs::…`, a standard module (`fs`, `io`, `json`, `tree`, `env`, `tty`) |
 | `import term`                        | `term::…`, a library (below)                    |
 
 - A path starts with `./` or `../`, is relative to the importing file, and
@@ -1849,13 +1906,123 @@ print(json({'a': 1})->str(indent=2))
   or dict of them. `json` is a class over `dict<str, json::value>`.
 - `json::parse(text)` reads any JSON value; `json::new(text)` only an object. Nested
   objects are plain dicts; wrap one with `json(d)` to use the methods.
-- Methods: `->str(indent=0)` (also what `print` shows), `->len()`, `->get(key)`, and
-  `->prune(drop)`: without the entries for which `drop(key, value)` is `true`, also
-  in nested objects.
+- Methods: `->str(indent=0, sort_keys=false)` (also what `print` shows), `->len()`,
+  `->get(key)`, and `->prune(drop)`: without the entries for which `drop(key, value)`
+  is `true`, also in nested objects.
 - Objects keep the order of the text; a later equal key wins. An integer beyond `int`
   becomes a `float`. A text nested more than 127 deep is an `err`.
-- `json::encode` writes a class as what it wraps. Records, tuples, results, functions,
-  `NaN`, infinities and keys that are no strs are a runtime error (R0206).
+- `json::encode(x, indent=0, sort_keys=false, ascii=false)`: `sort_keys` writes the keys
+  of objects in sorted order, `ascii` every other character as `\uXXXX`. A record or
+  class with a method `fn json() -> any` is written as what it returns, also inside
+  lists and dicts ([§19](#special-methods-and-operators)); a class without one as what
+  it wraps. Other records, tuples, results, functions, `NaN`, infinities and keys that
+  are no strs are a runtime error (R0206), and so is a method `json` that returns one.
+
+A **path** leads into an object: keys of objects and indexes of arrays, from the top.
+
+```valo
+import json
+
+let doc = json::new('\{"disks": [\{"mount": "/", "used": 91\}], "a/b": 1\}')?
+print(doc->at(['disks', 0, 'mount']))           # → /
+print((doc->at(['disks', 3]), doc->pointer('/a~1b')))  # → (none, 1)
+print(doc->set(['disks', 0, 'used'], 95)?)     # → {"disks":[{"mount":"/","used":95}],"a/b":1}
+print(doc->set(['nope', 'x'], 1))              # → err('no value at /nope')
+print(doc->remove(['disks', 0]))               # → {"disks":[],"a/b":1}
+print(doc->merge({'a/b': none, 'new': true}))  # → {"disks":[{"mount":"/","used":91}],"new":true}
+print(doc->paths())                            # → [['disks', 0, 'mount'], ['disks', 0, 'used'], ['a/b']]
+```
+
+- `->at(path)` is the value there, or `none`; `->at([])` is the object itself.
+  `->pointer(p)` takes a JSON Pointer (RFC 6901): `''` is the object, `'/disks/0'` a
+  path, `~1` stands for `/` and `~0` for `~` in a key; `none` when there is nothing.
+- `->set(path, value)` is a new `json ! err`: an entry is replaced in its place or
+  added at the end, an array element replaced or, one past the end, added. A path
+  that leads nowhere else, and `[]`, is an `err`.
+- `->remove(path)` is the object without that value, unchanged when there is none.
+- `->merge(patch)` applies a JSON merge patch (RFC 7386), a `json` or a dict: objects
+  are merged, `none` deletes an entry, any other value replaces it.
+- `->paths()` lists the path of every value that is no object or array, or an empty
+  one, in the order of the text.
+
+JSON **text** can be rewritten without reading it into values, so key order, repeated
+keys and the spelling of numbers (`2.50`, `1e3`) stay as written:
+
+```valo
+import json
+
+print(json::minify('\{ "a": [1, 2.50],\n "b": \{\} \}')?)  # → {"a":[1,2.50],"b":{}}
+print(json::indent('[1, [2]]', width=1)?)
+print(json::minify('[1,'))            # → err('invalid JSON at 1:3: EOF while parsing a value')
+print(json::escape('say "hi"\n'))     # → say \"hi\"\n
+print(json::unescape('caf\\u00e9')?)  # → café
+```
+
+`json::indent(text, width=2)` puts every element on its own line with `width` spaces per
+level (an empty `[]` or `{}` stays on one line); `json::minify(text)` drops all space
+between tokens. Both are an `err` for text that is no JSON. `json::escape(s)` is the body
+of a JSON string for `s` (without quotes); `json::unescape(s)` undoes it, an `err` for an
+invalid escape or a bare `"`.
+
+**The standard module `tree`** is written in valo too: an immutable rose tree, a value
+with any number of kids.
+
+```valo
+import tree
+
+let t = tree(value='a', kids=[tree(value='b', kids=[tree::leaf('d')]), tree::leaf('c')])
+print(t)
+print((len(t), 'd' in t, t[0][0].value, [v->upper() for v in t]))
+print(([n.value for n in t->bfs()], t->paths(), t->levels()))
+print(t->add([1], tree::leaf('e'))?->map(v => v + '!')->str(ascii=true))
+print(tree::from_edges(1, [(1, 2), (2, 3), (1, 4)])?->fold((v, below) => v + reduce(below, 0, (a, b) => a + b)))
+print(tree::from_edges(1, [(1, 2), (3, 2)]))
+```
+
+prints
+
+```text
+a
+├── b
+│   └── d
+└── c
+(4, true, 'd', ['A', 'B', 'D', 'C'])
+(['a', 'b', 'c', 'd'], [[], [0], [0, 0], [1]], [['a'], ['b', 'c'], ['d']])
+a!
+|-- b!
+|   `-- d!
+`-- c!
+    `-- e!
+10
+err('2 has two parents, 1 and 3')
+```
+
+- `tree<T>` is a record `value: T`, `kids: list<tree<T>> = []`; `tree::leaf(v)` has no
+  kids. `==` compares the whole tree. Use it with its argument: `t: tree<int>` (E0403
+  without).
+- Special methods ([§19](#special-methods-and-operators)): `len(t)` counts the nodes, `for v
+  in t` and every list built-in go through the values in pre-order (`iter`), `x in t`,
+  `t[i]` is kid `i`, `print(t)` draws it (`->str(ascii=true)` without box-drawing
+  characters), `json::encode(t)` writes `{"value": …, "kids": […]}`.
+- Shape: `->is_leaf()`, `->height()` (edges on the longest way down), `->leaves()` and
+  `->levels()` (values).
+- Walks give nodes: `->dfs()` (each before its kids), `->dfs_post()` (each after),
+  `->bfs()` (level by level). A **path** is the list of kid numbers from the root;
+  `->paths()` gives them in the order of `dfs`, `->at(path)` is the node there or `none`.
+- Search by value: `->find(p)` (first node in `dfs` order, or `none`), `->find_all(p)`,
+  `->path_of(p)`.
+- New trees: `->map(f)` (values), `->fold(f)` (`f(value, results of the kids)`, from the
+  leaves up), `->prune(drop)` (without the nodes for which `drop(node)` is `true`; the
+  root stays), `->sort(key=…)` (the kids of every node).
+- Edits by path return `tree<T> ! err`, an `err` when there is no node there:
+  `->set(path, sub)`, `->update(path, f)` (the value), `->add(path, kid)` (as the last
+  kid), `->remove(path)` (not the root).
+- `tree::unfold(seed, f)` grows a tree: `f(seed)` is `(value, seeds of the kids)`.
+  `tree::from_edges(root, edges)` builds one from `(parent, kid)` pairs, kids in the
+  order of the edges; an `err` for a value with two parents, a cycle, or a value that
+  `root` does not reach. Its values must be dict keys.
+- Every walk is a loop, so a tree may be thousands of levels deep; the time is in
+  proportion to the number of nodes (`->paths()` also to their depth).
 
 **Libraries** are files that are imported by a bare name. `import term` takes the first
 of these:
@@ -1924,7 +2091,7 @@ working when they arrive; today they are reported as "not supported yet"
 | Syntax                                 | Planned meaning                   |
 |----------------------------------------|-----------------------------------|
 | `[f(a, b) for (a, b) in pairs]`        | destructuring loop variables      |
-| `def name as` + `| a(…)`, `def name<T>` | tagged unions, generic types |
+| `def name as` + `| a(…)`               | tagged unions                     |
 | `` `cmd {arg}` ``                      | command literals                  |
 | `test 'name':`, `mock f = …`           | tests                             |
 

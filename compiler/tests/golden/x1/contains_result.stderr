@@ -1,0 +1,9 @@
+error[R0206]: method `contains` of p must return a bool, got int (1)
+   ╭─[ contains_result.vl:4:7 ]
+   │
+ 4 │ print(1 in p(x=5))
+   │       ─────┬─────  
+   │            ╰─────── calls this method
+───╯
+stack trace (most recent call first):
+  0: <main> at contains_result.vl:4:7

@@ -7,9 +7,9 @@ error[R0601]: unhandled err: 'invalid JSON at 1:1: EOF while parsing an object'
 ───╯
   context (outermost first):
     reading the config
-  origin: json::new at <std>/json.vl:30:11
+  origin: json::new at <std>/json.vl:85:11
   propagated by `?` in:
-    json::new at <std>/json.vl:30:11
+    json::new at <std>/json.vl:85:11
     read at unhandled.vl:2:39
     <main> at unhandled.vl:4:7
 stack trace (most recent call first):

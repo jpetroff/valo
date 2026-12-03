@@ -1,0 +1,18 @@
+a
+├── b
+│   ├── d
+│   └── e
+└── c
+a
+|-- b
+|   |-- d
+|   `-- e
+`-- c
+(5, true, false, 'b', 'e')
+['A', 'B', 'D', 'E', 'C']
+(['a!', 'b!', 'd!', 'e!', 'c!'], ['a', 'b', 'c', 'd', 'e'], 'a', 'c', 'e')
+{"value":"a","kids":[{"value":"b","kids":[{"value":"d","kids":[]},{"value":"e","kids":[]}]},{"value":"c","kids":[]}]}
+true
+false
+1
+└── 2 has 2 nodes

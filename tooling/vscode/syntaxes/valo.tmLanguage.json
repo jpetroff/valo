@@ -103,7 +103,7 @@
     },
 
     "def-declaration": {
-      "comment": "`def Name<T> as ...` defines a type: record fields, `|` variants or a one-line alias/union. The region lasts while following lines are indented deeper than the `def` (\\1 = its indentation), so the indented body is covered without tracking INDENT/DEDENT.",
+      "comment": "`def Name<T> as ...` / `def tree<T, U> as ...` (type variables after the name are `type-parameters`) defines a type: record fields, `|` variants or a one-line alias/union. The region lasts while following lines are indented deeper than the `def` (\\1 = its indentation), so the indented body is covered without tracking INDENT/DEDENT.",
       "name": "meta.definition.type.valo",
       "begin": "^([ \\t]*)(?:(pub)\\s+)?(def)\\s+([A-Za-z_][A-Za-z0-9_]*)",
       "beginCaptures": {
@@ -161,8 +161,8 @@
     },
 
     "method-header": {
-      "comment": "Like `fn-declaration`, but `fn` also gets a `support.type` scope (the innermost scope wins in a theme), so it has the colour of `str`/`int` in the def's field lines.",
-      "begin": "\\G(fn)\\s+([A-Za-z_][A-Za-z0-9_]*|\\*\\*|//|<=|[-+*/%<](?=\\s*\\())",
+      "comment": "Like `fn-declaration` (names include the operator and special-method spellings `fn +`, `fn <=`, `fn [](k)` for `v[k]`, `fn -()` for unary minus), but `fn` also gets a `support.type` scope (the innermost scope wins in a theme), so it has the colour of `str`/`int` in the def's field lines.",
+      "begin": "\\G(fn)\\s+([A-Za-z_][A-Za-z0-9_]*|\\*\\*|//|<=|\\[\\](?=\\s*\\()|[-+*/%<](?=\\s*\\())",
       "beginCaptures": {
         "1": { "name": "storage.type.function.method.valo support.type.method.valo" },
         "2": { "name": "entity.name.function.method.valo" }
@@ -221,9 +221,9 @@
     },
 
     "fn-declaration": {
-      "comment": "`fn name<T>(params) -> type` up to the end of the header line (block body below) or the `=` of a one-liner.",
+      "comment": "`fn name<T>(params) -> type` (or an operator name: `fn +(o)`, `fn -()`, `fn [](k)`) up to the end of the header line (block body below) or the `=` of a one-liner.",
       "name": "meta.function.valo",
-      "begin": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*|\\*\\*|//|<=|[-+*/%<](?=\\s*\\())",
+      "begin": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*|\\*\\*|//|<=|\\[\\](?=\\s*\\()|[-+*/%<](?=\\s*\\())",
       "beginCaptures": {
         "1": { "name": "storage.type.function.valo" },
         "2": { "name": "entity.name.function.valo" }

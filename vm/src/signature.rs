@@ -296,6 +296,7 @@ mod tests {
         let named = |i: u32| Type::Named(TypeId(i), "t".into());
         let desc = |t: Type| TypeDesc {
             name: "t".into(),
+            params: Vec::new(),
             body: TypeBody::Alias(t),
         };
         // def a as int | list<a>, def b as int | list<b>, def c as int

@@ -393,9 +393,15 @@ outside, the message names the part inside it that is wrong.
 `CONCAT` and `ECHO` use `Vm::display`: `Value::show` writes the text, and asks
 `Vm::hook` for that of every record and class on the way. Messages and the debugger
 keep `Display`, which is `show` without a hook. When `arith` or `less` does not know
-its operands, `Vm::operator` looks for a method called like the operator. Both use
-`call_value` (below), so they nest at most `MAX_REENTRY` deep. Built-in values do not
-pay for any of this.
+its operands, `Vm::operator` looks for a method called like the operator. The other
+special methods (S36) go through `Vm::hook_with`, which returns `None` at once for
+anything but a record or class: `INDEX` tries `fn []` (`INDEX_METHOD`), `NEG` tries
+`fn -()` (`NEG_METHOD`), and natives ask for theirs (`len`, `contains`, `get`, `int`,
+`float`, `slice`, `head`, `last`). `list_arg` asks for `iter`, so every list built-in,
+and with them comprehensions, go through a value that has one. `sort`, `min` and
+`max` compare with `Vm::less_than`, which knows the method `<`. All use `call_value`
+(below), so they nest at most `MAX_REENTRY` deep. Built-in values do not pay for any
+of this.
 
 **Built-ins that call back into valo** (M8, plan D7). `map(xs, f)` must
 run `f`, a closure, from inside Rust code. `Vm::call_value(f, args)` puts
@@ -419,12 +425,24 @@ do. `headers.rs` embeds and parses these files; a test keeps them in step with
 signature help. At run time a native still checks its own arguments (R0206).
 
 A standard module may also have valo code (C4): `std/json.vl` defines `json::value`,
-`json` and its methods, and declares the natives `json::parse` and `json::encode`,
-which its code calls. `modules.rs` loads it like an imported file
+`json` and its methods, and declares the natives `json::parse`, `json::encode`,
+`json::minify`, `json::indent`, `json::escape` and `json::unescape`, which its code
+calls. `modules.rs` loads it like an imported file
 (`Walk::std_module`, `SourceFile::std`); the debugger shows its frames but does not
 stop in it. The natives are in `vm/src/json.rs`: `serde_json` reads the text, and a
 `Visitor` builds the values directly, because its own object type does not keep the
-order of the keys.
+order of the keys. Before `json::encode` writes a value, `json_ready` (`builtins.rs`) replaces each
+record or class that has a method `json` with its result (S36), and `minify`/`indent`
+(`json::reformat`) only move the space between the tokens of the text.
+
+`std/tree.vl` (X4) is a std module in valo alone, without natives. Its walks are
+loops (`@tail`, `@acc`) over linked records (`place`, `row`, `cell`), not
+recursions through comprehensions: those run in the native `map`, so they nest
+at most `MAX_REENTRY` deep, and a tree may be thousands of levels deep. Its
+results grow as accumulators, which an own tail call moves (`TAKE`), so
+`out->append(x)` does not copy the list. A std header may declare a generic type
+with `def name<T> as` (`Parser::def_as_follows`); `def name<T>` without `as` still
+holds the methods of a built-in type.
 
 Globals start empty except the built-in slots: `run` fills them with
 `Value::Native(id)` from `GlobalDesc::kind` before `<main>` starts.

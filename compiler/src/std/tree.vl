@@ -1,0 +1,373 @@
+# Trees: `import tree`.
+#
+# Every walk below is a loop (`@tail`, `@acc`) over a work list, not a recursion
+# through comprehensions or `map`: those nest at most 200 deep (R0301), and a tree
+# may be thousands of levels deep. Lists grow only as accumulators, which are
+# moved, so `->append` takes constant time.
+
+## A tree: a value and its kids, which are trees too. It cannot change; the
+## methods that edit it return a new tree.
+pub def tree<T> as
+    value: T
+    kids: list<tree<T>> = []
+
+    # ---- special methods ----
+
+    ## The number of nodes: `len(t)`.
+    fn len() -> int = len(pre_order(self))
+
+    ## The values, depth-first, each before those of its kids: `for v in t`,
+    ## `map(t, f)`, `sort(t)`, ….
+    fn iter() -> list<T> = [n.value for n in pre_order(self)]
+
+    ## Whether a value is in the tree: `x in t`.
+    fn contains(x: T) -> bool = x in self->iter()
+
+    ## Kid number `i`: `t[i]`.
+    fn [](i: int) -> tree<T> = self.kids[i]
+
+    ## The tree drawn with one line per node, kids below their parent; with
+    ## `ascii` in ASCII characters only. Also what `print` shows.
+    fn str(ascii: bool = false) -> str
+        let marks = if ascii then ['|-- ', '`-- ', '|   ', '    '] else ['├── ', '└── ', '│   ', '    ']
+        drawn(self, marks)->join('\n')
+
+    ## The tree as a JSON value: `{'value': …, 'kids': […]}`; `json::encode(t)`.
+    fn json() -> any = fold_nodes(self, (n, kids) => {'value': n.value, 'kids': kids})
+
+    # ---- shape ----
+
+    ## Whether the node has no kids.
+    fn is_leaf() -> bool = len(self.kids) == 0
+
+    ## The number of edges on the longest way down: 0 for a leaf.
+    fn height() -> int = len(levels_of(self)) - 1
+
+    ## The values of the leaves, from left to right.
+    fn leaves() -> list<T> = [n.value for n in pre_order(self) if len(n.kids) == 0]
+
+    ## The values level by level: the root, its kids, their kids, ….
+    fn levels() -> list<list<T>> = [[n.value for n in level] for level in levels_of(self)]
+
+    # ---- walks (nodes) ----
+
+    ## The nodes depth-first, each before its kids (pre-order).
+    fn dfs() -> list<tree<T>> = pre_order(self)
+
+    ## The nodes depth-first, each after its kids (post-order).
+    fn dfs_post() -> list<tree<T>> = post_order(self)
+
+    ## The nodes breadth-first: level by level, from left to right.
+    fn bfs() -> list<tree<T>> = breadth_first(self)
+
+    ## The path of every node, in the order of `dfs`: the kid numbers on the way
+    ## down from the root, `[]` for the root itself.
+    fn paths() -> list<list<int>> = paths_of(self)
+
+    # ---- search ----
+
+    ## The first node in the order of `dfs` whose value fits `p`, or `none`.
+    fn find(p: T -> bool) -> tree<T> | none = head(self->find_all(p))
+
+    ## The nodes whose value fits `p`, in the order of `dfs`.
+    fn find_all(p: T -> bool) -> list<tree<T>> = [n for n in pre_order(self) if p(n.value)]
+
+    ## The path of the first node whose value fits `p` (see `paths`), or `none`.
+    fn path_of(p: T -> bool) -> list<int> | none = first_path(self, p)
+
+    ## The node at `path` (see `paths`), or `none`.
+    fn at(path: list<int>) -> tree<T> | none = node_at(self, path)
+
+    # ---- transforms ----
+
+    ## The same shape with `f` applied to every value.
+    fn map<U>(f: T -> U) -> tree<U> = fold_nodes(self, (n, kids) => tree(value=f(n.value), kids=kids))
+
+    ## One value made from the leaves up: `f(value, results of the kids)`.
+    fn fold<A>(f: (T, list<A>) -> A) -> A = fold_nodes(self, (n, kids) => f(n.value, kids))
+
+    ## The tree without the nodes for which `drop(node)` is `true`, and without
+    ## everything below them. The root stays; `drop` sees the original nodes.
+    fn prune(drop: tree<T> -> bool) -> tree<T> =
+        fold_nodes(self, (n, done) => tree(value=n.value, kids=[done[i] for i in range(len(done)) if not drop(n.kids[i])]))
+
+    ## The tree with the kids of every node sorted by `key(value)`, or by their
+    ## values. Equal ones keep their order.
+    fn sort(key: (T -> any) | none = none) -> tree<T>
+        let by = or_else(key, v => v)
+        fold_nodes(self, (n, kids) => tree(value=n.value, kids=sort(kids, key=k => by(k.value))))
+
+    # ---- edits by path (see `paths`) ----
+
+    ## The tree with the node at `path` replaced by `sub`; an err if there is none.
+    fn set(path: list<int>, sub: tree<T>) -> tree<T> ! err = edited(self, path, 0, _ => ok(sub))
+
+    ## The tree with `f` applied to the value at `path`; an err if there is none.
+    fn update(path: list<int>, f: T -> T) -> tree<T> ! err =
+        edited(self, path, 0, n => ok(tree(value=f(n.value), kids=n.kids)))
+
+    ## The tree with `kid` added as the last kid of the node at `path`; an err if
+    ## there is none.
+    fn add(path: list<int>, kid: tree<T>) -> tree<T> ! err =
+        edited(self, path, 0, n => ok(tree(value=n.value, kids=n.kids->append(kid))))
+
+    ## The tree without the node at `path` and everything below it; an err if
+    ## there is none, or for the root (`[]`).
+    fn remove(path: list<int>) -> tree<T> ! err
+        if len(path) == 0: err('tree->remove() cannot remove the root')
+        else: edited(self, path[:len(path) - 1], 0, n => without_kid(n, path))
+
+## A tree of one node.
+pub fn leaf<T>(value: T) -> tree<T> = tree(value=value)
+
+## The tree grown from `seed`: `f(seed)` gives the value of the root and the seeds
+## of its kids, which grow in the same way.
+pub fn unfold<S, T>(seed: S, f: S -> (T, list<S>)) -> tree<T> = built(grown(seed, f))
+
+## The tree of the `(parent, kid)` pairs `edges` below `root`; kids in the order
+## of the edges. An err if a value has two parents, if there is a cycle, or if a
+## value cannot be reached from `root`. The values must be dict keys.
+pub fn from_edges<T>(root: T, edges: list<tuple<T, T>>) -> tree<T> ! err
+    let kids = [e[1] for e in edges]
+    let first = firsts(kids)
+    let again = [i for i in range(len(kids)) if first[kids[i]] != i]
+    let parent = dict([(e[1], e[0]) for e in edges])
+    if len(again) > 0: err(twice(edges, first, again[0]))
+    elif root in parent: err('the root {root} has a parent, {parent[root]}')
+    else:
+        let below = kids_by_parent(edges)
+        let t = unfold(root, v => (v, or_else(get(below, v), [])))
+        if len(t) == len(parent) + 1: ok(t)
+        else: err(unreachable(root, parent, t))
+
+# ---- walks ----
+
+## A place in a depth-first walk: the node whose kids are being visited, the
+## number of the next one, the path of the node (its last step on top) and the
+## place above.
+def place as
+    node: any
+    i: int
+    path: cell | none
+    up: place | none
+
+fn start(t: any) -> place = place(node=t, i=0, path=none, up=none)
+
+## The path that `steps` holds, from the root down.
+@tail
+@acc(out = [])
+fn path_list(steps: cell | none) -> list<int>
+    match steps:
+        c: cell ~> path_list(c.rest, out=out->append(c.top))
+        _ ~> out->reverse()
+
+## The nodes in pre-order.
+@tail
+@acc(out = [t], at: place | none = start(t))
+fn pre_order(t: any) -> list<any>
+    match at:
+        none ~> out
+        p: place if p.i == len(p.node.kids) ~> pre_order(t, at=p.up)
+        p: place ~>
+            let kid = p.node.kids[p.i]
+            let next = place(node=p.node, i=p.i + 1, path=none, up=p.up)
+            pre_order(t, out=out->append(kid), at=place(node=kid, i=0, path=none, up=next))
+
+## The paths of the nodes in pre-order.
+@tail
+@acc(out = [[]], at: place | none = start(t))
+fn paths_of(t: any) -> list<list<int>>
+    match at:
+        none ~> out
+        p: place if p.i == len(p.node.kids) ~> paths_of(t, at=p.up)
+        p: place ~>
+            let path = cell(top=p.i, rest=p.path)
+            let next = place(node=p.node, i=p.i + 1, path=p.path, up=p.up)
+            let item = path_list(path)
+            paths_of(t, out=out->append(item), at=place(node=p.node.kids[p.i], i=0, path=path, up=next))
+
+## The path of the first node in pre-order whose value fits `f`, or `none`.
+@tail
+@acc(at: place | none = start(t))
+fn first_path(t: any, f: any) -> list<int> | none
+    match at:
+        none ~> none
+        p: place if p.i == 0 and f(p.node.value) ~> path_list(p.path)
+        p: place if p.i == len(p.node.kids) ~> first_path(t, f, at=p.up)
+        p: place ~>
+            let next = place(node=p.node, i=p.i + 1, path=p.path, up=p.up)
+            first_path(t, f, at=place(node=p.node.kids[p.i], i=0, path=cell(top=p.i, rest=p.path), up=next))
+
+## The nodes in post-order.
+@tail
+@acc(out = [], at: place | none = start(t))
+fn post_order(t: any) -> list<any>
+    match at:
+        none ~> out
+        p: place if p.i == len(p.node.kids) ~> post_order(t, out=out->append(p.node), at=p.up)
+        p: place ~>
+            let kid = p.node.kids[p.i]
+            let next = place(node=p.node, i=p.i + 1, path=none, up=p.up)
+            post_order(t, at=place(node=kid, i=0, path=none, up=next))
+
+## The nodes breadth-first; the list is its own queue.
+@tail
+@acc(out = [t], i = 0, j = 0)
+fn breadth_first(t: any) -> list<any>
+    if i == len(out): out
+    elif j == len(out[i].kids): breadth_first(t, i=i + 1, j=0)
+    else:
+        let kid = out[i].kids[j]
+        breadth_first(t, out=out->append(kid), j=j + 1)
+
+## The nodes level by level.
+@tail
+@acc(out = [], level = [t])
+fn levels_of(t: any) -> list<list<any>>
+    if len(level) == 0: out
+    else:
+        let below = [k for n in level for k in n.kids]
+        levels_of(t, out=out->append(level), level=below)
+
+## The node at `path`, or `none`.
+@tail
+@acc(i = 0)
+fn node_at(t: any, path: list<int>) -> any
+    if i == len(path): t
+    elif path[i] >= 0 and path[i] < len(t.kids): node_at(t.kids[path[i]], path, i=i + 1)
+    else: none
+
+## One line for each node, in pre-order. `marks`: a kid, the last kid, the line
+## past a kid, the space past the last.
+def row as
+    node: any
+    i: int
+    pre: str
+    up: row | none
+
+@tail
+@acc(out = [str(t.value)], at: row | none = row(node=t, i=0, pre='', up=none))
+fn drawn(t: any, marks: list<str>) -> list<str>
+    match at:
+        none ~> out
+        r: row if r.i == len(r.node.kids) ~> drawn(t, marks, at=r.up)
+        r: row ~>
+            let kid = r.node.kids[r.i]
+            let last = r.i + 1 == len(r.node.kids)
+            let line = r.pre + (if last then marks[1] else marks[0]) + str(kid.value)
+            let below = r.pre + (if last then marks[3] else marks[2])
+            let next = row(node=r.node, i=r.i + 1, pre=r.pre, up=r.up)
+            drawn(t, marks, out=out->append(line), at=row(node=kid, i=0, pre=below, up=next))
+
+# ---- building from the leaves up ----
+
+## A stack of results: the top and the rest.
+def cell as
+    top: any
+    rest: cell | none
+
+## The top `n` results of `stack`, bottom first, and the stack without them.
+@tail
+@acc(out = [], i = 0)
+fn popped(stack: cell | none, n: int) -> (list<any>, cell | none)
+    match stack:
+        c: cell if i < n ~> popped(c.rest, n, out=out->append(c.top), i=i + 1)
+        _ ~> (out->reverse(), stack)
+
+## `f(node, results of its kids)`, from the leaves up.
+fn fold_nodes(t: any, f: (any, list<any>) -> any) -> any = folded(post_order(t), f)
+
+@tail
+@acc(i = 0, stack: cell | none = none)
+fn folded(nodes: list<any>, f: (any, list<any>) -> any) -> any
+    if i == len(nodes): unwrap(stack).top
+    else:
+        let n = nodes[i]
+        let taken = popped(stack, len(n.kids))
+        folded(nodes, f, i=i + 1, stack=cell(top=f(n, taken[0]), rest=taken[1]))
+
+## `(value, number of kids)` of every node grown from `seed`, in pre-order.
+@tail
+@acc(out = [], todo: cell | none = cell(top=seed, rest=none))
+fn grown(seed: any, f: any -> (any, list<any>)) -> list<(any, int)>
+    match todo:
+        none ~> out
+        c: cell ~>
+            let made = f(c.top)
+            let seeds = made[1]
+            grown(seed, f, out=out->append((made[0], len(seeds))), todo=pushed(c.rest, seeds))
+
+## `stack` with `xs` on top, the first one at the very top.
+@tail
+@acc(i = len(xs))
+fn pushed(stack: cell | none, xs: list<any>) -> cell | none =
+    if i == 0 then stack else pushed(cell(top=xs[i - 1], rest=stack), xs, i=i - 1)
+
+## The tree of the `(value, number of kids)` pairs of its nodes in pre-order.
+@tail
+@acc(i = len(items), stack: cell | none = none)
+fn built(items: list<(any, int)>) -> any
+    if i == 0: unwrap(stack).top
+    else:
+        let item = items[i - 1]
+        let taken = popped(stack, item[1])
+        built(items, i=i - 1, stack=cell(top=tree(value=item[0], kids=taken[0]->reverse()), rest=taken[1]))
+
+# ---- edits ----
+
+## `t` with `f` applied to the node at `path[i:]`.
+fn edited(t: any, path: list<int>, i: int, f: any -> any ! err) -> any ! err
+    if i == len(path): f(t)
+    elif path[i] >= 0 and path[i] < len(t.kids):
+        let k = path[i]
+        let kid = edited(t.kids[k], path, i + 1, f)?
+        ok(tree(value=t.value, kids=t.kids[:k] + [kid] + t.kids[k + 1:]))
+    else: err('no node at {path[:i + 1]}')
+
+## `n` without the kid that is the last step of `path`.
+fn without_kid(n: any, path: list<int>) -> any ! err
+    let k = path[len(path) - 1]
+    if k >= 0 and k < len(n.kids): ok(tree(value=n.value, kids=n.kids[:k] + n.kids[k + 1:]))
+    else: err('no node at {path}')
+
+# ---- from edges ----
+
+## The kids of each parent, in the order of the edges.
+fn kids_by_parent(edges: list<tuple<any, any>>) -> dict<any, list<any>>
+    let parents = unique([e[0] for e in edges])
+    let number = dict([(parents[i], i) for i in range(len(parents))])
+    let sorted = sort(edges, key=e => number[e[0]])
+    let starts = [i for i in range(len(sorted)) if i == 0 or sorted[i][0] != sorted[i - 1][0]]
+    let ends = starts[1:] + [len(sorted)]
+    dict([(sorted[starts[j]][0], [e[1] for e in sorted[starts[j]:ends[j]]]) for j in range(len(starts))])
+
+## The values in the order they first come.
+fn unique(xs: list<any>) -> list<any>
+    let first = firsts(xs)
+    [xs[i] for i in range(len(xs)) if first[xs[i]] == i]
+
+## The index where each value first comes.
+fn firsts(xs: list<any>) -> dict<any, int> = dict([(xs[i], i) for i in range(len(xs))]->reverse())
+
+## What is wrong with edge `i`, whose kid came before.
+fn twice(edges: list<tuple<any, any>>, first: dict<any, int>, i: int) -> str
+    let e = edges[i]
+    let before = edges[first[e[1]]]
+    if before[0] == e[0]: 'the edge ({e[0]}, {e[1]}) comes twice'
+    else: '{e[1]} has two parents, {before[0]} and {e[0]}'
+
+## Why some values cannot be reached from the root.
+fn unreachable(root: any, parent: dict<any, any>, t: any) -> str
+    let reached = t->iter()
+    let lost = [v for v in parent->keys() if v not in reached]
+    let v = lost[0]
+    if loops(v, parent): 'a cycle through {v}'
+    else: '{v} cannot be reached from the root {root}'
+
+## Whether going up from `v` comes back round.
+@tail
+@acc(seen = [], at = v)
+fn loops(v: any, parent: dict<any, any>) -> bool
+    if at in seen: true
+    elif at not in parent: false
+    else: loops(v, parent, seen=seen->append(at), at=parent[at])

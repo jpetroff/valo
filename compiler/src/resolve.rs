@@ -308,6 +308,11 @@ pub struct Resolved {
     /// The parameters among them without an annotation, for the language
     /// server.
     pub inherited: HashMap<BindingId, Type>,
+    /// Calls of a built-in that call a special method of their first
+    /// argument, whose type is known (S36: `len(t)` calls `tree->len`), for
+    /// the language server: the span of the callee (for `x in v`, the text
+    /// between `x` and `v`) → the method.
+    pub hooks: HashMap<Span, GlobalId>,
 }
 
 /// The types of a lambda (S32), besides its own annotations.
@@ -558,6 +563,7 @@ impl Sig {
             ret: Some(d.name_span),
             positional: if record.is_some() { 0 } else { sig.positional },
             def: Some(d.name_span),
+            type_params: d.type_params.iter().map(|(n, _)| n.clone()).collect(),
             record,
             makes: Some(id),
             ..sig
@@ -1015,6 +1021,11 @@ impl Resolver {
         };
         self.out.types.push(TypeDesc {
             name: path.as_str().into(),
+            params: d
+                .type_params
+                .iter()
+                .map(|(n, _)| n.as_str().into())
+                .collect(),
             body,
         });
         self.out.type_defs.push(TypeInfo {
@@ -1032,12 +1043,13 @@ impl Resolver {
     fn declare_methods(&mut self, d: &TypeDef, path: &str) -> Vec<(Rc<str>, u32)> {
         let mut out: Vec<(Rc<str>, u32)> = Vec::new();
         for m in &d.methods {
-            if let Some((_, slot)) = out.iter().find(|(n, _)| **n == *m.name) {
+            let key = m.method_key();
+            if let Some((_, slot)) = out.iter().find(|(n, _)| **n == *key) {
                 let first = self.out.globals[*slot as usize].span;
                 self.diags.push(
                     Diagnostic::new(
                         "E0207",
-                        format!("method `{}` is defined twice in {}", m.name, d.name),
+                        format!("method `{key}` is defined twice in {}", d.name),
                         m.name_span,
                     )
                     .label("second definition")
@@ -1045,11 +1057,11 @@ impl Resolver {
                 );
                 continue;
             }
-            let shown = format!("{path}->{}", m.name);
+            let shown = format!("{path}->{key}");
             let g = self.new_global(&shown, m.name_span, GlobalSlot::Fn);
             self.out.lets.insert(m.id, Some(Res::Global(g)));
             self.add_sig(SigKey::Global(g), Sig::of_method(m, path));
-            out.push((m.name.as_str().into(), g.0));
+            out.push((key.into(), g.0));
         }
         out
     }
@@ -1068,11 +1080,17 @@ impl Resolver {
                 }
                 Item::Def(d) => {
                     if let DefBody::Alias(t) = &d.body {
+                        let saved = self.fn_ctx.replace(FnCtx {
+                            top_len: 0,
+                            type_params: d.type_params.iter().map(|(n, _)| n.clone()).collect(),
+                        });
+                        self.bind_type(t, &d.type_params);
                         self.check_type(t);
+                        self.fn_ctx = saved;
                     }
                     let params = d.body.params().unwrap_or_default();
                     for t in params.iter().filter_map(|p| p.ann.as_ref()) {
-                        self.bind_type(t, &[]);
+                        self.bind_type(t, &d.type_params);
                     }
                     for m in &d.methods {
                         let anns = m.params.iter().filter_map(|p| p.ann.as_ref());
@@ -1179,13 +1197,24 @@ impl Resolver {
                 }
             }
             TypeKind::Path(p) => {
-                let ns = self.namespaces.iter().find(|ns| ns.name == p.namespace);
-                let found = ns.and_then(|ns| ns.types.iter().find(|(n, _)| *n == p.name));
-                if let Some((_, id)) = found {
-                    self.out.type_names.insert(t.span, *id);
+                if let Some(id) = self.lookup_path_type(p) {
+                    self.out.type_names.insert(t.span, id);
                 }
             }
-            TypeKind::Generic(_, ts) | TypeKind::Tuple(ts) => {
+            TypeKind::Generic(n, ts) => {
+                let builtin = GENERIC_TYPES.iter().any(|(g, _)| g == n);
+                if let Some(id) = self.lookup_type(n).filter(|_| !builtin) {
+                    self.out.type_names.insert(t.span, id);
+                }
+                ts.iter().for_each(|t| self.bind_type(t, type_params));
+            }
+            TypeKind::PathGeneric(p, ts) => {
+                if let Some(id) = self.lookup_path_type(p) {
+                    self.out.type_names.insert(t.span, id);
+                }
+                ts.iter().for_each(|t| self.bind_type(t, type_params));
+            }
+            TypeKind::Tuple(ts) => {
                 ts.iter().for_each(|t| self.bind_type(t, type_params));
             }
             TypeKind::Union(a, b) | TypeKind::Result(a, b) => {
@@ -1197,6 +1226,50 @@ impl Resolver {
                 self.bind_type(ret, type_params);
             }
         }
+    }
+
+    /// The type of a module that `p` names, if it exports one.
+    fn lookup_path_type(&self, p: &Path) -> Option<TypeId> {
+        let ns = self.namespaces.iter().find(|ns| ns.name == p.namespace)?;
+        let found = ns.types.iter().find(|(n, _)| *n == p.name);
+        found.map(|(_, id)| *id)
+    }
+
+    /// The number of type variables of type `id` (S36).
+    fn type_arity(&self, id: TypeId) -> usize {
+        self.out.types[id.0 as usize].params.len()
+    }
+
+    /// E0403 unless type `id`, written `shown` at `span`, gets as many type
+    /// arguments as it has type variables (S36).
+    fn type_args(&mut self, id: TypeId, shown: &str, got: usize, span: Span) {
+        let want = self.type_arity(id);
+        if want == got {
+            return;
+        }
+        let d = match (want, got) {
+            (0, _) => Diagnostic::new("E0403", format!("`{shown}` takes no type arguments"), span)
+                .label("remove the `<…>`"),
+            (_, 0) => {
+                let vars = vec!["int"; want].join(", ");
+                Diagnostic::new(
+                    "E0403",
+                    format!("`{shown}` needs type arguments, e.g. {shown}<{vars}>"),
+                    span,
+                )
+                .label("missing `<…>`")
+            }
+            _ => Diagnostic::new(
+                "E0403",
+                format!(
+                    "`{shown}` takes {want} type argument{}, found {got}",
+                    if want == 1 { "" } else { "s" },
+                ),
+                span,
+            )
+            .label("wrong number of type arguments"),
+        };
+        self.diags.push(d);
     }
 
     /// The type made by `def` that `name` means in this file.
@@ -1931,9 +2004,22 @@ impl Resolver {
             DefBody::Record(_) => "field",
             _ => "parameter",
         };
+        for (i, (name, span)) in d.type_params.iter().enumerate() {
+            if let Some((_, first)) = d.type_params[..i].iter().find(|(n, _)| n == name) {
+                self.diags.push(
+                    Diagnostic::new(
+                        "E0207",
+                        format!("type variable `{name}` is declared twice"),
+                        *span,
+                    )
+                    .label("second declaration")
+                    .with(*first, "first declared here"),
+                );
+            }
+        }
         let saved_ctx = self.fn_ctx.replace(FnCtx {
             top_len: self.visible_lets(),
-            type_params: Vec::new(),
+            type_params: d.type_params.iter().map(|(n, _)| n.clone()).collect(),
         });
         self.funcs.push(FnScope::default());
         self.func().scopes.push(Scope::default());
@@ -1942,7 +2028,47 @@ impl Resolver {
         self.fn_ctx = saved_ctx;
         for m in &d.methods {
             self.fn_def(m, None);
+            self.hook_shape(&d.name, m);
         }
+    }
+
+    /// E0705: a method named like a special method (S36), which a built-in
+    /// or an operator calls, must take its arguments and may only return what
+    /// the caller can use.
+    fn hook_shape(&mut self, ty: &str, m: &FnDef) {
+        let key = m.method_key();
+        let Some(hook) = HOOKS.iter().find(|h| h.name == key) else {
+            return;
+        };
+        let own = &m.params[1..];
+        let required = own.iter().filter(|p| p.default.is_none()).count();
+        let args_fit = required == hook.args;
+        let result_fits = match (hook.result, &m.ret) {
+            (Some((_, fits)), Some(ann)) => may_be(&self.out.types().lower(ann), fits),
+            _ => true,
+        };
+        if args_fit && result_fits {
+            return;
+        }
+        let args = ["no arguments", "one argument", "two arguments"][hook.args];
+        let must = match (args_fit, hook.result) {
+            (false, Some((ret, _))) => format!("take {args} and return {ret}"),
+            (false, None) => format!("take {args}"),
+            (true, Some((ret, _))) => format!("return {ret}"),
+            (true, None) => unreachable!("the result is not checked"),
+        };
+        let span = match (args_fit, &m.ret) {
+            (true, Some(ann)) => ann.span,
+            _ => m.name_span,
+        };
+        self.diags.push(
+            Diagnostic::new("E0705", format!("method `{key}` of {ty} must {must}"), span)
+                .label(format!("`{}` calls this method", hook.caller))
+                .help(format!(
+                    "give it another name if it is not meant for `{}`",
+                    hook.caller
+                )),
+        );
     }
 
     /// Declare parameters (of a fn, lambda or constructor; `what`: parameter
@@ -2152,6 +2278,41 @@ impl Resolver {
                 None => Member::Missing,
             }
         })
+    }
+
+    /// The special method (S36) that a call of the built-in `native` calls on
+    /// its first argument, when the type of that argument is known: the
+    /// method of the built-in's own name, else `iter` where the built-in
+    /// falls back to it (a record; a class uses the value it wraps first).
+    fn hook_called(&self, native: &str, args: &[Arg]) -> Option<GlobalId> {
+        let (own, fallback) = match native {
+            "len" | "head" | "last" => (native, true),
+            "list->contains" => ("contains", true),
+            "str" | "int" | "float" | "get" => (native, false),
+            "map" | "filter" | "reduce" | "flat_map" | "each" | "sort" | "min" | "max" => {
+                ("iter", false)
+            }
+            _ => return None,
+        };
+        let Some(Arg::Positional(x)) = args.first() else {
+            return None;
+        };
+        let t = self.type_of(x)?;
+        // Its own method, not one of what it wraps.
+        let found = |name: &str| match self.method_of(t, name) {
+            Member::Found(g, 0) => {
+                let slot = self.out.globals[g.0 as usize].slot;
+                (!matches!(slot, GlobalSlot::Native(_))).then_some(g)
+            }
+            _ => None,
+        };
+        let record = || match head(t, &self.out.types) {
+            Type::Named(id, _) => {
+                matches!(self.out.types[id.0 as usize].body, TypeBody::Record(_))
+            }
+            _ => false,
+        };
+        found(own).or_else(|| (fallback && record()).then(|| found("iter")).flatten())
     }
 
     /// Whether `t` has a method `name` made by a `def`, not by a built-in type.
@@ -2713,6 +2874,31 @@ impl Resolver {
             (None, None) => {}
         }
         self.args(args, callee.span);
+        // (`x in v` calls the built-in `list->contains` directly.)
+        let native = match callee.kind {
+            ExprKind::Builtin(id) => Some(id as usize),
+            _ => sig.and_then(|i| self.out.sigs[i].native).map(usize::from),
+        };
+        if let Some(n) = native {
+            let name = NATIVES[n].name;
+            if let Some(g) = self.hook_called(name, args) {
+                let span = match (&callee.kind, args) {
+                    // `item in coll` is `contains(coll, item)`: what lies
+                    // between them is the `in` (or `not in`).
+                    (ExprKind::Builtin(_), [Arg::Positional(coll), Arg::Positional(item)])
+                        if name == "list->contains" =>
+                    {
+                        Some(Span::new(item.span.end as usize, coll.span.start as usize))
+                    }
+                    // A comprehension: no name to show it at.
+                    (ExprKind::Builtin(_), _) => None,
+                    _ => Some(callee.span),
+                };
+                if let Some(span) = span {
+                    self.out.hooks.insert(span, g);
+                }
+            }
+        }
         let own = match self.out.names.get(&callee.id) {
             Some(&res) => self.own_call(e, sig_key(res), args),
             None => None,
@@ -3568,13 +3754,15 @@ impl Resolver {
     /// E0404: an argument whose type is known, and has no value in common with
     /// the type of the parameter.
     fn never_fits(&mut self, sig: &Sig, noun: &str, p: &SigParam, ann: &TypeExpr, x: &Expr) {
-        // `len(x)` calls a method `len` (C3).
-        if sig
-            .native
-            .is_some_and(|i| NATIVES[i as usize].name == "len")
-            && (self.type_of(x)).is_some_and(|t| self.has_own_method(t, "len"))
-        {
-            return;
+        // `len(x)` calls a method `len`, `map(x, f)` one called `iter` (S36).
+        let first = sig.params.first().is_some_and(|q| std::ptr::eq(p, q));
+        if let Some(i) = sig.native.filter(|_| first) {
+            let hooks = hooks_of(NATIVES[i as usize].name);
+            if let Some(t) = self.type_of(x) {
+                if hooks.iter().any(|h| self.has_own_method(t, h)) {
+                    return;
+                }
+            }
         }
         let what = format!("{noun} {} of {}", p.name, sig.name);
         let native = sig.native.is_some();
@@ -3959,6 +4147,7 @@ impl Resolver {
                 }
                 if let Some(id) = self.lookup_type(n) {
                     self.out.type_names.insert(t.span, id);
+                    self.type_args(id, n, 0, t.span);
                     return;
                 }
                 if let Some((_, count)) = GENERIC_TYPES.iter().find(|(g, _)| g == n) {
@@ -3982,7 +4171,9 @@ impl Resolver {
             TypeKind::Path(p) => {
                 let Some(ns) = self.namespace(p) else { return };
                 if let Some((_, id)) = ns.types.iter().find(|(n, _)| *n == p.name) {
-                    self.out.type_names.insert(t.span, *id);
+                    let id = *id;
+                    self.out.type_names.insert(t.span, id);
+                    self.type_args(id, &p.to_string(), 0, t.span);
                     return;
                 }
                 let shown = &p.namespace;
@@ -4024,10 +4215,12 @@ impl Resolver {
                         );
                     }
                     Some(_) => {}
-                    None if SCALAR_TYPES.contains(&n.as_str())
-                        || self.is_type_var(n)
-                        || self.lookup_type(n).is_some() =>
-                    {
+                    None if !self.is_type_var(n) && self.lookup_type(n).is_some() => {
+                        let id = self.lookup_type(n).expect("tested above");
+                        self.out.type_names.insert(t.span, id);
+                        self.type_args(id, n, args.len(), t.span);
+                    }
+                    None if SCALAR_TYPES.contains(&n.as_str()) || self.is_type_var(n) => {
                         self.diags.push(
                             Diagnostic::new(
                                 "E0403",
@@ -4038,6 +4231,25 @@ impl Resolver {
                         );
                     }
                     None => self.unknown_type(t.span, n),
+                }
+                for a in args {
+                    self.check_type(a);
+                }
+            }
+            TypeKind::PathGeneric(p, args) => {
+                match self.lookup_path_type(p) {
+                    Some(id) => {
+                        self.out.type_names.insert(t.span, id);
+                        self.type_args(id, &p.to_string(), args.len(), t.span);
+                    }
+                    None => {
+                        // The messages of a path without arguments.
+                        let bare = TypeExpr {
+                            span: t.span,
+                            kind: TypeKind::Path(p.clone()),
+                        };
+                        self.check_type(&bare);
+                    }
                 }
                 for a in args {
                     self.check_type(a);
@@ -4119,8 +4331,12 @@ impl Resolver {
                     && type_params.iter().all(|(v, _)| v != n)
                     && !self.out.type_names.contains_key(&t.span)
             }
-            TypeKind::Path(_) => !self.out.type_names.contains_key(&t.span),
-            TypeKind::Generic(n, _) => !is_builtin_type(n),
+            TypeKind::Path(_) | TypeKind::PathGeneric(..) => {
+                !self.out.type_names.contains_key(&t.span)
+            }
+            TypeKind::Generic(n, _) => {
+                !is_builtin_type(n) && !self.out.type_names.contains_key(&t.span)
+            }
             TypeKind::Union(a, b) => {
                 self.has_unknown_type(a, type_params) || self.has_unknown_type(b, type_params)
             }
@@ -4371,6 +4587,133 @@ pub fn dump(r: &Resolved, sm: &SourceMap) -> String {
 }
 
 // Tests: `cargo test -p valo-compiler resolve`.
+/// What a special method must return: in words, and as a test.
+type HookResult = (&'static str, fn(&Type) -> bool);
+
+/// A special method (S36): a method that a built-in or an operator calls.
+struct Hook {
+    /// The method's name (`fn -()` is `NEG_METHOD`).
+    name: &'static str,
+    /// The number of arguments it is called with (without `self`).
+    args: usize,
+    /// What it must return, if the caller checks it: for messages, and test.
+    result: Option<HookResult>,
+    /// What calls it, for messages.
+    caller: &'static str,
+}
+
+/// The special methods whose shape is not checked by the parser (operators
+/// are: one parameter, `fn -()` none). Their callers are in the VM
+/// (`Vm::hook`, `builtins.rs`).
+const HOOKS: &[Hook] = &[
+    Hook {
+        name: "str",
+        args: 0,
+        result: Some(("a str", |t| *t == Type::Str)),
+        caller: "str(x)",
+    },
+    Hook {
+        name: "len",
+        args: 0,
+        result: Some(("an int", |t| *t == Type::Int)),
+        caller: "len(x)",
+    },
+    Hook {
+        name: "iter",
+        args: 0,
+        result: Some(("a list", |t| matches!(t, Type::List(_)))),
+        caller: "for x in v",
+    },
+    Hook {
+        name: "contains",
+        args: 1,
+        result: Some(("a bool", |t| *t == Type::Bool)),
+        caller: "x in v",
+    },
+    Hook {
+        name: "get",
+        args: 1,
+        result: None,
+        caller: "get(v, k)",
+    },
+    Hook {
+        name: "slice",
+        args: 2,
+        result: None,
+        caller: "v[a:b]",
+    },
+    Hook {
+        name: "int",
+        args: 0,
+        result: Some(("an int", |t| *t == Type::Int)),
+        caller: "int(x)",
+    },
+    Hook {
+        name: "float",
+        args: 0,
+        result: Some(("a float", |t| *t == Type::Float)),
+        caller: "float(x)",
+    },
+    Hook {
+        name: "head",
+        args: 0,
+        result: None,
+        caller: "head(x)",
+    },
+    Hook {
+        name: "last",
+        args: 0,
+        result: None,
+        caller: "last(x)",
+    },
+    Hook {
+        name: "json",
+        args: 0,
+        result: None,
+        caller: "json::encode(x)",
+    },
+    Hook {
+        name: "<",
+        args: 1,
+        result: Some(("a bool", |t| *t == Type::Bool)),
+        caller: "a < b",
+    },
+    Hook {
+        name: "<=",
+        args: 1,
+        result: Some(("a bool", |t| *t == Type::Bool)),
+        caller: "a <= b",
+    },
+];
+
+/// The special methods a built-in calls on its first argument (S36).
+fn hooks_of(native: &str) -> &'static [&'static str] {
+    match native {
+        "len" => &["len", "iter"],
+        "get" => &["get"],
+        "int" => &["int"],
+        "float" => &["float"],
+        "head" => &["head", "iter"],
+        "last" => &["last", "iter"],
+        "list->contains" => &["contains", "iter"],
+        "list->slice" | "str->slice" => &["slice"],
+        "map" | "filter" | "reduce" | "flat_map" | "each" | "dict" | "sort" | "min" | "max" => {
+            &["iter"]
+        }
+        _ => &[],
+    }
+}
+
+/// Whether a value of type `t` may fit `fits`: `any`, a type variable, or a
+/// union with such a member may.
+fn may_be(t: &Type, fits: fn(&Type) -> bool) -> bool {
+    match t {
+        Type::Any | Type::Var(_) => true,
+        Type::Union(ts) => ts.iter().any(|t| may_be(t, fits)),
+        t => fits(t),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

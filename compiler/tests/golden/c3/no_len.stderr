@@ -1,9 +1,7 @@
-error[R0206]: len() expects a list, tuple, dict or str, got p(x=1)
-   ╭─[ no_len.vl:4:1 ]
+error[E0404]: parameter x of len: expected list<any> | tuple | dict<any, any> | str, got p
+   ╭─[ no_len.vl:4:5 ]
    │
  4 │ len(p(x=1))
-   │ ─────┬─────  
-   │      ╰─────── wrong argument type
+   │     ───┬──  
+   │        ╰──── this is p
 ───╯
-stack trace (most recent call first):
-  0: <main> at no_len.vl:4:1

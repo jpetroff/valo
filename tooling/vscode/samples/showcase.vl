@@ -24,6 +24,7 @@
 import fs
 import io as input
 import term                                    # a library (S35)
+import tree                                    # std rose tree (S36)
 import ./lib/json
 import ../lib/disks as d
 from ./text import lines, trim as strip
@@ -134,6 +135,18 @@ def vec as                                     # operators and hooks (C3)
         term::style(if pick(self, other).x > 9 then 'red' else 'green')
     y: int = 0
 
+def stack<T> as                                # generic def, special methods (S36)
+    items: list<T> = []
+    fn [](i: int) -> T = self.items[i]         # v[i]
+    fn -() -> stack<T> = stack(items=self.items->reverse())  # unary -v
+    fn -(other: stack<T>) -> stack<T> = stack(items=[x for x in self.items if x not in other.items])
+    fn len() -> int = len(self.items)          # len(v)
+    fn iter() -> list<T> = self.items          # for x in v, map, head, sort …
+    fn contains(x: T) -> bool = x in self.items
+    fn json() -> json::value = self.items
+
+def pair<A, B> as (A, B)
+
 @tail                                          # decorators (S31)
 @acc(r = 1)
 fn fact(n: int) -> int = if n <= 1 then r else fact(n - 1, r=r * n)
@@ -185,6 +198,10 @@ let grid = [(h, port) for h in ['a', 'b'] for port in [22, 80] if h != 'b']
 let checked = Disk.validate({'host': 'nas', 'used_pct': 3})
 let up = Event.Up(host='nas')
 let ev = Maintenance
+let st: stack<int> = stack(items=[3, 1, 2])
+let st_info = (st[0], -st, len(st), 2 in st, sort(st), head(st), max(st))
+let t: tree<str> = tree(value='root', kids=[tree::leaf('a'), tree::leaf('b')])
+let t_info = (len(t), 'a' in t, t[0].value, t->bfs() |> map(n => n.value), str(t))
 match disks:
     [first_disk, *rest] ~> first_disk.host
     [] ~> 'none'
