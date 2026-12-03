@@ -16,13 +16,13 @@ pub fn float(x: int | float) -> float
 pub fn str(x: any) -> str
 
 ## A successful result.
-pub fn ok[T](value: T) -> T ! err
+pub fn ok<T>(value: T) -> T ! err
 
 ## A failed result.
 pub fn err(error: any) -> any ! err
 
 ## Adds `msg` to an err's context chain; an ok passes through.
-pub fn context[T](r: T ! err, msg: str) -> T ! err
+pub fn context<T>(r: T ! err, msg: str) -> T ! err
 
 ## Whether a result is an ok.
 pub fn is_ok(r: any ! err) -> bool
@@ -39,28 +39,28 @@ pub fn or_else(x: any, default: any) -> any
 
 ## The number of elements of a list, tuple or dict, or of characters of a str;
 ## of any other value, the result of its method `len`.
-pub fn len(x: list[any] | tuple | dict[any, any] | str) -> int
+pub fn len(x: list<any> | tuple | dict<any, any> | str) -> int
 
 ## `xs[i]`, or `none` when `i` is out of range or a key that is not there.
-pub fn get[T](xs: list[T] | tuple | dict[any, T], i: int | str | bool | tuple) -> T | none
+pub fn get<T>(xs: list<T> | tuple | dict<any, T>, i: int | str | bool | tuple) -> T | none
 
 ## `range(n)` is `[0, …, n-1]`, `range(a, b)` is `[a, …, b-1]`.
-pub fn range(a: int, b: int = 0) -> list[int]
+pub fn range(a: int, b: int = 0) -> list<int>
 
 ## `f(x)` for every element.
-pub fn map[T, U](xs: list[T], f: T -> U) -> list[U]
+pub fn map<T, U>(xs: list<T>, f: T -> U) -> list<U>
 
 ## The elements for which `p` returns `true`.
-pub fn filter[T](xs: list[T], p: T -> bool) -> list[T]
+pub fn filter<T>(xs: list<T>, p: T -> bool) -> list<T>
 
 ## Combines all elements: `f(…f(f(init, x0), x1)…)`.
-pub fn reduce[T, A](xs: list[T], init: A, f: (A, T) -> A) -> A
+pub fn reduce<T, A>(xs: list<T>, init: A, f: (A, T) -> A) -> A
 
 ## The lists `f(x)` joined into one.
-pub fn flat_map[T, U](xs: list[T], f: T -> list[U]) -> list[U]
+pub fn flat_map<T, U>(xs: list<T>, f: T -> list<U>) -> list<U>
 
 ## Calls `f` with every element, for its effects.
-pub fn each[T](xs: list[T], f: T -> any) -> ()
+pub fn each<T>(xs: list<T>, f: T -> any) -> ()
 
 ## A dict from its (key, value) pairs; a later equal key wins.
-pub fn dict[K, V](pairs: list[tuple[K, V]]) -> dict[K, V]
+pub fn dict<K, V>(pairs: list<tuple<K, V>>) -> dict<K, V>

@@ -3,7 +3,7 @@
 ## Whether `x` is a dict.
 pub fn is(x: any) -> bool
 
-pub def dict[K, V]
+pub def dict<K, V>
     ## The number of entries.
     fn len() -> int
 
@@ -14,7 +14,7 @@ pub def dict[K, V]
     fn contains(key: K) -> bool
 
     ## The keys, in the order they were added.
-    fn keys() -> list[K]
+    fn keys() -> list<K>
 
     ## The values, in the order of their keys.
-    fn values() -> list[V]
+    fn values() -> list<V>

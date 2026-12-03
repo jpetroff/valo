@@ -1,7 +1,7 @@
 def board as
     path: str
     port: int = 9000
-    lines: list[str] = []
+    lines: list<str> = []
     status: str = ''
     hidden: int = 0
 
@@ -9,10 +9,10 @@ def theme as
     mark: str = '> '
 
 fn row(l: str, th: theme) -> str = '{th.mark}{l}'
-fn rows(lines: list[str], th: theme) -> list[str] = [row(l, th) for l in lines]
+fn rows(lines: list<str>, th: theme) -> list<str> = [row(l, th) for l in lines]
 fn header(b: board, width: int) -> str = '{b.path} on port {b.port}  {b.status}'
-fn body(b: board, th: theme, width: int) -> list[str] = rows(b.lines, th)
-fn app(b: board, th: theme, width: int) -> list[str] = [header(b, width)] + body(b, th, width)
+fn body(b: board, th: theme, width: int) -> list<str> = rows(b.lines, th)
+fn app(b: board, th: theme, width: int) -> list<str> = [header(b, width)] + body(b, th, width)
 
 let b = board(path='shared.txt', lines=['a', 'b'])
 print(app(b, theme(), 80))
@@ -21,5 +21,5 @@ print(app(b, theme(), 80))
 let f = row(_, theme(mark='* '))
 print(map(b.lines, f))
 print(map(b.lines, l => row(l, theme())))
-fn apply(xs: list[str], f: str -> str) -> list[str] = map(xs, f)
+fn apply(xs: list<str>, f: str -> str) -> list<str> = map(xs, f)
 print(apply(b.lines, f))

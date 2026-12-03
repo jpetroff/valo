@@ -1,2 +1,2 @@
-fn load(path: str) -> dict[str, int] = none
+fn load(path: str) -> dict<str, int> = none
 load('x')

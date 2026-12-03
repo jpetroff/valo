@@ -1,0 +1,15 @@
+error[E0101]: `else` is not lined up with the `elif` above
+   ╭─[ misaligned_elif.vl:4:3 ]
+   │
+ 4 │   else: 'positive'
+   │   ──┬─  
+   │     ╰─── indented less
+   │
+   ├─[ misaligned_elif.vl:4:3 ]
+   │
+ 3 │     elif n == 0: 'zero'
+   │     ──┬─  
+   │       ╰─── the `elif` above
+   │ 
+   │ Help: the `elif` and `else` lines of one `if` have the same indentation
+───╯

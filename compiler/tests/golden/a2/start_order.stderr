@@ -1,7 +1,7 @@
-error[R0204]: parameter xs of head: expected list[int], got int (5)
+error[R0204]: parameter xs of head: expected list<int>, got int (5)
    ╭─[ start_order.vl:3:9 ]
    │
- 3 │ fn head(xs: list[int]) -> int = first
+ 3 │ fn head(xs: list<int>) -> int = first
    │         ──────┬──────  
    │               ╰──────── does not match the annotation
 ───╯

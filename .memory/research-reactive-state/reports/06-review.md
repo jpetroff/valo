@@ -61,7 +61,7 @@ Resolution: with a draw arm the rule has lost its main reason (stale screens). *
 ```
 def view as
     mark: str = '* '
-    @needs(state.lines: list[str], screen: tui::screen)
+    @needs(state.lines: list<str>, screen: tui::screen)
     fn body() -> () = state.lines |> each(l => screen->put('{self.mark}{l}'))      # ok: a method is a function
     on next() = view(**self, mark=state.mark)                                      # error: `on` is pure; give it as argument: on next(m: str)
     fn str() -> str = '{state.port}'                                               # error: a hook runs where no call is visible
@@ -277,7 +277,7 @@ Minor: P4 moves the `from` baseline to "after entry" (P2/P3: opening): agreed, k
 # parts.vl
 import fs
 pub def board as                                     # what is true outside: the file, the last message
-    lines: list[str] = []
+    lines: list<str> = []
     status: str = ''
     on load(text: str) = board(**self, lines=text->lines())
     on say(text: str) = board(**self, status=text)
@@ -304,11 +304,11 @@ pub fn port_in(text: str) -> int | none
         p: int ~> p
         _ ~> none
 
-fn last_rows(lines: list[str], n: int) -> list[str] =
+fn last_rows(lines: list<str>, n: int) -> list<str> =
     if len(lines) <= n then lines else [lines[i] for i in range(len(lines) - n, len(lines))]
 
 @cached
-pub fn numbered(lines: list[str], height: int) -> list[str] =
+pub fn numbered(lines: list<str>, height: int) -> list<str> =
     last_rows(['{i + 1} {lines[i]}' for i in range(len(lines))], height)
 
 pub fn news(port: bool, lines: bool, clip: bool) -> str
@@ -354,7 +354,7 @@ fn enter() -> () ! err
         none ~> out->write('{text}\n')?                              # state → file; comes back as a change
     ok(())
 
-@needs(state.lines: list[str], out: fs::file)
+@needs(state.lines: list<str>, out: fs::file)
 fn serve(c: net::conn) -> ()
     with c as conn:
         on conn->line(text): out->write('{text}\n')                  # peer → file
@@ -369,10 +369,10 @@ fn app() -> ()
 @needs(state.status: str, conf.port: int, screen: tui::screen)
 fn header() -> () = screen->put('port {conf.port}  {state.status}')
 
-@needs(state.lines: list[str], screen: tui::screen)
+@needs(state.lines: list<str>, screen: tui::screen)
 fn body(height: int) -> () = parts::numbered(state.lines, height) |> each(l => screen->put(l))
 
-@needs(state.lines: list[str], conf.port: int, clip.text: str, line.text: str, screen: tui::screen)
+@needs(state.lines: list<str>, conf.port: int, clip.text: str, line.text: str, screen: tui::screen)
 fn footer() -> ()
     let seen = parts::news(changed(conf.port), changed(state.lines), changed(clip.text))
     screen->put('> {line.text}   changed: {seen}')

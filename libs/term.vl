@@ -130,7 +130,7 @@ pub def term as
 ## A style, made by `style`. `+` adds two; of two colours the right one wins.
 pub def brush as
     ## What it writes between `ESC[` and `m`; nothing on a terminal without colours.
-    codes: list[str]
+    codes: list<str>
 
     ## The text in this style. Styles inside of the text stay, and every line
     ## starts and ends the style.
@@ -161,8 +161,8 @@ pub fn detect(
     fn value(name: str) -> str = or_else(var(name), '')
     fn number(name: str, default: int) -> int
         match int::parse(value(name)):
-            n: int if n > 0 ~> n
-            _ ~> default
+            n: int if n > 0  ~> n
+            _                ~> default
     let cells = or_else(size, (number('COLUMNS', 80), number('LINES', 24)))
     term(
         color=color_level(output, value),
@@ -294,7 +294,7 @@ pub fn strike(s: str) -> str = out->strike(s)
 let sequence = re'\x1b(?:\[[ -?]*[@-~]?|[\]PX^_](?s:.*?)(?:\x07|\x1b\\|\z)|[ -/]*[0-~])?|[^\x1b]+'
 
 ## The escape sequences of the text and the text between them, in order.
-pub fn pieces(s: str) -> list[str] = s \?? sequence
+pub fn pieces(s: str) -> list<str> = s \?? sequence
 
 ## The text without escape sequences.
 pub fn strip(s: str) -> str =
@@ -302,12 +302,12 @@ pub fn strip(s: str) -> str =
 
 ## The lines of the text, each with its styles: what is open at the end of a line is
 ## closed there, and opened again in the next one.
-pub fn lines(s: str) -> list[str] =
+pub fn lines(s: str) -> list<str> =
     if esc in s then styled_lines(s \ '\n', 0) else s \ '\n'
 
 @tail
-@acc(open: list[str] = [], done = [])
-fn styled_lines(xs: list[str], i: int) -> list[str]
+@acc(open: list<str> = [], done = [])
+fn styled_lines(xs: list<str>, i: int) -> list<str>
     if i == len(xs): done
     else:
         let line = opening(open) + xs[i]
@@ -328,9 +328,9 @@ let esc = '\u{1b}'
 
 let sgr = re'\x1b\[[\d;:]*m'
 
-fn opening(codes: list[str]) -> str = [esc + '[' + c + 'm' for c in codes]->join('')
+fn opening(codes: list<str>) -> str = [esc + '[' + c + 'm' for c in codes]->join('')
 
-fn closing(codes: list[str]) -> str =
+fn closing(codes: list<str>) -> str =
     [esc + '[' + str(closer(c)) + 'm' for c in codes->reverse()]->join('')
 
 # The line in a style, which starts again wherever the line ends it.
@@ -347,14 +347,14 @@ fn wrapped(line: str, code: str) -> str
     if line == '': ''
     else: opening([code]) + line->replace(sgr, again) + closing([code])
 
-fn open_styles(s: str) -> list[str] = reduce(flat_map(s \?? sgr, codes_of), [], after)
+fn open_styles(s: str) -> list<str> = reduce(flat_map(s \?? sgr, codes_of), [], after)
 
 # `ESC[1;38;5;208m`: `1` and `38;5;208`.
-fn codes_of(seq: str) -> list[str] =
+fn codes_of(seq: str) -> list<str> =
     [c[1:] for c in (';' + seq[2:len(seq) - 1]) \?? re';(?:[345]8;(?:5;\d*|2;\d*;\d*;\d*)|[\d:]*)']
 
 # The open styles after one more code.
-fn after(open: list[str], code: str) -> list[str]
+fn after(open: list<str>, code: str) -> list<str>
     let n = number(code)
     if n == 0: []
     elif closer(code) == 0: filter(open, c => closer(c) != n)
@@ -404,14 +404,14 @@ let basic = [
 let steps = [0, 95, 135, 175, 215, 255]
 
 # The codes of a colour; `base` is 30 for text, 40 for what is behind it.
-fn rgb_codes(c: list[int], level: int, base: int) -> list[str]
+fn rgb_codes(c: list<int>, level: int, base: int) -> list<str>
     each(c, check)
     if level < 1: []
     elif level == 1: [basic_code(nearest_basic(c), base)]
     elif level == 2: ['{base + 8};5;{nearest_indexed(c)}']
     else: ['{base + 8};2;' + map(c, str)->join(';')]
 
-fn indexed_codes(n: int, level: int, base: int) -> list[str]
+fn indexed_codes(n: int, level: int, base: int) -> list<str>
     check(n)
     if level < 1: []
     elif level > 1: ['{base + 8};5;{n}']
@@ -422,10 +422,10 @@ fn check(n: int) -> ()
 
 fn basic_code(i: int, base: int) -> str = str(if i < 8 then base + i else base + 52 + i)
 
-fn nearest_basic(c: list[int]) -> int = nearest(c, range(16))
+fn nearest_basic(c: list<int>) -> int = nearest(c, range(16))
 
 # One of the 6 × 6 × 6 colours, or one of the grays 232–255.
-fn nearest_indexed(c: list[int]) -> int
+fn nearest_indexed(c: list<int>) -> int
     let s = map(c, nearest_step)
     let mean = (c[0] + c[1] + c[2]) // 3
     let gray = if mean < 3 then 0 else if mean > 238 then 23 else (mean - 3) // 10
@@ -433,15 +433,15 @@ fn nearest_indexed(c: list[int]) -> int
 
 fn nearest_step(v: int) -> int = if v < 48 then 0 else if v < 115 then 1 else (v - 35) // 40
 
-fn nearest(c: list[int], among: list[int]) -> int =
+fn nearest(c: list<int>, among: list<int>) -> int =
     reduce(among, among[0], (best, n) => if distance(n, c) < distance(best, c) then n else best)
 
-fn rgb_of(n: int) -> list[int]
+fn rgb_of(n: int) -> list<int>
     let i = n - 16
     if n < 16: basic[n]
     elif n < 232: [steps[i // 36], steps[i // 6 % 6], steps[i % 6]]
     else: [8 + 10 * (n - 232)] * 3
 
-fn distance(n: int, c: list[int]) -> int
+fn distance(n: int, c: list<int>) -> int
     let d = rgb_of(n)
     (c[0] - d[0]) ** 2 + (c[1] - d[1]) ** 2 + (c[2] - d[2]) ** 2

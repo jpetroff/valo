@@ -1,5 +1,5 @@
-@acc(i = 0, out: list[int] = [])
-fn digits(n: int) -> list[any]
+@acc(i = 0, out: list<int> = [])
+fn digits(n: int) -> list<any>
     let next = if i == 2 then 'x' else i
     if i == n: out
     else: digits(n, i=i + 1, out=out->append(next))

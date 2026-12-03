@@ -6,7 +6,7 @@ def d as
     | up(host: str)
     | down
 def e as circle(r: float) | none
-def f[T] as list[T]
+def f<T> as list<T>
 def g as
     x: int
     y

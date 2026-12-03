@@ -86,7 +86,7 @@ error[E0401]: parameter b of disk->pair: expected int, got str ('b')
     │                        ─┬─  
     │                         ╰─── annotation
 ────╯
-error[E0703]: list[int] has no method `map`
+error[E0703]: list<int> has no method `map`
     ╭─[ known_errors.vl:16:6 ]
     │
  16 │ [1]->map(str)

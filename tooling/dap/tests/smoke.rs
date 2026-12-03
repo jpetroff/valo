@@ -911,7 +911,7 @@ fn tuples_and_dicts_expand() {
 fn methods_can_be_debugged() {
     let file = program(
         "dap_methods.vl",
-        "def ids as list[int]\n    fn top(n: int) -> int\n        let r = self[n]\n        r\n\
+        "def ids as list<int>\n    fn top(n: int) -> int\n        let r = self[n]\n        r\n\
          let i = ids([7, 8])\nprint(i->top(1))\n",
     );
     let mut c = Client::start();

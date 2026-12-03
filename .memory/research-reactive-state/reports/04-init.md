@@ -53,7 +53,7 @@ Run on the built binary: every plain part (`p4/*.vl`, `p4/mod/`, `p4/full.vl`). 
 | 2 | validated construction | `fn open(…) -> board ! err`; distinct type for one field (`def port as int` + fn) | enough; hole: the constructor stays public, `port(0)` and `board(port=0)` go through (`d5.vl`, `d8.vl`) → §10 |
 | 3 | computed fields | a default may use earlier fields | **trap, verified** (`d1.vl`): `board(**b, path='zzz')` keeps `title='board a'`. A default is a *start* value. What must stay true is a method; if costly, a `@cached` fn. Proposed warning: "`title` was computed from `path`; this copy changes `path` only" |
 | 4 | load before the block starts | `board::open(path)?` in the header | enough |
-| 5 | load after start | field of type `waiting \| list[str] \| err` + child block of a state arm (§7) | enough. Tagged unions would be nicer (`E0009` today); a union of a record, a list and `err` works (`d9.vl`) |
+| 5 | load after start | field of type `waiting \| list<str> \| err` + child block of a state arm (§7) | enough. Tagged unions would be nicer (`E0009` today); a union of a record, a list and `err` works (`d9.vl`) |
 | 6 | open sources | header, Host | enough after one repair: what `?` means there (§5.2) |
 | 7 | fields that are context objects (§3.4 of the note) | opened with the owner | in field order, all or none; nothing else new |
 | 8 | restore a saved value / history | `board::restore(text)?` in the header (`mod/board.vl`) | value: enough, but S17 `board(**dict)` and `validate` are **not implemented** (R0204, verified) and a wrong type in a dict is a fault, so `restore` has to check every field by hand. History: not in v1 |
@@ -167,10 +167,10 @@ with fs::watch(path)? as file, board(path=path) as state, tui::screen()? as scre
     on ! e: state->say(str(e))
 
 # L3 after: the state says that it is loading
-with board(url=url) as state, tui::screen()? as screen:          # body: waiting | list[str] | err = waiting()
+with board(url=url) as state, tui::screen()? as screen:          # body: waiting | list<str> | err = waiting()
     on state.url:
         with http::get(state.url)? as req:
-            on req->response(r): state->got(rows(r))             # rows: response -> list[str] ! err
+            on req->response(r): state->got(rows(r))             # rows: response -> list<str> ! err
             on req ! e: state->got(err(e))
     on screen->draw(): app()
 
@@ -178,7 +178,7 @@ with board(url=url) as state, tui::screen()? as screen:          # body: waiting
 with fetch(url=url) as load, tui::screen()? as screen:
     on load.body:
         match load.body:
-            xs: list[str] ~> with editor(lines=xs) as doc:
+            xs: list<str> ~> with editor(lines=xs) as doc:
                 on screen->key(k): doc->key(k)
                 on screen->draw(): edit()
             _ ~> ()
@@ -189,13 +189,13 @@ with fetch(url=url) as load, tui::screen()? as screen:
 | First frame | data | data (arm ran before it) | "loading …" | "loading …" |
 | While loading | nothing on screen | screen frozen if slow (one thread) | works, keys work | works |
 | Data missing | block does not start, `err` outwards, terminal untouched | app starts, status line | app starts, `failed` | app starts |
-| Type of the field | `list[str]` | `list[str]`, `[]` = "empty or not loaded" | union: every reader must decide | `list[str]` inside |
+| Type of the field | `list<str>` | `list<str>`, `[]` = "empty or not loaded" | union: every reader must decide | `list<str>` inside |
 | Loads again when the source changes | second place | same line | list the cause: `on state.url, state.attempt:` | new inner block, new history |
 | Undo to before the load | impossible | impossible (cycle 0) | possible: wrong | impossible |
 | Test | `board::open('nope')` is an err (run) | needs `TestHost` | `board()->got(err('x'))->view()` (run) | both |
 | Use for | local file, config, restore; **default** | a file that is the truth and changes (§4.6 of the note) | network, slow, optional parts | editors, anything with history; parts that make no sense without data |
 
-Reload that keeps the old rows (Solid `refreshing`, Riverpod, LiveView): not a fourth union member but a second field: `rows: list[str] = []`, `load: idle | busy | err`. Rule: *union when there is nothing to show without the value; two fields when the old value stays.*
+Reload that keeps the old rows (Solid `refreshing`, Riverpod, LiveView): not a fourth union member but a second field: `rows: list<str> = []`, `load: idle | busy | err`. Rule: *union when there is nothing to show without the value; two fields when the old value stays.*
 Plain parts of L1–L3 run in `full.vl`: `news: loading …`, `news: 2`, `news: timeout`.
 
 Recommendation: **L1; L2 if the same line must also follow changes; L3 for anything that can take longer than a frame; L4 when there is undo.**
@@ -234,7 +234,7 @@ def board as
         if p > 0 and p < 65536: ok(board(**self, port=p)) else: err('port must be 1..65535, got {p}')
 ```
 Division of labour: **bad input is an `err`** (function or event that takes the input: G2, or G1 when several classes share the rule); **an impossible value is a bug** (G5, R0701, shows both sides as today). In a transition that fault is contained: state unchanged, error arm (note §4.4). At the opening nothing is checked: a plain value that exists is valid.
-`board::validate(raw: dict[str, any]) -> board ! err` (S17; spelling by S27, types are namespaces; today E0507): same checks, types and asserts, as an `err` with the field path. This is the one thing meaning 8 lacks.
+`board::validate(raw: dict<str, any>) -> board ! err` (S17; spelling by S27, types are namespaces; today E0507): same checks, types and asserts, as an `err` with the field path. This is the one thing meaning 8 lacks.
 Order of work: G1 + G2 (exist) now; `validate` with restore; G5 when the first real invariant over two fields appears.
 Small contradiction found: the note says an `on` line that returns `err` "arrives at `on x ! e`" *and* that the send returns the value. Proposed: with a caller the err is the value of the send (`state->use_port(p)?`), no second report; without one (Host, `later`) it goes to the error arm.
 
@@ -268,13 +268,13 @@ pub def board as
     path: str
     port: int = 9000
     feed: str = ''
-    lines: list[str] = []
-    news: waiting | list[str] | err = waiting()
+    lines: list<str> = []
+    news: waiting | list<str> | err = waiting()
     status: str = ''
 
     on load(text: str) = board(**self, lines=text->lines(), status='')
     on use_port(p: int) = ok(board(**self, port=checked_port(p)?, status=''))     # board ! err
-    on got(r: list[str] ! err) = match r: …                                       # union field, full.vl
+    on got(r: list<str> ! err) = match r: …                                       # union field, full.vl
     on say(t: str) = board(**self, status=t)
 
     fn title() -> str = '{self.path} on port {self.port}  {self.status}'          # computed: a method, never a stored field
@@ -398,7 +398,7 @@ All plain-valo parts were run on the binary (`passes/p4/*.vl`, `p4/mod/`, `p4/fu
 |---|---|---|---|---|
 | L1 header `board::open(p)?` | data | block does not start, terminal untouched | impossible | **default** |
 | L2 entry arm `on file: state->load(fs::read(p)?)` | data | `on ! e`, app lives | impossible | the same line also follows changes |
-| L3 field `waiting \| list[str] \| err` + http child block of a state arm | "loading …" | `failed` in the state | possible: wrong | network, slow |
+| L3 field `waiting \| list<str> \| err` + http child block of a state arm | "loading …" | `failed` in the state | possible: wrong | network, slow |
 | L4 inner `with editor(lines=xs) as doc:` once data is there | "loading …" | app lives | impossible | anything with undo |
 
 Reload that keeps old rows uses two fields, not a union (Solid, Riverpod, LiveView agree). The L3 field and transitions ran; tagged unions are E0009 today.

@@ -1,7 +1,7 @@
 def op as int -> int
 def ops as
     inc: op
-    more: list[op]
+    more: list<op>
 fn app(f: int -> int, n: int) -> int
     fn inner(k: int) -> int
         fn deeper(j: int) -> int = f(j)
@@ -15,10 +15,10 @@ fn add(a: int, b: int) -> int = a + b
 let inc = add(_, 1)
 print(app(inc, 3))
 print(app(add(1, _), 3))
-fn compose[A, B, C](f: A -> B, g: B -> C) -> (A -> C) = x => g(f(x))
+fn compose<A, B, C>(f: A -> B, g: B -> C) -> (A -> C) = x => g(f(x))
 let c = compose(x => x + 1, x => 'n{x}')
 print(c(3))
-fn id[T](x: T) -> T = x
+fn id<T>(x: T) -> T = x
 print(app(id, 9))
 let o = ops(inc=x => x + 1, more=[x => x + 2, id])
 print(o.inc(1) + o.more[0](1) + o.more[1](1))
@@ -34,19 +34,19 @@ fn opt(f: op | none) -> int = match f:
 print(opt(none) + opt(x => x + 5))
 fn safe(n: int) -> op ! err = if n > 0 then ok(x => x + n) else err('no')
 print(app(safe(3)?, 1))
-fn each_of(f: int -> int, xs: list[int]) -> list[int] = map(xs, f)
+fn each_of(f: int -> int, xs: list<int>) -> list<int> = map(xs, f)
 print(each_of(x => x * x, [1, 2, 3]))
 fn d(n: int, f: op = x => x * 100) -> int = f(n)
 print(d(2) + d(2, f=x => x))
 fn h(g: (int -> int) -> int) -> int = g(x => x + 1)
 print(h(f => f(41)))
 print(app(int, 4))
-fn gmap[T, U](xs: list[T], f: T -> U) -> list[U] = [f(x) for x in xs]
+fn gmap<T, U>(xs: list<T>, f: T -> U) -> list<U> = [f(x) for x in xs]
 print(gmap([1, 2], x => x + 1))
 print(gmap([1, 2], add(_, 1)))
-let table: dict[str, int -> int] = {'a': x => x + 1, 'b': id}
+let table: dict<str, int -> int> = {'a': x => x + 1, 'b': id}
 print(table['a'](1))
-let fs: list[int -> int] = [x => x, x => x + 1]
+let fs: list<int -> int> = [x => x, x => x + 1]
 print([f(1) for f in fs])
 fn cps(n: int, k: int -> int) -> int = if n == 0 then k(0) else cps(n - 1, r => k(r + 1))
 print(cps(100, x => x))

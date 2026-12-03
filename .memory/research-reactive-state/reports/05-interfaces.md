@@ -11,7 +11,7 @@ Run on the built binary: every plain part (`p5/*.vl`, `on` written as `fn`). Sim
 3. **What is missing is not an interface but a *live path*:** `state.clip->copy(t)` and `app(clip=state.clip)` for a part that *is* a field. A function that needs `clip: live clipboard` cannot tell whether it got an object or a field. Needed for parts that occur more than once
    (two text inputs in one form). Plain nested copy-update; no new object, no new word (§6).
 4. **Unions should be checked at compile time** (today they are not, verified): `def clipped as board | editor` is then a closed, nominal interface without new syntax.
-5. **v2, only when a real library needs it: structural, inline, small, read-first:** `@needs(state: has(port: int, lines: list[str]))`. Because needs are bound by *name* first (P1), a shape never *selects* an object, it only checks the one that was named. That removes most of the danger of structural typing. Nominal interfaces: no.
+5. **v2, only when a real library needs it: structural, inline, small, read-first:** `@needs(state: has(port: int, lines: list<str>))`. Because needs are bound by *name* first (P1), a shape never *selects* an object, it only checks the one that was named. That removes most of the danger of structural typing. Nominal interfaces: no.
 6. New finding against the task's assumption: an event in an interface is used in two directions, *sent* (argument contravariant) and *listened to* (argument covariant). So **`on` arguments must be the same type** (§5.4).
 
 ## 2. What other languages show
@@ -135,7 +135,7 @@ Result: option 6 is a checked, closed, nominal interface with exhaustive `match`
 
 | | Form | For | Against |
 |---|---|---|---|
-| I1 | `{port: int, lines: list[str]}` | short, known (TS, Flow) | `{…}` is a dict in valo and `d.port` works on dicts (S14): everybody would expect dicts to fit. Free today (E0101) |
+| I1 | `{port: int, lines: list<str>}` | short, known (TS, Flow) | `{…}` is a dict in valo and `d.port` works on dicts (S14): everybody would expect dicts to fit. Free today (E0101) |
 | I2 | `(port: int)` (used in P1) | like a constructor | `(port: int) -> str` reads as a function with a named parameter; tuple beside it. **P1's spelling should be dropped** |
 | I3 | `has(port: int, on use_port(p: int))` | reads as English after a name: *state: has(port: int)*; line breaks free inside `( )`; free today (E0101), `has` stays an ordinary name elsewhere | a word |
 | I4 | block: `def ported as` + fields + body-less `fn`/`on` | like std headers | fields only = an ordinary record, body-less = std native (S26): one block, three meanings. `def x as any` + block is already a class (runs) |
@@ -145,7 +145,7 @@ PREFERRED I3, for everything: inline, named, combined.
 ```
 def ported as has(port: int, on use_port(p: int))
 def clippable as has(clip: clipboard, fn selected() -> str, on insert(t: str))
-@needs(state: live has(ported, clippable, lines: list[str]))          # names and members may be mixed: no `&`
+@needs(state: live has(ported, clippable, lines: list<str>))          # names and members may be mixed: no `&`
 ```
 `has(…)` is an alias-like type: two with the same members are the same. Same member twice with different types: error. `has()` : error, "write `any`". No optional members, no default bodies, no own methods (else it is a class).
 
@@ -192,7 +192,7 @@ The last two rows are the real complexity of events in interfaces. Reason to do 
 | marks | `changed(state.port)` listed paths only; the pair (version, previous) travels as before |
 | union | `has(…) \| none` fine. `has(a) \| has(b)` : members must be in all (§4) |
 | pattern `x: has(…) ~>`, overload heads | not in v2 (E-code with the reason of §5.2). Later possible: the test is reliable |
-| generics | a has-typed value forgets its class: `fn touch(s: ported) -> ported = s->use_port(1)`; the caller gets a `ported`. To keep it: `fn touch[T: ported](s: T) -> T` (PEP 695 bound; `[T: int]` is E0101 today). Needs bodies checked against the bound and the rule "`on` returns T". `live` use hardly needs it, the object keeps its own class. v3 |
+| generics | a has-typed value forgets its class: `fn touch(s: ported) -> ported = s->use_port(1)`; the caller gets a `ported`. To keep it: `fn touch<T: ported>(s: T) -> T` (bound; `<T: int>` is E0101 today). Needs bodies checked against the bound and the rule "`on` returns T". `live` use hardly needs it, the object keeps its own class. v3 |
 | `[T: board]` | pointless without inheritance: E |
 | `==` | two has-values of different classes: R0201, as records today |
 | *same* (P2) | on whole values |
@@ -325,7 +325,7 @@ For a clipboard the answers say: own object.
 # clipboard.vl — knows no application
 pub def clipboard as
     text: str = ''
-    older: list[str] = []
+    older: list<str> = []
     on copy(t: str) = if t == '' or t == self.text then self else clipboard(text=t, older=[self.text] + self.older)
 
 @needs(clip: clipboard, screen: live tui::screen)
@@ -346,7 +346,7 @@ pub fn input_key(k: str) -> input = …
 # main.vl
 @history(100)
 def board as                                                        # what can be undone
-    lines: list[str] = []
+    lines: list<str> = []
     picked: int = 0
     find: parts::input = parts::input()
     fn selected() -> str = self.lines[self.picked]
@@ -389,7 +389,7 @@ One test per module: `with clipboard() as clip: clip->copy('x')` + `assert clip.
 
 ## 9. Consequences
 - **Note**: §4.5 "live T not in fields" stays; add live paths. §3.2 rule 4 extended (§6.2). §6: `@history` on parts. The user's `state.clipboard` should not sit in an object with history.
-- **P1**: drop the spelling `state: (lines: list[str])`; O2b there already lost. The fill `clip=state.clip` is a live path; for a by-value need it is the value with its pair (version, previous). New help: "no `clip` is open; `state.clip` is a clipboard: `app(80, clip=state.clip)`".
+- **P1**: drop the spelling `state: (lines: list<str>)`; O2b there already lost. The fill `clip=state.clip` is a live path; for a by-value need it is the value with its pair (version, previous). New help: "no `clip` is open; `state.clip` is a clipboard: `app(80, clip=state.clip)`".
 - **P2**: marks and *same* work on paths unchanged. Rule for has-types: whole object in keys.
 - **P3**: `later PATH->event`. "Versions": root objects only, one per cycle. A send to a path has the depth of its cause like any other.
 - **P4**: opening an owner opens nothing extra for pure parts. `with state.part as x` = the "opened already" error.
@@ -434,7 +434,7 @@ Full report: reports/05-interfaces.md. Scratch files in `passes/p5/`: `*.vl` was
    - Optional later: owner reaction `on self.part->e()`, part first, then owner, same transition.
    - Simulated and behaved as designed: marks, both-or-none on faults, owner assert, `later` through a path, equal value = no change.
 4. **Repair that pays now: check members of unions at compile time.** Verified: `fn f(s: board | editor) -> any = s->copy('a')` compiles although neither class has `copy`; it fails with R0211 only when run. With E0703 on unions, `def clipped as board | editor` is a closed, checked nominal interface without new syntax.
-5. **v2, only on evidence: structural `has(…)`**, inline or named, e.g. `@needs(state: has(port: int, lines: list[str]))`, `def ported as has(port: int, on use_port(p: int))`. Combine by listing: `has(ported, lines: list[str])`, no `&`. Never: nominal interfaces, mixins, embedding.
+5. **v2, only on evidence: structural `has(…)`**, inline or named, e.g. `@needs(state: has(port: int, lines: list<str>))`, `def ported as has(port: int, on use_port(p: int))`. Combine by listing: `has(ported, lines: list<str>)`, no `&`. Never: nominal interfaces, mixins, embedding.
 
 **Seven ways compared** (same copy/paste task, two state classes)
 

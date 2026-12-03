@@ -1,2 +1,2 @@
-@acc(x: int = 'a', y: list[str] = [])
+@acc(x: int = 'a', y: list<str> = [])
 fn f(n: int) -> int = x

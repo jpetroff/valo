@@ -15,6 +15,8 @@
 //! ```text
 //! valo run   <file> [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode]
 //! valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
+//! valo fmt   <file|dir>… [--check] [--indent 2|4|tab]   (rewrite in place; `--check` only lists)
+//! valo fmt   --stdin [--check] [--indent 2|4|tab]       (stdin → stdout, for editors and Prettier)
 //! valo build <file> [-o out]          (not implemented yet)
 //! ```
 //!
@@ -22,7 +24,14 @@
 //! when stderr is a terminal and `NO_COLOR` is unset).
 //!
 //! Exit codes (plan D16): 0 ok, 1 runtime error, 2 compile error,
-//! 64 usage error or unreadable source file.
+//! 64 usage error or unreadable source file. `valo fmt`: 1 when `--check`
+//! finds a file that would change, 2 when a file has errors (it is left
+//! alone), 70 for a formatter bug (`FormatError::Internal`).
+//!
+//! `valo fmt` is a thin layer over `valo_compiler::format` (the rules are
+//! documented there); a directory argument means every `.vl` file below it.
+//! `--indent` picks one level of block indentation: `2` spaces (the
+//! default), `4` spaces or `tab`; whatever the file used before is replaced.
 //!
 //! ## Where to change things
 //!
@@ -31,6 +40,8 @@
 //! | add a command-line flag            | the `Command` enum (clap reads the field names and `///` comments) and the matching function (`run`, `check`) |
 //! | add a subcommand                   | new variant in `Command` + an arm in `main`          |
 //! | add a new `--dump` format          | `enum Dump` + `dump_text`                            |
+//! | add a `valo fmt` option            | `Command::Fmt` + `fmt_options` (→ `FormatOptions`)  |
+//! | allow another `--indent` value     | `enum Indent` + `fmt_options`; `IndentUnit::is_supported` in `format.rs` |
 //! | change exit codes                  | the `EXIT_*` constants                               |
 //!
 //! ## Rust features used here (see `docs/01-rust-primer.md`)
@@ -48,6 +59,7 @@ use std::process::ExitCode;
 use clap::error::ErrorKind as ClapErrorKind;
 use clap::{Parser, Subcommand, ValueEnum};
 use valo_compiler::diagnostic::{self, ColorChoice, Diagnostic};
+use valo_compiler::format::{FormatError, FormatOptions, IndentUnit, format};
 use valo_compiler::modules::{self, DiskLoader};
 use valo_compiler::span::SourceMap;
 use valo_compiler::{CompileOptions, ast, compile_program, lexer, parse_source, resolve};
@@ -57,6 +69,10 @@ use valo_vm::vm::{Options as VmOptions, Vm};
 const EXIT_RUNTIME: u8 = 1;
 const EXIT_COMPILE: u8 = 2;
 const EXIT_USAGE: u8 = 64;
+/// `valo fmt --check`: a file would change.
+const EXIT_UNFORMATTED: u8 = 1;
+/// A formatter bug (sysexits `EX_SOFTWARE`).
+const EXIT_INTERNAL: u8 = 70;
 
 /// The valo language: compile and run `.vl` source files.
 // RUST: `#[derive(Parser)]` (from clap) generates `Cli::try_parse()`, which
@@ -111,6 +127,23 @@ enum Command {
         #[arg(short, long)]
         out: Option<PathBuf>,
     },
+    /// Format source files: normalise indentation, blank lines and trailing
+    /// spaces; keep comments, strings and line breaks.
+    Fmt {
+        /// Files to rewrite in place; a directory means every `.vl` file below it.
+        #[arg(required_unless_present = "stdin", conflicts_with = "stdin")]
+        files: Vec<PathBuf>,
+        /// Change nothing; list the files that would change and exit with 1.
+        #[arg(long)]
+        check: bool,
+        /// Read the source from stdin and write the result to stdout (for
+        /// editors and the Prettier plugin).
+        #[arg(long)]
+        stdin: bool,
+        /// One level of block indentation: 2 spaces, 4 spaces or a tab.
+        #[arg(long, value_enum, default_value = "2")]
+        indent: Indent,
+    },
     /// Check a source file for errors without running it.
     Check {
         /// Source file (`.vl`).
@@ -123,6 +156,20 @@ enum Command {
         #[arg(long, value_enum)]
         dump: Option<Dump>,
     },
+}
+
+/// `valo fmt --indent` values.
+// RUST: `#[value(name = "2")]` spells a value that is not a valid Rust name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Indent {
+    /// Two spaces per level (the default).
+    #[value(name = "2")]
+    Two,
+    /// Four spaces per level.
+    #[value(name = "4")]
+    Four,
+    /// One tab per level (lines inside brackets align with spaces after the tabs).
+    Tab,
 }
 
 /// Intermediate representations that can be printed (`--dump`).
@@ -185,6 +232,19 @@ fn command(cli: Cli) -> ExitCode {
             dump,
         } => run(&file, &DiskLoader::new(lib), echo, trace_exec, dump, color),
         Command::Check { file, lib, dump } => check(&file, &DiskLoader::new(lib), dump, color),
+        Command::Fmt {
+            files,
+            check,
+            stdin,
+            indent,
+        } => {
+            let opts = fmt_options(indent);
+            if stdin {
+                fmt_stdin(&opts, check, color)
+            } else {
+                fmt_files(&files, &opts, check, color)
+            }
+        }
         Command::Build { .. } => {
             eprintln!(
                 "error: `valo build` is not implemented yet (bytecode files are planned after the MVP)"
@@ -316,6 +376,132 @@ fn run(
         Err(err) => {
             eprint!("{}", diagnostic::render_runtime(&sm, &err, color));
             ExitCode::from(EXIT_RUNTIME)
+        }
+    }
+}
+
+/// The `valo fmt` options from its flags.
+fn fmt_options(indent: Indent) -> FormatOptions {
+    let indent = match indent {
+        Indent::Two => IndentUnit::Spaces(2),
+        Indent::Four => IndentUnit::Spaces(4),
+        Indent::Tab => IndentUnit::Tab,
+    };
+    FormatOptions { indent }
+}
+
+/// Format one text; on errors, print them (as from file `name`) and return
+/// the exit code.
+fn fmt_text(name: &str, text: &str, opts: &FormatOptions, color: bool) -> Result<String, u8> {
+    match format(text, opts) {
+        Ok(out) => Ok(out),
+        Err(FormatError::Syntax(diags)) => {
+            eprint!(
+                "{}",
+                diagnostic::render(&SourceMap::new(name, text), &diags, color)
+            );
+            Err(EXIT_COMPILE)
+        }
+        Err(e @ FormatError::Unsupported(_)) => {
+            eprintln!("error: {e}");
+            Err(EXIT_USAGE)
+        }
+        Err(e @ FormatError::Internal(_)) => {
+            eprintln!("error: {name}: {e}");
+            Err(EXIT_INTERNAL)
+        }
+    }
+}
+
+/// `valo fmt --stdin`: stdin → stdout. With `--check`, prints nothing and
+/// exits with 1 if the text would change.
+fn fmt_stdin(opts: &FormatOptions, check: bool, color: bool) -> ExitCode {
+    let mut text = String::new();
+    if let Err(e) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut text) {
+        eprintln!("error: cannot read stdin: {e}");
+        return ExitCode::from(EXIT_USAGE);
+    }
+    match fmt_text("<stdin>", &text, opts, color) {
+        Ok(out) if check => match out == text {
+            true => ExitCode::SUCCESS,
+            false => ExitCode::from(EXIT_UNFORMATTED),
+        },
+        Ok(out) => {
+            print!("{out}");
+            ExitCode::SUCCESS
+        }
+        Err(code) => ExitCode::from(code),
+    }
+}
+
+/// `valo fmt FILE…`: rewrite each file that changes (or, with `--check`,
+/// list it on stdout). Goes on after a file with errors; the exit code is
+/// that of the worst problem (64 > 70 > 2 > 1).
+fn fmt_files(paths: &[PathBuf], opts: &FormatOptions, check: bool, color: bool) -> ExitCode {
+    let mut files = Vec::new();
+    for p in paths {
+        if p.is_dir() {
+            vl_files(p, &mut files);
+        } else {
+            files.push(p.clone());
+        }
+    }
+    let order = [0, EXIT_UNFORMATTED, EXIT_COMPILE, EXIT_INTERNAL, EXIT_USAGE];
+    let rank = |code: u8| order.iter().position(|c| *c == code);
+    let mut worst = 0u8;
+    let mut fail = |code: u8| {
+        if rank(code) > rank(worst) {
+            worst = code;
+        }
+    };
+    for file in &files {
+        let name = file.display().to_string();
+        let text = match std::fs::read_to_string(file) {
+            Ok(text) => text,
+            Err(e) => {
+                eprintln!("error: cannot read {name}: {e}");
+                fail(EXIT_USAGE);
+                continue;
+            }
+        };
+        let out = match fmt_text(&name, &text, opts, color) {
+            Ok(out) => out,
+            Err(code) => {
+                fail(code);
+                continue;
+            }
+        };
+        if out == text {
+            continue;
+        }
+        if check {
+            println!("{name}");
+            fail(EXIT_UNFORMATTED);
+        } else if let Err(e) = std::fs::write(file, out) {
+            eprintln!("error: cannot write {name}: {e}");
+            fail(EXIT_USAGE);
+        }
+    }
+    ExitCode::from(worst)
+}
+
+/// Every `.vl` file below `dir`, in name order; hidden folders, `target` and
+/// `node_modules` are skipped.
+fn vl_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        out.push(dir.to_path_buf()); // reported as unreadable
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    paths.sort();
+    for p in paths {
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if p.is_dir() {
+            if !name.starts_with('.') && name != "target" && name != "node_modules" {
+                vl_files(&p, out);
+            }
+        } else if p.extension().is_some_and(|e| e == "vl") {
+            out.push(p);
         }
     }
 }

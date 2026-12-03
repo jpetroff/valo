@@ -89,16 +89,16 @@ so it can be left and entered again. `call_value` (`vm.rs:1147`) breaks this: it
 | Option for the first row | Note |
 |---|---|
 | **a) reject** at run time (`reentry_depth > 0` at `WAIT`, the name from `native_marks`), at compile time where the callback is a lambda with a visible `with` | S. Lua does the same: yield across a C call is an error, except where the C function gave a continuation [3] |
-| **b) bytecode loops**: the five natives become hand-made prototypes whose loop state is in registers | M. 83 ns per element native, 105 as comprehension, **256 as valo loop with `any`**, 1500 with `list[int]` (types are checked again at each turn) (run). So: no valo source, but raw bytecode without checks |
+| **b) bytecode loops**: the five natives become hand-made prototypes whose loop state is in registers | M. 83 ns per element native, 105 as comprehension, **256 as valo loop with `any`**, 1500 with `list<int>` (types are checked again at each turn) (run). So: no valo source, but raw bytecode without checks |
 | c) resumable natives (`enum State` per native) | M–L, Rust-side state machines for the same result |
 | d) pin: the wait nests the scheduler and blocks other tasks | what JVM virtual threads do at native frames [4]. Rejected: freezes the frame, and blocks can end only in reverse order |
 
 **Recommendation:** a, then b when someone needs `hosts |> map(h => with …)`. Precedent in valo: `?` in a comprehension is already E0208, for the same reason (hidden function).
 
 **Futures and streams as values: no.** An open source *is* the stream (`on p->line(t)`); one answer is a state field `waiting | T | err` (RS §6) or a source that closes after one event (RS §13.3).
-A future value would need `await` (= a second kind of wait), cancellation by dropping, and types `future[T]` that leak into every signature.
+A future value would need `await` (= a second kind of wait), cancellation by dropping, and types `future<T>` that leak into every signature.
 - **Q-S23** (lazy lines): not needed for live output. `io::lines()` / `fs::watch` + `read_from` cover logs. A pull iterator is a separate topic.
-- **Q-S24** (many hosts): not `par_map(xs, f)`, as `f` cannot run on a thread. `proc::all(cmds, limit=4) -> list[out ! err]` is one blocking native in which the *Host* runs processes side by side; live form: §9.3.
+- **Q-S24** (many hosts): not `par_map(xs, f)`, as `f` cannot run on a thread. `proc::all(cmds, limit=4) -> list<out ! err>` is one blocking native in which the *Host* runs processes side by side; live form: §9.3.
 
 ## 5. Async methods, cancelling, `?`, the terminal (question 3)
 
@@ -134,7 +134,7 @@ Today: `prompt.vl` has 9 parameters `t: term`, about 28 lines mention `t` as an 
 
 **Recommendation:** now A for `view` functions and B for defaults, as built. With S33: C' for libraries such as `layout`, `@needs(screen.term: term)` inside live programs. C' changes RS rule 8 (a proposal): a default only for
 plain records, evaluated where the need is declared. Compose has defaults for its context [7] (the official example; nothing found on when they hurt).
-A library cannot put its context into your callback (RS rule 5), so `live::run(…, view)` passes `t` to `view` as a parameter: `view: (S, term) -> list[str]`. That is already the form of `prompt::view`.
+A library cannot put its context into your callback (RS rule 5), so `live::run(…, view)` passes `t` to `view` as a parameter: `view: (S, term) -> list<str>`. That is already the form of `prompt::view`.
 
 ### 6.2 Who keeps the frame
 
@@ -146,7 +146,7 @@ A library cannot put its context into your callback (RS rule 5), so `live::run(�
 | Diff | valo: 0.6 ms for 24 styled lines with `layout::cut` (run, release) | Rust |
 | Not a terminal | library decides | Host ignores it; the caller prints the result |
 
-`tty::frame(lines: list[str]) -> ()`: the lines at the bottom of the output; a new call replaces them, `[]` removes them. Final text = `tty::frame([])` + `print`. Works outside of raw mode. One frame per program.
+`tty::frame(lines: list<str>) -> ()`: the lines at the bottom of the output; a new call replaces them, `[]` removes them. Final text = `tty::frame([])` + `print`. Works outside of raw mode. One frame per program.
 S33's `screen->put` fills a buffer that ends in the same call, so this is the base of both paths.
 
 | Point | Proposal | Evidence |
@@ -225,7 +225,7 @@ fn step(w: wait, e: live::event) -> wait
         'tick' ~> wait(**w, n=w.n + 1)
         'line' ~> wait(**w, out=e.text)
         _ ~> w
-fn view(w: wait, t: term) -> list[str] = [t->cyan(marks[w.n % len(marks)]) + ' working']
+fn view(w: wait, t: term) -> list<str> = [t->cyan(marks[w.n % len(marks)]) + ' working']
 let j = live::start('a')?
 let w = live::run(wait(), step, view, w => w.out != none, jobs=[j])?
 
@@ -233,7 +233,7 @@ let w = live::run(wait(), step, view, w => w.out != none, jobs=[j])?
 def spin as
     n: int = 0
     on turn() = spin(n=self.n + 1)
-pub fn run(c: list[str]) -> int ! err
+pub fn run(c: list<str>) -> int ! err
     with (proc::start(c)? as p, spin() as s, time::every(0.1) as clock,
           tui::screen(inline=true)? as screen) while p.status == none:
         on clock->tick(): s->turn()
@@ -253,14 +253,14 @@ live::finish([live::bar('all', 4, 4)])
 with tui::screen(inline=true)? as screen:         # no arms: runs once, closes
     each(range(len(files)), i => one(i, screen))  # in it screen->show([...]): io like out->write, no transition, no draw event
 ```
-`live(f)` that hands `show` to its callback also checks and runs (`f: ((list[str]) -> ()) -> T ! err`), but with the frame in the Host it gives nothing over `live::show`.
+`live(f)` that hands `show` to its callback also checks and runs (`f: ((list<str>) -> ()) -> T ! err`), but with the frame in the Host it gives nothing over `live::show`.
 ### 9.3 Two parallel bars
 ```
 # callback                                                      # run
-fn step(got: list[int], e: live::event) -> list[int] =
+fn step(got: list<int>, e: live::event) -> list<int> =
     [got[i] + (if e.kind == 'line' and e.id == i + 1 then 1 else 0) for i in range(len(got))]
-fn view(got: list[int], t: term) -> list[str] = [live::bar('job {i + 1}', got[i], 3) for i in range(len(got))]
-fn news(a: list[int], b: list[int]) -> list[str] =
+fn view(got: list<int>, t: term) -> list<str> = [live::bar('job {i + 1}', got[i], 3) for i in range(len(got))]
+fn news(a: list<int>, b: list<int>) -> list<str> =
     ['job {i + 1} done' for i in range(len(b)) if b[i] == 3 and a[i] < 3]
 let jobs = [live::start('a')?, live::start('b')?]      # `?` in a comprehension is E0208
 print(live::run([0, 0], step, view, g => g == [3, 3], jobs=jobs, log=news)?)
@@ -279,13 +279,13 @@ With `n` hosts the callback form stays the same. The S33 form has no place to wr
 # callback                                                      # run; prompt.vl unchanged
 def app as
     menu: prompt::state
-    lines: list[str] = []
+    lines: list<str> = []
 fn step(a: app, e: live::event) -> app
     match e.kind:
         'tick' ~> app(**a, lines=or_else(fs::read('log.txt'), '')->lines())
         'key' ~> app(**a, menu=prompt::step(a.menu, e.text))
         _ ~> a
-fn view(a: app, t: term) -> list[str] = prompt::view(a.menu, t)
+fn view(a: app, t: term) -> list<str> = prompt::view(a.menu, t)
 let menu = prompt::new('Level?', ['all', 'warn', 'error'])
 let a = live::run(app(menu=menu), step, view, a => a.menu.done != '', log=(a, b) => b.lines[len(a.lines):])?
 
@@ -347,7 +347,7 @@ Checks per step: V1 pty test "line visible before the sleep ends"; V2 virtual-ti
 | 11 | Waits in callbacks of natives | **error** · error now, loops later (F7) · pinning | error now, loops later |
 | 12 | `live::run` events | **record `event(kind, text, id)`** · str names, as keys · one callback per kind | record; ids are weakly typed, accepted |
 | 13 | What happens to a job when its block or `live::run` ends early | kill (SIGTERM, 1 s, SIGKILL) · leave running · wait | kill; `detach=true` later |
-| 14 | Futures as values, `async fn` | **neither** · `future[T]` + `await` | neither (§4, §5) |
+| 14 | Futures as values, `async fn` | **neither** · `future<T>` + `await` | neither (§4, §5) |
 
 ## 12. Sources and runs
 Web, read 2026-12-01 (d = documentation via Context7, s = only a search summary, f = page fetched, read by a summarising tool):

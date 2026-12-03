@@ -9,8 +9,8 @@ fn f(x: any, limit: int) -> int
         _: int | none ~> 6
         none ~> 7
         _: int ~> 7
-        xs: list[any] ~> 8
-        ys: list[int] ~> 9
+        xs: list<any> ~> 8
+        ys: list<int> ~> 9
         ok(n: int) ~> 10
         ok(5) ~> 11
         ok(n) ~> 12

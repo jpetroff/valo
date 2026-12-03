@@ -49,10 +49,10 @@ Traps, and what we do:
 
 | Form | Meaning | Operands | Result |
 |---|---|---|---|
-| `s \ p` (U) | split | `str` by `str`, `regex`, or `int` = chunks of n characters, last may be shorter (D) | `list[str]` |
-| `xs \* p` (U) | join; a list of separators cycles **between** elements, so `xs \* p` ≡ `xs \* [p]` | `list[str]` by `str` or non-empty `list[str]` | `str` |
-| `a \? p` (U) | found anywhere? | `str` or `list[str]` by `str` or `regex` | `bool` |
-| `a \?? p` (U) | all matches of a str; all **matching elements** of a list (D) | same | `list[str]` |
+| `s \ p` (U) | split | `str` by `str`, `regex`, or `int` = chunks of n characters, last may be shorter (D) | `list<str>` |
+| `xs \* p` (U) | join; a list of separators cycles **between** elements, so `xs \* p` ≡ `xs \* [p]` | `list<str>` by `str` or non-empty `list<str>` | `str` |
+| `a \? p` (U) | found anywhere? | `str` or `list<str>` by `str` or `regex` | `bool` |
+| `a \?? p` (U) | all matches of a str; all **matching elements** of a list (D) | same | `list<str>` |
 | `s \- p` (U) | remove all | `str` by `str` or `regex` | `str` |
 | `s \/ (p, r)`, `s \/ {k: v}` (U) | replace all; a dict replaces all keys in one pass, longest key first (D) | `r`: `str`, or `str -> str` called with the match | `str` |
 | `s * n`, `xs * n` (U) | repeat; `n <= 0` is empty (Raku), so `' ' * (w - len(s))` pads | `str` or `list` by `int`; `n * s` is R0201 with a help | same type |
@@ -62,7 +62,7 @@ Traps, and what we do:
 - With a regex `p`, a str `r` may use `$1`, `${name}`, `$$`. An unknown group is R0206 (the crate silently inserts nothing). With a str `p`, `r` is literal.
 - Empty separator is R0206, help `s \ 1` for characters. The operands may be classes over `str`/`list` (`Value::unwrapped`). Not overridable by methods in v1.
 - S24 changes (D): `=~` and `!~` are dropped for `\?`; E0101 with the help "write `s \? p`" / "`not s \? p`".
-- Methods (D): every operator has one: `split`, `join`, `matches`, `find_all`, `remove`, `rewrite`. Also `s->replace(p, r)`, `s->captures(r) -> list[str | none] | none` (index 0 = whole match), `words`, `starts_with`, `ends_with`, `upper`, `lower`.
+- Methods (D): every operator has one: `split`, `join`, `matches`, `find_all`, `remove`, `rewrite`. Also `s->replace(p, r)`, `s->captures(r) -> list<str | none> | none` (index 0 = whole match), `words`, `starts_with`, `ends_with`, `upper`, `lower`.
 
 ```
 line \ ',' \* ';'                          # (line \ ',') \* ';'

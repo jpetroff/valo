@@ -62,7 +62,7 @@
 //!   to a known signature are checked here (E0205) instead of at runtime
 //!   (R0207).
 //! - **Types** in annotations live in their own namespace: `int float bool
-//!   str none any err`, `list[T]`, `dict[K, V]`, `tuple[…]` and the fn's
+//!   str none any err`, `list<T>`, `dict<K, V>`, `tuple<…>` and the fn's
 //!   type variables (E0402 unknown name, E0403 wrong number of type
 //!   arguments). They are only checked for existence here; values are
 //!   checked at runtime from M10.
@@ -615,7 +615,7 @@ impl Sig {
         let one_line = |span| slice(span).split_whitespace().collect::<Vec<_>>().join(" ");
         let mut out = shown.to_string();
         if !self.type_params.is_empty() {
-            let _ = write!(out, "[{}]", self.type_params.join(", "));
+            let _ = write!(out, "<{}>", self.type_params.join(", "));
         }
         out.push('(');
         let mut ranges = Vec::new();
@@ -1159,7 +1159,7 @@ impl Resolver {
                 )
                 .label(label)
                 .help(format!(
-                    "a type may contain itself inside a list, dict, tuple or record, e.g. `list[{}]`",
+                    "a type may contain itself inside a list, dict, tuple or record, e.g. `list<{}>`",
                     d.name
                 )),
             );
@@ -1406,7 +1406,7 @@ impl Resolver {
             )
             .label("second member")
             .with(a.name_span, "first member")
-            .help("members are chosen by the outer types of the parameters without a default: `list[int]` and `list[str]` are both lists, all tuples are alike, all functions too, and `any` is like a type variable"),
+            .help("members are chosen by the outer types of the parameters without a default: `list<int>` and `list<str>` are both lists, all tuples are alike, all functions too, and `any` is like a type variable"),
             Relation::Crossing(kinds) => Diagnostic::new(
                 "E0602",
                 format!(
@@ -3963,9 +3963,9 @@ impl Resolver {
                 }
                 if let Some((_, count)) = GENERIC_TYPES.iter().find(|(g, _)| g == n) {
                     let example = match count {
-                        Some(2) => "dict[str, int]",
-                        Some(_) => "list[int]",
-                        None => "tuple[int, str]",
+                        Some(2) => "dict<str, int>",
+                        Some(_) => "list<int>",
+                        None => "tuple<int, str>",
                     };
                     self.diags.push(
                         Diagnostic::new(
@@ -4098,12 +4098,12 @@ impl Resolver {
             Some(s) => d = d.help(format!("did you mean `{s}`?")),
             None if capitalised && self.fn_ctx.is_some() => {
                 d = d.help(format!(
-                    "a type variable must be declared after the fn name: `fn f[{name}](…)`"
+                    "a type variable must be declared after the fn name: `fn f<{name}>(…)`"
                 ));
             }
             None => {
                 d = d.help(
-                    "the types are int, float, bool, str, none, any, err, list[T], dict[K, V], tuple[…]",
+                    "the types are int, float, bool, str, none, any, err, list<T>, dict<K, V>, tuple<…>",
                 );
             }
         }
@@ -4543,7 +4543,7 @@ mod tests {
         let codes = |s| resolve_src(s).unwrap_err();
         assert_eq!(codes("fn f() -> int = 1\nfn f() -> int = 2"), ["E0207"]);
         assert_eq!(codes("fn f(x: int, x: int) -> int = x"), ["E0207"]);
-        assert_eq!(codes("fn f[T, T](x: T) -> T = x"), ["E0207"]);
+        assert_eq!(codes("fn f<T, T>(x: T) -> T = x"), ["E0207"]);
         assert_eq!(codes("fn f(x: int) -> int = x\nf()"), ["E0205"]);
         assert_eq!(
             codes("fn f(x: int) -> int = x\nlet g = f\ng(1, 2)"),
@@ -4553,29 +4553,29 @@ mod tests {
         assert_eq!(codes("fn f(x: itn) -> int = x"), ["E0402"]);
         assert_eq!(codes("fn f(x: T) -> int = 1"), ["E0402"]);
         assert_eq!(
-            codes("fn f[T](x: list[T]) -> T | none = none_value"),
+            codes("fn f<T>(x: list<T>) -> T | none = none_value"),
             ["E0201"]
         );
         assert_eq!(codes("let x: list = 1"), ["E0403"]);
-        assert_eq!(codes("let x: int[str] = 1"), ["E0403"]);
-        assert_eq!(codes("let x: dict[str] = {}"), ["E0403"]);
+        assert_eq!(codes("let x: int<str> = 1"), ["E0403"]);
+        assert_eq!(codes("let x: dict<str> = {}"), ["E0403"]);
         assert_eq!(codes("let x: (int, strr) = (1, 'a')"), ["E0402"]);
         // Types (C1): visible in the whole file, apart from values.
-        assert!(resolve_src("let x: a = 1\ndef a as list[a] | int\nlet a = 2").is_ok());
-        assert!(resolve_src("def a as int\nfn f[a](x: a) -> a = x\nf('s')").is_ok());
+        assert!(resolve_src("let x: a = 1\ndef a as list<a> | int\nlet a = 2").is_ok());
+        assert!(resolve_src("def a as int\nfn f<a>(x: a) -> a = x\nf('s')").is_ok());
         assert!(resolve_src("fn f(x: a) -> int = 1\ndef a as\n    x: a | none").is_ok());
         assert_eq!(
             codes("fn g() -> int = f(1)\nfn f(x: a) -> int = 1\ndef a as str"),
             ["E0401"]
         );
         assert_eq!(codes("def a as b\ndef b as c\ndef c as a | int"), ["E0701"]);
-        assert!(resolve_src("def a as (a, int) | (a -> a) | dict[str, a] | a ! err").is_ok());
-        assert_eq!(codes("def a as int\nlet x: a[int] = 1"), ["E0403"]);
+        assert!(resolve_src("def a as (a, int) | (a -> a) | dict<str, a> | a ! err").is_ok());
+        assert_eq!(codes("def a as int\nlet x: a<int> = 1"), ["E0403"]);
         assert_eq!(codes("def a as\n    x: int\nlet a = 1\na(x=1)"), ["E0422"]);
         // Known types (C2): forward, and never from how a value is used.
         let pre = "def d as\n    x: int\n    fn m(n: int, k: int = 0) -> d ! err = ok(self)\n\
-                   def w as list[d]\n    fn m2() -> int = 1\n\
-                   fn any_of(x: any) -> any = x\nfn id[T](x: T) -> T = x\n";
+                   def w as list<d>\n    fn m2() -> int = 1\n\
+                   fn any_of(x: any) -> any = x\nfn id<T>(x: T) -> T = x\n";
         let with = |src: &str| {
             let all = format!("{pre}{src}");
             resolve_src(&all).err().unwrap_or_default()
@@ -4583,8 +4583,8 @@ mod tests {
         for (src, code) in [
             ("d(x=1)->no()", "E0703"),
             ("let v = d(x=1)\nfn f() -> int = v->no()", "E0703"),
-            ("fn f(v: list[(int, d)]) -> int = v[0][1]->no()", "E0703"),
-            ("fn f(v: dict[str, d]) -> int = v.a->no()", "E0703"),
+            ("fn f(v: list<(int, d)>) -> int = v[0][1]->no()", "E0703"),
+            ("fn f(v: dict<str, d>) -> int = v.a->no()", "E0703"),
             ("let v = d(x=1)->m(1)?\nv->no()", "E0703"),
             ("let v = if true then d(x=1) else d(x=2)\nv.y", "E0703"),
             ("w([])[0]->no()", "E0703"),
@@ -4650,9 +4650,9 @@ mod tests {
         assert!(
             resolve_src("fn f(x: int) -> int = x\nlet h = if true then f else f\nh(1, 2)").is_ok()
         );
-        assert!(resolve_src("fn f[T](x: T, d: list[list[T]]) -> T | any ! err = x").is_ok());
+        assert!(resolve_src("fn f<T>(x: T, d: list<list<T>>) -> T | any ! err = x").is_ok());
         assert!(
-            resolve_src("fn f[T](x: T, d: dict[str, list[T]]) -> (T, any) ! err = ok((x, d))")
+            resolve_src("fn f<T>(x: T, d: dict<str, list<T>>) -> (T, any) ! err = ok((x, d))")
                 .is_ok()
         );
     }

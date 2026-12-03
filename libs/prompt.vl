@@ -8,9 +8,9 @@ import tty
 ## Asks for one of `items`: `none` if nothing was chosen (Esc, or no items), an err
 ## after Ctrl+C or at the end of the input. `show` is the text of an item, `start` the
 ## index of the first one the cursor is on.
-pub fn select[T](
+pub fn select<T>(
     question: str,
-    items: list[T],
+    items: list<T>,
     show: T -> str = x => str(x),
     height: int = 10,
     start: int = 0,
@@ -21,14 +21,14 @@ pub fn select[T](
 
 ## Asks for any of `items`, in their order; otherwise as `select`. `marked` are the
 ## indices of those that are marked at first.
-pub fn multiselect[T](
+pub fn multiselect<T>(
     question: str,
-    items: list[T],
+    items: list<T>,
     show: T -> str = x => str(x),
     height: int = 10,
     start: int = 0,
-    marked: list[int] = [],
-) -> list[T] | none ! err
+    marked: list<int> = [],
+) -> list<T> | none ! err
     let s = new(question, map(items, show), multi=true, height=height, start=start, marked=marked)
     match chosen(s)?:
         none ~> ok(none)
@@ -41,13 +41,13 @@ pub fn multiselect[T](
 pub def state as
     question: str
     ## The texts of the items.
-    labels: list[str]
+    labels: list<str>
     ## Whether several can be chosen.
     multi: bool = false
     ## The index of the item the cursor is on.
     cursor: int = 0
     ## Whether each item is marked.
-    marked: list[bool] = map(labels, _ => false)
+    marked: list<bool> = map(labels, _ => false)
     ## How many items are shown at most.
     height: int = 10
     ## How many are shown, and the first one.
@@ -60,11 +60,11 @@ pub def state as
 ## `marked` indices outside are ignored.
 pub fn new(
     question: str,
-    labels: list[str],
+    labels: list<str>,
     multi: bool = false,
     height: int = 10,
     start: int = 0,
-    marked: list[int] = [],
+    marked: list<int> = [],
 ) -> state
     let given = {i: true for i in marked}
     placed(state(
@@ -105,7 +105,7 @@ pub fn fit(s: state, t: term) -> state =
 
 ## The lines of the prompt, all narrower than the terminal and not more than its rows.
 ## One line if the prompt is done: the question and the answer.
-pub fn view(s: state, t: term) -> list[str]
+pub fn view(s: state, t: term) -> list<str>
     let s = fit(s, t)
     let question = t->bold(clean(s.question, t))
     let lines = if s.done != '': [words([question, outcome(s, t)])]
@@ -121,7 +121,7 @@ fn placed(s: state) -> state
     let top = clamp(clamp(s.top, cursor - s.page + 1, cursor), 0, n - s.page)
     state(**s, cursor=cursor, top=top)
 
-fn rows(s: state, t: term) -> list[str]
+fn rows(s: state, t: term) -> list<str>
     let mark = if t.unicode then '❯' else '>'
     let on = if t.unicode then '◉' else '[x]'
     let off = if t.unicode then '◯' else '[ ]'
@@ -154,12 +154,12 @@ fn outcome(s: state, t: term) -> str
     else: t->cyan(texts->join(', '))
 
 # The indices of the chosen items.
-fn picked(s: state) -> list[int]
+fn picked(s: state) -> list<int>
     if s.multi: [i for i in range(len(s.labels)) if s.marked[i]]
     elif len(s.labels) == 0: []
     else: [s.cursor]
 
-fn words(texts: list[str]) -> str = filter(texts, x => x != '')->join(' ')
+fn words(texts: list<str>) -> str = filter(texts, x => x != '')->join(' ')
 
 fn cut(line: str, n: int, t: term) -> str =
     layout::cut(line, n, mark=if t.unicode then '…' else '~')
@@ -177,7 +177,7 @@ fn clean(s: str, t: term) -> str
 # ---- in a terminal ----
 
 # The indices of the chosen items, or none.
-fn chosen(s: state) -> list[int] | none ! err
+fn chosen(s: state) -> list<int> | none ! err
     let t = term::detect()
     let moves = or_else(env::get('TERM'), '') not in ['', 'dumb']
     if len(s.labels) == 0: ok(none)
@@ -186,9 +186,9 @@ fn chosen(s: state) -> list[int] | none ! err
 
 # The only function that draws and reads keys. The cursor stands at the start of the last
 # line of the frame, where it stays when a terminal wraps lines anew.
-fn run(s: state) -> list[int] | none ! err
+fn run(s: state) -> list<int> | none ! err
     @tail
-    fn go(s: state, before: list[str]) -> list[int] | none ! err
+    fn go(s: state, before: list<str>) -> list<int> | none ! err
         let key = tty::read_key()
         let t = term::detect()
         let s = if is_err(key) then state(**s, done='input ended') else step(s, unwrap(key))
@@ -212,10 +212,10 @@ fn run(s: state) -> list[int] | none ! err
     go(fit(s, t), lines)
 
 # A frame, from its first line.
-fn drawn(lines: list[str]) -> str = [esc + '[2K' + l for l in lines]->join('\n') + esc + '[J'
+fn drawn(lines: list<str>) -> str = [esc + '[2K' + l for l in lines]->join('\n') + esc + '[J'
 
 # From the last line of a frame to the first, if the terminal has `width` columns now.
-fn upwards(lines: list[str], width: int) -> str
+fn upwards(lines: list<str>, width: int) -> str
     let n = reduce(lines[:len(lines) - 1], 0, (a, l) => a + wrapped(l, width))
     if n == 0 then '' else '{esc}[{n}A'
 
@@ -239,7 +239,7 @@ fn wrapped(line: str, width: int) -> int
 
 # ---- without keys ----
 
-fn listed(s: state, t: term) -> list[int] | none ! err
+fn listed(s: state, t: term) -> list<int> | none ! err
     let what = if not s.multi: 'Number (empty: none): '
     elif true in s.marked: 'Numbers, as 1,3 (empty: the marked ones): '
     else: 'Numbers, as 1,3 (empty: none): '
@@ -247,7 +247,7 @@ fn listed(s: state, t: term) -> list[int] | none ! err
         let box = if not s.multi then '' else if s.marked[i] then '[x] ' else '[ ] '
         print('  {i + 1}) {box}{clean(s.labels[i], t)}')
     @tail
-    fn ask() -> list[int] | none ! err
+    fn ask() -> list<int> | none ! err
         print(what, end='')
         match io::read_line():
             none ~>
@@ -264,7 +264,7 @@ fn listed(s: state, t: term) -> list[int] | none ! err
     ask()
 
 # The indices that a line asks for; an err says what it should have been.
-fn numbers(s: state, line: str) -> list[int] | none ! err
+fn numbers(s: state, line: str) -> list<int> | none ! err
     let n = len(s.labels)
     let given = map(line \?? re'[^,\s]+', int::parse)
     let among = [i in given for i in range(1, n + 1)]

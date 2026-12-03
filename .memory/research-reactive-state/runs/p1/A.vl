@@ -1,7 +1,7 @@
 def board as
     path: str
     port: int = 9000
-    lines: list[str] = []
+    lines: list<str> = []
     status: str = ''
 
 def look as
@@ -9,10 +9,10 @@ def look as
 
 fn fit(s: str, width: int) -> str = if len(s) <= width then s else '{width}!'
 
-fn app(state: board, look: look, width: int) -> list[str] =
+fn app(state: board, look: look, width: int) -> list<str> =
     [header(state, width)] + body(state, look, width) + [footer(state, width)]
 fn header(state: board, width: int) -> str = fit('{state.path} on port {state.port}', width)
-fn body(state: board, look: look, width: int) -> list[str] =
+fn body(state: board, look: look, width: int) -> list<str> =
     map(state.lines, l => row(l, look, width))
 fn row(l: str, look: look, width: int) -> str = fit('{look.mark}{l}', width)
 fn footer(state: board, width: int) -> str = fit(state.status, width)

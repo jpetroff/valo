@@ -17,12 +17,15 @@ The server grows in steps. Each step turns on one LSP capability in
 | **L1** | errors as you type | `textDocument/publishDiagnostics`, full text sync | `compile_program`, `Diagnostic` | done |
 | **L2** | navigation | `definition`, `references`, `documentHighlight`, `rename` + `prepareRename`, `hover`, `documentSymbol` | `resolve::Resolved` (`uses`, `locals`, `globals` spans), `ast::Item::Fn` for signatures | next |
 | **L3** | writing help | `completion` (keywords, globals, in-scope locals, keyword args), `signatureHelp` (keyword-only defaults, S19), `semanticTokens` (param / local / global fn / built-in) | resolver must expose the scope at an offset | |
-| **L4** | fixes | `codeAction` quick fixes from `help` lines (did-you-mean E0201, "pass by name" E0421), `inlayHint` (param names), `formatting` once `valo fmt` exists | `help` kept structured in `Diagnostic` | |
+| **L4** | fixes | `codeAction` quick fixes from `help` lines (did-you-mean E0201, "pass by name" E0421), `inlayHint` (param names), `formatting` | `help` kept structured in `Diagnostic`; `valo_compiler::format` | `formatting` done |
 | **L5** | grows with the language | see below | | |
 | **L6** | debugger | Debug Adapter Protocol: a separate binary, `valo-dap` | see [`tooling/dap/README.md`](../dap/README.md) (steps D0–D7) | D0–D4 done |
 
 `hover`, `definition` (L2) and `signatureHelp` (L3) are done (I4,
-`src/analysis.rs`), also across files. `completion` (L3) offers keyword arguments
+`src/analysis.rs`), also across files. `formatting` (L4) runs `valo fmt` on
+the document (`Server::formatting`; the editor's tab settings map to its
+options in `format_options`: 2 or 4 spaces or tabs, other tab sizes → 2 spaces);
+`rangeFormatting` is not offered. `completion` (L3) offers keyword arguments
 only, so far (A4). The rest of L2 and L3 is open.
 
 ### L2 notes

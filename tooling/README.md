@@ -11,9 +11,18 @@ tooling/
 │             VS Code, Neovim, Helix, Zed… Roadmap: lsp/README.md
 ├── dap/      valo-dap: debug adapter (Rust, workspace member). Debug Adapter
 │             Protocol, editor-neutral. Roadmap D0–D7: dap/README.md
-└── vscode/   VS Code extension: syntax highlighting, editing rules, the
-              client that starts valo-lsp, and the debugger that starts valo-dap
+├── vscode/   VS Code extension: syntax highlighting, editing rules, the
+│             client that starts valo-lsp, and the debugger that starts valo-dap
+└── prettier-plugin-valo/
+              Prettier 3 plugin: formats .vl files by running `valo fmt --stdin`
 ```
+
+| Tool | What | Formats `.vl` files how |
+|------|------|-------------------------|
+| `valo fmt` (compiler/src/format.rs) | the formatter | CLI: `valo fmt FILE|DIR…`, `--check`, `--stdin` |
+| `valo-lsp` | language server | `textDocument/formatting` → Format Document in any LSP editor |
+| `vscode/` | VS Code extension | Format Document / format on save, through `valo-lsp` |
+| `prettier-plugin-valo/` | Prettier plugin | `prettier --write`, or the Prettier VS Code extension |
 
 ## Requirements
 
@@ -86,6 +95,42 @@ Then **Developer: Reload Window** and open a `.vl` file.
   disappears.
 - Output panel → **Valo Language Server** shows the server log. Set
   `"valo.trace.server": "verbose"` to see every LSP message.
+
+## Formatting
+
+One formatter, `valo fmt` (`compiler/src/format.rs`), reached three ways; all
+give the same result. It re-indents (2 spaces per level by default; 4
+spaces or tabs on request), collapses blank
+lines and removes trailing spaces; comments, strings and line breaks stay as
+written, and a file with errors is left alone. Design and the reasons for it:
+[docs/12-editor-tooling.md](../docs/12-editor-tooling.md) §12.6.
+
+```bash
+valo fmt src/ main.vl          # rewrite files in place (a folder: every .vl below it)
+valo fmt --check .             # list files that would change; exit 1 if any
+valo fmt --stdin < a.vl        # stdin → stdout (editors, Prettier)
+valo fmt --indent tab main.vl  # indent with tabs (or --indent 4; default 2)
+```
+
+Which unit each route uses: the CLI its `--indent` flag; VS Code and other
+LSP editors their indentation setting (2 or 4 spaces, or tabs; any other
+tab size → 2 spaces); Prettier its `tabWidth`/`useTabs` (other widths are
+refused). The valo VS Code extension makes 2 spaces the default for `.vl`
+and keeps VS Code's indentation detection, so a file indented with tabs or 4
+spaces keeps them (details: [vscode/README.md](vscode/README.md)).
+
+- **VS Code, built in:** Format Document (Shift+Alt+F) in a `.vl` file; the
+  valo extension is the default formatter for `[valo]`. Format on save:
+  `"[valo]": { "editor.formatOnSave": true }`. Needs `valo-lsp` (step 1 below).
+- **VS Code with Prettier:** install `prettier` and the plugin in the project
+  (`npm install -D prettier ./tooling/prettier-plugin-valo`), add
+  `{ "plugins": ["prettier-plugin-valo"] }` to `.prettierrc`, and set
+  `"[valo]": { "editor.defaultFormatter": "esbenp.prettier-vscode" }` and
+  `"prettier.documentSelectors": ["**/*.vl"]`. Needs `valo` on `PATH`
+  (`cargo install --path compiler`). See
+  [prettier-plugin-valo/README.md](prettier-plugin-valo/README.md).
+- **Other editors:** any LSP client's format command (Helix `:format`, Neovim
+  `vim.lsp.buf.format()`), or run `valo fmt --stdin` as an external formatter.
 
 ## Debugger
 
@@ -182,6 +227,6 @@ name = "valo"
 scope = "source.valo"
 file-types = ["vl"]
 comment-token = "#"
-indent = { tab-width = 4, unit = "    " }
+indent = { tab-width = 2, unit = "  " }
 language-servers = ["valo-lsp"]
 ```

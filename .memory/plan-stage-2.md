@@ -46,8 +46,8 @@ Marked **U** = user, **D** = my default, PROVISIONAL until confirmed.
 ### Target example (user's sample, normalised: `Value` → `value`)
 ```
 # ./lib/json.vl
-pub def value as none | bool | int | float | str | list[value] | dict[str, value]
-pub def json as dict[str, value]
+pub def value as none | bool | int | float | str | list<value> | dict<str, value>
+pub def json as dict<str, value>
     fn str(indent: int = 0) -> str = …
     fn len() -> int = …
     fn get(key: str) -> any = …
@@ -182,7 +182,7 @@ overload fn add(a: float, b: float) -> float = a + b
 - `FuncState::match_expr` handles N subjects; a subject that is a plain local is matched in its own register.
   `NOMATCH A B 1` is R0210 ("no arm matches …"); O3 may want "no clause of f …".
 - Pattern names: `resolved.lets[pattern.id]`. `pattern.rs`: `covered_by` (E0604, one to one), `always_taken`, `is_irrefutable`.
-- `n: T` tests the full type (`list[int]` checks elements), unlike overload dispatch. Type variables and `err` accept everything.
+- `n: T` tests the full type (`list<int>` checks elements), unlike overload dispatch. Type variables and `err` accept everything.
 - `match` needs its own lines: not possible inside brackets (E0101). Or-patterns, list and dict patterns are E0009.
 - A new literal kind must extend `literal_test` (codegen) and `literal_value`.
 - Patterns: literals, `none`, `_`, name, `n: type`, `_: type`, `ok(p)`, `err(p)`, nested; `if` guards.
@@ -209,13 +209,13 @@ candidates) · R0210 no arm matches.
 ## 4. Step 3 — Classes and records
 
 ### C0 = M8b (dicts, tuples, `.key`), as written in plan-mvp.md — DONE 2026-11-28 (uncommitted)
-Including its M10 follow-up (`dict[…]`, `tuple[…]`, `(A, B)` annotations). Goldens `m8b/`.
+Including its M10 follow-up (`dict<…>`, `tuple<…>`, `(A, B)` annotations). Goldens `m8b/`.
 - Notes: `Value::Tuple(Rc<[Value]>)`, `Value::Dict(Rc<Dict>)`, `Dict = IndexMap<Key, Value>`; `Key` is a checked newtype over `Value`
   (`Key::new`, `vm::dict_key` → R0206), so keys are values without conversion. `indexmap` 2.14.2.
 - `GETFIELD A Bx` (in place, 16-bit name) instead of `A B C`: `<main>` of a script easily has more than 256 constants.
   `vm::field` is the single dispatch point for C1. The instruction's span has no outer parentheses (it is the path in R0401).
 - `find_mismatch` fills `Vec<Step>` (`Index`, `Entry(&Key)`, `Key`). `Type::Tuple(vec![])` = `tuple` of any length: headers only
-  (bare `tuple` is E0403 in programs). Single tuple parameter: `tuple[A, B] -> C`, since `(A, B) -> C` has two.
+  (bare `tuple` is E0403 in programs). Single tuple parameter: `tuple<A, B> -> C`, since `(A, B) -> C` has two.
 - `Kinds`: all tuples are one kind (so two tuple members of one family are E0602), but `Type::outer` checks the length.
 - `RuntimeError.label` overrides `ErrorKind::label`; `Access { index: Option, problem }`; `access_base` lexes the source.
   `suggest` moved to `valo_vm::suggest`.
@@ -240,7 +240,7 @@ Including its M10 follow-up (`dict[…]`, `tuple[…]`, `(A, B)` annotations). G
 - `find_mismatch(v, ty, types, path)`; for a union with one member that fits from the outside it reports the inner path.
 - E0701: only direct or union membership counts; list, dict, tuple, result, function types and records guard.
 - Type names in messages are `shape::rect` (short form: `json`); values print the bare name `rect(w=…)`.
-- E0009 until later: `def f[T]` (generic types), `|` variants, `fn` lines and a block below an alias (C2).
+- E0009 until later: `def f<T>` (generic types), `|` variants, `fn` lines and a block below an alias (C2).
 - `Program.types: Vec<TypeDesc>` + `Type::Named(TypeId)`. Needed because `chunk::Type` is an inline tree, so a
   recursive alias (`value`) would be infinite. The VM keeps the table; `find_mismatch` takes it as a parameter.
 - Recursion must pass through list, dict, tuple, record or class; `def a as a | int` is an error.
@@ -282,8 +282,8 @@ Including its M10 follow-up (`dict[…]`, `tuple[…]`, `(A, B)` annotations). G
 - Notes: a method of a built-in type is a native named `str->trim` (`NativeDef::method`, `native_method`, `native_methods`), with `self` as first
   parameter (`NativeDef::hidden`; `arity`, `required` do not count it). Flat natives were renamed in place, so old slots did not move;
   9 were appended. `in` calls the native `list->contains`, which takes every collection.
-- Headers: `pub def str` / `pub def list[T]` + indented `fn` lines, no `as` (`Parser::builtin_type`, only with `header`; `parse_header` returns
-  `Vec<Item>`). Type variables of the header are not bound to the receiver: `xs->reverse()` is `list[T]`, so its elements are unknown.
+- Headers: `pub def str` / `pub def list<T>` + indented `fn` lines, no `as` (`Parser::builtin_type`, only with `header`; `parse_header` returns
+  `Vec<Item>`). Type variables of the header are not bound to the receiver: `xs->reverse()` is `list<T>`, so its elements are unknown.
 - `types::builtin_name`, `Resolver::method_of`; the VM's `method` returns `Method::{Global, Native}`. `->len ->get ->contains` exist on all collections.
 - `Value::show(out, hook)` is the one formatter; `Display` = `show` without a hook. `Vm::hook` (a `def`'s method callable without arguments),
   `Vm::display`, `Vm::operator`. Hooks also apply inside lists, records, …; `str`/`len` with required parameters are no hooks.

@@ -1,5 +1,5 @@
 # two values that are == but that a pure fn can tell apart
-fn first_key(d: dict[str, int]) -> str = d->keys()[0]
+fn first_key(d: dict<str, int>) -> str = d->keys()[0]
 let a = {'x': 1, 'y': 2}
 let b = {'y': 2, 'x': 1}
 print((a == b, first_key(a) == first_key(b)))
@@ -7,5 +7,5 @@ fn sign(x: float) -> str = str(x)
 print((0.0 == -0.0, sign(0.0) == sign(-0.0)))
 print((dict([('x', 1)]) == {'x': 1}))
 def r as
-    d: dict[str, int]
+    d: dict<str, int>
 print(r(d=a) == r(d=b))

@@ -5,7 +5,7 @@ For implementing agents. Status: APPROVED by the user 2026-11-29; F0–F4 done 2
 ## Notes from the implementation
 - `type_fits` stays in `pattern.rs`: coverage treats type variables differently from `fn_fits` (`vm/src/signature.rs`). `FnSig` has `declared` instead of `required`.
 - `Type::outer` of a function type uses type variables: with `any` parameters, dispatch would reject every typed function.
-- A call through a function type gives no known type if the result may hold a record or class: a dishonest generic body (`fn lie[T](x: any) -> T = x`)
+- A call through a function type gives no known type if the result may hold a record or class: a dishonest generic body (`fn lie<T>(x: any) -> T = x`)
   made `infer` bind a method of the wrong type (golden `f3/generic_result`).
 - What a lambda inherits from a type variable is `any` in its signature (`erased` in `codegen.rs`), else it would count as generic.
 - `infer` does not give names of fns a function type; `Resolver::definition` looks at the argument itself (E0404). The disassembler does not show `sigs`.
@@ -62,7 +62,7 @@ Deliberately different from Haskell: argument types are contravariant and result
 8. A call through a value with a declared function type, at any nesting depth, is checked at compile time: count E0205, arguments E0401/E0404; its result type is known. Keywords stay E0422.
 
 ```
-fn compose[A, B, C](f: A -> B, g: B -> C) -> (A -> C) = x => g(f(x))   # ok
+fn compose<A, B, C>(f: A -> B, g: B -> C) -> (A -> C) = x => g(f(x))   # ok
 app(x => 'a', 3)          # R0204: return value of <lambda@…>: expected int, got str
 app((x: str) => 1, 3)     # E0404
 let g = x => h(x)
@@ -116,7 +116,7 @@ Programs that pass undeclared or conflicting functions stop working; this is the
 - Any other golden change must be explained in the commit.
 
 ## Verification
-1. Goldens first, by hand, in `compiler/tests/golden/f1`–`f3`: the Context program; every rule; two and three nesting levels; capture then `map(xs, f)`; function type inside a function type, both directions; natives (`app(str, 3)` rejected, `app(len, …)`), generic fn instantiated, family, partial, alias, default, record field, `list[int -> int]`, `ok(lambda)`, union with `none`; overloads with function parameters (a lambda there needs `let g: …`).
+1. Goldens first, by hand, in `compiler/tests/golden/f1`–`f3`: the Context program; every rule; two and three nesting levels; capture then `map(xs, f)`; function type inside a function type, both directions; natives (`app(str, 3)` rejected, `app(len, …)`), generic fn instantiated, family, partial, alias, default, record field, `list<int -> int>`, `ok(lambda)`, union with `none`; overloads with function parameters (a lambda there needs `let g: …`).
 2. VM unit tests for `fn_fits` (variance, bindings, recursive aliases stop at `MAX_STEPS`); coverage tests in `pattern.rs`.
 3. Tail calls: 10^6 steps of a CPS loop with `k: int -> int` in flat memory. Snapshots: no new opcode; only the `checks` of inherited lambdas change.
 4. `cargo test --workspace`, `cargo clippy --all-targets`, `cargo fmt --check`. (`target/release` is stale, it rejects `'`: rebuild before measuring.)

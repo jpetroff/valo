@@ -228,14 +228,14 @@ PROVISIONAL (`with`, `on`, `@ref`, and the std objects):
 def board as                                             # the state: what is true now
     path: str
     port: int = 9000
-    lines: list[str] = []
+    lines: list<str> = []
     status: str = ''
 
     on load(text: str) = board(**self, lines=text->lines(), status='')
     on use_port(p: int) = board(**self, port=p, status='')
     on say(text: str) = board(**self, status=text)
 
-    fn view(typed: str) -> list[str] =
+    fn view(typed: str) -> list<str> =
         ['{self.path} on port {self.port}  {self.status}'] + self.lines + ['> {typed}']
 
 fn port_in(text: str) -> int | none =
@@ -243,7 +243,7 @@ fn port_in(text: str) -> int | none =
         p: int if p > 0 and p < 65536 ~> p
         _ ~> none
 
-fn since(lines: list[str], n: int) -> list[str] = [lines[i] for i in range(n, len(lines))]
+fn since(lines: list<str>, n: int) -> list<str> = [lines[i] for i in range(n, len(lines))]
 
 let path = 'shared.txt'
 with board(path=path) as state, fs::watch(path)? as file, fs::open(path, 'a')? as out, tui::screen()? as screen:
@@ -283,7 +283,7 @@ with board(path=path) as state, fs::watch(path)? as file, fs::open(path, 'a')? a
   edit made with another program.
 - **Echo**: the sender gets its own line back, as in a chat room. To leave it out, the block remembers what it received:
 ```
-    @ref(sent: int = len(state.lines), own: list[str] = [])
+    @ref(sent: int = len(state.lines), own: list<str> = [])
     with c as conn:
         on conn->line(text):
             out->write('{text}\n')?
@@ -326,13 +326,13 @@ on state from old: log->write(report(state, old))?
 It differs from `state->before()` (§6), which is the version before the present *event*; an arm that runs twice in one event would see the same change twice.
 Comparing a field costs one pointer comparison if it was not touched (§4.2). No list of changed field names is needed.
 
-**`@memo`.** `@memo` above `fn rows(lines: list[str]) -> list[str]`: if the arguments equal those of the last call, the last result is returned. Because the fn is pure, the program
+**`@memo`.** `@memo` above `fn rows(lines: list<str>) -> list<str>`: if the arguments equal those of the last call, the last result is returned. Because the fn is pure, the program
 means the same without it. This covers "recalculate, or return the previous value". Keeps one result; needs the effect check (S22).
 
 **`@ref`: a reference.** A named value that survives from one run to the next and that the code sets itself.
 ```
-@ref(last: list[str] = [], shown: list[str] = [])
-fn rows(lines: list[str]) -> list[str]
+@ref(last: list<str> = [], shown: list<str> = [])
+fn rows(lines: list<str>) -> list<str>
     if lines == last: shown                      # the stored result
     else:
         last->set(lines)
@@ -453,7 +453,7 @@ close order, rollback, undo and the replaced child behaved as described. (Its fi
 |---|---|
 | Building 10 / 100 / 1000 rows of text, as a value arm would | 1.6 / 16 / 150 µs |
 | Copy-update of a record, 3 scalar fields | 0.2 µs |
-| … beside an untouched `list[str]` of 1000 / 10 000 | 2.5 / **24 µs** (with type `any`: 0.16 µs) |
+| … beside an untouched `list<str>` of 1000 / 10 000 | 2.5 / **24 µs** (with type `any`: 0.16 µs) |
 | `q + [x]` on 1000 / 10 000 | 5 / **47 µs** |
 | `==` of a list of 10 000 with itself | **18 µs** |
 
@@ -469,7 +469,7 @@ close order, rollback, undo and the replaced child behaved as described. (Its fi
 - **One version per handled event**, not per write: step 5 of §4.3. Otherwise undo would restore halves. Equal value = no version.
 - Always kept, for every live object: the version before the present event: `x->before()`. For comparison: `on doc: if doc.text != doc->before().text: …`,
   also on system objects (`file.size - file->before().size`). At entry it is the opening value.
-- With `@history(n)` above the `def` (S31 style; for `def` it is new): `x->undo() -> bool`, `x->redo() -> bool`, `x->versions() -> list[T]` (oldest first).
+- With `@history(n)` above the `def` (S31 style; for `def` it is new): `x->undo() -> bool`, `x->redo() -> bool`, `x->versions() -> list<T>` (oldest first).
   The oldest version falls out after `n`.
 - Undo is an ordinary change: value arms run, so the screen follows; event arms do not. A new change clears `future`.
 - Not undone: effects (files written, requests), other objects. What belongs together belongs in one object; what should not be undone (selection,
@@ -478,7 +478,7 @@ close order, rollback, undo and the replaced child behaved as described. (Its fi
 - The same mechanism gives rollback of failed arms (§4.4). Replay (S22) re-sends recorded events; class `on` lines need no Host, arms still do.
 - Open: joining versions (typing a word = one undo step): a hook `fn joins(next: T) -> bool`? Not in v1.
 
-Cost, measured: 176 B per version of a record with 4 scalar fields, including the list that held the versions. But a changed `list[int]` of 10 000 costs
+Cost, measured: 176 B per version of a record with 4 scalar fields, including the list that held the versions. But a changed `list<int>` of 10 000 costs
 257 KB per version, because lists are copied whole: 100 versions ≈ 25 MB. Persistent lists (§5.3 c) should remove most of this; until then
 `@history` on large lists must be documented as expensive. Undo itself moves one pointer.
 

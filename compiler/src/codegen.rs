@@ -2265,7 +2265,7 @@ mod tests {
         // stays), not `a` (a lambda captures it), not `b` (read twice, once by
         // the name of a pattern). Only changed values are checked again.
         insta::assert_snapshot!(disasm(
-            "@acc(i = 0, out: list[int] = [])\nfn f(xs: list[int]) -> list[int]\n    \
+            "@acc(i = 0, out: list<int> = [])\nfn f(xs: list<int>) -> list<int>\n    \
              if i == len(xs): out\n    else: f(xs, i=i + 1, out=out->append(xs[i]))\n\
              fn g(a: any, b: any) -> any\n    | 0, _ ~> b\n    | x, y ~> g(() => a, [b, y])\nf([])"
         ));

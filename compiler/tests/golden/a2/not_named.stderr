@@ -23,7 +23,7 @@ error[E0802]: this call of `naive` must name the accumulator `a`
 error[E0802]: this call of `in_lambda` must name the accumulator `depth`
    ╭─[ not_named.vl:5:56 ]
    │
- 5 │ fn in_lambda(n: int) -> list[any] = map(range(n), k => in_lambda(k))
+ 5 │ fn in_lambda(n: int) -> list<any> = map(range(n), k => in_lambda(k))
    │                                                        ──────┬─────  
    │                                                              ╰─────── a call inside a lambda is no tail call of `in_lambda`
    │ 

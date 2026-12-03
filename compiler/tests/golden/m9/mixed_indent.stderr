@@ -1,0 +1,15 @@
+error[E0006]: tab in indentation; this file indents with spaces
+   ╭─[ mixed_indent.vl:7:1 ]
+   │
+ 7 │     n // 2
+   │ ┬───  
+   │ ╰───── a tab
+   │
+   ├─[ mixed_indent.vl:7:1 ]
+   │
+ 4 │     n * 2
+   │ ──┬─  
+   │   ╰─── the first indented line uses spaces
+   │ 
+   │ Help: indent every block of a file with the same character; here: spaces only
+───╯

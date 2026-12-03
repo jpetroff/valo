@@ -14,7 +14,9 @@
 // LSP messages and turns the server's replies (diagnostics, later hovers,
 // definitions, …) into squiggles, tooltips and jumps. Adding a feature to
 // the server usually needs no change here: the client discovers it from the
-// server's capabilities.
+// server's capabilities. Format Document (and `editor.formatOnSave`) is one
+// of them: the server runs `valo fmt` (`textDocument/formatting`), and
+// package.json makes this extension the default formatter of `[valo]`.
 //
 // It also connects VS Code's debugger UI to `valo-dap` (tooling/dap): the
 // `debuggers` contribution in package.json declares the debug type `valo`;

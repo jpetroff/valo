@@ -1,14 +1,14 @@
 # The type of JSON data.
-def value as none | bool | int | float | str | list[value] | dict[str, value]
+def value as none | bool | int | float | str | list<value> | dict<str, value>
 fn depth(v: value) -> int
     match v:
-        xs: list[value] ~> 1 + reduce(map(xs, depth), 0, (a, b) => if a > b then a else b)
-        d: dict[str, value] ~> 1 + reduce(map(d->values(), depth), 0, (a, b) => if a > b then a else b)
+        xs: list<value> ~> 1 + reduce(map(xs, depth), 0, (a, b) => if a > b then a else b)
+        d: dict<str, value> ~> 1 + reduce(map(d->values(), depth), 0, (a, b) => if a > b then a else b)
         _ ~> 0
 print(depth({'a': [1, {'b': none}], 'c': 'x'}))
 def tree as
     label: str
-    children: list[tree] = []
+    children: list<tree> = []
 let t = tree(label='root', children=[tree(label='a'), tree(label='b', children=[tree(label='c')])])
 fn count(t: tree) -> int = 1 + reduce(map(t.children, count), 0, (a, b) => a + b)
 print(count(t))
@@ -17,7 +17,7 @@ print(t.children[1])
 def expr as int | op
 def op as
     name: str
-    args: list[expr]
+    args: list<expr>
 fn run(e: expr) -> int
     | n: int ~> n
     | o: op ~> reduce(map(o.args, run), 0, (a, b) => a + b)

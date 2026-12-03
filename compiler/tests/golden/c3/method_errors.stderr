@@ -48,7 +48,7 @@ error[E0703]: str has no field `trim`
    │ 
    │ Help: `trim` is a method: write `->trim(…)`
 ───╯
-error[E0703]: list[int] has no method `map`
+error[E0703]: list<int> has no method `map`
    ╭─[ method_errors.vl:9:5 ]
    │
  9 │ xs->map(str)
@@ -57,7 +57,7 @@ error[E0703]: list[int] has no method `map`
    │ 
    │ Help: to call the function, write `map(…)`
 ───╯
-error[E0703]: list[int] has no method `keys`
+error[E0703]: list<int> has no method `keys`
     ╭─[ method_errors.vl:10:5 ]
     │
  10 │ xs->keys()
@@ -66,7 +66,7 @@ error[E0703]: list[int] has no method `keys`
     │ 
     │ Help: the methods are: contains, append, reverse, join, len, get, matches, find_all, slice
 ────╯
-error[E0404]: parameter sep of list->join: expected str | list[str], got int
+error[E0404]: parameter sep of list->join: expected str | list<str>, got int
     ╭─[ method_errors.vl:11:10 ]
     │
  11 │ xs->join(len(xs))

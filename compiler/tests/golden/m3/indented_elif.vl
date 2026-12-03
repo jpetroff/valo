@@ -1,0 +1,46 @@
+# `elif`/`else` lines may stand one level deeper than the line holding the
+# `if` (a readability indent); the chain ends where the indentation does.
+
+fn sign(n: int) -> str
+    let s = if n < 0: 'negative'
+        elif n == 0: 'zero'
+        else: 'positive'
+    s
+
+fn size(n: int) -> str =
+    if n > 100:
+        let excess = n - 100
+        'too big by {excess}'
+      elif n < 0: 'negative'
+      else:
+        'fine'
+
+fn pick(a: bool, b: bool) -> int = if a: 1
+  elif b: 2
+  else: 3
+
+print(sign(-4))
+print(sign(0))
+print(sign(9))
+print(size(130))
+print(size(-1))
+print(size(5))
+print(pick(false, true))
+
+# Nested chains, each with its own indentation; a bare expression line.
+let n = 7
+let kind = if n > 5:
+    let half = if n % 2 == 0: 'even'
+      else: 'odd'
+    'big and {half}'
+  else: 'small'
+print(kind)
+if n > 0: print('positive')
+    else: print('not positive')
+
+# The value of a `match` arm.
+let word = match n:
+    7 ~> if kind == 'small': 'seven?'
+        else: 'seven'
+    _ ~> 'other'
+print(word)

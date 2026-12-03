@@ -67,17 +67,17 @@ React gives the same advice: read context outside, pass it to the memoized child
 ### 3.2 The same program three ways
 ```
 # A explicit (run)
-fn app(state: board, look: look, w: int) -> list[str] = [header(state, w)] + body(state, look, w)
+fn app(state: board, look: look, w: int) -> list<str> = [header(state, w)] + body(state, look, w)
 fn header(state: board, w: int) -> str = fit('port {state.port}', w)
-fn body(state: board, look: look, w: int) -> list[str] = map(state.lines, l => row(l, look, w))
+fn body(state: board, look: look, w: int) -> list<str> = map(state.lines, l => row(l, look, w))
 fn row(l: str, look: look, w: int) -> str = fit('{look.mark}{l}', w)
 
 # B declared context (PREFERRED)
-fn app(w: int) -> list[str] = [header(w)] + body(w)
+fn app(w: int) -> list<str> = [header(w)] + body(w)
 @needs(state.port: int)
 fn header(w: int) -> str = fit('port {state.port}', w)
-@needs(state.lines: list[str])
-fn body(w: int) -> list[str] = map(state.lines, l => row(l, w))
+@needs(state.lines: list<str>)
+fn body(w: int) -> list<str> = map(state.lines, l => row(l, w))
 @needs(look.mark: str)
 fn row(l: str, w: int) -> str = fit('{look.mark}{l}', w)
 
@@ -122,7 +122,7 @@ user's first requirement ("clear side effects, predictable from the description"
 ### 4.1 `@cached`
 ```
 @cached
-fn numbered(lines: list[str], height: int) -> list[str] = last_rows(['{i + 1} {lines[i]}' for i in range(len(lines))], height)
+fn numbered(lines: list<str>, height: int) -> list<str> = last_rows(['{i + 1} {lines[i]}' for i in range(len(lines))], height)
 ```
 - Pure top-level fns and methods without needs. An effect is a compile error; an unknown function value that turns out to do io faults at run time. Key = arguments (after defaults) and `self`.
 - **`==` is the wrong test** (run): `{'x': 1, 'y': 2} == {'y': 2, 'x': 1}` is true, but `keys()` differ; `0.0 == -0.0` is true but `str` differs; it also fails on
@@ -200,7 +200,7 @@ def view as                                              # `app` of the question
         self->header()
         self->body()
         self->footer()
-    @needs(state.lines: list[str], state->measured(int), screen: tui::screen)
+    @needs(state.lines: list<str>, state->measured(int), screen: tui::screen)
     fn body() -> ()
         numbered(state.lines, screen.rows - 2) |> each(l => screen->put('{self.mark}{l}'))
         later state->measured(len(state.lines))          # equal value = no change, so the second frame settles
@@ -258,7 +258,7 @@ with (fs::watch(path)? as file,            # 1 sources first: a change during lo
 | computed value | a method. (A computed default goes stale, run: `b(**b(path='a'), path='z')` keeps `title='board a'`) |
 | load, can fail | function in the header, `?` |
 | load again on change | `on file->change(_, _): state->load(…)` |
-| load slowly | field `waiting \| list[str] \| err` + `http` child block; the first frame shows "loading" |
+| load slowly | field `waiting \| list<str> \| err` + `http` child block; the first frame shows "loading" |
 | undoable document | inner `with editor(lines=xs) as doc:` once data is there, so undo cannot go before the loading |
 | per connection | `with c as conn, peer(name=conn.peer) as me:` |
 | restore | the saved value in the header; state arms open what it says, `from` arms stay silent |
@@ -347,7 +347,7 @@ Plain parts run (`fn … -> class` for `on`); the arms were simulated over 16 fr
 # parts.vl
 import fs
 pub def board as                                     # what is true outside: the file, the last message
-    lines: list[str] = []
+    lines: list<str> = []
     status: str = ''
     on load(text: str) = board(**self, lines=text->lines())
     on say(text: str) = board(**self, status=text)
@@ -375,7 +375,7 @@ pub fn port_in(text: str) -> int | none
         _ ~> none
 
 @cached
-pub fn numbered(lines: list[str], height: int) -> list[str] =
+pub fn numbered(lines: list<str>, height: int) -> list<str> =
     last_rows(['{i + 1} {lines[i]}' for i in range(len(lines))], height)
 
 # app.vl
@@ -412,7 +412,7 @@ fn enter() -> () ! err
         none ~> out->write('{text}\n')?                              # to the file; comes back as a change
     ok(())
 
-@needs(state.lines: list[str], out: fs::file)
+@needs(state.lines: list<str>, out: fs::file)
 fn serve(c: net::conn) -> ()
     with c as conn:
         on conn->line(text): out->write('{text}\n')                  # peer → file
@@ -427,10 +427,10 @@ fn app() -> ()
 @needs(state.status: str, conf.port: int, screen: tui::screen)
 fn header() -> () = screen->put('port {conf.port}  {state.status}')
 
-@needs(state.lines: list[str], screen: tui::screen)
+@needs(state.lines: list<str>, screen: tui::screen)
 fn body(height: int) -> () = parts::numbered(state.lines, height) |> each(l => screen->put(l))
 
-@needs(state.lines: list[str], conf.port: int, clip.text: str, line.text: str, screen: tui::screen)
+@needs(state.lines: list<str>, conf.port: int, clip.text: str, line.text: str, screen: tui::screen)
 fn footer() -> ()
     let seen = parts::news(changed(conf.port), changed(state.lines), changed(clip.text))      # 'port, lines' or 'nothing'
     screen->put('> {line.text}   changed: {seen}')
@@ -578,7 +578,7 @@ opcode, no flag test per call); that is not measured. The prototype itself is no
 |---|---|
 | Building 10 / 100 / 1000 rows of text, as a frame would | 1.6 / 16 / 150 µs |
 | Copy-update of a record, 3 scalar fields | 0.2 µs |
-| … beside an untouched `list[str]` of 1000 / 10 000 | 2.5 / **24 µs** (with type `any`: 0.16 µs) |
+| … beside an untouched `list<str>` of 1000 / 10 000 | 2.5 / **24 µs** (with type `any`: 0.16 µs) |
 | `q + [x]` on 1000 / 10 000 | 5 / **47 µs** |
 | `==` of a list of 10 000 with itself | **18 µs** |
 
@@ -605,7 +605,7 @@ Std classes; their `on` lines have no body, the Host sends the events with the n
 
 ### 13.4 History
 
-`{ past, present, future }`, unchanged parts shared. 176 B per version of a record with 4 scalar fields (measured, with the list that held them); a changed `list[int]` of 10 000: 257 KB per
+`{ past, present, future }`, unchanged parts shared. 176 B per version of a record with 4 scalar fields (measured, with the list that held them); a changed `list<int>` of 10 000: 257 KB per
 version, because lists are copied whole. Not undone: io, other objects. `@history` is an error on classes with system objects in fields.
 
 ### 13.5 Precedents for the block itself

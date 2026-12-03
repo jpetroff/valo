@@ -175,7 +175,7 @@ impl FnSig {
 pub enum Type {
     /// `any`.
     Any,
-    /// A type variable of a generic fn (`T` in `fn first[T](…)`), or the
+    /// A type variable of a generic fn (`T` in `fn first<T>(…)`), or the
     /// unchecked error type `err` of `T ! err`: accepts every value.
     Var(Rc<str>),
     /// `()`.
@@ -192,12 +192,12 @@ pub enum Type {
     Regex,
     /// `none` (on its own, or as a member of `T | none`).
     None,
-    /// `list[T]`: every element is checked (plan Q9).
+    /// `list<T>`: every element is checked (plan Q9).
     List(Box<Type>),
-    /// `tuple[A, B]`: exactly that many elements, each checked (C0). No
+    /// `tuple<A, B>`: exactly that many elements, each checked (C0). No
     /// types (`tuple`) = any number of elements, for headers of built-ins.
     Tuple(Vec<Type>),
-    /// `dict[K, V]`: every key and value is checked (C0).
+    /// `dict<K, V>`: every key and value is checked (C0).
     Dict(Box<Type>, Box<Type>),
     /// `A | B | …` (flattened; `T | none` is the optional type, S9).
     Union(Vec<Type>),
@@ -213,7 +213,7 @@ pub enum Type {
 
 impl Type {
     /// What overload dispatch looks at (O1): the type without the types
-    /// inside it (`list[int]` → `list[any]`, `T ! E` → `any ! any`). An alias
+    /// inside it (`list<int>` → `list<any>`, `T ! E` → `any ! any`). An alias
     /// is replaced by what it stands for; a record stays.
     pub fn outer(&self, types: &[TypeDesc]) -> Type {
         match self {
@@ -264,7 +264,7 @@ impl Type {
         }
     }
 
-    /// Whether the check accepts every value (so `list[T]` need not visit
+    /// Whether the check accepts every value (so `list<T>` need not visit
     /// its elements).
     pub fn accepts_all(&self) -> bool {
         match self {
@@ -303,28 +303,28 @@ impl Type {
             Type::Named(_, n) => write!(f, "{n}"),
             Type::None => write!(f, "none"),
             Type::List(t) => {
-                write!(f, "list[")?;
+                write!(f, "list<")?;
                 t.fmt_at(f, 0)?;
-                write!(f, "]")
+                write!(f, ">")
             }
             Type::Tuple(ts) if ts.is_empty() => write!(f, "tuple"),
             // Never `(A, B)`: before `->` that is a list of parameters.
             Type::Tuple(ts) => {
-                write!(f, "tuple[")?;
+                write!(f, "tuple<")?;
                 for (i, t) in ts.iter().enumerate() {
                     if i > 0 {
                         write!(f, ", ")?;
                     }
                     t.fmt_at(f, 0)?;
                 }
-                write!(f, "]")
+                write!(f, ">")
             }
             Type::Dict(k, v) => {
-                write!(f, "dict[")?;
+                write!(f, "dict<")?;
                 k.fmt_at(f, 0)?;
                 write!(f, ", ")?;
                 v.fmt_at(f, 0)?;
-                write!(f, "]")
+                write!(f, ">")
             }
             Type::Union(ts) => {
                 for (i, t) in ts.iter().enumerate() {
@@ -361,7 +361,7 @@ impl Type {
     }
 }
 
-/// User spelling (syntax.md S4): `list[int]`, `int | none`, `int ! err`,
+/// User spelling (syntax.md S4): `list<int>`, `int | none`, `int ! err`,
 /// `(int, int) -> int`.
 impl std::fmt::Display for Type {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

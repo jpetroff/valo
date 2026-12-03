@@ -5,9 +5,9 @@
 #
 # Without colours (`NO_COLOR=1`, `TERM=dumb`, `| cat`) it prints plain text, and
 # without a terminal the prompts read numbers. Guide: libs/README.md.
-import layout
-import prompt
-import term
+import ../libs/layout
+import ../libs/prompt
+import ../libs/term
 
 def disk as
   host: str
@@ -36,7 +36,7 @@ let disks = [
 
 let width = if term::out.width < 60 then term::out.width else 60
 
-fn overview(ds: list[disk]) -> str
+fn overview(ds: list<disk>) -> str
   let head = map(['host', 'mount', 'used'], term::bold)
   let bar = d => if width < 40 then [] else [d->bar()]
   let rows = [[d.host, d.mount, d->style()->paint('{d.used}%')] + bar(d) for d in ds]
@@ -46,7 +46,7 @@ fn terminal(t: term) -> str
   let colors = ['none', '16', '256', 'RGB'][t.color]
   'colours: {colors}\nUnicode: {t.unicode}\nsize: {t.width} x {t.height}\nkeys: {t.interactive}'
 
-fn note(d: disk) -> list[str] = [d->style()->paint(str(d)), 'is {d.used}% full. ' + advice(d.used)]
+fn note(d: disk) -> list<str> = [d->style()->paint(str(d)), 'is {d.used}% full. ' + advice(d.used)]
 
 fn advice(used: int) -> str
   if used > 90:
@@ -74,4 +74,4 @@ print(layout::columns([note(d) for d in disks], [0], max=width))
 match ask():
   err(e) ~> print(term::yellow('no choice: {e}'))
   ok(none) ~> print(term::dim('nothing chosen'))
-  ok(d) ~> print(layout::box(note(d)->join(' '), width=width))
+  ok(d) ~> print(layout::box(note(d) \* ' ', width=width))

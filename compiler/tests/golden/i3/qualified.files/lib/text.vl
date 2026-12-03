@@ -4,6 +4,6 @@ import ./util
 let sep = ','
 pub let empty = '[]'
 fn wrap(s: str) -> str = '[' + s + ']'
-pub fn new(xs: list[int], sep: str = sep) -> str = wrap(map(xs, str)->join(sep))
+pub fn new(xs: list<int>, sep: str = sep) -> str = wrap(map(xs, str)->join(sep))
 pub fn twice(n: int) -> int = util::double(n)
 pub let parse = int::parse

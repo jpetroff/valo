@@ -44,7 +44,7 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 ### S4 Type names — DECIDED (Python / Pydantic spelling)
 - Scalars: `int`, `float`, `bool`, `str`, `bytes` (later); unit `()` (S9).
 - (S27) Types are also namespaces before `::`; (S28) result names are lowercase.
-- Generics with brackets: `list[int]`, `dict[str, int]`, `tuple[int, str]` (later).
+- Generics with angle brackets: `list<int>`, `dict<str, int>`, `tuple<int, str>` (later). (Changed 2026-12-02, user decision; was Python-style `list[int]`. See S20.)
 - Optional: `T | none` (spelling per S9). `none` is the empty value, does not inhabit every type; `let x: int = none` is a type error.
 - Function types: `str -> int`, `(int, int) -> int`, `() -> str`. `->` is right-associative.
 - Result type: `T ! error` (S10).
@@ -135,11 +135,11 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 - Generics: S20. PROVISIONAL: escape-hatch type `any`.
 
 ### S14 Collections — DECIDED (Python literals + `.key` on dicts); IMPLEMENTED (M8, C0)
-- PROVISIONAL (C0): `.name` accepts keywords (`d.match`); dict keys are str, int, bool or tuples of these; `1` and `true` are different keys; `x in d` tests a key; a tuple type before `->` is written `tuple[A, B]`.
+- PROVISIONAL (C0): `.name` accepts keywords (`d.match`); dict keys are str, int, bool or tuples of these; `1` and `true` are different keys; `x in d` tests a key; a tuple type before `->` is written `tuple<A, B>`.
 - List `[1, 2, 3]`, dict `{'host': 'nas', 'port': 22}` (keys are expressions), empty dict `{}`, tuple `(a, b)` / `(a,)`.
 - Index: `xs[0]`, `d['k']` — missing key / out-of-range index = runtime error naming the path (`d.items[3]: index out of range (len 2)`). Safe lookup `get(d, 'k')` / `get(xs, i)` → `T | none`.
 - `.key` sugar: on a dict, `d.key` ≡ `d['key']` (identifier-shaped keys only; others use `d['content-type']`). On a `def` record, `.field` is the field. SUPERSEDED by S26/S30: modules are not records (`json::parse`), methods use `->`; `.name` is data only, so it stays unambiguous.
-- Parsed JSON: SUPERSEDED by S30 and `plan-post-mvp.md` C4: no builtin `json` type; std module `json` defines `json::value` and `json`. Was: objects → `dict[str, json]`, arrays → `list[json]`.
+- Parsed JSON: SUPERSEDED by S30 and `plan-post-mvp.md` C4: no builtin `json` type; std module `json` defines `json::value` and `json`. Was: objects → `dict<str, json>`, arrays → `list<json>`.
 - PROVISIONAL: `range(a, b)` end-exclusive, `range(n)` = `range(0, n)`; `x in xs` membership operator (Python); no set literal in v1.
 - Lambda vs tuple: `(a, b) =>` is a lambda, `(a, b)` without `=>` is a tuple (S3 lookahead).
 
@@ -182,7 +182,7 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 - Construction: same rules as records (S17): `Down(host='nas', reason='ping')`. PROVISIONAL: patterns may be positional in declared field order (`Down(h, r)`) or keyword (`Down(host=h)`).
 - Variant names live in the module namespace (Haskell style). PROVISIONAL: also reachable qualified as `Event.Up`.
 - Closed set → `match` exhaustiveness checks (post-MVP).
-- Generic unions with S20: `def Tree[T] as | Leaf | Node(left: Tree[T], value: T, right: Tree[T])`.
+- Generic unions with S20: `def Tree<T> as | Leaf | Node(left: Tree<T>, value: T, right: Tree<T>)`.
 
 ### S19 Arguments — DECIDED (defaults are keyword-only)
 - Parameters without default = required, passed positionally. Parameters with default MUST be passed by name: `run('df -h', timeout=5)`; `run('df -h', 5)` → E0421 `timeout has a default and must be passed by name: timeout=5`.
@@ -192,9 +192,10 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 - Default expressions evaluated at each call (callee side), may reference earlier params. No Python shared-mutable-default footgun (values are immutable).
 - PROVISIONAL (implementation constraint, visible to user): keyword args require a statically known callee (top-level/local named fn, native, record/variant constructor, immutable binding of those). Keyword args to an unknown function value → E0422. Lambdas have no defaults.
 
-### S20 Generics — DECIDED (PEP 695)
-- `fn first[T](xs: list[T]) -> T | none`, `fn swap[A, B](p: (A, B)) -> (B, A)`.
-- Generic types: `def Page[T] as` + fields; use `Page[int]`.
+### S20 Generics — DECIDED (angle brackets; was PEP 695 `[T]` until 2026-12-02)
+- `fn first<T>(xs: list<T>) -> T | none`, `fn swap<A, B>(p: (A, B)) -> (B, A)`.
+- (Changed 2026-12-02, user decision: `<…>` replaces `[…]` for type arguments and type variables everywhere.) Unambiguous because types are parsed only in type positions (after `:`/`->`/`def … as`, and right after `fn NAME`); no expression takes type arguments, so `a < b > c` stays a comparison chain. No `>>` token exists, so `dict<str, list<int>>` needs no splitting; a `>=` that closes a type (`let xs: list<int>= []`) is split into `>` `=` by the parser (`close_angle`). The old `[…]` spelling is E0101 with a hint. `<`/`>` do not join lines the way brackets do, so type arguments stay on one line.
+- Generic types: `def Page<T> as` + fields; use `Page<int>`.
 - Type vars must be declared; undeclared names in types → E0402. Tuple types `(A, B)`.
 - MVP: type vars accepted, checked only for outer shape (S13); full checking with HM inference later.
 
@@ -211,10 +212,10 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 
 ### S23 Command literals — DECIDED (backticks)
 - `` `ssh {host} df -P {mount}` `` builds a `cmd` VALUE; nothing runs until `run(c)`.
-- Split into argv at COMPILE time on unquoted whitespace. Each `{expr}` is exactly one argv element (no word-splitting, no globbing). `{*xs}` spreads a `list[str]` into separate elements. Text glued to an interpolation stays one element: `--name={n}` → one arg.
+- Split into argv at COMPILE time on unquoted whitespace. Each `{expr}` is exactly one argv element (no word-splitting, no globbing). `{*xs}` spreads a `list<str>` into separate elements. Text glued to an interpolation stays one element: `--name={n}` → one arg.
 - PROVISIONAL: inside backticks, `'...'` groups words into one literal arg (`` `grep 'two words' f` ``); no other shell metacharacters (`> < & ; * $`) have meaning — they are literal text. Escapes `\`` `\{` `\}`.
 - PROVISIONAL: interpolated non-str values converted with `str()` (int, float, bool); lists only via `{*xs}`; other types → error.
-- `run(c, timeout: int = 30, allow_fail: bool = false, stdin: str | none = none, env: dict[str, str] = {}, cwd: str | none = none) -> out ! error` (defaults keyword-only, S19). `out` record: `status`, `stdout`, `stderr`, `duration`.
+- `run(c, timeout: int = 30, allow_fail: bool = false, stdin: str | none = none, env: dict<str, str> = {}, cwd: str | none = none) -> out ! error` (defaults keyword-only, S19). `out` record: `status`, `stdout`, `stderr`, `duration`.
 - Non-zero exit → `Err` (message has command, status, stderr tail) unless `allow_fail=true`.
 - Process pipe: `c1 | c2` combines cmd values into a pipeline cmd; `|` in EXPRESSIONS is defined only for `cmd` (type syntax `|` unaffected). Pipeline fails if any stage fails (pipefail by default).
 - Lexer: backtick literal token with argv segments + interpolation segments (reuses S12 interpolation machinery).
@@ -223,7 +224,7 @@ Global style: Python-like, indentation blocks (INDENT/DEDENT/NEWLINE), no `;`, s
 - `re'...'`: raw (no escape processing, like `r''`), validated and compiled at compile time; invalid regex = compile error with span. Flags inline: `re'(?i)error'`. PROVISIONAL engine: `regex` crate syntax (no backreferences/lookaround; `fancy-regex` later if needed).
 - (SUPERSEDED by S34: `s \? r`.) `s =~ r` → bool (unanchored search, Perl semantics; anchor with `^ $`). PROVISIONAL `!~` negation.
 - In `match`, a regex is a pattern: matches if found; named groups bind as variables of type `str` (optional groups → `str | none`). Arm order matters as usual.
-- Functions (prelude or `text` module, provisional names): `find(s, r) -> match_ | none`, `find_all(s, r) -> list[str]`, `captures(s, r) -> dict[str, str] | none`, `replace(s, r, repl)`, `split(s, r)`.
+- Functions (prelude or `text` module, provisional names): `find(s, r) -> match_ | none`, `find_all(s, r) -> list<str>`, `captures(s, r) -> dict<str, str> | none`, `replace(s, r, repl)`, `split(s, r)`.
 - PROVISIONAL: no interpolation inside `re'...'` in v1 (avoid regex injection); build dynamic regexes with `regex(str) -> regex ! error`.
 
 ### S25 Tests — DECIDED (separate test files)
@@ -333,12 +334,12 @@ acc       := NAME (':' type)? '=' expr
 fn fact(n: int) -> int = if n <= 1 then r else fact(n - 1, r=r * n)
 
 @acc(i = 0, total = 0, top: int | none = none)
-fn stats(xs: list[int]) -> (int, int | none)
+fn stats(xs: list<int>) -> (int, int | none)
     if i == len(xs): (total, top)
     else: stats(xs, i=i + 1, total=total + xs[i], top=larger(top, xs[i]))
 
 @acc(out = [])
-fn read_all() -> list[str]                     # `import io`
+fn read_all() -> list<str>                     # `import io`
     match io::read_line():
         none ~> out
         s ~> read_all(out=out->append(s))
@@ -400,10 +401,10 @@ Supersedes `=~` / `!~` of S24. `?` stays postfix only: `x??`, `x?(1)`, `x? [0]`,
 
 | Form | Meaning | Operands | Result |
 |---|---|---|---|
-| `s \ p` (U) | split | `str` by `str`, `regex`, or `int` = chunks of n characters, last may be shorter (D) | `list[str]` |
-| `xs \* p` (U) | join; a list of separators cycles **between** elements, so `xs \* p` ≡ `xs \* [p]` | `list[str]` by `str` or non-empty `list[str]` | `str` |
-| `a \? p` (U) | found anywhere? | `str` or `list[str]` by `str` or `regex` | `bool` |
-| `a \?? p` (U) | all matches of a str; all **matching elements** of a list (D) | same | `list[str]` |
+| `s \ p` (U) | split | `str` by `str`, `regex`, or `int` = chunks of n characters, last may be shorter (D) | `list<str>` |
+| `xs \* p` (U) | join; a list of separators cycles **between** elements, so `xs \* p` ≡ `xs \* [p]` | `list<str>` by `str` or non-empty `list<str>` | `str` |
+| `a \? p` (U) | found anywhere? | `str` or `list<str>` by `str` or `regex` | `bool` |
+| `a \?? p` (U) | all matches of a str; all **matching elements** of a list (D) | same | `list<str>` |
 | `s \- p` (U) | remove all | `str` by `str` or `regex` | `str` |
 | `s \/ (p, r)`, `s \/ {k: v}` (U) | replace all; a dict replaces all keys in one pass, longest key first (D) | `r`: `str`, or `str -> str` called with the match | `str` |
 | `s * n`, `xs * n` (U) | repeat; `n <= 0` is empty (Raku), so `' ' * (w - len(s))` pads | `str` or `list` by `int`; `n * s` is R0201 with a help | same type |
@@ -413,7 +414,7 @@ Supersedes `=~` / `!~` of S24. `?` stays postfix only: `x??`, `x?(1)`, `x? [0]`,
 - With a regex `p`, a str `r` may use `$1`, `${name}`, `$$`. An unknown group is R0206 (the crate silently inserts nothing). With a str `p`, `r` is literal.
 - Empty separator is R0206, help `s \ 1` for characters. The operands may be classes over `str`/`list` (`Value::unwrapped`). Not overridable by methods in v1.
 - S24 changes (D): `=~` and `!~` are dropped for `\?`; E0101 with the help "write `s \? p`" / "`not s \? p`".
-- Methods (D): every operator has one: `split`, `join`, `matches`, `find_all`, `remove`, `rewrite`. Also `s->replace(p, r)`, `s->captures(r) -> list[str | none] | none` (index 0 = whole match), `words`, `starts_with`, `ends_with`, `upper`, `lower`.
+- Methods (D): every operator has one: `split`, `join`, `matches`, `find_all`, `remove`, `rewrite`. Also `s->replace(p, r)`, `s->captures(r) -> list<str | none> | none` (index 0 = whole match), `words`, `starts_with`, `ends_with`, `upper`, `lower`.
 
 ```
 line \ ',' \* ';'                          # (line \ ',') \* ';'
@@ -444,7 +445,8 @@ Marks: **U** = the user asked for it or picked it from options, **D** = agent de
 7. **U** Live output is research only: `considerations-live-output.md`.
 
 ## Implementation notes from M1 (PROVISIONAL, chosen while building the lexer; not yet confirmed by the user)
-- Indentation: spaces only; a tab inside indentation = E0006. Any consistent width; dedent must return to an earlier level (E0003).
+- Indentation: any consistent width; dedent must return to an earlier level (E0003).
+- Tabs or spaces (changed 2026-12-02, requested by the user: "2 spaces default, support tabs and 4 spaces"): a file indents its blocks with spaces **or** tabs, never both. The first indented code line decides; a block indentation containing the other character (alone or mixed in) = E0006 ("tab in indentation; this file indents with spaces", secondary label on the deciding line). A tab counts one column (`lexer::indent_width`), sound because the file never mixes. Only lines that start a logical line are checked: lines in brackets, `|>` lines, comment and blank lines may mix (the formatter writes tabs for levels + spaces for alignment there). Before: spaces only, any tab in indentation = E0006. Formatter: `valo fmt --indent 2|4|tab` (default 2); no other widths (LSP falls back to 2, Prettier refuses).
 - Integer literals: decimal, `0x`/`0o`/`0b` (Python); `_` separators only between digits (`1_000`, not `1__0`/`_1`/`1_`); decimal leading zeros rejected (`007` = E0010, hint `0o`), `0`/`00` allowed (Python).
 - Float literals (lexed now, used in M3): `1.5`, `2e3`, `1e-2`; `1.` followed by a non-digit is int `1` then `.`.
 - No unary `+`. `-2 ** 2` = `-(2 ** 2)`, `2 ** -1` allowed (Python).
@@ -452,6 +454,7 @@ Marks: **U** = the user asked for it or picked it from options, **D** = agent de
 
 ## Implementation notes from M2–M3 (PROVISIONAL, chosen while building; not yet confirmed by the user)
 - Block form of `if` (S6): after an inline branch, `elif`/`else` on the next line at the same indentation continue the `if` (`if c: 1` NEWLINE `else: 2`). Branches can mix inline and indented forms.
+- Block form of `if`, readability indent (added 2026-12-02, requested by the user): the `elif`/`else` lines may instead all stand at one deeper indentation (`let top = if a: x` / `    elif b: y` / `    else: z`); same meaning, the chain ends where the indentation does. With block arms the deeper level lies between the `if` line and the arm bodies. Lexer: an `elif`/`else` line between two open levels pushes its width + INDENT instead of E0003. Parser: `[NEWLINE] INDENT` before the first `elif`/`else` opens the chain, its DEDENT closes it. Mixed indentation within one chain is E0101 ("not lined up"); another line at the chain's indentation is E0101; an indented `else` binds to the innermost `if`. The inline `then`/`else` form does not continue across lines. An expression that ended with a DEDENT (block or indented chain) takes no more infix operands (before, `if…:` block + next line `-1` was parsed as a subtraction).
 - A block's last line must be an expression (E0104) — user-confirmed for M2; the top level of a file may end with `let`.
 - `let _ = expr` evaluates and discards; `_` used as a value is an error (E0206).
 - `assert expr` is an expression of type `()` usable anywhere an expression is (plan D29).
@@ -517,7 +520,7 @@ fn read_pct(path: str) -> int ! error
         none ~> Err(error('not a number: {text}'))
         p ~> Ok(p)
 
-fn sum_sq_even(xs: list[int]) -> int =
+fn sum_sq_even(xs: list<int>) -> int =
     xs |> filter(x => x % 2 == 0) |> map(x => x ** 2) |> reduce(0, (acc, x) => acc + x)
 
 def Event as
@@ -529,7 +532,7 @@ fn parse_line(host: str, line: str) -> Disk | none
         re'(?<pct>\d+)% (?<mnt>\S+)$' ~> Disk(host=host, mount=mnt, used_pct=int(pct))
         _ ~> none
 
-fn df(host: str, mount: str = '/') -> list[Disk] ! error   # io inferred (S22)
+fn df(host: str, mount: str = '/') -> list<Disk> ! error   # io inferred (S22)
     let out = run(`ssh {host} df -P {mount}`, timeout=10)?   # argv-safe (S23)
     let rows = out.stdout |> lines |> drop(1)
     rows |> filter_map(parse_line(host, _)) |> Ok          # filter_map provisional (Q-S26)

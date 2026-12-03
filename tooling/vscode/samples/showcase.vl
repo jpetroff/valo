@@ -43,14 +43,14 @@ def Event as
     | Full(disk: Disk)
     | Maintenance
 
-def Page[T] as
-    items: list[T]
+def Page<T> as
+    items: list<T>
     total: int
-    lookup: dict[str, tuple[int, str]]
+    lookup: dict<str, tuple<int, str>>
 
-def Tree[T] as
+def Tree<T> as
     | Leaf
-    | Node(left: Tree[T], value: T, right: Tree[T])
+    | Node(left: Tree<T>, value: T, right: Tree<T>)
 
 # --- functions (S2, S13, S19, S20, S21) --------------------------------------
 fn grade(p: int) -> str
@@ -61,10 +61,10 @@ fn grade(p: int) -> str
 fn add(x: int, y: int) -> int = x + y
 
 ## Doc comment: attaches to `first`.
-fn first[T](xs: list[T]) -> T | none
+fn first<T>(xs: list<T>) -> T | none
     if len(xs) > 0 then xs[0] else none
 
-fn swap[A, B](pair: (A, B)) -> (B, A)
+fn swap<A, B>(pair: (A, B)) -> (B, A)
     let (a, b) = pair
     (b, a)
 
@@ -94,7 +94,7 @@ fn read_pct(path: str) -> int ! err
         none ~> err('not a number: {text}')
         p ~> ok(p)
 
-fn sum_sq_even(xs: list[int]) -> int =
+fn sum_sq_even(xs: list<int>) -> int =
     xs |> filter(x => x % 2 == 0) |> map(x => x ** 2) |> reduce(0, (acc, x) => acc + x)
 
 fn parse_line(host: str, line: str) -> Disk | none
@@ -105,9 +105,9 @@ fn parse_line(host: str, line: str) -> Disk | none
 fn df(
     host: str,
     mount: str = '/',
-    env: dict[str, str] = {},
-    tags: list[str] = ['a', 'b'],
-) -> list[Disk] ! err    # io inferred (S22)
+    env: dict<str, str> = {},
+    tags: list<str> = ['a', 'b'],
+) -> list<Disk> ! err    # io inferred (S22)
     fn quote(s: str) -> str = '\'{s}\''           # nested fn (S21)
     let out = p.run(`ssh {host} df -P {mount}`, timeout=10, allow_fail=false)?
     let rows = out.stdout->lines()
@@ -128,6 +128,11 @@ def vec as                                     # operators and hooks (C3)
     fn //(k: int) -> vec = vec(x=self.x // k)
     fn <=(other: vec) -> bool = self.x <= other.x
     fn str() -> str = '<{self.x}>'
+    ## A method with a block body: coloured like a top-level fn, not as a type.
+    fn larger(other: vec) -> term::brush
+        let pick = (a, b) => if a.x < b.x then b else a
+        term::style(if pick(self, other).x > 9 then 'red' else 'green')
+    y: int = 0
 
 @tail                                          # decorators (S31)
 @acc(r = 1)
@@ -135,9 +140,9 @@ fn fact(n: int) -> int = if n <= 1 then r else fact(n - 1, r=r * n)
 
 @acc(
     i = 0,
-    out: list[int] = [f(0), 1],                # a start value is any expression
+    out: list<int> = [f(0), 1],                # a start value is any expression
 )
-fn firsts(xs: list[int]) -> list[int]
+fn firsts(xs: list<int>) -> list<int>
     | [] ~> out
     | _ ~> firsts(xs, i=i + 1, out=out->append(xs[i]))
 

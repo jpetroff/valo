@@ -1,8 +1,8 @@
 # A class has the methods of what it wraps, and may replace them.
-def stack as list[int]
+def stack as list<int>
     fn push(x: int) -> stack = stack(self->append(x))
     fn len() -> int = 100
-def safe as dict[str, int]
+def safe as dict<str, int>
     fn get(key: str) -> int = if key in self then self[key] else 0
 def word as str
     fn shout() -> str = '{self->trim()}!'

@@ -201,8 +201,8 @@ pub fn find_mismatch<'v>(
             }
             true
         }
-        // If only one member fits `v` from the outside (`list[int]` in
-        // `list[int] | none`), say what is wrong inside `v`.
+        // If only one member fits `v` from the outside (`list<int>` in
+        // `list<int> | none`), say what is wrong inside `v`.
         (Type::Union(ts), _) => {
             let mut inside: Vec<(&'v Value, Vec<Step<'v>>)> = Vec::new();
             for t in ts {
@@ -2753,7 +2753,7 @@ mod tests {
         let res = Type::Result(Box::new(opt.clone()), Box::new(Type::Var("err".into())));
         assert_eq!(opt.to_string(), "int | none");
         assert_eq!(res.to_string(), "int | none ! err");
-        assert_eq!(list_of(opt.clone()).to_string(), "list[int | none]");
+        assert_eq!(list_of(opt.clone()).to_string(), "list<int | none>");
         let f1 = Type::Fn(vec![Type::Int], Box::new(Type::Bool));
         assert_eq!(f1.to_string(), "int -> bool");
         let f2 = Type::Fn(vec![Type::Int, Type::Str], Box::new(res.clone()));
@@ -2867,10 +2867,10 @@ mod tests {
         assert!(mismatch(&pair, &dict_of(Type::Any, Type::Any)).is_some());
         assert_eq!(
             dict_of(Type::Str, pair_of(Type::Int, Type::Any)).to_string(),
-            "dict[str, tuple[int, any]]"
+            "dict<str, tuple<int, any>>"
         );
         let f = Type::Fn(vec![pair_of(Type::Int, Type::Str)], Box::new(Type::Unit));
-        assert_eq!(f.to_string(), "tuple[int, str] -> ()");
+        assert_eq!(f.to_string(), "tuple<int, str> -> ()");
     }
 
     #[test]
@@ -2948,7 +2948,7 @@ mod tests {
         assert_eq!(e.kind.code(), "R0204");
         assert_eq!(
             e.message,
-            "binding xs: expected list[int], but element [1] is bool (true)"
+            "binding xs: expected list<int>, but element [1] is bool (true)"
         );
     }
 

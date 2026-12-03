@@ -20,6 +20,6 @@ print(cfg)
 let k = 'key'
 print((1) + (2))
 print({k: 1, k + '2': 2, '{k}3': 3})
-let swap = (p: tuple[int, int]) => (p[1], p[0])
+let swap = (p: tuple<int, int>) => (p[1], p[0])
 print(swap((1, 2)))
 print(((a, b) => (b, a))(1, 2))

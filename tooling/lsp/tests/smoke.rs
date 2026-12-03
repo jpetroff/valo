@@ -19,8 +19,8 @@ use lsp_types::notification::{
     Notification as _, PublishDiagnostics,
 };
 use lsp_types::request::{
-    Completion, GotoDefinition, HoverRequest, Initialize, References, Request as _, Shutdown,
-    SignatureHelpRequest,
+    Completion, Formatting, GotoDefinition, HoverRequest, Initialize, References, Request as _,
+    Shutdown, SignatureHelpRequest,
 };
 use lsp_types::{NumberOrString, Position, PublishDiagnosticsParams, Range};
 use serde_json::json;
@@ -55,6 +55,7 @@ impl Editor {
         };
         let caps = &resp.response_result.expect("result")["capabilities"];
         assert_eq!(caps["textDocumentSync"], json!(1)); // 1 = FULL
+        assert_eq!(caps["documentFormattingProvider"], json!(true));
         ed.notify(Initialized::METHOD, json!({}));
         ed
     }
@@ -420,10 +421,10 @@ fn names_of_libraries() {
         (
             10,
             8,
-            "fn prompt::select[T](question: str",
+            "fn prompt::select<T>(question: str",
             "Asks for one of `items`",
             "prompt",
-            "pub fn select[",
+            "pub fn select<",
         ),
     ] {
         let hover = ask(HoverRequest::METHOD, line, character);
@@ -579,7 +580,7 @@ fn hover_definition_and_signature_help() {
     assert!(print.contains("standard output"), "{print}");
     let map = hover(6, 8).unwrap();
     assert!(
-        map.contains("fn map[T, U](xs: list[T], f: T -> U) -> list[U]"),
+        map.contains("fn map<T, U>(xs: list<T>, f: T -> U) -> list<U>"),
         "{map}"
     );
     assert_eq!(hover(4, 1), None); // a keyword
@@ -608,7 +609,7 @@ fn hover_definition_and_signature_help() {
     assert_eq!(help(5, 25), Some((label.clone(), 1)));
     assert_eq!(help(5, 31), Some(("twice(n: int) -> int".to_string(), 0)));
     // A piped value is the first argument.
-    let map = "map[T, U](xs: list[T], f: T -> U) -> list[U]".to_string();
+    let map = "map<T, U>(xs: list<T>, f: T -> U) -> list<U>".to_string();
     assert_eq!(help(6, 11), Some((map, 1)));
     assert_eq!(help(2, 5), None);
 
@@ -798,12 +799,12 @@ fn hover_on_builtin_methods_and_operators() {
         (
             1,
             4,
-            "```valo\nfn str->split(sep: str | regex | int) -> list[str]\n```\n\nThe pieces of the text between the occurrences of `sep`, or pieces of `sep`\ncharacters: `s \\ sep`.",
+            "```valo\nfn str->split(sep: str | regex | int) -> list<str>\n```\n\nThe pieces of the text between the occurrences of `sep`, or pieces of `sep`\ncharacters: `s \\ sep`.",
         ),
         (
             1,
             16,
-            "```valo\nfn list->reverse() -> list[T]\n```\n\nThe elements in reverse order.",
+            "```valo\nfn list->reverse() -> list<T>\n```\n\nThe elements in reverse order.",
         ),
     ] {
         ed.request(
@@ -860,5 +861,63 @@ fn standard_modules() {
         assert!(ask(GotoDefinition::METHOD, line, character).is_null());
     }
     assert!(ask(GotoDefinition::METHOD, 0, 8).is_null());
+    ed.stop();
+}
+
+/// Format Document: one edit that replaces the whole text with what
+/// `valo fmt` makes of it; no edits for a text with errors. The editor's
+/// indentation settings pick the unit: 2 or 4 spaces, or tabs; any other
+/// tab size falls back to two spaces.
+#[test]
+fn formatting() {
+    let ed = Editor::start();
+    let format = |id: i32, tab_size: u32, insert_spaces: bool| {
+        let params = json!({
+            "textDocument": { "uri": URI },
+            "options": { "tabSize": tab_size, "insertSpaces": insert_spaces },
+        });
+        ed.request(id, Formatting::METHOD, params);
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        assert_eq!(resp.id, RequestId::from(id));
+        resp.response_result.expect("formatting result")
+    };
+    let messy = "fn f(x: int) -> int\n    g(x,\n       1)   \n\n\nprint(f(1))";
+    ed.open(messy);
+    ed.diagnostics();
+    let whole = |text: &str| json!([{ "range": range(0, 0, 5, 11), "newText": text }]);
+    let two = "fn f(x: int) -> int\n  g(x,\n     1)\n\nprint(f(1))\n";
+    assert_eq!(format(2, 2, true), whole(two));
+    assert_eq!(
+        format(3, 4, true),
+        whole("fn f(x: int) -> int\n    g(x,\n       1)\n\nprint(f(1))\n")
+    );
+    let tabs = "fn f(x: int) -> int\n\tg(x,\n\t   1)\n\nprint(f(1))\n";
+    assert_eq!(format(4, 4, false), whole(tabs));
+    assert_eq!(format(5, 2, false), whole(tabs));
+    // Unsupported widths: two spaces.
+    assert_eq!(format(6, 8, true), whole(two));
+    assert_eq!(format(7, 3, true), whole(two));
+    // Already formatted: no edits.
+    ed.change(2, two);
+    ed.diagnostics();
+    assert_eq!(format(8, 2, true), json!([]));
+    // A tab-indented text lexes and parses (only `g` is unknown) and
+    // formats to the setting.
+    ed.change(3, tabs);
+    let codes: Vec<_> = ed
+        .diagnostics()
+        .diagnostics
+        .into_iter()
+        .map(|d| d.code)
+        .collect();
+    assert_eq!(codes, [Some(NumberOrString::String("E0201".into()))]);
+    assert_eq!(format(9, 4, false), json!([]));
+    assert_eq!(format(10, 2, true)[0]["newText"], json!(two));
+    // Errors: nothing to do (the squiggles say why).
+    ed.change(4, "print(\n");
+    ed.diagnostics();
+    assert_eq!(format(11, 2, true), json!(null));
     ed.stop();
 }

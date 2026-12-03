@@ -11,12 +11,12 @@ error[E0404]: parameter n of f: expected int, got str
    │         ─┬─  
    │          ╰─── annotation
 ───╯
-error[E0404]: parameter n of f: expected int, got list[int]
+error[E0404]: parameter n of f: expected int, got list<int>
    ╭─[ never.vl:8:3 ]
    │
  8 │ f([1, 2])
    │   ───┬──  
-   │      ╰──── this is list[int]
+   │      ╰──── this is list<int>
    │
    ├─[ never.vl:8:3 ]
    │
@@ -102,12 +102,12 @@ error[E0404]: parameter n of disk->to: expected int, got str
     │                           ─┬─  
     │                            ╰─── annotation
 ────╯
-error[E0404]: field host of disk: expected str, got list[str]
+error[E0404]: field host of disk: expected str, got list<str>
     ╭─[ never.vl:17:11 ]
     │
  17 │ disk(host=[s])
     │           ─┬─  
-    │            ╰─── this is list[str]
+    │            ╰─── this is list<str>
     │
     ├─[ never.vl:17:11 ]
     │
@@ -115,26 +115,26 @@ error[E0404]: field host of disk: expected str, got list[str]
     │           ─┬─  
     │            ╰─── annotation
 ────╯
-error[E0404]: parameter x of len: expected list[any] | tuple | dict[any, any] | str, got disk
+error[E0404]: parameter x of len: expected list<any> | tuple | dict<any, any> | str, got disk
     ╭─[ never.vl:18:5 ]
     │
  18 │ len(d)
     │     ┬  
     │     ╰── this is disk
 ────╯
-error[E0404]: parameter x of len: expected list[any] | tuple | dict[any, any] | str, got int
+error[E0404]: parameter x of len: expected list<any> | tuple | dict<any, any> | str, got int
     ╭─[ never.vl:19:5 ]
     │
  19 │ len(1 + 2)
     │     ──┬──  
     │       ╰──── this is int
 ────╯
-error[E0404]: `**` in disk(…): expected disk, got dict[str, str]
+error[E0404]: `**` in disk(…): expected disk, got dict<str, str>
     ╭─[ never.vl:20:6 ]
     │
  20 │ disk(**{'host': s})
     │      ──────┬──────  
-    │            ╰──────── this is dict[str, str]
+    │            ╰──────── this is dict<str, str>
 ────╯
 error[E0404]: `**` in disk(…): expected disk, got str
     ╭─[ never.vl:21:6 ]
@@ -143,12 +143,12 @@ error[E0404]: `**` in disk(…): expected disk, got str
     │      ─┬─  
     │       ╰─── this is str
 ────╯
-error[E0404]: parameter n of f: expected int, got list[int]
+error[E0404]: parameter n of f: expected int, got list<int>
     ╭─[ never.vl:26:7 ]
     │
  26 │     f(z)
     │       ┬  
-    │       ╰── this is list[int]
+    │       ╰── this is list<int>
     │
     ├─[ never.vl:26:7 ]
     │

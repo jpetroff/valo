@@ -10,7 +10,7 @@
 //! def disk as                      Program::types[1] = Record(disk: host, size)
 //!     host: str
 //!     size: maybe
-//! list[disk]                       List(Named(1, "disk"))
+//! list<disk>                       List(Named(1, "disk"))
 //! ```
 //!
 //! A type made by `def` is always `Type::Named`, an index into the table: a

@@ -2,7 +2,8 @@
 //!
 //! Command-line behaviour that golden files cannot express (plan M0): exit
 //! code 64 for unreadable files and bad arguments, `--help` / `--version`,
-//! and `check --dump bytecode`. Each test starts the real `valo` binary;
+//! `check --dump bytecode`, and `valo fmt` (files, folders, `--check`,
+//! `--stdin`, `--indent`). Each test starts the real `valo` binary;
 //! `env!("CARGO_BIN_EXE_valo")` is its path, provided by Cargo.
 //!
 //! **Textbook chapter:** `docs/10-testing.md`.
@@ -176,4 +177,154 @@ fn libraries_of_a_symlinked_program() {
     let err = String::from_utf8_lossy(&out.stderr);
     let real = dir.canonicalize().expect("exists").join("real/libs/a.vl");
     assert!(err.contains(&format!("{}:1:13", real.display())), "{err}");
+}
+
+/// `valo fmt --stdin`: stdin → stdout; a text with errors is refused (exit 2,
+/// errors named `<stdin>`); `--check` only answers with the exit code.
+#[test]
+fn fmt_stdin() {
+    use std::io::Write;
+    let run = |args: &[&str], input: &str| {
+        let mut child = valo()
+            .arg("fmt")
+            .args(args)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("spawn");
+        let mut stdin = child.stdin.take().expect("stdin");
+        stdin.write_all(input.as_bytes()).expect("write stdin");
+        drop(stdin);
+        let out = child.wait_with_output().expect("wait");
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let messy = "fn f(x: int) -> int\n    x  +  1   \n\n\n\nprint(f(1))";
+    let tidy = "fn f(x: int) -> int\n  x  +  1\n\nprint(f(1))\n";
+    assert_eq!(
+        run(&["--stdin"], messy),
+        (Some(0), tidy.into(), String::new())
+    );
+    assert_eq!(run(&["--stdin", "--check"], messy).0, Some(1));
+    assert_eq!(
+        run(&["--stdin", "--check"], tidy),
+        (Some(0), String::new(), String::new())
+    );
+    let (code, out, err) = run(&["--stdin"], "let x = (1 +\n");
+    assert_eq!((code, out.as_str()), (Some(2), ""));
+    assert!(err.starts_with("error[E0101]"), "{err}");
+    assert!(err.contains("<stdin>:1:"), "{err}");
+    // Files and `--stdin` exclude each other; one of them is needed.
+    assert_eq!(run(&["--stdin", "a.vl"], "").0, Some(64));
+    assert_eq!(run(&[], "").0, Some(64));
+}
+
+/// `valo fmt --indent 2|4|tab` (default 2); a program indented with tabs
+/// formats back to spaces; any other value is a usage error.
+#[test]
+fn fmt_indent() {
+    use std::io::Write;
+    let run = |args: &[&str], input: &str| {
+        let mut child = valo()
+            .args(["fmt", "--stdin"])
+            .args(args)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("spawn");
+        let mut stdin = child.stdin.take().expect("stdin");
+        stdin.write_all(input.as_bytes()).expect("write stdin");
+        drop(stdin);
+        let out = child.wait_with_output().expect("wait");
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let src = "fn f(x: int) -> int\n    g(x,\n       1)\n";
+    let two = "fn f(x: int) -> int\n  g(x,\n     1)\n";
+    let four = "fn f(x: int) -> int\n    g(x,\n       1)\n";
+    let tab = "fn f(x: int) -> int\n\tg(x,\n\t   1)\n";
+    let ok = |out: &str| (Some(0), out.to_string(), String::new());
+    assert_eq!(run(&[], src), ok(two));
+    assert_eq!(run(&["--indent", "2"], src), ok(two));
+    assert_eq!(run(&["--indent", "4"], src), ok(four));
+    assert_eq!(run(&["--indent", "tab"], src), ok(tab));
+    assert_eq!(run(&["--indent=tab"], two), ok(tab));
+    assert_eq!(run(&["--indent", "4"], tab), ok(four));
+    assert_eq!(run(&[], tab), ok(two));
+    assert_eq!(run(&["--indent", "tab", "--check"], tab).0, Some(0));
+    assert_eq!(run(&["--indent", "4", "--check"], tab).0, Some(1));
+    for bad in ["3", "8", "tabs", ""] {
+        let (code, out, err) = run(&["--indent", bad], src);
+        assert_eq!((code, out.as_str()), (Some(64), ""), "--indent {bad:?}");
+        assert!(err.contains("possible values: 2, 4, tab"), "{err}");
+    }
+}
+
+/// `valo fmt FILE|DIR…` rewrites in place; `--check` lists the files that
+/// would change (stdout) and exits with 1; a file with errors is left alone.
+#[test]
+fn fmt_files_and_check() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli-fmt");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src/.hidden")).expect("mkdir");
+    let messy = "if true:\n    print(1)\nelse:\n        print(2)\n";
+    let tidy = "if true:\n  print(1)\nelse:\n  print(2)\n";
+    let broken = "print(\n";
+    for (file, text) in [
+        ("a.vl", messy),
+        ("src/b.vl", messy),
+        ("src/c.vl", tidy),
+        ("src/.hidden/d.vl", messy),
+        ("src/notes.txt", messy),
+    ] {
+        std::fs::write(dir.join(file), text).expect("write");
+    }
+    let fmt = |args: &[&str]| {
+        let out = valo()
+            .arg("fmt")
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .expect("spawn");
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    let read = |file: &str| std::fs::read_to_string(dir.join(file)).expect("read");
+
+    assert_eq!(
+        fmt(&["--check", "a.vl", "src"]),
+        (Some(1), "a.vl\nsrc/b.vl\n".into())
+    );
+    assert_eq!(read("a.vl"), messy, "--check changes nothing");
+    assert_eq!(fmt(&["a.vl", "src"]), (Some(0), String::new()));
+    assert_eq!((read("a.vl"), read("src/b.vl")), (tidy.into(), tidy.into()));
+    assert_eq!(
+        read("src/.hidden/d.vl"),
+        messy,
+        "hidden folders are skipped"
+    );
+    assert_eq!(read("src/notes.txt"), messy, "only .vl files");
+    assert_eq!(fmt(&["--check", "."]), (Some(0), String::new()));
+
+    std::fs::write(dir.join("e.vl"), broken).expect("write");
+    std::fs::write(dir.join("a.vl"), messy).expect("write");
+    let out = valo()
+        .args(["fmt", "e.vl", "a.vl"])
+        .current_dir(&dir)
+        .output()
+        .expect("spawn");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("e.vl:"));
+    assert_eq!((read("e.vl"), read("a.vl")), (broken.into(), tidy.into()));
+    assert_eq!(fmt(&["missing.vl"]).0, Some(64));
 }

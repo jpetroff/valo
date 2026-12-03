@@ -1,7 +1,7 @@
 # Every rule of `detect`, with variables and terminals made up.
 import term
 
-fn show(vars: dict[str, str], output: bool = true, input: bool = true, size: (int, int) | none = none) -> ()
+fn show(vars: dict<str, str>, output: bool = true, input: bool = true, size: (int, int) | none = none) -> ()
     let t = term::detect(input=input, output=output, size=size, var=k => get(vars, k))
     print('{t.color} {t.unicode} {t.width}x{t.height} {t.interactive}  {vars}')
 

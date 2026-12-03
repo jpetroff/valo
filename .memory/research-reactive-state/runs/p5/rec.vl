@@ -3,7 +3,7 @@ def editing as
     selected: () -> str
     insert: str -> any
 def board as
-    lines: list[str] = ['a']
+    lines: list<str> = ['a']
     fn selected() -> str = self.lines[0]
     fn insert(t: str) -> board = board(**self, lines=self.lines + [t])
 fn as_editing(b: board) -> editing = editing(selected=() => b->selected(), insert=t => b->insert(t))

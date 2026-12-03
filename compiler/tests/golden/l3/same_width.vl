@@ -12,13 +12,13 @@ let texts = [
 ]
 let some = [texts[i] for i in range(len(texts)) if i % 3 == 0]
 
-fn widths(s: str) -> list[int] = map(s \ '\n', tty::width)
+fn widths(s: str) -> list<int> = map(s \ '\n', tty::width)
 fn is_even(s: str) -> bool
     let ws = widths(s)
     len([w for w in ws if w != ws[0]]) == 0
 fn within(s: str, n: int) -> bool = len([w for w in widths(s) if w > n]) == 0
 
-fn count(name: str, results: list[bool]) -> () =
+fn count(name: str, results: list<bool>) -> () =
     print('{name}: {len(results)}, wrong: {len(filter(results, r => not r))}')
 
 count('box', [

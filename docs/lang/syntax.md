@@ -117,14 +117,30 @@ There is no `\` line continuation.
 
 ### Indentation
 
-- Indent with **spaces**. A tab in indentation is an error (E0006).
+- Indent with **spaces** (two per level is the house style, and what
+  `valo fmt` writes by default) or with **tabs** (one per level) — but not
+  both in one file. The first indented line decides; a block indentation
+  that uses the other character, or mixes the two, is an error (E0006):
+
+  ```text
+  error[E0006]: tab in indentation; this file indents with spaces
+  ```
+
+  Only the indentation that opens and closes blocks counts. Lines inside
+  brackets and `|>` lines may line up with spaces after tabs, and comment
+  and blank lines are free (so `valo fmt --indent tab` writes tabs for the
+  levels and spaces to align).
+- Each tab counts as one column. Since a file never mixes the two, this
+  compares levels exactly as an editor shows them, whatever its tab size.
 - Any width works, as long as it is consistent: a line that is indented more
   than the previous one opens a block; a line that is indented less must
-  return to the column of an enclosing block (otherwise E0003).
+  return to the column of an enclosing block (otherwise E0003). The one
+  exception is an indented `elif`/`else` line (see [§7](#7-conditionals-if)).
 - Indentation is only allowed where a block is expected: after a `:` that
   ends a line (`if`/`elif`/`else`), after `=>` that ends a line, after a
   `fn` header, and after `=` that ends a `fn` header (see
-  [§9](#9-functions-fn)). An unexpected indented line is an error (E0101).
+  [§9](#9-functions-fn)), and before the `elif`/`else` lines of an `if`
+  ([§7](#7-conditionals-if)). An unexpected indented line is an error (E0101).
 
 ```valo
 fn classify(n: int) -> str
@@ -556,8 +572,41 @@ print(describe(130))                           # → too big by 30
 print(describe(5))                             # → fine
 ```
 
-`elif` and `else` start their own lines at the same indentation as the line
-holding the `if`. The condition must be a `bool` (runtime error otherwise).
+`elif` and `else` start their own lines, either at the same indentation as
+the line holding the `if`, or all of them indented further, to set the `if`
+apart from the lines that follow. The indented form means the same; the
+chain ends at the first line that is indented less again:
+
+```valo
+fn label(n: int) -> str
+    let kind = if n < 0: 'negative'
+        elif n == 0: 'zero'
+        else: 'positive'
+    '{n} is {kind}'
+
+print(label(-3))                               # → -3 is negative
+```
+
+When a branch is an indented block, indented `elif`/`else` lines stand
+between the `if` line and the block:
+
+```valo
+fn describe2(n: int) -> str
+    let s = if n > 100:
+            let excess = n - 100
+            'too big by {excess}'
+        elif n < 0: 'negative'
+        else: 'fine'
+    s
+
+print(describe2(130))                          # → too big by 30
+```
+
+All the `elif`/`else` lines of one `if` have the same indentation (E0101
+otherwise), and only they may stand at it: another line there is an
+unexpected indentation (E0101). An indented `else` belongs to the innermost
+`if` before it. The inline form (`then`/`else`) does not continue on the
+next line. The condition must be a `bool` (runtime error otherwise).
 
 ---
 
@@ -628,10 +677,10 @@ them at runtime is planned for a later milestone.)
 
 ### Type parameters
 
-A generic function lists its type variables in brackets after the name:
+A generic function lists its type variables in angle brackets after the name:
 
 ```valo
-fn first_or[T](x: T | none, default: T) -> T =
+fn first_or<T>(x: T | none, default: T) -> T =
     if x == none then default else x
 
 print(first_or(none, 7))                       # → 7
@@ -722,7 +771,7 @@ print(fib(10))                                 # → 55
 
 ```valo
 @acc(i = 0, total = 0, top: int | none = none)
-fn stats(xs: list[int]) -> (int, int | none)
+fn stats(xs: list<int>) -> (int, int | none)
     if i == len(xs): (total, top)
     else: stats(xs, i=i + 1, total=total + xs[i], top=larger(top, xs[i]))
 
@@ -735,10 +784,10 @@ print(stats([3, 9, 4]))                        # → (16, 9)
 
 def node as
     name: str
-    kids: list[node] = []
+    kids: list<node> = []
 
 @acc(depth = 0)
-fn walk(n: node) -> list[str]
+fn walk(n: node) -> list<str>
     let below = map(n.kids, k => walk(k, depth=depth + 1))
     ['{depth}{n.name}'] + [s for part in below for s in part]
 
@@ -746,7 +795,7 @@ print(walk(node(name='a', kids=[node(name='b')])))    # → ['0a', '1b']
 ```
 
 Collecting into a list with `out=out->append(x)` takes time in proportion to
-its length. Leave such an accumulator without a type: a type `list[int]` is
+its length. Leave such an accumulator without a type: a type `list<int>` is
 checked element by element on every call (the return type checks the result
 once). Text grown with `s=s + c` is copied every time; collect a list and
 `->join` it.
@@ -797,7 +846,7 @@ print(map([1, 2], add(10, _)))                  # → [11, 12]
 - All members have the same parameters: same names, same order, same ones with
   a default (E0601). Types, and the values of defaults, may differ.
 - Only the parameters **without** a default count, and only their outer type:
-  `list[int]` stands for every list, `T ! err` for every result. (The chosen
+  `list<int>` stands for every list, `T ! err` for every result. (The chosen
   member then checks its annotations as usual.)
 - The **most specific** member wins, in whatever order they are written: `int`
   before `int | none`, before `any` or a type variable. Two members that accept
@@ -1196,15 +1245,15 @@ values.
 | `()`                 | the unit type                               |
 | `any`                | any value                                   |
 | `err`                | the error payload type                      |
-| `list[int]`          | list whose elements are all `int`           |
-| `dict[str, int]`     | dict whose keys are all `str` and values all `int` |
-| `tuple[int, str]`, `(int, str)` | tuple of an `int` and a `str`    |
+| `list<int>`          | list whose elements are all `int`           |
+| `dict<str, int>`     | dict whose keys are all `str` and values all `int` |
+| `tuple<int, str>`, `(int, str)` | tuple of an `int` and a `str`    |
 | `T | none`           | union / optional                            |
 | `T ! err`            | result: `ok(T)` or `err(e)`                 |
 | `int -> int`         | function type                               |
 | `(int, int) -> int`  | function of two parameters                  |
 | `() -> str`          | function of no parameters                   |
-| `T`                  | a type variable declared in `fn f[T](…)`    |
+| `T`                  | a type variable declared in `fn f<T>(…)`    |
 | `disk`, `shapes::disk` | a type made by `def` ([§19](#19-types-def)) |
 
 Precedence in types, from loosest to tightest: `->` (right-associative) <
@@ -1220,7 +1269,7 @@ print(f(2, 3) + g(4)(5))                       # → 25
 ```
 
 Unknown type names (E0402) and the wrong number of type arguments
-(`list[int, int]`, E0403) are compile errors.
+(`list<int, int>`, E0403) are compile errors.
 
 **Annotations are checked when the program runs** (strict, like Pydantic's
 strict mode): a value that does not match stops the program with R0204.
@@ -1230,12 +1279,12 @@ Nothing is converted — an `int` is not a `float`.
   function starts (also defaults, and also calls through a function value);
   the return type is checked when the function returns, even after tail
   calls.
-- `list[T]` checks every element and names the first bad one:
-  `binding rows: expected list[list[int]], but element [2][2] is str ('5')`.
-  `tuple[A, B]` checks the length and every element; `dict[K, V]` checks every
+- `list<T>` checks every element and names the first bad one:
+  `binding rows: expected list<list<int>>, but element [2][2] is str ('5')`.
+  `tuple<A, B>` checks the length and every element; `dict<K, V>` checks every
   key and value (`but element ['b'][2] is …`, `but a key is …`).
 - Before `->`, `(A, B)` lists two parameters. A function of one parameter that
-  is a tuple is written `tuple[A, B] -> R`.
+  is a tuple is written `tuple<A, B> -> R`.
 - `T | none` accepts `none` or a `T`. `T ! err` accepts any `err` and an
   `ok(v)` whose `v` is a `T` — a plain `T` is *not* wrapped in `ok` for you
   (the message says `wrap the value in ok(...)`).
@@ -1247,9 +1296,9 @@ Nothing is converted — an `int` is not a `float`.
 
 ```valo
 let ratio: float = 1          # error[E0401]: binding ratio: expected float, got int (1)
-fn mean(xs: list[float]) -> float = reduce(xs, 0.0, (a, x) => a + x) / float(len(xs))
+fn mean(xs: list<float>) -> float = reduce(xs, 0.0, (a, x) => a + x) / float(len(xs))
 print(mean([1.0, 2.0]))       # → 1.5
-print(mean([1, 2]))           # error[R0204]: parameter xs of mean: expected list[float], but element [0] is int (1)
+print(mean([1, 2]))           # error[R0204]: parameter xs of mean: expected list<float>, but element [0] is int (1)
 ```
 
 ### Function types
@@ -1272,8 +1321,8 @@ print(app(bad, 3))                             # error[E0404]: parameter f of ap
   `int | none -> int` fits `int -> int | none`, not the other way round.
   Function types inside are compared in the same way.
 - A parameter `any` means *any value*: `fn sq(x: int) -> int` does not fit
-  `any -> int`. For "some type" use a type variable: `fn app[T](f: T -> int, x: T)`.
-- A generic function takes the types that are wanted: `fn id[T](x: T) -> T`
+  `any -> int`. For "some type" use a type variable: `fn app<T>(f: T -> int, x: T)`.
+- A generic function takes the types that are wanted: `fn id<T>(x: T) -> T`
   fits `int -> int`.
 - A **lambda** takes its types from where it is written: the parameter it is
   passed to, a `let x: int -> int = …`, a default, a field, a result type, also
@@ -1426,7 +1475,7 @@ makes the tuple: `(1)` is just `1`, and a tuple of one is `(1,)`.
 let pair = ('nas', 22)
 print(pair[0])                      # → nas
 print((1,))                         # → (1,)
-fn swap[A, B](p: (A, B)) -> (B, A) = (p[1], p[0])
+fn swap<A, B>(p: (A, B)) -> (B, A) = (p[1], p[0])
 print(swap(pair))                   # → (22, 'nas')
 ```
 
@@ -1558,7 +1607,7 @@ An alias is another name for a type, no new type. It may contain itself inside
 a list, dict, tuple or record — not bare (E0701):
 
 ```valo
-def value as none | bool | int | float | str | list[value] | dict[str, value]
+def value as none | bool | int | float | str | list<value> | dict<str, value>
 let v: value = {'a': [1, {'b': none}]}
 print(v.a[0])                       # → 1
 let w: value = {'a': [1, print]}    # error[R0204]: binding w: expected value, but element ['a'][1] is function (<native print/2>)
@@ -1637,9 +1686,9 @@ With methods below it, `def name as T` is not an alias but a new type that wraps
 a `T`. Its constructor takes the value.
 
 ```valo
-def scores as dict[str, int]
+def scores as dict<str, int>
     fn best() -> int = reduce(self->values(), 0, (a, b) => if a > b then a else b)
-    fn only(names: list[str]) -> scores = scores({k: self[k] for k in self->keys() if k in names})
+    fn only(names: list<str>) -> scores = scores({k: self[k] for k in self->keys() if k in names})
 
 let s = scores({'ann': 3, 'bob': 5})
 print(s)                            # → scores({'ann': 3, 'bob': 5})
@@ -1651,7 +1700,7 @@ print(s->only(['bob']))             # → scores({'bob': 5})
 
 - Index, `.key`, `in` and the built-ins for lists, dicts and strs go to the
   wrapped value, and return plain values. Operators and `<` do not.
-- It is a distinct type: a `scores` is not accepted as `dict[str, int]`, and
+- It is a distinct type: a `scores` is not accepted as `dict<str, int>`, and
   `match` tells them apart.
 - A class over a record or another class also has its fields and methods; one over
   a `str`, `list`, `tuple` or `dict` has the methods of that type. Its own methods
@@ -1797,7 +1846,7 @@ print(json({'a': 1})->str(indent=2))
 ```
 
 - `json::value` is any JSON value: `none`, `bool`, `int`, `float`, `str`, or a list
-  or dict of them. `json` is a class over `dict[str, json::value]`.
+  or dict of them. `json` is a class over `dict<str, json::value>`.
 - `json::parse(text)` reads any JSON value; `json::new(text)` only an object. Nested
   objects are plain dicts; wrap one with `json(d)` to use the methods.
 - Methods: `->str(indent=0)` (also what `print` shows), `->len()`, `->get(key)`, and
@@ -1875,7 +1924,7 @@ working when they arrive; today they are reported as "not supported yet"
 | Syntax                                 | Planned meaning                   |
 |----------------------------------------|-----------------------------------|
 | `[f(a, b) for (a, b) in pairs]`        | destructuring loop variables      |
-| `def name as` + `| a(…)`, `def name[T]` | tagged unions, generic types |
+| `def name as` + `| a(…)`, `def name<T>` | tagged unions, generic types |
 | `` `cmd {arg}` ``                      | command literals                  |
 | `test 'name':`, `mock f = …`           | tests                             |
 

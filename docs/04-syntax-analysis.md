@@ -119,7 +119,7 @@ Decorators (S31) are part of the `FnDef` they stand above: `tail: Option<Span>` 
 `accs: Vec<Param>`, whose `default` is the start value. They are declarations for the
 compiler, not functions that wrap functions as in Python.
 
-Type annotations have their own small tree, `TypeExpr` (`int`, `list[int]`,
+Type annotations have their own small tree, `TypeExpr` (`int`, `list<int>`,
 `int | none`, `T ! err`, `(int, int) -> int`, tuples, `()`); it is printed
 as S-expressions too (`(list int)`, `(! (| int none) error)`).
 
@@ -379,7 +379,8 @@ else:
 ```
 
 is `if n < 0 : - 1 NEWLINE else : NEWLINE INDENT let m = n * 2 NEWLINE m
-NEWLINE DEDENT`. Two layout rules make this parse:
+NEWLINE DEDENT`. Two layout rules make this parse (a third one lets the
+`elif`/`else` lines be indented):
 
 1. After an inline branch, `NEWLINE` followed by `elif`/`else` is skipped
    (`skip_newline_before_else`): the `else` line continues the `if`.
@@ -387,6 +388,12 @@ NEWLINE DEDENT`. Two layout rules make this parse:
    block, so a line ending with a block has nothing left to end it.
    `end_of_line` therefore also accepts a just-consumed `DEDENT`, and
    `sync_line` (error recovery) skips nothing after one.
+3. The `elif`/`else` lines may also all stand one level deeper than the
+   `if` line. The first is then preceded by `INDENT` and the chain is
+   followed by `DEDENT`: `if_arms` notices the `INDENT` after the first arm
+   (`continuation_indent`), `lined_up` checks the later lines, and
+   `close_continuation` expects the `DEDENT`. As after a block, an
+   expression that ended with a `DEDENT` takes no more operands.
 
 A block's value is its last line, which must be an expression (E0104 for a
 trailing `let`). Every `if` needs an `else` (E0102): it is an expression,

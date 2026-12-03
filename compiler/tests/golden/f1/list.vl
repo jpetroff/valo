@@ -1,6 +1,6 @@
 # In a list, the message names the element.
 def op as int -> int
-fn all(fs: list[op]) -> int = len(fs)
+fn all(fs: list<op>) -> int = len(fs)
 let g = x => x
 print(all([x => x]))
 print(all([x => x, g]))

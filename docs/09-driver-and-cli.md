@@ -14,6 +14,8 @@ File: [`compiler/src/main.rs`](../compiler/src/main.rs), binary `valo`.
 ```text
 valo run   <file> [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode]
 valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
+valo fmt   <file|dir>… [--check] [--indent 2|4|tab]   rewrite in place; a folder: every .vl below it
+valo fmt   --stdin [--check] [--indent 2|4|tab]       stdin → stdout (editors, Prettier)
 valo build <file> [-o out]           not implemented yet (bytecode files, M11)
 valo --help | --version
 every command: [--color auto|always|never]
@@ -28,6 +30,9 @@ every command: [--color auto|always|never]
 | `--dump ast` | syntax tree as S-expressions (chapter 4) |
 | `--dump resolved` | name resolution: global and local slots, and the slot each name use refers to (chapter 6) |
 | `--dump bytecode` | disassembly (chapter 5) |
+| `fmt --check` | change nothing; list the files that would change (stdout) and exit with 1 |
+| `fmt --stdin` | format stdin to stdout; errors name the file `<stdin>` (chapter 12, §12.6) |
+| `fmt --indent 2\|4\|tab` | one level of block indentation: 2 spaces (default), 4 spaces, or a tab (lines in brackets then align with spaces after the tabs). The file's old indentation does not matter, so this also converts a file. Another value is a usage error (exit 64) |
 | `--color auto\|always\|never` | colour error messages; `auto` (default) colours when stderr is a terminal and `NO_COLOR` is unset (chapter 8) |
 
 With `check`, dumps go to stdout and nothing runs. With `run`, dumps go to
@@ -116,9 +121,11 @@ exits with 2.
 | Task | Where |
 |------|-------|
 | new flag | add a field to the `Command` variant (with a `///` doc line), pass it on in `main` |
-| new subcommand (e.g. `fmt`, `test`) | new `Command` variant + `match` arm in `main` |
+| new subcommand (e.g. `test`) | new `Command` variant + `match` arm in `main` |
+| `valo fmt` option | field of `Command::Fmt` → `fmt_options` → `format::FormatOptions` |
+| another `--indent` value | `enum Indent` + `fmt_options` in `main.rs`; `IndentUnit::is_supported` in `format.rs` |
 | new dump format | `enum Dump` + arm in `dump_text` |
-| exit codes | `EXIT_RUNTIME`, `EXIT_COMPILE`, `EXIT_USAGE` |
+| exit codes | `EXIT_RUNTIME`, `EXIT_COMPILE`, `EXIT_USAGE`; `valo fmt` also `EXIT_UNFORMATTED` (1), `EXIT_INTERNAL` (70) |
 
 ## 9.7 Exercises
 

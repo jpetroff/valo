@@ -3,7 +3,7 @@ def clipboard as
     text: str | none = none
     fn copy(t: str) -> clipboard = clipboard(text=t)
 def board as
-    lines: list[str] = []
+    lines: list<str> = []
     picked: int = 0
     clip: clipboard = clipboard()
     fn selected() -> str = self.lines[self.picked]

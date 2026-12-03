@@ -2,7 +2,7 @@ import subprocess,time
 V='../../../../target/release/valo'  # run from runs/v
 pre="""def st as
     port: int = 1
-    lines: list[str] = []
+    lines: list<str> = []
 let g = st(LINES)
 """
 var={

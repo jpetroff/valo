@@ -67,7 +67,7 @@ error[E0801]: `tried` is `@tail`, but this call is not the last thing it does
 error[E0801]: `in_lambda` is `@tail`, but this call is not the last thing it does
     ╭─[ tail_errors.vl:24:56 ]
     │
- 24 │ fn in_lambda(n: int) -> list[int] = map(range(n), k => in_lambda(k))
+ 24 │ fn in_lambda(n: int) -> list<int> = map(range(n), k => in_lambda(k))
     │                                                        ──────┬─────  
     │                                                              ╰─────── a call inside a lambda is no tail call of `in_lambda`
     │ 
@@ -76,7 +76,7 @@ error[E0801]: `in_lambda` is `@tail`, but this call is not the last thing it doe
 error[E0801]: `in_list` is `@tail`, but this call is not the last thing it does
     ╭─[ tail_errors.vl:27:36 ]
     │
- 27 │ fn in_list(n: int) -> list[any] = [in_list(k) for k in range(n)]
+ 27 │ fn in_list(n: int) -> list<any> = [in_list(k) for k in range(n)]
     │                                    ─────┬────  
     │                                         ╰────── a call inside a comprehension is no tail call of `in_list`
     │ 

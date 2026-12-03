@@ -10,6 +10,12 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
 
+# valo: two spaces is the default (`valo fmt`); `valo fmt --indent 4|tab`
+# and tab-indented files are fine too.
+[*.vl]
+indent_style = space
+indent_size = 2
+
 [*.{md,yml,yaml}]
 indent_style = space
 indent_size = 2

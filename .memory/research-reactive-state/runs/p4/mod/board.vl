@@ -3,7 +3,7 @@ import json
 pub def board as
     path: str
     port: int = 9000
-    lines: list[str] = []
+    lines: list<str> = []
     status: str = ''
 
     fn load(text: str) -> board = board(**self, lines=text->lines(), status='')
@@ -17,10 +17,10 @@ pub fn open(path: str, port: int = 9000) -> board ! err
 
 pub fn restore(text: str) -> board ! err
     match json::parse(text)?:
-        d: dict[str, any] ~> from_dict(d)
+        d: dict<str, any> ~> from_dict(d)
         _ ~> err('no board')
 
-fn from_dict(d: dict[str, any]) -> board ! err
+fn from_dict(d: dict<str, any>) -> board ! err
     match get(d, 'path'):
         p: str ~> board(path=p)->use_port(port_of(get(d, 'port'))?)
         x ~> err('path: expected str, got {x}')

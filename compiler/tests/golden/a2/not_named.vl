@@ -2,7 +2,7 @@
 fn naive(n: int) -> int = if n < 2 then n else naive(n - 1) + naive(n - 2, b=1)
 
 @acc(depth = 0)
-fn in_lambda(n: int) -> list[any] = map(range(n), k => in_lambda(k))
+fn in_lambda(n: int) -> list<any> = map(range(n), k => in_lambda(k))
 
 @acc(depth = 0)
 fn partial(n: int) -> (int -> any) = partial(_)

@@ -1,7 +1,7 @@
-error[R0204]: return value of load: expected dict[str, int], got none
+error[R0204]: return value of load: expected dict<str, int>, got none
    ╭─[ dict_ann.vl:1:40 ]
    │
- 1 │ fn load(path: str) -> dict[str, int] = none
+ 1 │ fn load(path: str) -> dict<str, int> = none
    │                                        ──┬─  
    │                                          ╰─── does not match the annotation
 ───╯

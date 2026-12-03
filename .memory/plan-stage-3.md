@@ -39,8 +39,8 @@ Proper tail calls exist (M5), and `fn fib(n: int, a: int = 0, b: int = 1) -> int
 | Accumulators leak | `fib(10, a=100)` = 3455; by position through an `any` value: `f(10, 100, 7)` = 3785 | E0424 / E0205; R0207 for unknown callees |
 | A forgotten value resets silently | `bad(n - 1, a=b)` without `b` gives 1 instead of 55 | tail call: keeps its value; elsewhere: E0802 |
 | A lost tail call is silent | `n * fact(n - 1)`, `fact(n - 1)?` compile, then R0301 / R0208 | `@tail`: E0801; with `@acc` mostly E0802 |
-| List accumulators are quadratic | 4k/8k/16k/32k appends: 0.09/0.35/1.4/5.5 s; as `list[int]`: 0.19/0.74/3.0/11.6 s | A3: linear |
-| A typed list parameter is rechecked each step | index loop over `xs: list[int]`: 0.20/0.80/3.1/12.4 s; over `xs: any`: 0.06 s at 32k | A3: linear |
+| List accumulators are quadratic | 4k/8k/16k/32k appends: 0.09/0.35/1.4/5.5 s; as `list<int>`: 0.19/0.74/3.0/11.6 s | A3: linear |
+| A typed list parameter is rechecked each step | index loop over `xs: list<int>`: 0.20/0.80/3.1/12.4 s; over `xs: any`: 0.06 s at 32k | A3: linear |
 
 ## 2. How Python decorators work, and what carries over
 
@@ -116,12 +116,12 @@ acc       := NAME (':' type)? '=' expr
 fn fact(n: int) -> int = if n <= 1 then r else fact(n - 1, r=r * n)
 
 @acc(i = 0, total = 0, top: int | none = none)
-fn stats(xs: list[int]) -> (int, int | none)
+fn stats(xs: list<int>) -> (int, int | none)
     if i == len(xs): (total, top)
     else: stats(xs, i=i + 1, total=total + xs[i], top=larger(top, xs[i]))
 
 @acc(out = [])
-fn read_all() -> list[str]                     # `import io`
+fn read_all() -> list<str>                     # `import io`
     match io::read_line():
         none ~> out
         s ~> read_all(out=out->append(s))
@@ -189,7 +189,7 @@ Accumulators must NOT be ordinary trailing parameters (§1: reachable by positio
 - **Trap:** do not infer an untyped accumulator's type from its start value (`Resolver::infer`): `@acc(top = none)` may become an int. A wrong known type gives false
   E0404/E0703 or the wrong method. Without annotation = unknown (dynamic `METHOD`, no keyword arguments).
 - Literal arguments and start values: E0401 as for calls and defaults.
-- A typed `list[int]` accumulator is checked deeply on every call. Guidance: leave it untyped; the return type checks the result once.
+- A typed `list<int>` accumulator is checked deeply on every call. Guidance: leave it untyped; the return type checks the result once.
 
 ### 5.4 Tail position: one definition
 Today only codegen knows it (`expr_at`). The resolver needs it for rules 7, 8, 12 and knows the reason (operand, `?`, lambda, argument). Thread a tail
@@ -203,7 +203,7 @@ Desugaring runs first: pipes are calls, comprehensions and partials are lambdas.
   quadratic; collect a list and `->join`. The debugger may show `()` for a taken local if a later argument fails.
 - **Kept values.** A tail own call can stay in the frame: check only arguments that are not the same parameter/accumulator, at the call; then
   `LOOP = 49, AB` (move `R[A..A+B]` to `R[0..B]`, clear the rest, `tail_calls += 1`) and a backward `JMP` behind the prologue. Removes the recheck of
-  `xs: list[int]`. Needs: a backward jump helper (`emit_jmp`/`patch_here` are forward only; `JMP` is signed), skipping only if no
+  `xs: list<int>`. Needs: a backward jump helper (`emit_jmp`/`patch_here` are forward only; `JMP` is signed), skipping only if no
   ordinary default is omitted (rule 9), and `Proto.loop_start` marked as a line start in `LineTable` (else a breakpoint on a one-liner stops once).
 - Both change no result except where R0204 points. Plain fns without `@acc` profit too.
 
@@ -258,9 +258,9 @@ Write S31 in `decisions-syntax.md` (Round 8). No code.
 | Loop | before (A2) | after |
 |---|---|---|
 | `out->append(n)`, untyped accumulator | 0.041 / 0.154 / 0.596 / 2.400 (58×) | 0.002 / 0.002 / 0.003 / 0.006 (4.1×) |
-| index loop over `xs: list[int]` | 0.042 / 0.161 / 0.625 / 2.472 (59×) | 0.002 / 0.003 / 0.004 / 0.007 (4.1×) |
+| index loop over `xs: list<int>` | 0.042 / 0.161 / 0.625 / 2.472 (59×) | 0.002 / 0.003 / 0.004 / 0.007 (4.1×) |
 | the same two as plain fns (`any` list; positional) | 58–60× | 4.1×, 3.8× |
-| `out->append(n)`, accumulator typed `list[int]` | 0.062 / 0.236 / 0.943 / 3.690 (59×) | 0.022 / 0.084 / 0.313 / 1.247 (58×) |
+| `out->append(n)`, accumulator typed `list<int>` | 0.062 / 0.236 / 0.943 / 3.690 (59×) | 0.022 / 0.084 / 0.313 / 1.247 (58×) |
 | 100 × n steps with one int accumulator | 0.041 … 0.312 | 0.035 … 0.278 |
 
   Start-up is most of the small times; 40k → 320k steps: 7.3× and 7.0×. Exit met for the two loops. A *typed* list accumulator that changes is still

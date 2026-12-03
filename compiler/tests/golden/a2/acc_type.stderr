@@ -1,4 +1,4 @@
-error[R0204]: accumulator out of digits: expected list[int], but element [2] is str ('x')
+error[R0204]: accumulator out of digits: expected list<int>, but element [2] is str ('x')
    ╭─[ acc_type.vl:5:34 ]
    │
  5 │     else: digits(n, i=i + 1, out=out->append(next))

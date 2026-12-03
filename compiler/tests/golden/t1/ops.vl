@@ -1,6 +1,6 @@
 def path as str
     fn stem() -> str = self \- '.vl'
-def rows as list[str]
+def rows as list<str>
     fn text() -> str = self \* '\n'
 print('string is long' \ ' ')
 print('a,b,,c' \ ',')

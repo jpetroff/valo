@@ -1,4 +1,4 @@
-pub def json as dict[str, any]
+pub def json as dict<str, any>
     ## How many keys.
     fn size() -> int = helper(self)
     fn sub(key: str) -> json = json(self[key])

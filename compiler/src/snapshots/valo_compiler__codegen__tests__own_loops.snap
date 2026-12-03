@@ -1,6 +1,6 @@
 ---
 source: compiler/src/codegen.rs
-expression: "disasm(\"@acc(i = 0, out: list[int] = [])\\nfn f(xs: list[int]) -> list[int]\\n    \\\n             if i == len(xs): out\\n    else: f(xs, i=i + 1, out=out->append(xs[i]))\\n\\\n             fn g(a: any, b: any) -> any\\n    | 0, _ ~> b\\n    | x, y ~> g(() => a, [b, y])\\nf([])\")"
+expression: "disasm(\"@acc(i = 0, out: list<int> = [])\\nfn f(xs: list<int>) -> list<int>\\n    \\\n             if i == len(xs): out\\n    else: f(xs, i=i + 1, out=out->append(xs[i]))\\n\\\n             fn g(a: any, b: any) -> any\\n    | 0, _ ~> b\\n    | x, y ~> g(() => a, [b, y])\\nf([])\")"
 ---
 function <main> arity=0 regs=2 consts=0 protos=2   ; t.vl:1:1
   0000  [2:4]   CLOSURE   0 0      ; <fn f/1>
@@ -14,13 +14,13 @@ function <main> arity=0 regs=2 consts=0 protos=2   ; t.vl:1:1
   0008  [8:6]   LOADUNIT  0
   0009  [8:6]   RETURN    0
 constants: (none)
-  function f arity=1 accs=2 regs=10 consts=0 protos=0 -> list[int]   ; t.vl:2:4
-    0000  [2:6]   CHECKTYPE 0 0      ; parameter xs of f: list[int]
+  function f arity=1 accs=2 regs=10 consts=0 protos=0 -> list<int>   ; t.vl:2:4
+    0000  [2:6]   CHECKTYPE 0 0      ; parameter xs of f: list<int>
     0001  [1:6]   JMPIFSET  1 1      ; to 3 if passed
     0002  [1:10]  LOADI     1 0
     0003  [1:13]  JMPIFSET  2 1      ; to 5 if passed
     0004  [1:30]  NEWLIST   2 3 0
-    0005  [1:13]  CHECKTYPE 2 1      ; accumulator out of f: list[int]
+    0005  [1:13]  CHECKTYPE 2 1      ; accumulator out of f: list<int>
     0006  [3:8]   MOVE      3 1
     0007  [3:13]  GETGLOBAL 4 18     ; len
     0008  [3:17]  MOVE      5 0
@@ -40,7 +40,7 @@ constants: (none)
     0022  [4:45]  MOVE      9 1
     0023  [4:42]  INDEX     8 8 9
     0024  [4:30]  CALL      6 2
-    0025  [4:30]  CHECKTYPE 6 1      ; accumulator out of f: list[int]
+    0025  [4:30]  CHECKTYPE 6 1      ; accumulator out of f: list<int>
     0026  [4:11]  LOOP      4 3
     0027  [4:11]  JMP       -22      ; to 6
     0028  [3:5]   RETURN    3

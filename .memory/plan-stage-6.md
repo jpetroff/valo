@@ -108,12 +108,12 @@ import prompt
 match prompt::select('Host?', hosts, show=h => h.name, height=8)?:
     none ~> print('nothing chosen')
     h ~> print(h.name)
-let picked = prompt::multiselect('Disks?', disks, marked=[0, 2])?     # list[disk] | none
+let picked = prompt::multiselect('Disks?', disks, marked=[0, 2])?     # list<disk> | none
 ```
-- `select[T](question, items: list[T], show=x => str(x), height=10, start=0) -> T | none ! err`; `multiselect` the same with `marked: list[int]`, result `list[T] | none ! err`.
+- `select<T>(question, items: list<T>, show=x => str(x), height=10, start=0) -> T | none ! err`; `multiselect` the same with `marked: list<int>`, result `list<T> | none ! err`.
 - Keys: `↑ ↓` (also `k j`), `home end`, `pgup pgdn` move (no wrap-around); `enter` confirms. Multiselect: `space` toggles, `a` all/none. `esc` → `ok(none)`, `ctrl-c` → `err('interrupted')` (**U**). No items: `ok(none)` at once.
 - Scrolling: at most `min(height, rows - 3)` items, the cursor stays inside (`top = clamp(top, cursor - height + 1, cursor)`, tested); `↑ n more` / `↓ n more` at the edges. The size is read again at each key.
-- Pure core, also the base for live output later: `step(state, key) -> state` and `view(state, term) -> list[str]`; only `run` does io: `tty::raw` + a `@tail` loop.
+- Pure core, also the base for live output later: `step(state, key) -> state` and `view(state, term) -> list<str>`; only `run` does io: `tty::raw` + a `@tail` loop.
 - Drawing: `ESC[?25l`; then per frame `ESC[{n-1}A \r`, each line `ESC[2K` + text cut to `width - 1`, rest `ESC[J`. At the end the frame is replaced by one line `Host? nas`, then `ESC[?25h`. No alternate screen. One `print` per frame.
 - Not interactive (`tty::input()` and `tty::output()` not both true): numbered list, `io::read_line`: `2` or `1,3`. Wrong input asks again; empty line = `ok(none)` / the marked ones; end of input = `err('input ended')`. Known limit: no prompts in `$(…)`, as Valo cannot print to stderr.
 - Goldens: `step`/`view` fed with key lists, fallback via `.stdin`. Pty tests: ↓ ↓ enter, space, scroll past the cap, resize, esc, ctrl-c, long labels, terminal restored.

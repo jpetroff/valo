@@ -58,9 +58,36 @@ install-dap: ## cargo install only valo-dap
 uninstall: ## Remove the installed binaries from ~/.cargo/bin
 	-$(CARGO) uninstall valo-compiler valo-vm valo-lsp valo-dap
 
+##@ Which valo is on PATH (edits a marked block at the end of ~/.bashrc)
+
+# The block prepends target/release or target/debug to PATH, so it wins over
+# ~/.cargo/bin for valo, valo-vm, valo-lsp and valo-dap. Override: VALO_PROFILE=...
+VALO_PROFILE ?= $(HOME)/.bashrc
+
+# $(1): directory to put first on PATH; empty removes the block only.
+define valo_path
+	@touch "$(VALO_PROFILE)"
+	@sed -i '/^# >>> valo-path >>>$$/,/^# <<< valo-path <<<$$/d' "$(VALO_PROFILE)"
+	@$(if $(1),printf '%s\n' '# >>> valo-path >>>' '# Set by `make $@` in $(CURDIR). `make default-path` removes it.' 'export PATH="$(1):$$PATH"' '# <<< valo-path <<<' >> "$(VALO_PROFILE)",true)
+	@$(if $(1),test -x "$(1)/valo" || echo "Note: $(1)/valo does not exist yet: build it first.")
+endef
+
+.PHONY: release-path debug-path default-path
+release-path: ## Put target/release/ first on PATH (in new shells)
+	$(call valo_path,$(CURDIR)/target/release)
+	@echo "valo -> $(CURDIR)/target/release. Run 'source $(VALO_PROFILE)' or open a new terminal."
+
+debug-path: ## Put target/debug/ first on PATH (in new shells)
+	$(call valo_path,$(CURDIR)/target/debug)
+	@echo "valo -> $(CURDIR)/target/debug. Run 'source $(VALO_PROFILE)' or open a new terminal."
+
+default-path: ## Remove the PATH override: back to the installed ~/.cargo/bin binaries
+	$(call valo_path,)
+	@echo "PATH override removed from $(VALO_PROFILE). Open a new terminal (this shell keeps its PATH)."
+
 ##@ Test and quality
 
-.PHONY: test test-compiler test-vm test-tooling test-golden bless snap-update fmt fmt-check clippy lint ci doc
+.PHONY: test test-compiler test-vm test-tooling test-golden test-prettier bless snap-update fmt fmt-check clippy lint ci doc
 test: ## Run all tests
 	$(CARGO) test --workspace
 
@@ -75,6 +102,10 @@ test-tooling: ## Tests of valo-lsp and valo-dap
 
 test-golden: ## Golden tests (optionally FILTER=name)
 	VALO_GOLDEN=$(FILTER) $(CARGO) test -p valo-compiler --test golden
+
+test-prettier: ## Tests of tooling/prettier-plugin-valo (needs Node.js; runs target/debug/valo)
+	$(CARGO) build -q --bin valo
+	cd tooling/prettier-plugin-valo && $(NPM) install --no-fund --no-audit && $(NPM) test
 
 bless: ## Regenerate golden .stderr/exit files, then review `git diff`
 	VALO_BLESS=1 VALO_GOLDEN=$(FILTER) $(CARGO) test -p valo-compiler --test golden

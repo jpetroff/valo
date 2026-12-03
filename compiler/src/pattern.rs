@@ -200,7 +200,7 @@ mod tests {
             ("n: int", "3"),
             ("n: int | str", "'s'"),
             ("n: int | str | none", "m: none | int"),
-            ("n: list[any]", "m: list[int]"),
+            ("n: list<any>", "m: list<int>"),
             ("none", "_: none"),
             ("_: none", "none"),
             ("()", "_: ()"),
@@ -212,8 +212,8 @@ mod tests {
             ("r: any ! err", "q: int ! err"),
             ("f: int -> any", "g: int -> str"),
             ("f: int -> int", "g: any -> int"),
-            ("d: dict[any, any]", "e: dict[str, int]"),
-            ("p: (int | str, any)", "q: tuple[str, int]"),
+            ("d: dict<any, any>", "e: dict<str, int>"),
+            ("p: (int | str, any)", "q: tuple<str, int>"),
             ("_", "1 if x"),
         ] {
             assert!(covered(p, q), "{p} covers {q}");
@@ -225,7 +225,7 @@ mod tests {
             ("n if x", "1"),
             ("n: int", "n"),
             ("n: int", "1.5"),
-            ("n: list[int]", "m: list[any]"),
+            ("n: list<int>", "m: list<any>"),
             ("ok(1)", "ok(n)"),
             ("ok(n)", "err(n)"),
             ("r: int ! err", "ok(n)"),
@@ -235,7 +235,7 @@ mod tests {
             ("f: any -> int", "g: int -> int"),
             ("f: int -> int", "g: int -> any"),
             ("true", "_: bool"),
-            ("d: dict[str, any]", "e: dict[any, any]"),
+            ("d: dict<str, any>", "e: dict<any, any>"),
             ("p: (any, any)", "q: (any,)"),
         ] {
             assert!(!covered(p, q), "{p} does not cover {q}");

@@ -1,7 +1,7 @@
 {
   "name": "valo",
   "displayName": "Valo",
-  "description": "Valo language support: syntax highlighting, indentation, errors as you type (valo-lsp), and a debugger (valo-dap).",
+  "description": "Valo language support: syntax highlighting, indentation, errors as you type and Format Document (valo-lsp), and a debugger (valo-dap).",
   "version": "0.1.0",
   "publisher": "valo-lang",
   "license": "GPL-3.0-or-later",
@@ -45,6 +45,14 @@
         "path": "./syntaxes/valo.tmLanguage.json"
       }
     ],
+    "configurationDefaults": {
+      "[valo]": {
+        "editor.defaultFormatter": "valo-lang.valo",
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": true
+      }
+    },
     "configuration": {
       "title": "Valo",
       "properties": {

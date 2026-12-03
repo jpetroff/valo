@@ -65,16 +65,16 @@ error[E0421]: `indent` has a default and must be passed by name
    │ 
    │ Help: write `indent=…`: parameters with a default are keyword-only
 ───╯
-error[E0404]: parameter value of json: expected dict[str, json::value], got list[int]
+error[E0404]: parameter value of json: expected dict<str, json::value>, got list<int>
     ╭─[ errors.vl:10:6 ]
     │
  10 │ json([1])
     │      ─┬─  
-    │       ╰─── this is list[int]
+    │       ╰─── this is list<int>
     │
     ├─[ <std>/json.vl:14:17 ]
     │
- 14 │ pub def json as dict[str, value]
+ 14 │ pub def json as dict<str, value>
     │                 ────────┬───────  
     │                         ╰───────── annotation
 ────╯
@@ -87,7 +87,7 @@ error[E0205]: `json::json` takes 1 argument but 2 were given
     │
     ├─[ <std>/json.vl:14:9 ]
     │
- 14 │ pub def json as dict[str, value]
+ 14 │ pub def json as dict<str, value>
     │         ──┬─  
     │           ╰─── defined here
 ────╯

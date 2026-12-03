@@ -46,7 +46,31 @@ the indentation `w`:
 - `w < top`: pop and emit one `DEDENT` per popped level until `top == w`; if
   no level equals `w`, the dedent is inconsistent → error `E0003`.
 
+valo adds one exception to the last rule: a line starting with `elif` or
+`else` whose `w` lies between two open levels pushes `w` and emits `INDENT`
+after its `DEDENT`s. That is an `if` chain indented for readability
+(`Lexer::at_else_keyword`); the parser accepts the `INDENT` only right after
+an arm of an `if`.
+
 At end of file, emit a `DEDENT` for every level still open.
+
+**Tabs or spaces.** The width `w` counts characters: a space is one column,
+and so is a tab. That only works if one file never mixes them — otherwise
+`\t` (one column here, four or eight in an editor) and `    ` would compare
+in ways no reader could see. So the first indented line fixes the file's
+*indentation character*, and the indentation of every line that starts a
+logical line must use only that character (`Lexer::indent_chars`, error `E0006`).
+Python 3 has the same rule in spirit: it rejects indentation whose meaning
+depends on the tab size (`TabError`). Only block indentation is checked:
+the leading whitespace of lines inside brackets, of `|>` lines, and of
+blank and comment lines plays no part in the layout, so the formatter may
+write tabs for the levels and spaces after them to line things up:
+
+```text
+fn f(x: int) -> int          → stands for a tab
+→g(x,                        block indentation: one tab
+→   1)                       in brackets: a tab, then 3 spaces to align
+```
 
 ## 3.2 valo's tokens
 
@@ -104,6 +128,7 @@ struct Lexer<'a> {
     tokens: Vec<Token>,             // output
     diags: Vec<Diagnostic>,         // errors; scanning continues after an error
     indents: Vec<u32>,              // the indentation stack, starts as [0]
+    indent_style: Option<(char, Span)>, // ' ' or '\t', fixed by the first indented line
     depth: u32,                     // open (, [, { — layout is off while > 0
     at_line_start: bool,            // must measure indentation before the next token
     line_has_tokens: bool,          // did this physical line produce a token?
@@ -247,7 +272,7 @@ newlines and indentation are ignored completely:
 | E0003 | unindent does not match any outer level | `line_start` |
 | E0004 | unterminated string | `unterminated` |
 | E0005 | invalid escape sequence | `escape`, `bad_escape` |
-| E0006 | tab character in indentation | `line_start` |
+| E0006 | tab in a file indented with spaces, or the reverse | `indent_chars` |
 | E0007 | unterminated interpolation (`{` without `}` on the line) | `unclosed_interps` |
 | E0008 | empty interpolation `{}` | `string_body` |
 | E0009 | … not supported yet | `quoted` |
@@ -276,7 +301,7 @@ tests in `lexer.rs` store two such dumps:
 | new keyword | `Keyword` + `lookup` + `as_str` in `token.rs` (nothing in the lexer) |
 | new escape sequence | `Lexer::escape` (and `value::quote` in the VM, which writes strings back) |
 | triple-quoted strings (S12, later) | `Lexer::string` (detect `'''`), `string_body` (allow newlines) |
-| allow tabs | `Lexer::line_start` |
+| change the tabs-or-spaces rule | `Lexer::indent_chars` (the check), `indent_width` (a tab's width; the formatter measures with it too) |
 
 ## 3.8 Exercises
 

@@ -1,7 +1,7 @@
 # An alias is another name for a type.
 def maybe as int | none
 def pair as (int, str)
-def ids as list[maybe]
+def ids as list<maybe>
 def handler as int -> int
 fn f(x: maybe, p: pair) -> ids = [x, p[0], none]
 print(f(1, (2, 'b')))

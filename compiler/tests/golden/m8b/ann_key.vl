@@ -1,1 +1,1 @@
-let rows: list[dict[str, int]] = [{'a': 1}, {'a': 1, 2: 2}]
+let rows: list<dict<str, int>> = [{'a': 1}, {'a': 1, 2: 2}]

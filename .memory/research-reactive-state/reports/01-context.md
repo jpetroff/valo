@@ -83,8 +83,8 @@ Who writes `@needs`?
 @needs(look: look)
 fn row(l: str) -> str = '{look.mark}{l}'
 
-fn body(lines: list[str]) -> list[str] = map(lines, row)          # body needs look (inferred); the value is an ordinary str -> str
-fn body2(lines: list[str]) -> list[str] = map(lines, l => row(l)) # the same: a lambda's needs belong to the fn around it
+fn body(lines: list<str>) -> list<str> = map(lines, row)          # body needs look (inferred); the value is an ordinary str -> str
+fn body2(lines: list<str>) -> list<str> = map(lines, l => row(l)) # the same: a lambda's needs belong to the fn around it
 let f = row                                                       # top level, nothing open: compile error (below)
 let g = row(_, look=look(mark='* '))                              # a partial, filled: fine anywhere
 ```
@@ -176,15 +176,15 @@ fn body(width: int) -> () = wrap(state.lines, skin.mark, width) |> each(row)
 fn row(l: str) -> () = screen->put(l)
 
 @cached
-fn wrap(lines: list[str], mark: str, width: int) -> list[str] = …
+fn wrap(lines: list<str>, mark: str, width: int) -> list<str> = …
 ```
 Reading `wrap` alone tells when it runs again. Boundary = the line where context becomes arguments, and it is in `body`.
 
 **(2) Context fields become hidden inputs**
 ```
 @cached
-@needs(state: (lines: list[str]), skin: (mark: str))       # 2b: by declared partial interface; key = width, state.lines, skin.mark
-fn wrap(width: int) -> list[str] = …
+@needs(state: (lines: list<str>), skin: (mark: str))       # 2b: by declared partial interface; key = width, state.lines, skin.mark
+fn wrap(width: int) -> list<str> = …
 ```
 2a reads are recorded while it runs (MobX, Solid; Salsa records reads of db fields and inputs, search summary only); 2b from the declaration; 2c the whole object.
 
@@ -222,20 +222,20 @@ Cached io (`@cached fn fetch(url: str) -> str ! err`): no difference, its io nat
 
 A, explicit (runs today, `passes/p1/A.vl`):
 ```
-fn app(state: board, look: look, width: int) -> list[str] =
+fn app(state: board, look: look, width: int) -> list<str> =
     [header(state, width)] + body(state, look, width) + [footer(state, width)]
 fn header(state: board, width: int) -> str = fit('{state.path} on port {state.port}', width)
-fn body(state: board, look: look, width: int) -> list[str] = map(state.lines, l => row(l, look, width))
+fn body(state: board, look: look, width: int) -> list<str> = map(state.lines, l => row(l, look, width))
 fn row(l: str, look: look, width: int) -> str = fit('{look.mark}{l}', width)
 fn footer(state: board, width: int) -> str = fit(state.status, width)
 ```
 B, ambient, declared where used:
 ```
-fn app(width: int) -> list[str] = [header(width)] + body(width) + [footer(width)]
+fn app(width: int) -> list<str> = [header(width)] + body(width) + [footer(width)]
 @needs(state: board)
 fn header(width: int) -> str = fit('{state.path} on port {state.port}', width)
 @needs(state: board)
-fn body(width: int) -> list[str] = map(state.lines, l => row(l, width))
+fn body(width: int) -> list<str> = map(state.lines, l => row(l, width))
 @needs(look: look)
 fn row(l: str, width: int) -> str = fit('{look.mark}{l}', width)
 @needs(state: board)
@@ -345,7 +345,7 @@ The user's two alternatives are not rivals. Ambient context fits what is never c
 fn header(width: int) -> str = fit('{state.path} on port {state.port}', width)
 @needs(look: look)
 fn row(l: str, width: int) -> str = fit('{look.mark}{l}', width)
-fn app(width: int) -> list[str] = [header(width)] + body(width)      # pass-through inferred
+fn app(width: int) -> list<str> = [header(width)] + body(width)      # pass-through inferred
 @needs(state: live board)
 fn choose(i: int) -> board = state->pick(i)                          # may send
 header(80, state=a)                        # fill by keyword: tests, two boards, across libraries

@@ -94,7 +94,7 @@ when the compiler catches up.
 
 (Alternatives: Tree-sitter grammars, used by Neovim, Helix and Zed, are real
 incremental parsers; VS Code does not use them for highlighting. Semantic
-tokens, §12.6, are VS Code's way to add compiler-accurate colours on top.)
+tokens, §12.7, are VS Code's way to add compiler-accurate colours on top.)
 
 ## 12.2 The Language Server Protocol
 
@@ -240,7 +240,128 @@ best way to watch §12.2 happen — set that channel's log level to *Trace*
 `"verbose"`. The log level turns the trace on; the setting adds the message
 contents to it.
 
-## 12.6 What comes next
+## 12.6 Formatting
+
+A **formatter** rewrites a file into a canonical layout without changing what
+it means. Users reach it from the command line (scripts, CI), from the
+editor's *Format Document* and *format on save*, and — in projects with many
+languages — through **Prettier**, a formatter host with plugins. valo has one
+formatter in Rust, [`compiler/src/format.rs`](../compiler/src/format.rs), and
+three thin routes to it:
+
+| Route | Command | How it reaches `format::format` |
+|-------|---------|---------------------------------|
+| CLI | `valo fmt FILE\|DIR…`, `--check`, `--stdin` | directly (`main.rs`, chapter 9) |
+| any LSP editor | *Format Document* | `valo-lsp` answers `textDocument/formatting` |
+| Prettier | `prettier --write`, the Prettier VS Code extension | [`tooling/prettier-plugin-valo`](../tooling/prettier-plugin-valo/README.md) runs `valo fmt --stdin` |
+
+### Re-indenting instead of pretty-printing
+
+The textbook formatter parses to a tree and prints the tree (Prettier itself,
+`rustfmt`, `gofmt`). The tree has no comments, no blank lines and no line
+breaks of the author, so the printer must put them back, and must decide
+where to break long lines — most of the work and most of the bugs.
+
+valo's layout is in its tokens already: the lexer turns indentation into
+`INDENT`/`DEDENT` (chapter 3). So `valo fmt` works on **physical lines**: each
+line gets a new indentation from the block level it is at, and keeps its
+text. Comments and strings are never touched because the text of a line is
+copied. A line inside brackets or starting with `|>` keeps its offset from its
+logical line, split into *levels* (converted to the new unit) and *alignment*
+(kept in spaces) — in a space-indented file an offset that is a whole number
+of the old unit is levels; in a tab-indented file the extra leading tabs are
+levels and the spaces after them alignment. A comment line goes to the open level that matches its column. After
+formatting, `format` lexes its own result and compares the token kinds,
+layout tokens included, with the input's: equal tokens parse to the same tree,
+so a formatter bug is caught before it can change a program
+(`FormatError::Internal`). A text with errors is refused
+(`FormatError::Syntax`): its tokens cannot be trusted.
+
+What it normalises: block indentation (2 spaces per level by default), runs of blank
+lines (to one; none at the start or end), trailing spaces, `\r\n`, the final
+newline. What it keeps: everything inside a line, and where lines break —
+long lines are not wrapped. A tree printer can come later; this one is small
+(a few hundred lines) and cannot lose a comment.
+
+**Indented `elif` chains.** A chain may stand at the `if` line's level or one
+level deeper (syntax.md §7). The tree does not record which; the tokens do:
+the lexer reads an `elif`/`else` between two open levels as `DEDENT… INDENT`.
+The formatter recognises the first arm of such a chain (an `INDENT` whose
+`DEDENT` is followed by `INDENT elif`) and puts the chain one unit deeper than
+the `if` line and every arm body two units deeper, so the result lexes the
+same way:
+
+```text
+let top = if a: 1          fn size(n: int) -> str =
+  elif b: 2                  if n > 100:
+  else: 3                        'big'
+                               elif n < 0: 'negative'
+                               else:
+                                 'fine'
+```
+
+### Options
+
+`FormatOptions { indent: IndentUnit }`, with `IndentUnit::Spaces(n)` or
+`IndentUnit::Tab`. Supported (`IndentUnit::is_supported`): two spaces (the
+default), four spaces, and tabs — one tab per level, then spaces to align
+lines inside brackets. The input may be indented any way the lexer accepts
+(spaces of any width, or tabs; never both in one file, E0006, chapter 3), so
+formatting converts between the three. Each route picks the unit its own way:
+
+| route | where the unit comes from | an unsupported setting |
+|-------|---------------------------|------------------------|
+| `valo fmt` | `--indent 2\|4\|tab` (default `2`) | usage error, exit 64 |
+| language server | the request's `FormattingOptions { tabSize, insertSpaces }`, mapped by `server::format_options` (`insertSpaces: false` → tabs) | falls back to two spaces, so Format Document always works |
+| Prettier | `tabWidth` / `useTabs`, mapped by `fmtArgs` in the plugin | refused with a message naming the allowed values |
+
+VS Code's own default tab size is 4, so the valo extension sets
+`editor.tabSize: 2` and `editor.insertSpaces: true` for `[valo]`
+(`contributes.configurationDefaults` in `package.json`). It leaves
+`editor.detectIndentation` on: VS Code then reads each file's indentation
+when it opens it, and Format Document keeps a file in tabs or in 4 spaces as
+it is, while new files get two spaces. Converting is explicit: change the
+indentation in the status bar, then format (or `valo fmt --indent …`).
+
+### The Prettier plugin
+
+A Prettier 3 plugin exports `languages` (file extensions → parser name),
+`parsers` (`parse(text, options)` → an AST, plus its `astFormat` and
+`locStart`/`locEnd`), and `printers` (keyed by `astFormat`, `print` turns AST
+nodes into Prettier's document format). There were three ways to give it a
+valo formatter:
+
+| Option | For | Against |
+|--------|-----|---------|
+| reimplement the formatter in JavaScript | no `valo` binary needed | two formatters that drift apart; the lexer's layout rules written twice |
+| compile `format.rs` to WebAssembly | one source, no process | a WASM build and a JS wrapper to ship and keep in step with the compiler crate |
+| **run `valo fmt --stdin`** | one source, no build step; `valo` is installed anyway to run programs | one process start per file (milliseconds), `valo` must be on `PATH` |
+
+The plugin takes the third: its `parse` (asynchronous, which Prettier 3
+allows) runs `valo fmt --stdin` and returns a single node holding the
+formatted text, and its printer prints that text. A valo error becomes an
+error with `loc`, so Prettier shows its code frame.
+
+The Prettier VS Code extension (`esbenp.prettier-vscode`) loads the
+project's own `prettier` and the `plugins` of its configuration; the plugin
+declares the VS Code language id `valo`, and `prettier.documentSelectors:
+["**/*.vl"]` registers it for `.vl` files in any case.
+
+### Using it
+
+```bash
+valo fmt main.vl lib/          # rewrite in place
+valo fmt --check .             # CI: list unformatted files, exit 1
+valo fmt --stdin < main.vl     # print the formatted text
+```
+
+In VS Code with the valo extension: **Format Document** (Shift+Alt+F); format
+on save with `"[valo]": { "editor.formatOnSave": true }`. With Prettier
+instead: `npm install -D prettier ./tooling/prettier-plugin-valo`,
+`.prettierrc` = `{ "plugins": ["prettier-plugin-valo"] }`, and in the
+settings `"[valo]": { "editor.defaultFormatter": "esbenp.prettier-vscode" }`.
+
+## 12.7 What comes next
 
 The roadmap in [`tooling/lsp/README.md`](../tooling/lsp/README.md) adds one
 capability at a time, each built on a part of the compiler that already
@@ -263,7 +384,7 @@ exists:
   (`tooling/dap`) would drive the VM and needs the bytecode's span
   information (chapter 5), which already maps every instruction to source.
 
-## 12.7 Where to change things
+## 12.8 Where to change things
 
 | Task | Where |
 |------|-------|
@@ -273,9 +394,12 @@ exists:
 | answer a new request | `server.rs` → `Server::handle_request` |
 | change how errors look in the editor | `tooling/lsp/src/convert.rs` |
 | how the server binary is found | `tooling/vscode/extension.js` → `serverCommand` |
+| what the formatter changes | `compiler/src/format.rs` (module docs list the rules) |
+| editor tab settings → formatter options | `tooling/lsp/src/server.rs` → `format_options` |
+| Prettier options → `valo fmt` flags | `tooling/prettier-plugin-valo/index.mjs` → `fmtArgs` |
 | build, install, package | [`tooling/README.md`](../tooling/README.md) |
 
-## 12.8 Exercises
+## 12.9 Exercises
 
 1. Turn on the verbose trace (§12.5), open a file, type one character
    and find the `didChange` and `publishDiagnostics` messages in the output.

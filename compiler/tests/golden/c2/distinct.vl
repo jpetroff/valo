@@ -1,5 +1,5 @@
-def ids as list[int]
+def ids as list<int>
     fn top() -> int = self[0]
-fn f(x: list[int]) -> int = x[0]
+fn f(x: list<int>) -> int = x[0]
 fn any_of(x: any) -> any = x
 print(f(any_of(ids([1]))))

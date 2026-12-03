@@ -1,4 +1,4 @@
 import json as std
-pub def json as dict[str, std::value]
+pub def json as dict<str, std::value>
     fn str() -> str = 'mine'
 pub fn new(s: str) -> json ! err = ok(json({'n': std::parse(s)?}))

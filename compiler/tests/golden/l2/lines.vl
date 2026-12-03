@@ -28,5 +28,5 @@ table([
     '\u{1b}[1;ma', '\u{1b}[10;73ma', '\u{1b}[31;5;7;8;9;21;53;58;5;1;101ma', '\u{1b}[31', '\u{1b}[31K',
 ])
 
-fn table(xs: list[str]) -> () =
+fn table(xs: list<str>) -> () =
     each(xs, s => print([v(s), v(term::open_codes(s)), v(term::close_codes(s))]))

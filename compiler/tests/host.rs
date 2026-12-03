@@ -30,14 +30,14 @@ fn output(program: &str, host: &mut TestHost) -> String {
 const KEYS: &str = "\
 import tty
 @tail
-fn keys(seen: list[str]) -> list[str] ! err
+fn keys(seen: list<str>) -> list<str> ! err
     let key = tty::read_key()?
     match key:
         'enter' ~> ok(seen)
         'ctrl-c' ~> err('interrupted')
         'x' ~> ok([str(1 // 0)])
         _ ~> keys(seen->append(key))
-fn all() -> list[str] ! err = keys([])
+fn all() -> list<str> ! err = keys([])
 print(tty::raw(all))
 ";
 

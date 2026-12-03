@@ -17,7 +17,7 @@
 //! Import { path: ImportPath, what }      `import ./a/b as c`, `from a import x as y` (I3)
 //! Item::Expr(Expr)                       an expression line
 //!     ::Let(Binding)                     `let name (: type)? = init`
-//!     ::Fn(FnDef)                        `fn name[T](p: type, …) -> type` + `= expr` or indented body
+//!     ::Fn(FnDef)                        `fn name<T>(p: type, …) -> type` + `= expr` or indented body
 //! Binding { id, name, name_span, ann: Option<TypeExpr>, init: Expr, public }
 //!     ::Def(TypeDef)                     `def name as type`, or indented fields (C1)
 //! TypeDef { id, name, body: DefBody::{Alias(TypeExpr), Record(Vec<Param>), Class(Param)},
@@ -135,12 +135,12 @@ pub struct TypeDef {
 /// What a `def` defines.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DefBody {
-    /// `def ids as list[int]`: another name for a type.
+    /// `def ids as list<int>`: another name for a type.
     Alias(TypeExpr),
     /// Indented fields `name: type (= default)?`: a record. A field's `ann` is
     /// `None` only after E0410 was reported.
     Record(Vec<Param>),
-    /// `def json as dict[str, any]` with methods below it (S30, C2): a type of
+    /// `def json as dict<str, any>` with methods below it (S30, C2): a type of
     /// its own that wraps a value. The parameter of its constructor.
     Class(Param),
 }
@@ -246,7 +246,7 @@ impl fmt::Display for Import {
     }
 }
 
-/// `fn name[T, …](params) -> ret` followed by `= expr` or an indented block
+/// `fn name<T, …>(params) -> ret` followed by `= expr` or an indented block
 /// on the next lines (no `:`, syntax.md S2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct FnDef {
@@ -421,7 +421,7 @@ pub enum TypeKind {
     Name(String),
     /// `json::value`: a type of a module (S26).
     Path(Path),
-    /// `list[int]`, `dict[str, int]`.
+    /// `list<int>`, `dict<str, int>`.
     Generic(String, Vec<TypeExpr>),
     /// `()`.
     Unit,

@@ -1,0 +1,35 @@
+{
+  "name": "prettier-plugin-valo",
+  "version": "0.1.0",
+  "description": "Prettier plugin for the valo language: formats .vl files with `valo fmt`.",
+  "license": "GPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jpetroff/valo.git",
+    "directory": "tooling/prettier-plugin-valo"
+  },
+  "keywords": [
+    "prettier",
+    "prettier-plugin",
+    "valo"
+  ],
+  "type": "module",
+  "main": "./index.mjs",
+  "exports": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "peerDependencies": {
+    "prettier": "^3.0.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.6.0"
+  }
+}

@@ -1,32 +1,32 @@
 # What was inserted between two versions of a list: common start and common end removed.
 def change as
     at: int
-    removed: list[str]
-    added: list[str]
+    removed: list<str>
+    added: list<str>
 
 @tail
 @acc(n = 0)
-fn same_start[T](a: list[T], b: list[T]) -> int
+fn same_start<T>(a: list<T>, b: list<T>) -> int
     if n < len(a) and n < len(b) and a[n] == b[n]: same_start(a, b, n=n + 1)
     else: n
 
 @tail
 @acc(n = 0)
-fn same_end[T](a: list[T], b: list[T], most: int) -> int
+fn same_end<T>(a: list<T>, b: list<T>, most: int) -> int
     if n < most and a[len(a) - 1 - n] == b[len(b) - 1 - n]: same_end(a, b, most, n=n + 1)
     else: n
 
 fn least(a: int, b: int) -> int = if a < b then a else b
-fn cut[T](xs: list[T], i: int, j: int) -> list[T] = [xs[k] for k in range(i, j)]
+fn cut<T>(xs: list<T>, i: int, j: int) -> list<T> = [xs[k] for k in range(i, j)]
 
-fn diff(old: list[str], new: list[str]) -> change
+fn diff(old: list<str>, new: list<str>) -> change
     let p = same_start(old, new)
     let e = same_end(old, new, least(len(old), len(new)) - p)
     change(at=p, removed=cut(old, p, len(old) - e), added=cut(new, p, len(new) - e))
 
 # xs without ONE occurrence of each of ys
 @acc(out = [])
-fn without(xs: list[str], ys: list[str]) -> list[str]
+fn without(xs: list<str>, ys: list<str>) -> list<str>
     if len(xs) == 0: out
     else:
         let x = xs[0]
@@ -34,12 +34,12 @@ fn without(xs: list[str], ys: list[str]) -> list[str]
         if x in ys: without(rest, drop_one(ys, x), out=out)
         else: without(rest, ys, out=out + [x])
 
-fn drop_one(ys: list[str], y: str) -> list[str]
+fn drop_one(ys: list<str>, y: str) -> list<str>
     let i = index(ys, y)
     cut(ys, 0, i) + cut(ys, i + 1, len(ys))
 @tail
 @acc(i = 0)
-fn index(ys: list[str], y: str) -> int
+fn index(ys: list<str>, y: str) -> int
     if i >= len(ys) or ys[i] == y: i
     else: index(ys, y, i=i + 1)
 
@@ -62,9 +62,9 @@ fn t6() -> ()
 
 # the per-connection state, with `fn` for `on`
 def peer as
-    own: list[str] = []
+    own: list<str> = []
     fn got(l: str) -> peer = peer(**self, own=self.own + [l])
-    fn passed(ls: list[str]) -> peer = peer(**self, own=without(self.own, ls))
+    fn passed(ls: list<str>) -> peer = peer(**self, own=without(self.own, ls))
 
 fn t7() -> ()
     let me = peer()->got('x')

@@ -55,8 +55,8 @@ fn area(s: Shape) -> float            # DROPPED: body-less header = family decla
 ```
 - `overload` keeps E0207 protection for accidental duplicates.
 - Rules: no return-type-only overloads (dynamic dispatch cannot see the expected type); dispatch on
-  OUTER tag only (`list[int]` vs `list[str]` not distinguishable — deep check stays in the candidate's
-  prologue); most specific wins (concrete > `list[T]` > union > type var/`any`), equal match = ambiguity
+  OUTER tag only (`list<int>` vs `list<str>` not distinguishable — deep check stays in the candidate's
+  prologue); most specific wins (concrete > `list<T>` > union > type var/`any`), equal match = ambiguity
   error (first-match-in-source-order is the simpler fallback); top-level fns only.
 Two backends, same syntax/semantics, swappable:
 - A: compiler-built dispatcher — rename candidates to hidden `add#0..n`, synthesize `fn add` = chain of

@@ -328,7 +328,7 @@ body, past the prologue.
                                    JMP  -15        ; to the body
 ```
 
-`xs: list[int]` is not checked again: a check of a list looks at every element, so a
+`xs: list<int>` is not checked again: a check of a list looks at every element, so a
 loop over its indices used to take quadratic time. It is not possible if an ordinary
 default is omitted, since the prologue computes it.
 
@@ -535,7 +535,7 @@ partial has the types of its callee (`partial_types`), which checks them itself.
 ## 6.12 Type annotations (M10)
 
 `Types::lower` (`types.rs`) turns an annotation (`TypeExpr`) into the VM's `chunk::Type`:
-`int` → `Type::Int`, `list[T]` → `List`, `(A, B)` → `Tuple`, `dict[K, V]` → `Dict`, `A | B | none` → one flattened
+`int` → `Type::Int`, `list<T>` → `List`, `(A, B)` → `Tuple`, `dict<K, V>` → `Dict`, `A | B | none` → one flattened
 `Union`, `T ! E` → `Result`, a type made by `def` → `Named` (an index into
 `Program::types`, C1), any other name → `Var` (a type variable, or
 `err`; both accept everything). Then:

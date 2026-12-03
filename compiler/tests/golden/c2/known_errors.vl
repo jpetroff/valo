@@ -3,7 +3,7 @@ def disk as
     used: int
     fn full(limit: int = 90) -> bool = self.used > limit
     fn pair(a: int, b: int) -> int = self.usd + a
-def names as list[str]
+def names as list<str>
     fn first() -> str = self[0]
 let d = disk(host='a', used=1)
 d->ful()

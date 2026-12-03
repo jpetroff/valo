@@ -14,7 +14,7 @@ print((t->len(), t->get(1), t->contains(1)))
 # The prelude keeps `len` and `get`.
 print((len(xs), get(d, 'k')))
 # An alias has the methods of what it stands for; a placeholder is an argument.
-def ids as list[int]
+def ids as list<int>
 let more: ids = [1]
 print(map([2, 3], more->append(_)))
 print(',' |> 'a,b'->split())

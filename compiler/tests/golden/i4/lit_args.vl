@@ -3,7 +3,7 @@ import ./m
 from ./m import half as h
 
 fn area(w: int, h: int, unit: str = 'm') -> str = '{w * h} {unit}'
-fn id[T](x: T) -> T = x
+fn id<T>(x: T) -> T = x
 fn opt(x: int | none, r: int ! err, f: int -> int) -> any = x
 fn scale(x: float) -> float = x
 let g = area

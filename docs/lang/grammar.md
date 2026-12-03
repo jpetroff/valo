@@ -207,17 +207,22 @@ a *pending* `NEWLINE`.
    `NEWLINE` pending; it is emitted only when the next significant line is
    known (rule 2).
 2. **Start of a physical line** (only when `d = 0`). Count the leading
-   spaces: that is the line's *width*. A tab in indentation is an error
-   (E0006) and counts as one column. Then:
+   spaces and tabs: that is the line's *width* (a tab counts as one
+   column). Then:
    - **blank, comment-only, or end of input:** ignore the line entirely;
    - **first token is `|>`:** a *continuation line* — discard the pending
      `NEWLINE` and do not compare widths; the line continues the previous
      logical line;
-   - **otherwise:** emit the pending `NEWLINE`, then compare the width `w`
+   - **otherwise:** check the indentation's characters: the first such
+     line with a non-zero width fixes the file's *indentation character*
+     (space or tab); an indentation containing the other character is an
+     error (E0006). Then emit the pending `NEWLINE` and compare the width `w`
      with the top `t` of the stack:
      - `w > t`: push `w`, emit `INDENT`;
      - `w < t`: pop and emit one `DEDENT` while `w <` top; if `w` is then not
-       equal to the top, it is an error (E0003);
+       equal to the top, it is an error (E0003) — unless the line's first
+       token is the keyword `elif` or `else`: then push `w` and emit
+       `INDENT` (an indented `if` chain, §4.5);
      - `w = t`: nothing.
 3. **End of input.** Emit the pending `NEWLINE` (or a `NEWLINE` if the last
    line had tokens but no final line break), one `DEDENT` per stack entry
@@ -302,7 +307,7 @@ acc          = IDENT [ ":" type ] "=" expr ;
 fn_def       = "fn" IDENT [ type_params ] "(" [ param_list ] ")"
                "->" type fn_body ;
 
-type_params  = "[" IDENT { "," IDENT } [ "," ] "]" ;
+type_params  = "<" IDENT { "," IDENT } [ "," ] ">" ;
 param_list   = param { "," param } [ "," ] ;
 param        = IDENT ":" type [ "=" expr ] ;
 
@@ -411,8 +416,10 @@ far to the right as possible, so it can only be the last operand.
 
 ```ebnf
 if_expr      = "if" expr "then" expr "else" expr        (* inline form *)
-             | "if" expr ":" body if_rest ;             (* block form  *)
+             | "if" expr ":" body if_chain ;            (* block form  *)
 
+if_chain     = if_rest
+             | [ NEWLINE ] INDENT if_rest [ NEWLINE ] DEDENT ;
 if_rest      = [ NEWLINE ] "elif" expr ":" body if_rest
              | [ NEWLINE ] "else" ":" body ;
 ```
@@ -420,8 +427,19 @@ if_rest      = [ NEWLINE ] "elif" expr ":" body if_rest
 - The optional `NEWLINE` in `if_rest` is present exactly when the preceding
   `body` was an inline `expr`: `elif`/`else` then start the next line.
   After a `block` body the `NEWLINE` was consumed inside the block.
-  Either way `elif`/`else` stand at the indentation of the line holding the
-  `if`.
+- The `elif`/`else` lines stand either at the indentation of the line
+  holding the `if` (first alternative of `if_chain`), or all one level
+  deeper (second alternative: a readability indent). In the second, the
+  `INDENT` comes before the first `elif`/`else` and the `DEDENT` after the
+  last `body`; after an inline `body` the `NEWLINE` before that `DEDENT`
+  belongs to the chain. When a `body` is a block, the deeper level lies
+  between the `if` line and the block (the lexer rule for `elif`/`else`
+  lines in §3). All the `elif`/`else` lines of one chain line up (E0101
+  otherwise), and another line at their indentation is E0101. An
+  `INDENT` before an `elif`/`else` belongs to the innermost `if` whose arm
+  just ended.
+- An expression that ends with a `DEDENT` (a block, or an indented chain)
+  ends its line: the next line never continues it as an operand.
 - The `else` branch is required in both forms (E0102).
 - The condition and the `then` branch are each a full `expr`; they end at
   `then`, `:`, or `else`, which are not operators.
@@ -488,7 +506,7 @@ type         = result_type [ "->" type ] ;              (* right-associative *)
 result_type  = union_type [ "!" union_type ] ;
 union_type   = type_atom { "|" type_atom } ;
 
-type_atom    = IDENT [ "[" type_list "]" ]              (* int, list[int] *)
+type_atom    = IDENT [ "<" type_list ">" ]              (* int, list<int> *)
              | path                                     (* json::value    *)
              | "none"
              | "(" ")"                                  (* unit *)
@@ -501,13 +519,27 @@ type_list    = type { "," type } [ "," ] ;
 In a function type `A -> R`, the left side lists the parameters: `()` means
 no parameters, a tuple `(A, B)` means two parameters `A` and `B`, and any
 other type is a single parameter. One parameter that is a tuple is written
-`tuple[A, B] -> R`.
+`tuple<A, B> -> R`.
 
 Type precedence, loosest first: `->` < `!` < `|`. So
 `int | none ! err -> str` is `((int | none) ! err) -> str`.
 
+Type arguments use `<` and `>`. Types are only parsed where a type is expected
+(after `:` in an annotation, after `->`, after `def … as`, and between `fn NAME`
+and its `(`), so these never mean "less than" or "greater than" there, and in
+expressions they always do. Two details follow from the lexer knowing nothing
+about types:
+
+- nested arguments close with two `>` tokens (`dict<str, list<int>>`): there is
+  no `>>` operator, so nothing has to be split;
+- a `>=` that ends a type, as in `let xs: list<int>= []`, is read as `>` then
+  `=` (the parser splits the token).
+
+The older spelling `list[int]`, `fn f[T]` is E0101 with a hint to write
+`list<int>`, `fn f<T>`.
+
 Valid type names (§7): `int`, `float`, `bool`, `str`, `none`, `any`, `err`,
-the generic names `list[T]`, `dict[K, V]`, `tuple[T, …]`, and the type
+the generic names `list<T>`, `dict<K, V>`, `tuple<T, …>`, and the type
 variables declared by the enclosing `fn`.
 
 ---
@@ -892,13 +924,13 @@ partial. Calls to known signatures are checked statically; others at runtime.
 |-------|------|
 | E0401 | A literal initialiser, default, or argument of a call with a known signature that cannot match its annotation (`let x: int = none`, `s->split(5)`). |
 | E0402 | Unknown type name (not built-in and not a declared type variable). |
-| E0403 | Wrong number of type arguments (`list[int, int]`). |
+| E0403 | Wrong number of type arguments (`list<int, int>`). |
 | E0701 | A type that is itself, or a union with itself (`def a as a \| int`), not inside a list, dict, tuple, result, function or record. |
 
 Every other value is checked against its annotation at run time (R0204):
 `let` values after their initialiser, parameters on function entry, results
-on return (also through tail calls). `list[T]`, `tuple[A, B]` (also its length)
-and `dict[K, V]` (keys and values) are checked element by element; a record by
+on return (also through tail calls). `list<T>`, `tuple<A, B>` (also its length)
+and `dict<K, V>` (keys and values) are checked element by element; a record by
 its type alone (its fields were checked when it was made); function types by the declared signature of the function (parameters contravariant, result covariant; what a lambda does not declare or inherit is `any`); type variables, `any` and the `err` of
 `T ! err` accept every value.
 
@@ -908,10 +940,10 @@ its type alone (its fields were checked when it was made); function types by the
 |-------|------|
 | E0001 | Unexpected character, also the `"` of a string in double quotes. |
 | E0002 | Integer literal out of range. |
-| E0003 | Dedent to a width that matches no enclosing block. |
+| E0003 | Dedent to a width that matches no enclosing block (except on an `elif`/`else` line, §3). |
 | E0004 | Unterminated string. |
 | E0005 | Invalid escape sequence. |
-| E0006 | Tab in indentation. |
+| E0006 | Tabs and spaces mixed in block indentation: a line indents with the character the file's first indented line does not use (§3, rule 2). |
 | E0007 | Unterminated interpolation. |
 | E0008 | Empty interpolation `{}`. |
 | E0009 | Reserved syntax that is not supported yet (§8). |
@@ -964,7 +996,7 @@ acc          = IDENT [ ":" type ] "=" expr ;
 
 fn_def       = "fn" IDENT [ type_params ] "(" [ param_list ] ")"
                "->" type fn_body ;
-type_params  = "[" IDENT { "," IDENT } [ "," ] "]" ;
+type_params  = "<" IDENT { "," IDENT } [ "," ] ">" ;
 param_list   = param { "," param } [ "," ] ;
 param        = IDENT ":" type [ "=" expr ] ;
 fn_body      = "=" expr
@@ -1010,7 +1042,8 @@ string_tokens= STR_START { STR_TEXT | INTERP_START expr [ FORMAT ] INTERP_END } 
 open_form    = lambda | if_expr | match_expr | assert_expr ;
 
 if_expr      = "if" expr "then" expr "else" expr
-             | "if" expr ":" body if_rest ;
+             | "if" expr ":" body if_chain ;
+if_chain     = if_rest | [ NEWLINE ] INDENT if_rest [ NEWLINE ] DEDENT ;
 if_rest      = [ NEWLINE ] "elif" expr ":" body if_rest
              | [ NEWLINE ] "else" ":" body ;
 match_expr   = "match" expr ":" NEWLINE INDENT arm { arm } DEDENT ;
@@ -1035,7 +1068,7 @@ assert_expr  = "assert" expr ;
 type         = result_type [ "->" type ] ;
 result_type  = union_type [ "!" union_type ] ;
 union_type   = type_atom { "|" type_atom } ;
-type_atom    = IDENT [ "[" type_list "]" ] | path | "none"
+type_atom    = IDENT [ "<" type_list ">" ] | path | "none"
              | "(" ")" | "(" type ")" | "(" type "," [ type_list ] ")" ;
 type_list    = type { "," type } [ "," ] ;
 ```

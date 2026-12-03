@@ -33,7 +33,7 @@ fn retype(n: int) -> any
         _ ~> retype(n - 1, x=n)
 print([retype(0), retype(1), retype(5)])
 @acc(seen = [])
-fn restart(n: int) -> list[int]
+fn restart(n: int) -> list<int>
     let again = restart
     if n > 2: again(2) + restart(1, seen=[0])
     elif n == 0: seen
@@ -42,7 +42,7 @@ print(restart(3))
 
 # Lambdas keep the value at their time; `let` may shadow.
 @acc(fs = [], i = n)
-fn escape(n: int) -> list[any]
+fn escape(n: int) -> list<any>
     if i == 0: [f() for f in fs]
     else: escape(n, fs=fs->append(() => i), i=i - 1)
 print(escape(3))
@@ -55,7 +55,7 @@ fn shadow(n: int) -> int
 print(shadow(3))
 
 # From a local fn and a lambda, and a local fn with its own.
-fn outer(n: int) -> list[int]
+fn outer(n: int) -> list<int>
     @acc(sum = n)
     fn add(k: int) -> int
         if k == 0: sum

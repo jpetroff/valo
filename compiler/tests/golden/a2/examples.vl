@@ -11,12 +11,12 @@ fn larger(a: int | none, b: int) -> int
         x: int ~> if x > b then x else b
 
 @acc(i = 0, total = 0, top: int | none = none)
-fn stats(xs: list[int]) -> (int, int | none)
+fn stats(xs: list<int>) -> (int, int | none)
     if i == len(xs): (total, top)
     else: stats(xs, i=i + 1, total=total + xs[i], top=larger(top, xs[i]))
 
 @acc(out = [])
-fn read_all() -> list[str]
+fn read_all() -> list<str>
     match io::read_line():
         none ~> out
         s ~> read_all(out=out->append(s))
@@ -38,17 +38,17 @@ def tree as
 # State passed down a tree through a lambda.
 def node as
     name: str
-    kids: list[node] = []
+    kids: list<node> = []
 @acc(depth = 0)
-fn walk(n: node) -> list[str]
+fn walk(n: node) -> list<str>
     let below = map(n.kids, k => walk(k, depth=depth + 1))
     ['{depth}{n.name}'] + [s for part in below for s in part]
 # A partial names everything, too.
 @acc(depth = 0)
-fn heights(n: node) -> list[any] = [depth, map(n.kids, heights(_, depth=depth + 1))]
+fn heights(n: node) -> list<any> = [depth, map(n.kids, heights(_, depth=depth + 1))]
 # A value starts over.
 @acc(depth = 0)
-fn flat(n: node) -> list[any] = [depth, map(n.kids, flat)]
+fn flat(n: node) -> list<any> = [depth, map(n.kids, flat)]
 
 print(fact(20))
 print(stats([3, 9, 4]))

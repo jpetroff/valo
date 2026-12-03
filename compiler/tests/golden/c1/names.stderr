@@ -55,7 +55,7 @@ error[E0207]: field `host` is defined twice in disk
    │     ──┬─  
    │       ╰─── first defined here
 ───╯
-error[E0403]: `list` needs type arguments, e.g. list[int]
+error[E0403]: `list` needs type arguments, e.g. list<int>
     ╭─[ names.vl:10:8 ]
     │
  10 │     x: list

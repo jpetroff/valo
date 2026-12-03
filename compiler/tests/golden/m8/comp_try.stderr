@@ -1,7 +1,7 @@
 error[E0208]: `?` inside a comprehension
    ╭─[ comp_try.vl:5:56 ]
    │
- 5 │ fn all(xs: list[str]) -> list[int] ! err = ok([parse(s)? for s in xs])
+ 5 │ fn all(xs: list<str>) -> list<int> ! err = ok([parse(s)? for s in xs])
    │                                                        ┬  
    │                                                        ╰── this would only leave the comprehension's hidden function, not the enclosing fn
    │ 

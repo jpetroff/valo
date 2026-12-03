@@ -5,7 +5,7 @@ def config as
         if p > 0 and p < 65536 then ok(config(**self, port=p)) else err('port must be 1..65535, got {p}')
 
 def board as
-    lines: list[str] = []
+    lines: list<str> = []
     status: str = ''
     fn load(text: str) -> board = board(**self, lines=text->lines())
     fn say(text: str) -> board = board(**self, status=text)
@@ -24,10 +24,10 @@ fn port_in(text: str) -> int | none
         p: int ~> p
         _ ~> none
 
-fn last_rows(lines: list[str], n: int) -> list[str] =
+fn last_rows(lines: list<str>, n: int) -> list<str> =
     if len(lines) <= n then lines else [lines[i] for i in range(len(lines) - n, len(lines))]
 
-fn numbered(lines: list[str], height: int) -> list[str] =        # @cached
+fn numbered(lines: list<str>, height: int) -> list<str> =        # @cached
     last_rows(['{i + 1} {lines[i]}' for i in range(len(lines))], height)
 
 fn news(port: bool, lines: bool, clip: bool) -> str

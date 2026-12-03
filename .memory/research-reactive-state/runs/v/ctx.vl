@@ -1,6 +1,6 @@
 def st as
     port: int = 1
-    lines: list[str] = []
+    lines: list<str> = []
 let g = st(lines=[str(i) for i in range(1000)])
 fn d(p: int, n: int) -> int = p + n
 fn c(p: int, n: int) -> int = 0 + d(p, n)

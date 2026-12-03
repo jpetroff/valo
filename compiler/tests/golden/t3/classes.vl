@@ -1,8 +1,8 @@
 def name as str
     fn first() -> str = self[0]
     fn rest() -> str = self[1:]
-def row as list[int]
-    fn tail() -> list[int] = self[1:]
+def row as list<int>
+    fn tail() -> list<int> = self[1:]
 print(name('abc')->first() + name('abc')->rest())
 print(row([1, 2])->tail())
 fn f(x: any) -> any = x[1:]

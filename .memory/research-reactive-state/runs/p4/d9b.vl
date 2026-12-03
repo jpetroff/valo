@@ -1,6 +1,6 @@
 def board as
     path: str
-    body: list[str] | none ! err = ok(none)
+    body: list<str> | none ! err = ok(none)
     fn view() -> str = match self.body:
         ok(none) ~> 'loading {self.path}'
         ok(xs) ~> '{len(xs)} lines'

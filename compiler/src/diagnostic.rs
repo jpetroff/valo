@@ -51,7 +51,7 @@ pub const E_CODES: &[(&str, &str)] = &[
     ("E0003", "inconsistent dedent"),
     ("E0004", "unterminated string"),
     ("E0005", "invalid escape"),
-    ("E0006", "tab in indentation"),
+    ("E0006", "tabs and spaces mixed in indentation"),
     ("E0007", "unterminated interpolation (missing `}`)"),
     ("E0008", "empty interpolation `{}`"),
     ("E0009", "syntax not supported yet"),

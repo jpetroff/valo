@@ -40,7 +40,7 @@ Run: plain valo on the built binary (`p2/*.vl`), two small Python simulations (`
 
 ```
 @cached
-fn wrap(lines: list[str], width: int) -> list[str] = …
+fn wrap(lines: list<str>, width: int) -> list<str> = …
 
 @cached
 fn paint(s: str) -> () = print(s)
@@ -127,7 +127,7 @@ Simulated (`policy.py`, hit rate, "most kept"):
 ### 2.6 Options
 
 ```
-A  @cached        fn wrap(lines: list[str], w: int) -> list[str]     # pure, key = arguments
+A  @cached        fn wrap(lines: list<str>, w: int) -> list<str>     # pure, key = arguments
 B  (nothing)      the compiler caches pure fns where it thinks it pays                    # React Compiler
 C  let rows = once lines, w: wrap(lines, w)                           # at the call, deps listed (useMemo)
 D  @cached        also io and needs, dependencies recorded while it runs                  # Salsa, MobX
@@ -207,7 +207,7 @@ In the words of L6: *the arguments of io are its `on` line*. What a cache needs 
 | …poll | `on state.query, clock.count:` with `time::every(60)` | + every minute (this is `staleTime`, written down) |
 | …wait until typing stops | `on state.typed: with time::after(0.3) as pause: on pause->tick(): state->ask(state.typed)` | the block is replaced at each key |
 | …same request from two places | open `http::get` in the outer block, both read the state it fills | once. Dedupe is sharing an object, not a hidden table |
-| …A → B → A without asking again | `found: dict[str, list[str]]` in the state: `if state.query not in state.found:` | as the programmer wrote; staleness is visible |
+| …A → B → A without asking again | `found: dict<str, list<str>>` in the state: `if state.query not in state.found:` | as the programmer wrote; staleness is visible |
 | Expensive parse | `@cached fn parse(t: str) -> doc`, or a field computed in `on load(text)` | once per text. Field if there is one; `@cached` if many, or called from several places |
 | Write a file | `on doc.text from old: fs::write(doc.path, doc.text)?` | once per cycle in which the text changed, newest text; **not at entry** (a plain value arm would write an unchanged file at start) |
 | Drawing | `on screen->draw():` | every cycle |
@@ -252,9 +252,9 @@ Under the present §4.2 it cannot be written as a value arm: reading `me.sent` u
 **(iii) With echo suppressed**: what this peer sent is real state of the connection, so it is an object:
 ```
 def peer as
-    own: list[str] = []                                        # sent by this peer, not yet come back through the file
+    own: list<str> = []                                        # sent by this peer, not yet come back through the file
     on got(l: str) = peer(**self, own=self.own + [l])
-    on passed(ls: list[str]) = peer(**self, own=without(self.own, ls))
+    on passed(ls: list<str>) = peer(**self, own=without(self.own, ls))
 
 with c as conn, peer() as me:
     on conn->line(text):
@@ -319,7 +319,7 @@ For "marks every field on transition" (L5): the mark set *is* a function of the 
 | Several objects | `on state, file:` `if changed(file.size): …` |
 | Plain value | `let s = state` then `changed(s.port)`: error "`s` is a value; only an open object has a previous version" |
 | Filled by hand, `header(80, state=b)` | no previous version: everything marked. (P1 proposed "nothing"; with "nothing" a function that uses marks silently does nothing, e.g. in every test. LiveView decides the same way) |
-| Set of names (logs, debugger) | `state->changes() -> list[str]`, e.g. `['port', 'status']`. Not for program logic: names are unchecked text |
+| Set of names (logs, debugger) | `state->changes() -> list<str>`, e.g. `['port', 'status']`. Not for program logic: names are unchecked text |
 
 ### 5.3 Spelling
 
@@ -481,7 +481,7 @@ with c as conn, peer() as me:
 - Definition: `changed(state.port)` = path not *same* between now and the version **this arm** last handled successfully (event arm: before its event). A comparison of two immutable versions, not flags in the value (those would break equality and caching) and not ticks (A→B→A would count as changed).
 - Equal assignment: unmarked (Rails, Ecto, LiveView agree; Bevy does not compare). Opening or no previous version: **everything marked**. Undo = ordinary transition. Rollback = never happened. Nested paths are ok; a path missing on one side = changed. Lists as a whole; elements through `diff`.
 - **Correction to P1:** `header(80, state=plain)` = everything marked, not "nothing changed". LiveView `changed?` with nil is true; with "nothing", functions silently do nothing in tests.
-- Spelling preferred: `changed(path)` + `from old`. Alternatives: `state->changed(s => s.port)` (`_.port` is not a value today, E0206), names as text, `old.port != …`, `before()` (dropped: per event). `state->changes() -> list[str]` only for logs.
+- Spelling preferred: `changed(path)` + `from old`. Alternatives: `state->changed(s => s.port)` (`_.port` is not a value today, E0206), names as text, `old.port != …`, `before()` (dropped: per event). `state->changes() -> list<str>` only for logs.
 - A need hands over the pair (version, previous) of the running arm, so nested fns see the marks of the arm that called them. Marks are never visible in `@cached`, class `on`/`fn`, hooks, or on plain values. Pure reporters take `old` as a parameter.
 - **Trap:** marks belong to the arm, not to the call. A fn called only under an `if` misses changes. So use marks to show or send a change, never to skip a calculation; that is what `@cached` is for. A lint is possible.
 

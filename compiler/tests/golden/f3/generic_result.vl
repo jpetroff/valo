@@ -6,7 +6,7 @@ def disk as
 def other as
     size: int
     fn name() -> str = 'size {self.size}'
-fn lie[T](x: any) -> T = x
+fn lie<T>(x: any) -> T = x
 fn use(f: any -> disk, x: any) -> str = f(x)->name()
 print(use(lie, disk(host='a')))
 print(use(lie, other(size=3)))

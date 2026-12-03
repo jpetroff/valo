@@ -11,22 +11,22 @@ error[E0602]: two members of `same` accept the same arguments
    │    ──┬─  
    │      ╰─── first member
    │ 
-   │ Help: members are chosen by the outer types of the parameters without a default: `list[int]` and `list[str]` are both lists, all tuples are alike, all functions too, and `any` is like a type variable
+   │ Help: members are chosen by the outer types of the parameters without a default: `list<int>` and `list<str>` are both lists, all tuples are alike, all functions too, and `any` is like a type variable
 ───╯
 error[E0602]: two members of `outer` accept the same arguments
    ╭─[ ambiguous.vl:4:13 ]
    │
- 4 │ overload fn outer(x: list[str]) -> int = 2
+ 4 │ overload fn outer(x: list<str>) -> int = 2
    │             ──┬──  
    │               ╰──── second member
    │
    ├─[ ambiguous.vl:4:13 ]
    │
- 3 │ fn outer(x: list[int]) -> int = 1
+ 3 │ fn outer(x: list<int>) -> int = 1
    │    ──┬──  
    │      ╰──── first member
    │ 
-   │ Help: members are chosen by the outer types of the parameters without a default: `list[int]` and `list[str]` are both lists, all tuples are alike, all functions too, and `any` is like a type variable
+   │ Help: members are chosen by the outer types of the parameters without a default: `list<int>` and `list<str>` are both lists, all tuples are alike, all functions too, and `any` is like a type variable
 ───╯
 error[E0602]: two members of `cross` both accept (int, int), and neither is more specific
    ╭─[ ambiguous.vl:6:13 ]
@@ -71,7 +71,7 @@ error[E0602]: two members of `fns` accept the same arguments
     │    ─┬─  
     │     ╰─── first member
     │ 
-    │ Help: members are chosen by the outer types of the parameters without a default: `list[int]` and `list[str]` are both lists, all tuples are alike, all functions too, and `any` is like a type variable
+    │ Help: members are chosen by the outer types of the parameters without a default: `list<int>` and `list<str>` are both lists, all tuples are alike, all functions too, and `any` is like a type variable
 ────╯
 error[E0602]: two members of `vars` accept the same arguments
     ╭─[ ambiguous.vl:12:13 ]
@@ -82,11 +82,11 @@ error[E0602]: two members of `vars` accept the same arguments
     │
     ├─[ ambiguous.vl:12:13 ]
     │
- 11 │ fn vars[T](x: T) -> int = 1
+ 11 │ fn vars<T>(x: T) -> int = 1
     │    ──┬─  
     │      ╰─── first member
     │ 
-    │ Help: members are chosen by the outer types of the parameters without a default: `list[int]` and `list[str]` are both lists, all tuples are alike, all functions too, and `any` is like a type variable
+    │ Help: members are chosen by the outer types of the parameters without a default: `list<int>` and `list<str>` are both lists, all tuples are alike, all functions too, and `any` is like a type variable
 ────╯
 error[E0602]: two members of `nothing` accept the same arguments
     ╭─[ ambiguous.vl:14:13 ]
@@ -101,7 +101,7 @@ error[E0602]: two members of `nothing` accept the same arguments
     │    ───┬───  
     │       ╰───── first member
     │ 
-    │ Help: members are chosen by the outer types of the parameters without a default: `list[int]` and `list[str]` are both lists, all tuples are alike, all functions too, and `any` is like a type variable
+    │ Help: members are chosen by the outer types of the parameters without a default: `list<int>` and `list<str>` are both lists, all tuples are alike, all functions too, and `any` is like a type variable
 ────╯
 error[E0602]: two members of `only_default` accept the same arguments
     ╭─[ ambiguous.vl:16:13 ]
@@ -116,5 +116,5 @@ error[E0602]: two members of `only_default` accept the same arguments
     │    ──────┬─────  
     │          ╰─────── first member
     │ 
-    │ Help: members are chosen by the outer types of the parameters without a default: `list[int]` and `list[str]` are both lists, all tuples are alike, all functions too, and `any` is like a type variable
+    │ Help: members are chosen by the outer types of the parameters without a default: `list<int>` and `list<str>` are both lists, all tuples are alike, all functions too, and `any` is like a type variable
 ────╯

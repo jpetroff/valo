@@ -20,7 +20,7 @@ len(1 + 2)
 disk(**{'host': s})
 disk(**s)
 f(len(s))
-fn g(x: int | str | none, y: any, z: list[int], r: int ! err) -> int
+fn g(x: int | str | none, y: any, z: list<int>, r: int ! err) -> int
     f(x)
     f(y)
     f(z)
@@ -31,5 +31,5 @@ fn g(x: int | str | none, y: any, z: list[int], r: int ! err) -> int
         a: str ~> f(a)
         a: int ~> f(a)
         a ~> f(a)
-let lst: list[str] = []
+let lst: list<str> = []
 f(lst[0])

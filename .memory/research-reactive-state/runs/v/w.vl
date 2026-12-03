@@ -16,9 +16,9 @@ fn copy_paste(k: str, clip: clipboard, line: prompt) -> any
 print(copy_paste('ctrl-c', clipboard(), prompt(text='hi')))
 print(copy_paste('ctrl-v', clipboard(text='x'), prompt(text='hi')))
 print(config()->use_port(0))
-fn last_rows(lines: list[str], n: int) -> list[str] =
+fn last_rows(lines: list<str>, n: int) -> list<str> =
     if len(lines) <= n then lines else [lines[i] for i in range(len(lines) - n, len(lines))]
-fn numbered(lines: list[str], height: int) -> list[str] = last_rows(['{i + 1} {lines[i]}' for i in range(len(lines))], height)
+fn numbered(lines: list<str>, height: int) -> list<str> = last_rows(['{i + 1} {lines[i]}' for i in range(len(lines))], height)
 print(numbered(['a', 'b', 'c'], 2))
 def counter as
     n: int = 0

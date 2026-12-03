@@ -4,8 +4,8 @@ fn kind(x: any) -> str
         n: int if n < 0 ~> 'negative {n}'
         n: int ~> 'int {n}'
         x: float | bool ~> 'float or bool {x}'
-        xs: list[int] ~> 'ints {xs}'
-        _: list[any] ~> 'list'
+        xs: list<int> ~> 'ints {xs}'
+        _: list<any> ~> 'list'
         none ~> 'none'
         r: int ! err ~> 'result {r}'
         f: int -> int ~> 'fn {f(1)}'
@@ -16,7 +16,7 @@ fn kind(x: any) -> str
 fn inc(n: int) -> int = n + 1
 each([-1, 2, 2.5, true, [1, 2], [1, 'a'], [], none, ok(1), err('e'), ok('x'), inc, n => n + 1, 's', ()], x => print(kind(x)))
 
-fn first[T](xs: list[T], default: T) -> T
+fn first<T>(xs: list<T>, default: T) -> T
     match get(xs, 0):
         none ~> default
         x: T ~> x

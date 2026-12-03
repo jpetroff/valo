@@ -5,7 +5,7 @@
 //! parameters. An outer type is a set of kinds of values ([`Kinds`]):
 //!
 //! ```text
-//! int          {int}              list[int]     {list}       T ! err   {result}
+//! int          {int}              list<int>     {list}       T ! err   {result}
 //! int | none   {int, none}        int -> int    {function}   any, T    everything
 //! ```
 //!

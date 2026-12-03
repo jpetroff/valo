@@ -6,7 +6,7 @@ print(r == re'\w')
 print(regex::is(r))
 print(regex::is('a'))
 print(str(r))
-fn digits(s: str, r: regex) -> list[str] = s \?? r
+fn digits(s: str, r: regex) -> list<str> = s \?? r
 print(digits('a1b22', r))
 print('k=v'->captures(re'(\w)=(\w)(!)?'))
 print('kv'->captures(re'='))

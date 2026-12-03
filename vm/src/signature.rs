@@ -9,7 +9,7 @@
 //! fn a(x: int | none) -> str       fits: it takes more than it must
 //! fn b(x: int) -> str | none       does not: its result may be none
 //! x => …                           does not: its result is not declared
-//! fn c[T](x: T) -> T               does not: T is int, and int is no str
+//! fn c<T>(x: T) -> T               does not: T is int, and int is no str
 //! ```
 //!
 //! **Used by:** `vm.rs` (`find_mismatch`), and the compiler (E0404).
@@ -298,7 +298,7 @@ mod tests {
             name: "t".into(),
             body: TypeBody::Alias(t),
         };
-        // def a as int | list[a], def b as int | list[b], def c as int
+        // def a as int | list<a>, def b as int | list<b>, def c as int
         let types = [
             desc(or(Int, list(named(0)))),
             desc(or(Int, list(named(1)))),

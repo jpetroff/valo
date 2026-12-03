@@ -314,7 +314,7 @@ RETURN X (in g):  stack[base'-1] = R'[X]   → the caller finds the result in R[
 
 **Type annotations** (M10). `CHECKTYPE A Bx` checks `R[A]` against
 `proto.checks[Bx]` with `find_mismatch`: scalars by tag (strictly: an
-`int` is not a `float`), `list[T]` element by element (the error names the
+`int` is not a `float`), `list<T>` element by element (the error names the
 path, `element [2][2]`), `T | none`, `T ! E` (any `err`; `ok(v)` needs
 `v: T`), function types by signature (below); type variables and `any` accept
 everything. Return types work differently, because of tail calls: a frame

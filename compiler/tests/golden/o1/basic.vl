@@ -2,7 +2,7 @@
 fn add(a: int, b: int) -> int = a + b
 overload fn add(a: float, b: float) -> float = a + b
 overload fn add(a: str, b: str) -> str = '{a}{b}'
-overload fn add(a: list[int], b: list[int]) -> list[int] = a + b
+overload fn add(a: list<int>, b: list<int>) -> list<int> = a + b
 
 print(add(1, 2))
 print(add(1.5, 2.0))

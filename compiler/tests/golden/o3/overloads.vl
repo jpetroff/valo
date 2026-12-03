@@ -4,7 +4,7 @@ fn size(x: int) -> str
     | 1 ~> 'one'
     | n if n < 0 ~> size(-n)
     | _ ~> 'many'
-overload fn size(x: list[any]) -> str = size(len(x))
+overload fn size(x: list<any>) -> str = size(len(x))
 overload fn size(x: any ! err) -> str
     | ok(v: int) ~> size(v)
     | ok(_) ~> 'ok'

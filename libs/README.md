@@ -110,9 +110,9 @@ match env::get('EDITOR'):
 |---|---|
 | `tty::input() -> bool` | whether standard input is a terminal |
 | `tty::output() -> bool` | whether standard output is a terminal |
-| `tty::size() -> tuple[int, int] \| none` | (columns, rows) of the terminal that standard output is; `none` if it is none, or does not know its size |
+| `tty::size() -> tuple<int, int> \| none` | (columns, rows) of the terminal that standard output is; `none` if it is none, or does not know its size |
 | `tty::width(s: str) -> int` | terminal columns that `s` takes |
-| `tty::raw[T](f: () -> T ! err) -> T ! err` | calls `f` in raw mode and returns its result |
+| `tty::raw<T>(f: () -> T ! err) -> T ! err` | calls `f` in raw mode and returns its result |
 | `tty::read_key() -> str ! err` | waits for a key and returns its name; only inside of `tty::raw` |
 
 `tty::size` asks the terminal at each call, so it sees a changed window.
@@ -350,8 +350,8 @@ These do not depend on the terminal.
 | Function | Result |
 |---|---|
 | `term::strip(s: str) -> str` | `s` without escape sequences (those that `tty::width` does not count) |
-| `term::pieces(s: str) -> list[str]` | the escape sequences and the text between them, in order; a sequence starts with `\u{1b}`. Joined they are `s` |
-| `term::lines(s: str) -> list[str]` | `s` split at `\n`; styles that are open at the end of a line are closed there, and opened again in the next one |
+| `term::pieces(s: str) -> list<str>` | the escape sequences and the text between them, in order; a sequence starts with `\u{1b}`. Joined they are `s` |
+| `term::lines(s: str) -> list<str>` | `s` split at `\n`; styles that are open at the end of a line are closed there, and opened again in the next one |
 | `term::open_codes(s: str) -> str` | what opens the styles again that are open at the end of `s` |
 | `term::close_codes(s: str) -> str` | what closes them |
 
@@ -423,8 +423,8 @@ does nothing else. Optional parameters are passed by name.
 | Function | Result |
 |---|---|
 | `box(text: str, title: str = '', border: str = …, pad: int = 1, width: int = 0)` | `text` in a border |
-| `table(rows: list[list[any]], head: list[any] = [], align: list[str] = [], border: str = …, max: int = 0)` | a table |
-| `columns(rows: list[list[any]], widths: list[int], gap: int = 2, overflow: str = 'wrap', max: int = 0)` | columns without a border |
+| `table(rows: list<list<any>>, head: list<any> = [], align: list<str> = [], border: str = …, max: int = 0)` | a table |
+| `columns(rows: list<list<any>>, widths: list<int>, gap: int = 2, overflow: str = 'wrap', max: int = 0)` | columns without a border |
 | `rule(title: str = '', width: int = 0, border: str = …)` | a line, with a title in it |
 | `pad(s: str, n: int, align: str = '<')` | every line filled with spaces to `n` columns |
 | `cut(s: str, n: int, mark: str = …)` | every line shortened to `n` columns |
@@ -632,8 +632,8 @@ Disks? a, c
 
 | Function | Result |
 |---|---|
-| `select[T](question: str, items: list[T], show: T -> str = …, height: int = 10, start: int = 0) -> T \| none ! err` | the chosen item |
-| `multiselect[T](question: str, items: list[T], show: T -> str = …, height: int = 10, start: int = 0, marked: list[int] = []) -> list[T] \| none ! err` | the marked items, in the order of `items` |
+| `select<T>(question: str, items: list<T>, show: T -> str = …, height: int = 10, start: int = 0) -> T \| none ! err` | the chosen item |
+| `multiselect<T>(question: str, items: list<T>, show: T -> str = …, height: int = 10, start: int = 0, marked: list<int> = []) -> list<T> \| none ! err` | the marked items, in the order of `items` |
 
 | Result | When |
 |---|---|
@@ -735,9 +735,9 @@ it in another way:
 
 | Function | Result |
 |---|---|
-| `new(question: str, labels: list[str], multi: bool = false, height: int = 10, start: int = 0, marked: list[int] = []) -> state` | a prompt |
+| `new(question: str, labels: list<str>, multi: bool = false, height: int = 10, start: int = 0, marked: list<int> = []) -> state` | a prompt |
 | `step(s: state, key: str) -> state` | after a key, named as by `tty::read_key` |
-| `view(s: state, t: term) -> list[str]` | its lines in a terminal |
+| `view(s: state, t: term) -> list<str>` | its lines in a terminal |
 | `fit(s: state, t: term) -> state` | with `page` and `top` for the size of a terminal |
 
 ```valo

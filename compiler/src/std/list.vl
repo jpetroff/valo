@@ -3,7 +3,7 @@
 ## Whether `x` is a list.
 pub fn is(x: any) -> bool
 
-pub def list[T]
+pub def list<T>
     ## The number of elements.
     fn len() -> int
 
@@ -14,21 +14,21 @@ pub def list[T]
     fn contains(x: T) -> bool
 
     ## A list with `x` added at the end.
-    fn append(x: T) -> list[T]
+    fn append(x: T) -> list<T>
 
     ## The elements in reverse order.
-    fn reverse() -> list[T]
+    fn reverse() -> list<T>
 
     ## The elements, which must be strs, with `sep` between them; a list of
     ## separators is used in turn: `xs \* sep`.
-    fn join(sep: str | list[str]) -> str
+    fn join(sep: str | list<str>) -> str
 
     ## Whether `p` is found in an element, which must be strs: `xs \? p`.
     fn matches(p: str | regex) -> bool
 
     ## The elements, which must be strs, in which `p` is found: `xs \?? p`.
-    fn find_all(p: str | regex) -> list[str]
+    fn find_all(p: str | regex) -> list<str>
 
     ## The elements from index `a` up to `b` (exclusive); `none` is an open end:
     ## `xs[a:b]`.
-    fn slice(a: int | none, b: int | none) -> list[T]
+    fn slice(a: int | none, b: int | none) -> list<T>

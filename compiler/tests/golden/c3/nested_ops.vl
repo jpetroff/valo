@@ -5,7 +5,7 @@ def money as
     fn *(k: int) -> money = money(cents=self.cents * k)
     fn <(other: money) -> bool = self.cents < other.cents
     fn str() -> str = '{self.cents // 100}.{self.cents % 100}'
-def cart as list[money]
+def cart as list<money>
     fn total() -> money = reduce(self, money(cents=0), (a, m) => a + m)
     fn str() -> str = 'cart of {self->total()}'
 let c = cart([money(cents=150), money(cents=225) * 2])

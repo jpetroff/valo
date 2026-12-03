@@ -14,11 +14,11 @@ pub def str
     fn trim() -> str
 
     ## The lines of the text, without their line endings.
-    fn lines() -> list[str]
+    fn lines() -> list<str>
 
     ## The pieces of the text between the occurrences of `sep`, or pieces of `sep`
     ## characters: `s \ sep`.
-    fn split(sep: str | regex | int) -> list[str]
+    fn split(sep: str | regex | int) -> list<str>
 
     ## Whether the text contains `x`.
     fn contains(x: str) -> bool
@@ -27,7 +27,7 @@ pub def str
     fn matches(p: str | regex) -> bool
 
     ## All matches of `p`: `s \?? p`.
-    fn find_all(p: str | regex) -> list[str]
+    fn find_all(p: str | regex) -> list<str>
 
     ## The text without the matches of `p`: `s \- p`.
     fn remove(p: str | regex) -> str
@@ -38,13 +38,13 @@ pub def str
 
     ## `replace` with a pair `(p, to)`; or, with a dict, every key replaced by its
     ## value in one pass: `s \/ rules`.
-    fn rewrite(rules: tuple | dict[str, any]) -> str
+    fn rewrite(rules: tuple | dict<str, any>) -> str
 
     ## The first match of `r` and its groups, or `none`.
-    fn captures(r: regex) -> list[str | none] | none
+    fn captures(r: regex) -> list<str | none> | none
 
     ## The pieces of the text between whitespace.
-    fn words() -> list[str]
+    fn words() -> list<str>
 
     ## The text in upper case.
     fn upper() -> str

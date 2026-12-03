@@ -36,7 +36,8 @@
 //! | [`pattern`]       | which arms of a `match` are covered by earlier ones          | 06-code-generation |
 //! | [`codegen`]       | AST → register bytecode                                      | 06-code-generation |
 //! | [`diagnostic`]    | error type and pretty printing                               | 08-errors-and-diagnostics |
-//! | `main.rs`         | the `valo` CLI: `run`, `check`, `build`                      | 09-driver-and-cli |
+//! | [`format`](mod@format) | `valo fmt`: re-indents a source text, keeps the rest    | 12-editor-tooling |
+//! | `main.rs`         | the `valo` CLI: `run`, `check`, `fmt`, `build`               | 09-driver-and-cli |
 //! | `tests/golden.rs` | runs every program in `tests/golden/` and compares output    | 10-testing |
 //!
 //! Comment conventions (`// RUST:`, `// EXTEND:`) are described in the
@@ -46,6 +47,7 @@ pub mod ast;
 pub mod codegen;
 pub mod desugar;
 pub mod diagnostic;
+pub mod format;
 pub mod headers;
 pub mod lexer;
 pub mod modules;

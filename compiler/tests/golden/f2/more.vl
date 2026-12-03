@@ -1,16 +1,16 @@
 # more rule checks
 fn app(f: int -> int, n: int) -> int = f(n)
 let g = if 1 < 2 then (x => x) else (x => x + 1)
-def tree as int | list[tree]
+def tree as int | list<tree>
 fn walk(t: tree, f: int -> int) -> int
     | n: int, f ~> f(n)
-    | xs: list[any], f ~> reduce(xs, 0, (a, x) => a + walk(x, f))
+    | xs: list<any>, f ~> reduce(xs, 0, (a, x) => a + walk(x, f))
 print(walk([1, [2, 3]], x => x * 10))
 fn mk(n: int) -> (int -> int)
     fn add(x: int) -> int = x + n
     add
 print(app(mk(2), 1))
-fn outer[T](x: T, f: T -> T) -> T
+fn outer<T>(x: T, f: T -> T) -> T
     fn inner(y: T) -> T = f(y)
     inner(inner(x))
 print(outer(1, x => x + 1))
@@ -21,7 +21,7 @@ fn ig(f: int -> int) -> int = f(3)
 print(ig(_ => 8))
 fn va(f: (int, int) -> (int | none)) -> int | none = f(1, 2)
 print(va((a, b) => if a > b then a else none))
-fn tup(f: tuple[int, int] -> int) -> int = f((1, 2))
+fn tup(f: tuple<int, int> -> int) -> int = f((1, 2))
 print(tup(p => p[0] + p[1]))
 fn res(f: str -> int ! err) -> int ! err = f('4')
 fn parse(s: str) -> int ! err = ok(4)
@@ -30,7 +30,7 @@ print(res(s => ok(len(s))))
 fn lens(f: str -> int) -> int = f('abc')
 print(lens(len))
 print(lens(s => s->len()))
-fn mapper(m: (list[int], int -> str) -> list[str]) -> list[str] = m([1], x => str(x))
+fn mapper(m: (list<int>, int -> str) -> list<str>) -> list<str> = m([1], x => str(x))
 print(mapper(map))
 fn pipeline(x: int, f: int -> int) -> int = x |> f
 print(pipeline(2, x => x * 3))

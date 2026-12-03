@@ -1,13 +1,13 @@
 # Clauses in a module, a local fn, and with type variables.
 import ./tree
-fn outer(k: int) -> list[int]
+fn outer(k: int) -> list<int>
     fn inner(n: int) -> int
         | 0 ~> k
         | n ~> inner(n - 1) + 1
     map([0, 1, 2], inner)
 print(outer(10))
 print(tree::depth([1, [2, [3]], []]))
-fn pick[T](first: bool, a: T, b: T) -> T
+fn pick<T>(first: bool, a: T, b: T) -> T
     | true, a, _ ~> a
     | false, _, b ~> b
 print(pick(true, 'x', 'y'))

@@ -1,6 +1,6 @@
 # These literals match, or cannot be checked before the program runs.
 fn f(x: int | none, y: float = 1.0) -> str = '{x} {y}'
-fn id[T](x: T) -> T = x
+fn id<T>(x: T) -> T = x
 fn each2(x: any, f: int -> int) -> any = f(x)
 print(f(none))
 print(f(1, y=2.5))

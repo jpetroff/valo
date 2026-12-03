@@ -26,7 +26,7 @@ appear, and collected in [chapter 1](01-rust-primer.md).
 | 9  | [The driver and the CLI](09-driver-and-cli.md) | the `valo` command, flags, exit codes | `compiler/src/main.rs` |
 | 10 | [Testing](10-testing.md) | unit, snapshot, property and golden tests, tests with a terminal | `compiler/tests/`, `#[cfg(test)]` modules |
 | 11 | [Roadmap: what comes next](11-roadmap.md) | how M2–M10 extend each part | `.memory/plan-mvp.md` |
-| 12 | [Editor tooling](12-editor-tooling.md) | TextMate highlighting, the Language Server Protocol, VS Code extension | `tooling/lsp/`, `tooling/vscode/` |
+| 12 | [Editor tooling](12-editor-tooling.md) | TextMate highlighting, the Language Server Protocol, VS Code extension, formatting (`valo fmt`, Prettier) | `tooling/lsp/`, `tooling/vscode/`, `compiler/src/format.rs`, `tooling/prettier-plugin-valo/` |
 | 13 | [The debugger](13-debugger.md) | how VS Code debuggers work, the Debug Adapter Protocol, what a VM needs to be debuggable | `tooling/dap/`, `vm/src/debug.rs`, `tooling/vscode/extension.js` |
 
 Chapters 2–9 follow the path of a program through the system. If you only

@@ -1,7 +1,7 @@
-error[R0204]: parameter value of ids: expected list[int], but element [0] is str ('a')
+error[R0204]: parameter value of ids: expected list<int>, but element [0] is str ('a')
    ╭─[ wrap_mismatch.vl:1:12 ]
    │
- 1 │ def ids as list[int]
+ 1 │ def ids as list<int>
    │            ────┬────  
    │                ╰────── does not match the annotation
 ───╯

@@ -18,7 +18,18 @@
 //! - blank and comment-only lines are ignored;
 //! - line breaks inside `()`, `[]`, `{}` are ignored (implicit line joining;
 //!   field `depth`);
-//! - a line whose first token is `|>` continues the previous line (D24).
+//! - a line whose first token is `|>` continues the previous line (D24);
+//! - a line starting with `elif`/`else` whose width lies between two open
+//!   levels opens a level of its own (`DEDENT… INDENT`) instead of E0003:
+//!   an `if` chain indented for readability (syntax.md §7; the parser
+//!   accepts that `INDENT` only after an `if` arm);
+//! - block indentation is all spaces or all tabs, the same in the whole
+//!   file: the first indented line decides (`Lexer::indent_chars`, E0006).
+//!   A tab counts as one column, so levels compare by character count.
+//!   Only lines that start a logical line are checked: the leading
+//!   whitespace of blank and comment lines, of lines inside brackets and of
+//!   `|>` lines is not block indentation (the formatter aligns those with
+//!   tabs for the levels and spaces after them).
 //!
 //! The `NEWLINE` ending a line is held back (`pending_newline`) until the next
 //! non-blank line is seen, so a pipe continuation can cancel it.
@@ -31,13 +42,14 @@
 //! | add a keyword                                | only `token.rs` (`Keyword`); `Lexer::ident` looks it up |
 //! | change number literal rules                  | `Lexer::number`, `digits`, `bad_suffix`, `check_underscores` |
 //! | change string literals (escapes, raw, `{}`)  | `Lexer::string`, `string_body`, `escape`, `raw_body`; the `'}'` arm of `Lexer::token` ends an interpolation |
-//! | change indentation rules (tabs, widths)      | `Lexer::line_start`                                  |
+//! | change indentation rules (tabs, widths)      | `Lexer::line_start`, `Lexer::indent_chars` (tabs vs spaces), `indent_width` (shared with `format.rs`) |
+//! | change indented `elif`/`else` lines          | `Lexer::line_start`, `at_else_keyword`; parser `if_arms` |
 //! | change line-continuation rules               | `Lexer::line_start` (pipe-continuation case) and `Lexer::run` (`'\n'` arm) |
 //! | change a lexical error message               | search for the code, e.g. `"E0010"`                  |
 //!
 //! Lexical error codes: E0001 unexpected character (also a `"`, see
 //! `Lexer::double_quoted`), E0002 integer out of range, E0003 bad dedent,
-//! E0004 unterminated string, E0005 invalid escape, E0006 tab in indentation,
+//! E0004 unterminated string, E0005 invalid escape, E0006 tabs and spaces mixed in indentation,
 //! E0007 unterminated interpolation, E0008 empty interpolation `{}`, E0009
 //! syntax not supported yet, E0010 malformed number, E0011 invalid regex, E0012 malformed format spec.
 //!
@@ -50,8 +62,8 @@
 //! (`Lexer::interps`) tells which `}` ends one. Escapes are decoded here;
 //! `r'…'` has none and no interpolation.
 //!
-//! PROVISIONAL-SYNTAX (recorded in `.memory/syntax.md`): indentation uses
-//! spaces only (a tab in indentation is E0006); `_` digit separators are
+//! PROVISIONAL-SYNTAX (recorded in `.memory/decisions-syntax.md`): a file
+//! indents its blocks with spaces or with tabs, never both (E0006); `_` digit separators are
 //! allowed between digits; `0x`/`0o`/`0b` integer literals; decimal integers
 //! may not have leading zeros (Python rule).
 //!
@@ -106,6 +118,7 @@ pub fn lex(src: &str) -> Lexed {
         tokens: Vec::new(),
         diags: Vec::new(),
         indents: vec![0],
+        indent_style: None,
         depth: 0,
         at_line_start: true,
         line_has_tokens: false,
@@ -117,6 +130,18 @@ pub fn lex(src: &str) -> Lexed {
         tokens: lx.tokens,
         diags: lx.diags,
     }
+}
+
+/// Width of the indentation at the start of `line`: its leading spaces and
+/// tabs (a tab counts 1; a `\r` counts 0). The layout rules measure with
+/// this, and so does the formatter (`format.rs`), so both always agree on
+/// the levels. Counting a tab as one column is sound because a file's block
+/// indentation never mixes tabs and spaces (`Lexer::indent_chars`, E0006):
+/// `\t\t` is two levels deep exactly as `    ` (4 spaces) is two levels
+/// of 2.
+pub fn indent_width(line: &str) -> u32 {
+    let blank = line.chars().take_while(|c| matches!(c, ' ' | '\t' | '\r'));
+    blank.map(|c| u32::from(c != '\r')).sum()
 }
 
 /// E0012 for what stands after the `:` of an interpolation.
@@ -167,6 +192,10 @@ struct Lexer<'a> {
     diags: Vec<Diagnostic>,
     /// Indentation widths of the open blocks; always starts with 0.
     indents: Vec<u32>,
+    /// The character the file indents its blocks with (`' '` or `'\t'`) and
+    /// the indentation of the first indented line, which decided it
+    /// (`None` until a block is indented).
+    indent_style: Option<(char, Span)>,
     /// Open bracket depth; layout is suspended while > 0.
     depth: u32,
     /// True right after a newline (outside brackets): indentation must be measured.
@@ -278,31 +307,15 @@ impl Lexer<'_> {
     ///
     /// Compares this line's indentation width with the top of `indents`:
     /// deeper → push + `INDENT`; shallower → pop + one `DEDENT` per closed
-    /// level; a width matching no open level → E0003.
+    /// level; a width matching no open level → E0003, except on an
+    /// `elif`/`else` line (an indented continuation of an `if`, syntax.md
+    /// §7), which then opens a level of its own: `DEDENT… INDENT`.
     fn line_start(&mut self) {
         let start = self.pos;
-        let mut width: u32 = 0;
-        let mut tab_reported = false;
-        while let Some(c) = self.peek() {
-            match c {
-                ' ' => width += 1,
-                '\t' => {
-                    if !tab_reported {
-                        self.error(
-                            "E0006",
-                            "tab character in indentation; indent with spaces",
-                            self.pos,
-                            self.pos + 1,
-                        );
-                        tab_reported = true;
-                    }
-                    width += 1;
-                }
-                '\r' => {}
-                _ => break,
-            }
-            self.pos += 1;
-        }
+        let rest = &self.src[start..];
+        let blank = rest.len() - rest.trim_start_matches([' ', '\t', '\r']).len();
+        let width = indent_width(rest);
+        self.pos += blank;
         match self.peek() {
             // Blank line, comment-only line or EOF: layout unaffected.
             None | Some('\n') | Some('#') => return,
@@ -313,6 +326,7 @@ impl Lexer<'_> {
             self.pending_newline = None;
             return;
         }
+        self.indent_chars(start, self.pos);
         // A real new line: release the held-back NEWLINE first.
         // RUST: `Option::take()` returns the value and leaves `None` behind.
         if let Some(nl) = self.pending_newline.take() {
@@ -338,7 +352,18 @@ impl Lexer<'_> {
                     span: Span::new(self.pos, self.pos),
                 });
             }
-            if width != *self.indents.last().expect("indent stack never empty") {
+            if width > *self.indents.last().expect("indent stack never empty")
+                && self.at_else_keyword()
+            {
+                // `elif`/`else` indented deeper than the `if` line but less
+                // than the arm's block above (syntax.md §7): a level of its
+                // own, which the parser accepts only after an `if` arm.
+                self.indents.push(width);
+                self.tokens.push(Token {
+                    kind: TokenKind::Indent,
+                    span: Span::new(start, self.pos),
+                });
+            } else if width != *self.indents.last().expect("indent stack never empty") {
                 self.error(
                     "E0003",
                     "unindent does not match any outer indentation level",
@@ -349,6 +374,50 @@ impl Lexer<'_> {
                 self.indents.push(width);
             }
         }
+    }
+
+    /// E0006 unless the block indentation `start..end` uses only the file's
+    /// indentation character. The first indented line decides it (syntax.md
+    /// §2): a file indents with spaces or with tabs, never both, so the
+    /// widths of two lines compare as levels whatever a tab looks like in
+    /// an editor. A stray `\r` is neither (it counts 0 in `indent_width`).
+    fn indent_chars(&mut self, start: usize, end: usize) {
+        let indent = &self.src[start..end];
+        let Some(first) = indent.chars().find(|&c| c != '\r') else {
+            return;
+        };
+        let (kind, decided) = *self
+            .indent_style
+            .get_or_insert((first, Span::new(start, end)));
+        let Some(at) = indent.find(|c: char| c != kind && c != '\r') else {
+            return;
+        };
+        let (found, file) = if kind == ' ' {
+            ("tab", "spaces")
+        } else {
+            ("space", "tabs")
+        };
+        let mut d = Diagnostic::new(
+            "E0006",
+            format!("{found} in indentation; this file indents with {file}"),
+            Span::new(start + at, start + at + 1),
+        )
+        .label(format!("a {found}"));
+        if decided != Span::new(start, end) {
+            d = d.with(decided, format!("the first indented line uses {file}"));
+        }
+        self.diags.push(d.help(format!(
+            "indent every block of a file with the same character; here: {file} only"
+        )));
+    }
+
+    /// Does the line (at `pos`) start with the keyword `elif` or `else`?
+    fn at_else_keyword(&self) -> bool {
+        let rest = &self.src[self.pos..];
+        ["elif", "else"].iter().any(|kw| {
+            rest.strip_prefix(kw)
+                .is_some_and(|after| !after.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+        })
     }
 
     /// End of input: final NEWLINE, close all open blocks, then EOF.
@@ -1097,6 +1166,74 @@ mod tests {
         );
     }
 
+    /// An `elif`/`else` line between two open levels opens a level of its
+    /// own instead of E0003 (the parser accepts it after an `if` arm).
+    #[test]
+    fn indented_else_between_levels() {
+        assert_eq!(
+            kinds("if a:\n    b\n  else: c\nd"),
+            "if a : NEWLINE INDENT b NEWLINE DEDENT INDENT else : c NEWLINE DEDENT d NEWLINE EOF"
+        );
+        assert_eq!(
+            kinds("x\n    y\n  elif\n  else"),
+            "x NEWLINE INDENT y NEWLINE DEDENT INDENT elif NEWLINE else NEWLINE DEDENT EOF"
+        );
+        // Other lines still must return to an open level.
+        assert_eq!(codes("if a:\n    b\n  c"), ["E0003"]);
+        assert_eq!(codes("if a:\n    b\n  elsewhere"), ["E0003"]);
+        assert_eq!(codes("if a:\n    b\n  else_: c"), ["E0003"]);
+    }
+
+    /// A file indented with tabs lexes exactly like one indented with
+    /// spaces: a tab counts as one column (syntax.md §2).
+    #[test]
+    fn tabs_indent_like_spaces() {
+        // Blocks, an indented `else` (between two levels) and a comment.
+        let two = "fn f(x: int) -> int\n  if x:\n      1\n    else: 2\n  # note\nf(3)\n";
+        let four =
+            "fn f(x: int) -> int\n    if x:\n            1\n        else: 2\n    # note\nf(3)\n";
+        let tabs = "fn f(x: int) -> int\n\tif x:\n\t\t\t1\n\t\telse: 2\n\t# note\nf(3)\n";
+        assert_eq!(kinds(tabs), kinds(two));
+        assert_eq!(kinds(four), kinds(two));
+    }
+
+    /// One character for the whole file's block indentation (E0006).
+    #[test]
+    fn mixed_indentation_is_e0006() {
+        // Within a line, either order.
+        assert_eq!(codes("a:\n \tb"), ["E0006"]);
+        assert_eq!(codes("a:\n\t b"), ["E0006"]);
+        // A line using the other character than the first indented line.
+        assert_eq!(codes("a:\n\tb\nc:\n  d"), ["E0006"]);
+        let d = &lex("a:\n  b\nc:\n\td").diags[0];
+        assert_eq!(
+            d.message,
+            "tab in indentation; this file indents with spaces"
+        );
+        assert_eq!(d.primary, Span::new(10, 11));
+        assert_eq!(d.secondary[0].0, Span::new(3, 5));
+        assert_eq!(d.help.len(), 1);
+        // The first indented line decides, even when it mixes.
+        let d = &lex("a:\n\t  b").diags[0];
+        assert_eq!(
+            d.message,
+            "space in indentation; this file indents with tabs"
+        );
+        assert!(d.secondary.is_empty());
+    }
+
+    /// Leading whitespace that is not block indentation may mix: lines in
+    /// brackets (tabs for the level, spaces to align), `|>` lines, comment
+    /// and blank lines. Tabs between tokens are plain whitespace.
+    #[test]
+    fn whitespace_that_is_not_block_indentation() {
+        assert_eq!(
+            kinds("f():\n\tg(1,\n\t  2)\n\txs\n\t   |> h\n  # c\n \t\n\ta\t=\t1"),
+            "f ( ) : NEWLINE INDENT g ( 1 , 2 ) NEWLINE xs |> h NEWLINE a = 1 NEWLINE DEDENT EOF"
+        );
+        assert!(codes("a:\n  b(\n\t\tc)").is_empty());
+    }
+
     #[test]
     fn comments_and_shebang() {
         assert_eq!(
@@ -1134,7 +1271,7 @@ mod tests {
         assert_eq!(codes("9223372036854775808"), ["E0002"]);
         assert_eq!(codes("9223372036854775807"), Vec::<&str>::new());
         assert_eq!(codes("a:\n    b\n  c"), ["E0003"]);
-        assert_eq!(codes("a:\n\tb"), ["E0006"]);
+        assert_eq!(codes("a:\n  b\nc:\n\td"), ["E0006"]);
         assert_eq!(codes("`ls`"), ["E0009"]);
         assert_eq!(
             codes("re'(' re'a{2,1}' re\"x\""),

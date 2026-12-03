@@ -144,7 +144,14 @@ repository (`VALO_PATH`), which is written `<libs>` in expected messages.
 `compiler/tests/cli.rs` checks what golden files cannot: exit 64 for a missing
 file and bad arguments, exit 0 for `--help`/`--version`, that
 `check --dump bytecode` prints a disassembly, `--color`, `--lib` and `libs/` when the
-program is in another folder, and R0501 when stdout is `/dev/full` (Linux).
+program is in another folder, R0501 when stdout is `/dev/full` (Linux), and
+`valo fmt` (in place, folders, `--check`, `--stdin`, `--indent 2|4|tab`, a file with errors).
+
+`compiler/tests/fmt.rs` formats every `.vl` file of the repository (examples,
+`libs/`, the std headers, the showcase, the golden programs) and checks that
+each one that parses keeps its syntax tree and does not change when formatted
+again — with 2 spaces, 4 spaces and tabs — and that converting the 2-space
+result to tabs, then 4 spaces, then 2 spaces gives it back (chapter 12, §12.6).
 
 ## 10.6 Tests with a terminal
 

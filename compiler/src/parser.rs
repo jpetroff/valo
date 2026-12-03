@@ -61,6 +61,11 @@
 //! - In the block form of `if`, `elif`/`else` start a new line. After an
 //!   inline branch (`if c: a`) the token stream is `… a NEWLINE else …`, so
 //!   `NEWLINE` followed by `elif`/`else` is skipped (`skip_newline_before_else`).
+//! - The `elif`/`else` lines may all stand one level deeper than the `if`
+//!   line: `[NEWLINE] INDENT elif … [NEWLINE] DEDENT` (`Chain`, `if_arms`,
+//!   `lined_up`, `close_continuation`). An expression that ended with a
+//!   `DEDENT` (a block or such a chain) takes no more infix operators, so
+//!   the next line is never joined to it.
 //! - Both branches are required (plan D22); a missing `else` is E0102.
 //!
 //! ## Where to change things
@@ -70,7 +75,7 @@
 //! | add a binary operator / change precedence   | `Parser::expr`, the `match t.kind` table (`Infix`, `l_bp`, `r_bp`) |
 //! | add a prefix form (literals, lambdas)       | `Parser::prefix`                                      |
 //! | change lambda syntax (S3)                   | `paren_lambda_ahead`, `lambda_params`, `lambda_rest`  |
-//! | change `if` syntax                          | `if_expr`, `if_block_rest`, `branch`                  |
+//! | change `if` syntax                          | `if_expr`, `if_block_rest`, `if_arms`, `else_part`, `branch` |
 //! | add postfix forms (`.field`, `[i]`)         | `Parser::expr` loop (calls: `call_args`, `?`: `Infix::Try`, `.`: `field_name`, `->`: `method_name`) |
 //! | change list, dict or tuple literals         | `list`, `dict`, `tuple`, `comprehension`              |
 //! | change call arguments (keywords, `_`)       | `call_args`                                           |
@@ -98,6 +103,8 @@
 //! - `Box::new(expr)` to put child nodes on the heap (*Ownership and borrowing*).
 //! - nested or-patterns: `TokenKind::Kw(Keyword::And | Keyword::Or)` (*Pattern matching*).
 //! - `.clone()` of a token to keep it while advancing (*Ownership and borrowing*).
+
+use std::borrow::Cow;
 
 use regex_syntax::ast::{Ast, GroupKind, RepetitionKind, RepetitionRange};
 use valo_vm::text::HoleType;
@@ -184,7 +191,7 @@ pub fn parse_std(tokens: &[Token], first_id: u32) -> (Program, Vec<Diagnostic>) 
 
 fn parse_file(tokens: &[Token], first_id: u32, header: bool) -> (Program, Vec<Diagnostic>) {
     let mut p = Parser {
-        tokens,
+        tokens: Cow::Borrowed(tokens),
         pos: 0,
         diags: Vec::new(),
         next_id: first_id,
@@ -269,12 +276,25 @@ struct ArmShape<'n> {
     of: Option<(&'n str, Span)>,
 }
 
+/// Where the `elif`/`else` lines of a block-form `if` stand (syntax.md §7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Chain {
+    /// None seen yet: after the first arm, either layout may follow.
+    First,
+    /// At the indentation of the line holding the `if`.
+    Aligned,
+    /// All one level deeper: `INDENT` before the first, `DEDENT` after the
+    /// chain (`Parser::close_continuation`).
+    Indented,
+}
+
 /// Result of a parsing function.
 type PResult<T> = Result<T, Failed>;
 
 /// Parser state: a cursor over the token slice.
 struct Parser<'t> {
-    tokens: &'t [Token],
+    /// Borrowed until a `>=` that closes type arguments is split (`close_angle`).
+    tokens: Cow<'t, [Token]>,
     /// Index of the current token.
     pos: usize,
     diags: Vec<Diagnostic>,
@@ -1023,6 +1043,11 @@ impl Parser<'_> {
         }
         if self.peek().kind == TokenKind::LBracket {
             let at = self.peek().span;
+            let failed = self.square_type_args(at, &format!("def {name}<T> as …"));
+            return Err(self.skip_def(failed));
+        }
+        if self.peek().kind == TokenKind::Lt {
+            let at = self.peek().span;
             let failed = self.unsupported("types with type variables are", at);
             return Err(self.skip_def(failed));
         }
@@ -1103,8 +1128,8 @@ impl Parser<'_> {
     /// In a std header, after `def name`: the type variables and the methods of
     /// a built-in type (C3). Written as a record without fields.
     fn builtin_type(&mut self, kw: Span, name: String, name_span: Span) -> PResult<TypeDef> {
-        if self.peek().kind == TokenKind::LBracket {
-            while self.bump().kind != TokenKind::RBracket {}
+        if self.peek().kind == TokenKind::Lt {
+            while self.bump().kind != TokenKind::Gt {}
         }
         self.expect(&TokenKind::Newline, "the end of the line")?;
         self.expect(&TokenKind::Indent, "indented methods")?;
@@ -1339,7 +1364,7 @@ impl Parser<'_> {
     }
 
     /// ```text
-    /// fn_def := 'fn' NAME ('[' NAME (',' NAME)* ','? ']')? '(' params ')'
+    /// fn_def := 'fn' NAME ('<' NAME (',' NAME)* ','? '>')? '(' params ')'
     ///           ('->' type)? fn_body
     /// fn_body := '=' expr                        one-liner
     ///          | '=' NEWLINE INDENT expr DEDENT  one-liner continued below
@@ -1382,6 +1407,10 @@ impl Parser<'_> {
         };
         let mut type_params = Vec::new();
         if self.peek().kind == TokenKind::LBracket {
+            let at = self.peek().span;
+            return Err(self.square_type_args(at, &format!("fn {name}<T>(…)")));
+        }
+        if self.peek().kind == TokenKind::Lt {
             self.bump();
             loop {
                 let p = self.bump();
@@ -1398,11 +1427,11 @@ impl Parser<'_> {
                 type_params.push((tv, p.span));
                 if self.peek().kind == TokenKind::Comma {
                     self.bump();
-                    if self.peek().kind != TokenKind::RBracket {
+                    if self.peek().kind != TokenKind::Gt {
                         continue;
                     }
                 }
-                self.expect(&TokenKind::RBracket, "`]`")?;
+                self.expect(&TokenKind::Gt, "`,` or `>`")?;
                 break;
             }
         }
@@ -1732,7 +1761,7 @@ impl Parser<'_> {
         Ok(lhs)
     }
 
-    /// primary := NAME ('[' type (',' type)* ']')? | 'none' | '(' ')'
+    /// primary := NAME ('<' type (',' type)* ','? '>')? | 'none' | '(' ')'
     ///          | '(' type ')' | '(' type (',' type)+ ','? ')'
     fn type_primary(&mut self) -> PResult<TypeExpr> {
         let t = self.bump();
@@ -1745,14 +1774,18 @@ impl Parser<'_> {
                         kind: TypeKind::Path(path),
                     });
                 }
-                if self.peek().kind != TokenKind::LBracket {
+                if self.peek().kind == TokenKind::LBracket {
+                    let at = self.peek().span;
+                    return Err(self.square_type_args(at, &format!("{name}<int>")));
+                }
+                if self.peek().kind != TokenKind::Lt {
                     return Ok(TypeExpr {
                         span: t.span,
                         kind: TypeKind::Name(name),
                     });
                 }
                 self.bump();
-                let (args, close) = self.type_list(&TokenKind::RBracket, "`]`")?;
+                let (args, close) = self.type_list(&TokenKind::Gt, "`,` or `>`")?;
                 Ok(TypeExpr {
                     span: t.span.to(close),
                     kind: TypeKind::Generic(name, args),
@@ -1827,9 +1860,42 @@ impl Parser<'_> {
                     continue;
                 }
             }
+            if close == &TokenKind::Gt {
+                return Ok((out, self.close_angle(what)?));
+            }
             let c = self.expect(close, what)?;
             return Ok((out, c.span));
         }
+    }
+
+    /// The `>` that closes type arguments; returns its span. A `>=` here is
+    /// that `>` and the `=` after it, as in `let xs: list<int>= []`: the
+    /// lexer had no way to know, so the token is split in two.
+    fn close_angle(&mut self, what: &str) -> PResult<Span> {
+        let t = self.peek().clone();
+        if t.kind != TokenKind::Ge {
+            return Ok(self.expect(&TokenKind::Gt, what)?.span);
+        }
+        let (start, end) = (t.span.start as usize, t.span.end as usize);
+        let pos = self.pos;
+        self.tokens.to_mut()[pos] = Token {
+            kind: TokenKind::Eq,
+            span: Span::new(start + 1, end),
+        };
+        Ok(Span::new(start, start + 1))
+    }
+
+    /// E0101 for type arguments in `[…]`, the spelling before `<…>`.
+    fn square_type_args(&mut self, at: Span, example: &str) -> Failed {
+        self.error(
+            Diagnostic::new(
+                "E0101",
+                "type arguments are written in `<…>`, not `[…]`",
+                at,
+            )
+            .label("expected `<` here")
+            .help(format!("write `{example}`")),
+        )
     }
 
     /// Expect the end of a logical line. A line whose expression ended with
@@ -1931,6 +1997,11 @@ impl Parser<'_> {
     fn expr_inner(&mut self, min_bp: u8) -> PResult<Expr> {
         let mut lhs = self.prefix()?;
         loop {
+            // An expression that ended with a block (or an indented `if`
+            // chain) has ended its line: the next line is not an operand.
+            if self.pos > 0 && self.tokens[self.pos - 1].kind == TokenKind::Dedent {
+                break;
+            }
             let t = self.peek().clone();
             // EXTEND: new infix operators get a row here.
             let (op, l_bp, r_bp) = match t.kind {
@@ -2625,30 +2696,175 @@ impl Parser<'_> {
     }
 
     /// ```text
-    /// if_block_rest := ':' branch ( 'elif' expr if_block_rest | 'else' ':' branch )
+    /// if_block_rest := ':' branch ( [INDENT] if_rest [DEDENT] )
+    /// if_rest       := 'elif' expr ':' branch if_rest | 'else' ':' branch
     /// ```
     ///
     /// `elif c: …` becomes a nested `If` in the else branch, spanning from
-    /// the `elif` keyword.
+    /// the `elif` keyword. The `elif`/`else` lines either line up with the
+    /// line holding the `if`, or all stand one level deeper (a readability
+    /// indent, syntax.md §7): then the first is preceded by an `INDENT` and
+    /// the chain is followed by its `DEDENT` (`Chain`).
     fn if_block_rest(&mut self, start: Span, cond: Expr) -> PResult<Expr> {
+        self.if_arms(start, cond, Chain::First)
+    }
+
+    /// `':' branch` and what follows it, for the `if` or `elif` at `start`.
+    fn if_arms(&mut self, start: Span, cond: Expr, chain: Chain) -> PResult<Expr> {
         self.expect(&TokenKind::Colon, "`:` or `then` after the condition")?;
         let then_br = self.branch()?;
+        let else_br = match chain {
+            Chain::First => match self.continuation_indent() {
+                Some(indent) => {
+                    let r = self.else_part(start, Chain::Indented);
+                    self.close_continuation(indent, r)?
+                }
+                None => self.else_part(start, Chain::Aligned)?,
+            },
+            _ => {
+                self.lined_up(start, chain)?;
+                self.else_part(start, chain)?
+            }
+        };
+        Ok(self.make_if(start, cond, then_br, else_br))
+    }
+
+    /// `elif …` or `else: …` after an arm of the `if` at `start`.
+    fn else_part(&mut self, start: Span, chain: Chain) -> PResult<Expr> {
         self.skip_newline_before_else();
         let t = self.peek().clone();
-        let else_br = match t.kind {
+        match t.kind {
             TokenKind::Kw(Keyword::Elif) => {
                 self.bump();
                 let c = self.expr(0)?;
-                self.if_block_rest(t.span, c)?
+                self.if_arms(t.span, c, chain)
             }
             TokenKind::Kw(Keyword::Else) => {
                 self.bump();
                 self.expect(&TokenKind::Colon, "`:` after `else`")?;
-                self.branch()?
+                self.branch()
             }
-            _ => return Err(self.missing_else(start)),
+            _ => Err(self.missing_else(start)),
+        }
+    }
+
+    /// After the first arm: `[NEWLINE] INDENT` before `elif`/`else` starts
+    /// an indented chain. Consumes them and returns the INDENT's index.
+    fn continuation_indent(&mut self) -> Option<usize> {
+        let at = self.pos + usize::from(self.peek().kind == TokenKind::Newline);
+        let indent = self.tokens.get(at).map(|t| &t.kind) == Some(&TokenKind::Indent);
+        if !indent || !self.else_at(at + 1) {
+            return None;
+        }
+        self.pos = at + 1;
+        Some(at)
+    }
+
+    /// Is the token at `i` an `elif` or `else`?
+    fn else_at(&self, i: usize) -> bool {
+        matches!(
+            self.tokens.get(i).map(|t| &t.kind),
+            Some(TokenKind::Kw(Keyword::Elif | Keyword::Else))
+        )
+    }
+
+    /// The end of an indented chain (opened by the INDENT at `indent`): its
+    /// DEDENT. `else_br` is the chain parsed so far. After an error, skips
+    /// the rest of the chain, so recovery goes on below it.
+    fn close_continuation(&mut self, indent: usize, else_br: PResult<Expr>) -> PResult<Expr> {
+        let end = self.matching_dedent(indent);
+        if else_br.is_err() || end < self.pos {
+            // An error was reported. The DEDENT is behind us if a
+            // shallower line ended the chain early (`lined_up`).
+            self.pos = self.pos.max(end + 1).min(self.tokens.len() - 1);
+            return else_br;
+        }
+        if self.peek().kind == TokenKind::Newline && self.pos + 1 == end {
+            self.bump();
+        }
+        if self.pos == end {
+            self.bump();
+            return else_br;
+        }
+        let at = self.pos + usize::from(self.peek().kind == TokenKind::Newline);
+        let span = self.tokens[at].span;
+        self.diags.push(
+            Diagnostic::new("E0101", "unexpected indentation", span)
+                .label("indented like the `elif`/`else` lines above")
+                .help("only `elif` and `else` lines continue an `if`; unindent this line"),
+        );
+        self.pos = (end + 1).min(self.tokens.len() - 1);
+        Err(Failed)
+    }
+
+    /// Index of the DEDENT closing the INDENT at `indent` (or of EOF).
+    fn matching_dedent(&self, indent: usize) -> usize {
+        let mut depth = 0u32;
+        for (i, t) in self.tokens.iter().enumerate().skip(indent) {
+            match t.kind {
+                TokenKind::Indent => depth += 1,
+                TokenKind::Dedent => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return i;
+                    }
+                }
+                TokenKind::Eof => return i,
+                _ => {}
+            }
+        }
+        self.tokens.len() - 1
+    }
+
+    /// Before the second and later `elif`/`else` of a chain: E0101 if it is
+    /// not lined up with the `elif` at `prev`. An indented chain's line at
+    /// the `if` line's indentation is parsed on as part of the chain.
+    fn lined_up(&mut self, prev: Span, chain: Chain) -> PResult<()> {
+        let kind = |i: usize| self.tokens.get(i).map(|t| &t.kind);
+        let at = self.pos + usize::from(self.peek().kind == TokenKind::Newline);
+        let indent_at = |i: usize| kind(i) == Some(&TokenKind::Indent) && self.else_at(i + 1);
+        // `DEDENT elif`, or `DEDENT INDENT elif` between two levels.
+        let (deeper, shallower) = match kind(at) {
+            Some(TokenKind::Indent) if self.else_at(at + 1) => (true, false),
+            Some(TokenKind::Dedent) if chain == Chain::Indented => {
+                if self.else_at(at + 1) {
+                    (false, true)
+                } else if indent_at(at + 1) {
+                    (true, true)
+                } else {
+                    return Ok(());
+                }
+            }
+            _ => return Ok(()),
         };
-        Ok(self.make_if(start, cond, then_br, else_br))
+        let kw = &self.tokens[at + usize::from(shallower) + usize::from(deeper)];
+        let d = Diagnostic::new(
+            "E0101",
+            format!("`{}` is not lined up with the `elif` above", kw.kind),
+            kw.span,
+        )
+        .label(if shallower {
+            "indented less"
+        } else {
+            "indented more"
+        })
+        .with(prev, "the `elif` above")
+        .help("the `elif` and `else` lines of one `if` have the same indentation");
+        let failed = self.error(d);
+        self.pos = at;
+        if shallower {
+            // The chain's DEDENT.
+            self.bump();
+            if !deeper {
+                // Go on with this line.
+                return Ok(());
+            }
+        }
+        if chain == Chain::Aligned || shallower {
+            // A level of the line's own: skip it.
+            self.skip_block();
+        }
+        Err(failed)
     }
 
     fn make_if(&mut self, start: Span, cond: Expr, then_br: Expr, else_br: Expr) -> Expr {
@@ -3774,6 +3990,100 @@ mod tests {
         ));
     }
 
+    /// `elif`/`else` lines indented deeper than the line holding the `if`
+    /// (a readability indent) mean the same as lined-up ones.
+    #[test]
+    fn indented_elif_else() {
+        let cases = [
+            // `let`, one-line arms, inside a block.
+            (
+                "fn f(a: bool, b: bool) -> int\n  let top = if a: 1\n    elif b: 2\n    else: 3\n  top\n",
+                "fn f(a: bool, b: bool) -> int\n  let top = if a: 1\n  elif b: 2\n  else: 3\n  top\n",
+            ),
+            // A bare expression line at the top level; the next line is not
+            // joined to the chain (`-1` is its own line).
+            ("if a: 1\n    else: 2\n-1\n", "if a: 1\nelse: 2\n-1\n"),
+            // A `=` body, on the header line and alone below it.
+            (
+                "fn f(a: bool) -> int = if a: 1\n  else: 2\nfn g(a: bool) -> int =\n  if a: 1\n    else: 2\ng(true)\n",
+                "fn f(a: bool) -> int = if a: 1\nelse: 2\nfn g(a: bool) -> int =\n  if a: 1\n  else: 2\ng(true)\n",
+            ),
+            // Block arms: the continuation lies between the `if` line and the
+            // arm bodies.
+            (
+                "let y = if a:\n    f()\n  elif b: 1\n  else:\n    2\ny\n",
+                "let y = if a:\n    f()\nelif b: 1\nelse:\n    2\ny\n",
+            ),
+            (
+                "let y = if a:\n    if c:\n        1\n    else: 2\n  elif b:\n    3\n  else: 4\ny\n",
+                "let y = if a:\n    if c:\n        1\n    else: 2\nelif b:\n    3\nelse: 4\ny\n",
+            ),
+            // Nested chains, each with its own continuation.
+            (
+                "let y = if a:\n    let z = if c: 1\n      else: 2\n    z\n  else: 3\ny\n",
+                "let y = if a:\n    let z = if c: 1\n    else: 2\n    z\nelse: 3\ny\n",
+            ),
+            // An indented `else` belongs to the innermost `if`.
+            (
+                "if a: 1\nelif b: if c: 2\n  else: 3\nelse: 4\n",
+                "if a: 1\nelif b: if c: 2 else: 3\nelse: 4\n",
+            ),
+            // The value of a `match` arm.
+            (
+                "match x:\n  1 ~> if a: 2\n    else: 3\n  _ ~> 4\n",
+                "match x:\n  1 ~> if a: 2\n  else: 3\n  _ ~> 4\n",
+            ),
+        ];
+        for (indented, aligned) in cases {
+            assert_eq!(parse_ok(indented), parse_ok(aligned), "{indented}");
+        }
+    }
+
+    #[test]
+    fn indented_elif_else_errors() {
+        for (src, want) in [
+            // Continuation lines of one chain line up.
+            (
+                "if a: 1\n  elif b: 2\n    else: 3\n4 4",
+                &["E0101", "E0101"][..],
+            ),
+            ("if a: 1\n  elif b: 2\nelse: 3\n4 4", &["E0101", "E0101"]),
+            (
+                "if a: 1\n    elif b: 2\n  else: 3\n4 4",
+                &["E0101", "E0101"],
+            ),
+            (
+                "if a: 1\n    elif b: 2\n  else:\n      3\n4 4",
+                &["E0101", "E0101"],
+            ),
+            ("if a: 1\nelif b: 2\n  else: 3\n4 4", &["E0101", "E0101"]),
+            (
+                "if a:\n    1\n  elif b:\n    2\n   else: 3\n4 4",
+                &["E0101", "E0101"],
+            ),
+            // Only `elif`/`else` lines continue the chain.
+            ("if a: 1\n  else: 2\n  3\n4 4", &["E0101", "E0101"]),
+            (
+                "if a:\n    1\n  else:\n    2\n  3\n4 4",
+                &["E0101", "E0101"],
+            ),
+            // A missing `else` is still E0102; the next line parses.
+            ("let x = if a: 1\n  elif b: 2\nx x", &["E0102", "E0101"]),
+            // No `if` to continue.
+            ("let x = 1\n  else: 2\n3 3", &["E0101", "E0101"]),
+            (
+                "fn f() -> int\n    g()\n  else: 2\n3 3",
+                &["E0101", "E0101"],
+            ),
+            // Indented like the arm's body: a line of that block.
+            ("if a:\n    1\n    else: 2\nelse: 3", &["E0101"]),
+            // The inline form does not continue on the next line.
+            ("if a then 1\n  else 2", &["E0102", "E0101"]),
+        ] {
+            assert_eq!(parse_codes(src), want, "{src}");
+        }
+    }
+
     #[test]
     fn nesting_limit() {
         // At the limit: fine (and must not overflow the 2 MiB test-thread
@@ -3811,11 +4121,43 @@ mod tests {
     #[test]
     fn let_and_annotations() {
         insta::assert_snapshot!(parse_ok(
-            "let a = 1\nlet b: int = a + 2\nlet xs: list[int] = b\nlet r: int | none ! err = a\n\
+            "let a = 1\nlet b: int = a + 2\nlet xs: list<int> = b\nlet r: int | none ! err = a\n\
              let f: (int, int) -> int = a\nlet g: () -> str = a\nlet h: int -> int -> int = a\n\
-             let t: (int, dict[str, (int,)]) = a\na * b"
+             let t: (int, dict<str, (int,)>) = a\na * b"
         ));
         assert_eq!(parse_codes("(1 2)"), ["E0101"]);
+    }
+
+    #[test]
+    fn angle_type_arguments() {
+        // Nested `>>`, `->` inside the arguments, a trailing comma, and a
+        // `>=` that is the closing `>` and the `=` of the binding.
+        assert_eq!(
+            parse_ok(
+                "let a: dict<str, list<int>> = x\nlet b: list<int -> int> = x\n\
+                 let c: tuple<int, str,> = x\nlet d: list<int>= x\nfn f<T, U,>(x: T) -> list<U> = x\n\
+                 a < b > c"
+            ),
+            "(let a : (dict str (list int)) x)\n(let b : (list (-> (int) int)) x)\n\
+             (let c : (tuple int str) x)\n(let d : (list int) x)\n\
+             (fn f [T U] ((x : T)) -> (list U) x)\n(expr (chain a < b > c))\n"
+        );
+        // The spelling before `<…>` is refused with a hint.
+        for src in [
+            "let x: list[int] = 1",
+            "fn f[T](x: T) -> T = x",
+            "def p[T] as\n    x: T\n",
+        ] {
+            let l = lexer::lex(src);
+            let diags = parse(&l.tokens).1;
+            assert_eq!(diags[0].code, "E0101", "{src}");
+            assert!(
+                diags[0].message.contains("`<…>`"),
+                "{src}: {}",
+                diags[0].message
+            );
+        }
+        assert_eq!(parse_codes("let x: list<int = 1"), ["E0101"]);
     }
 
     // Snapshot: src/snapshots/valo_compiler__parser__tests__lambdas_and_local_fns.snap
@@ -3875,7 +4217,7 @@ mod tests {
     fn type_definitions() {
         assert_eq!(
             parse_ok(
-                "def ids as list[int] | none\npub def disk as\n    host: str\n\n    used: int = 1 + 1\n\
+                "def ids as list<int> | none\npub def disk as\n    host: str\n\n    used: int = 1 + 1\n\
                  disk(**d, used=2)"
             ),
             "(def ids (| (list int) none))\n\
@@ -3884,7 +4226,7 @@ mod tests {
         );
         // The line after a broken def is parsed normally.
         for src in [
-            "def f[T] as\n    x: T\n",
+            "def f<T> as\n    x: T\n",
             "def f as\n    | up(x: int)\n    | down\n",
             "def f as up(x: int) | down\n",
         ] {
@@ -3915,7 +4257,7 @@ mod tests {
         assert_eq!(
             parse_ok(
                 "def f as\n    x: int\n    fn m(n: int) -> int\n        self.x\n    fn k() -> int = 1\n\
-                 def g as list[int]\n    fn m() -> int = self[0]\n1\na->b(1)->c().d\nx |> a->b(_, k=2)"
+                 def g as list<int>\n    fn m() -> int = self[0]\n1\na->b(1)->c().d\nx |> a->b(_, k=2)"
             ),
             "(def f (record (x : int)) (fn m ((self : f) (n : int)) -> int (block (expr (. self x)))) \
              (fn k ((self : f)) -> int 1))\n\
@@ -3956,7 +4298,7 @@ mod tests {
              (fn g () -> int (block (@tail (fn h () -> int 1)) (expr (call h))))\n"
         );
         assert_eq!(
-            parse_ok("@tail\n@acc(a = 0,\n     b: list[int] = [a],)\nfn f() -> int = a"),
+            parse_ok("@tail\n@acc(a = 0,\n     b: list<int> = [a],)\nfn f() -> int = a"),
             "(@acc ((a = 0) (b : (list int) = (list a))) (@tail (fn f () -> int a)))\n"
         );
         for (src, codes) in [
@@ -4024,7 +4366,7 @@ mod tests {
         insta::assert_snapshot!(parse_ok(
             "fn add(x: int, y: int) -> int = x + y\n\
              fn fact(n: int) -> int\n    if n <= 1: 1\n    else: n * fact(n - 1)\n\
-             fn first[T, U](xs: list[T], f: T -> U,) -> T | none =\n    g(xs)\n\
+             fn first<T, U>(xs: list<T>, f: T -> U,) -> T | none =\n    g(xs)\n\
              fn unit() -> () = ()\n\
              f()\nf(1)(2, 3,)\n-f(x) ** 2\nadd(\n    1,\n    2,\n)\n\
              x |> f |> g(1) |> h(k=2)\n\

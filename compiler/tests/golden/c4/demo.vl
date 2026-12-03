@@ -16,7 +16,7 @@ print('{data.limits} and {json(data.limits)}')
 fn kind(x: any) -> str
     match x:
         _: json ~> 'json'
-        _: dict[str, any] ~> 'dict'
+        _: dict<str, any> ~> 'dict'
         _ ~> 'other'
 print([kind(data), kind(data.limits), kind(data.port)])
 print(data == json::new(str(data))?)

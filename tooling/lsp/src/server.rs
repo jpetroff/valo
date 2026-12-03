@@ -9,7 +9,8 @@
 //! LSP has three message kinds, all handled in `run`:
 //!
 //! - **requests** (have an id, need exactly one response): `shutdown`,
-//!   `textDocument/hover`, `definition`, `signatureHelp` (`analysis.rs`);
+//!   `textDocument/hover`, `definition`, `signatureHelp` (`analysis.rs`),
+//!   `formatting` (`valo_compiler::format`, as `valo fmt`);
 //! - **notifications** (no id, no response): `didOpen`, `didChange`,
 //!   `didClose`;
 //! - **responses** to requests the *server* sent to the editor (none yet).
@@ -31,6 +32,7 @@
 //! | change which files are checked and sent      | `Server::publish`                           |
 //! | change where imported files come from        | `EditorLoader`                              |
 //! | send changes as edits, not whole text        | `TextDocumentSyncKind::INCREMENTAL` + `didChange` |
+//! | map the editor's tab size / tabs to `valo fmt` | `format_options`                          |
 //!
 //! ## Rust features used here (see `docs/01-rust-primer.md`)
 //!
@@ -53,14 +55,17 @@ use lsp_types::notification::{
     Notification as LspNotification, PublishDiagnostics,
 };
 use lsp_types::request::{
-    Completion, GotoDefinition, HoverRequest, Request as LspRequest, SignatureHelpRequest,
+    Completion, Formatting, GotoDefinition, HoverRequest, Request as LspRequest,
+    SignatureHelpRequest,
 };
 use lsp_types::{
-    CompletionOptions, GotoDefinitionResponse, HoverProviderCapability, OneOf,
-    PublishDiagnosticsParams, ServerCapabilities, SignatureHelpOptions, TextDocumentPositionParams,
-    TextDocumentSyncCapability, TextDocumentSyncKind, Uri,
+    CompletionOptions, DocumentFormattingParams, FormattingOptions, GotoDefinitionResponse,
+    HoverProviderCapability, OneOf, Position, PublishDiagnosticsParams, Range, ServerCapabilities,
+    SignatureHelpOptions, TextDocumentPositionParams, TextDocumentSyncCapability,
+    TextDocumentSyncKind, TextEdit, Uri,
 };
 use valo_compiler::check_program;
+use valo_compiler::format::{FormatError, FormatOptions, IndentUnit, format};
 use valo_compiler::modules::{self, Libraries, Loader, Located};
 use valo_compiler::span::SourceMap;
 
@@ -91,6 +96,8 @@ pub fn capabilities() -> ServerCapabilities {
         }),
         // Keyword arguments only, so far.
         completion_provider: Some(CompletionOptions::default()),
+        // Format Document: `valo fmt` on the editor's text.
+        document_formatting_provider: Some(OneOf::Left(true)),
         ..Default::default()
     }
 }
@@ -161,6 +168,7 @@ impl Server {
             Completion::METHOD => self
                 .at_cursor(req.params, |a, text, at| a.completion(text, at))
                 .and_then(serde_json::to_value),
+            Formatting::METHOD => self.formatting(req.params).and_then(serde_json::to_value),
             method => {
                 let resp = Response::new_err(
                     id,
@@ -196,6 +204,40 @@ impl Server {
         // A bug here must not end the server (as in `check`).
         let found = catch_unwind(AssertUnwindSafe(|| answer(analysis, &doc.text, offset)));
         Ok(found.unwrap_or_default())
+    }
+
+    /// `textDocument/formatting`: the whole document, formatted, as one edit
+    /// (VS Code reduces it to the lines that changed). `None` (no edits) for
+    /// a text with errors, which the editor already shows.
+    fn formatting(
+        &self,
+        params: serde_json::Value,
+    ) -> Result<Option<Vec<TextEdit>>, serde_json::Error> {
+        let p: DocumentFormattingParams = serde_json::from_value(params)?;
+        let Some(doc) = self.docs.get(p.text_document.uri.as_str()) else {
+            return Ok(None);
+        };
+        let opts = format_options(&p.options);
+        // A bug here must not end the server (as in `check`).
+        let result = catch_unwind(AssertUnwindSafe(|| format(&doc.text, &opts)));
+        let formatted = match result {
+            Ok(Ok(formatted)) => formatted,
+            Ok(Err(FormatError::Syntax(_))) => return Ok(None),
+            Ok(Err(e)) => {
+                eprintln!("valo-lsp: cannot format {}: {e}", doc.uri.as_str());
+                return Ok(None);
+            }
+            Err(_) => {
+                eprintln!("valo-lsp: the formatter panicked on {}", doc.uri.as_str());
+                return Ok(None);
+            }
+        };
+        if formatted == doc.text {
+            return Ok(Some(Vec::new()));
+        }
+        let end = LineIndex::new(&doc.text).position(&doc.text, doc.text.len() as u32);
+        let whole = Range::new(Position::new(0, 0), end);
+        Ok(Some(vec![TextEdit::new(whole, formatted)]))
     }
 
     fn handle_notification(
@@ -391,6 +433,26 @@ fn check(docs: &HashMap<String, Document>, doc: &Document) -> (Errors, Option<An
         resolved,
     });
     (errors, analysis)
+}
+
+/// `valo fmt` options from the editor's (`editor.tabSize`,
+/// `editor.insertSpaces` in VS Code): spaces of the tab size, or tabs when
+/// the editor indents with tabs (then the tab size does not matter). A
+/// tab size `valo fmt` does not offer (`IndentUnit::is_supported`: 2 or 4)
+/// falls back to its default, two spaces, so Format Document always works.
+pub fn format_options(editor: &FormattingOptions) -> FormatOptions {
+    let asked = if editor.insert_spaces {
+        IndentUnit::Spaces(u8::try_from(editor.tab_size).unwrap_or(u8::MAX))
+    } else {
+        IndentUnit::Tab
+    };
+    FormatOptions {
+        indent: if asked.is_supported() {
+            asked
+        } else {
+            IndentUnit::DEFAULT
+        },
+    }
 }
 
 /// Decode the parameters of a notification of type `N`.

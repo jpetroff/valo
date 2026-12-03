@@ -5,7 +5,7 @@ let f = match ok(5):
     _ ~> y => y
 print(f(10))
 print(x)
-fn adders(r: any) -> list[any]
+fn adders(r: any) -> list<any>
     match r:
         ok(n) ~>
             let k = n * 2

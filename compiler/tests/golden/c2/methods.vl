@@ -8,7 +8,7 @@ def disk as
         let state = if self->full() then 'full' else 'ok'
         '{self.host}: {state}'
     # A lambda inside a method sees `self`.
-    fn above(xs: list[int]) -> list[int] = filter(xs, x => x > self.used)
+    fn above(xs: list<int>) -> list<int> = filter(xs, x => x > self.used)
     fn countdown(n: int) -> str = if n == 0 then self.host else self->countdown(n - 1)
     fn kind() -> str
         match self.used:

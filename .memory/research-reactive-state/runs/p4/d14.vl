@@ -3,11 +3,11 @@ import fs
 def board as
     path: str
     port: int = 9000
-    lines: list[str] = []
+    lines: list<str> = []
 pub fn restore(text: str) -> board ! err
     let d = json::parse(text)?
     match d:
-        m: dict[str, any] if m->get('v') == 1 ~> ok(board(path=m['path'], port=m['port']))
+        m: dict<str, any> if m->get('v') == 1 ~> ok(board(path=m['path'], port=m['port']))
         _ ~> err('unknown version')
 print(restore(r'{"v":1,"path":"a","port":1}'))
 print(restore(r'{"v":2}'))

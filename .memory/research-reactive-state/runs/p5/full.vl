@@ -1,7 +1,7 @@
 # v1: no interfaces. `fn` stands for `on`; `live` = a pair passed and returned; one keystroke = one step of the fold
 def clipboard as
     text: str = ''
-    older: list[str] = []
+    older: list<str> = []
     fn copy(t: str) -> clipboard = if t == '' or t == self.text then self else clipboard(text=t, older=[self.text] + self.older)
 def input as                                     # a reusable part: text with a cursor
     text: str = ''
@@ -10,7 +10,7 @@ def input as                                     # a reusable part: text with a 
     fn mark() -> input = input(**self, sel=self.text)
     fn cut() -> input = input(text='')
 def board as
-    lines: list[str] = ['one', 'two']
+    lines: list<str> = ['one', 'two']
     picked: int = 0
     fn selected() -> str = self.lines[self.picked]
     fn insert(t: str) -> board = board(**self, lines=self.lines + [t])

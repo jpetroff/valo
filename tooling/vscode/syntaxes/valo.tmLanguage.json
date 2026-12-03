@@ -103,7 +103,7 @@
     },
 
     "def-declaration": {
-      "comment": "`def Name[T] as ...` defines a type: record fields, `|` variants or a one-line alias/union. The region lasts while following lines are indented deeper than the `def` (\\1 = its indentation), so the indented body is covered without tracking INDENT/DEDENT.",
+      "comment": "`def Name<T> as ...` defines a type: record fields, `|` variants or a one-line alias/union. The region lasts while following lines are indented deeper than the `def` (\\1 = its indentation), so the indented body is covered without tracking INDENT/DEDENT.",
       "name": "meta.definition.type.valo",
       "begin": "^([ \\t]*)(?:(pub)\\s+)?(def)\\s+([A-Za-z_][A-Za-z0-9_]*)",
       "beginCaptures": {
@@ -120,6 +120,7 @@
           "match": "\\b(as)\\b",
           "name": "keyword.other.as.valo"
         },
+        { "include": "#method" },
         { "include": "#record-field" },
         { "include": "#variant-with-fields" },
         { "include": "#variant-bare" },
@@ -129,7 +130,7 @@
 
     "record-field": {
       "comment": "A record body line `name: type` or `name: type = default`.",
-      "begin": "^[ \\t]*([A-Za-z_][A-Za-z0-9_]*)\\s*(:)",
+      "begin": "^[ \\t]*([A-Za-z_][A-Za-z0-9_]*)\\s*(:)(?!:)",
       "beginCaptures": {
         "1": { "name": "variable.other.property.valo" },
         "2": { "name": "punctuation.separator.annotation.valo" }
@@ -145,6 +146,36 @@
           "patterns": [{ "include": "$self" }]
         },
         { "include": "#type-expression" }
+      ]
+    },
+
+    "method": {
+      "comment": "A method in a `def` body: `fn name(params) -> type` with a block body on the deeper-indented lines below, or a one-liner `= expr` (which may continue on the next lines). Without this region the def's type rules would colour the whole method as a type. The region lasts while following lines are indented deeper than the `fn` (\\1 = its indentation), like `def-declaration`; the header is `method-header` (\\G = just after the indentation, so only on the first line), the body is the whole grammar, as for a top-level fn.",
+      "name": "meta.function.method.valo",
+      "begin": "^([ \\t]*)(?=fn\\s)",
+      "end": "^(?!\\1[ \\t]+\\S)(?=[ \\t]*\\S)",
+      "patterns": [
+        { "include": "#method-header" },
+        { "include": "$self" }
+      ]
+    },
+
+    "method-header": {
+      "comment": "Like `fn-declaration`, but `fn` also gets a `support.type` scope (the innermost scope wins in a theme), so it has the colour of `str`/`int` in the def's field lines.",
+      "begin": "\\G(fn)\\s+([A-Za-z_][A-Za-z0-9_]*|\\*\\*|//|<=|[-+*/%<](?=\\s*\\())",
+      "beginCaptures": {
+        "1": { "name": "storage.type.function.method.valo support.type.method.valo" },
+        "2": { "name": "entity.name.function.method.valo" }
+      },
+      "end": "(=)(?![=>~])|(?=#)|$",
+      "endCaptures": {
+        "1": { "name": "keyword.operator.assignment.valo" }
+      },
+      "patterns": [
+        { "include": "#type-parameters" },
+        { "include": "#parameter-list" },
+        { "include": "#return-type" },
+        { "include": "#comments" }
       ]
     },
 
@@ -190,7 +221,7 @@
     },
 
     "fn-declaration": {
-      "comment": "`fn name[T](params) -> type` up to the end of the header line (block body below) or the `=` of a one-liner.",
+      "comment": "`fn name<T>(params) -> type` up to the end of the header line (block body below) or the `=` of a one-liner.",
       "name": "meta.function.valo",
       "begin": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*|\\*\\*|//|<=|[-+*/%<](?=\\s*\\())",
       "beginCaptures": {
@@ -210,12 +241,12 @@
     },
 
     "type-parameters": {
-      "comment": "PEP 695 type variables right after a fn/def name: `[T]`, `[A, B]` (\\G = just after the name).",
-      "begin": "\\G\\s*(\\[)",
+      "comment": "Type variables right after a fn/def name: `<T>`, `<A, B>` (\\G = just after the name).",
+      "begin": "\\G\\s*(<)",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.type-parameters.begin.valo" }
       },
-      "end": "\\]",
+      "end": ">",
       "endCaptures": {
         "0": { "name": "punctuation.definition.type-parameters.end.valo" }
       },
@@ -289,7 +320,7 @@
     },
 
     "type-expression": {
-      "comment": "Types in annotation positions: builtins, user/generic names, `list[T]`, `(A, B)`, `A -> B`, `T | none`, `T ! err`.",
+      "comment": "Types in annotation positions: builtins, user/generic names, `list<T>`, `(A, B)`, `A -> B`, `T | none`, `T ! err`.",
       "patterns": [
         { "include": "#comments" },
         {
@@ -304,11 +335,12 @@
           "patterns": [{ "include": "#type-expression" }]
         },
         {
-          "begin": "\\[",
+          "comment": "Type arguments, `dict<str, list<int>>`. `->` inside is matched before the `>` that ends them.",
+          "begin": "<",
           "beginCaptures": {
             "0": { "name": "punctuation.definition.type.arguments.begin.valo" }
           },
-          "end": "\\]",
+          "end": ">",
           "endCaptures": {
             "0": { "name": "punctuation.definition.type.arguments.end.valo" }
           },
@@ -325,6 +357,14 @@
         {
           "match": "!",
           "name": "keyword.operator.type.result.valo"
+        },
+        {
+          "comment": "The module of a type path, `term::brush`.",
+          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(::)",
+          "captures": {
+            "1": { "name": "entity.name.namespace.valo" },
+            "2": { "name": "punctuation.separator.namespace.valo" }
+          }
         },
         {
           "match": "\\b(int|float|bool|str|none|any|err|list|dict|tuple|bytes|json|cmd|regex)\\b",

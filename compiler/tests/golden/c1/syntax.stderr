@@ -31,7 +31,7 @@ error[E0009]: tagged unions are not supported yet
 error[E0009]: types with type variables are not supported yet
    ╭─[ syntax.vl:9:6 ]
    │
- 9 │ def f[T] as list[T]
+ 9 │ def f<T> as list<T>
    │      ┬  
    │      ╰── not implemented in this version of valo
 ───╯

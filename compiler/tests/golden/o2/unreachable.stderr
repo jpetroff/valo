@@ -66,13 +66,13 @@ error[E0604]: this arm can never be reached
 error[E0604]: this arm can never be reached
     ╭─[ unreachable.vl:13:9 ]
     │
- 13 │         ys: list[int] ~> 9
+ 13 │         ys: list<int> ~> 9
     │         ──────┬──────  
     │               ╰──────── unreachable
     │
     ├─[ unreachable.vl:13:9 ]
     │
- 12 │         xs: list[any] ~> 8
+ 12 │         xs: list<any> ~> 8
     │         ──────┬──────  
     │               ╰──────── this arm already takes these values
 ────╯

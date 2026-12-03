@@ -1,0 +1,9 @@
+# A file indents its blocks with spaces or with tabs, never both: the
+# first indented line decides (here: spaces), so the tab below is E0006.
+fn twice(n: int) -> int
+    n * 2
+
+fn half(n: int) -> int
+	n // 2
+
+print(twice(half(8)))
