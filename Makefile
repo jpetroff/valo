@@ -164,4 +164,4 @@ clean-ext: ## Remove the extension's node_modules and .vsix files
 	rm -rf $(EXT_DIR)/node_modules $(EXT_DIR)/*.vsix
 
 serena: ## Start the Serena MCP server on port 9121
-	uvx --from git+https://github.com/oraios/serena serena start-mcp-server --transport streamable-http --port 9121 --project-from-cwd --context codex
+	uvx --from git+https://github.com/oraios/serena serena start-mcp-server --transport streamable-http --port 9121 --project-from-cwd --context claude-code
