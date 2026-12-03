@@ -7,8 +7,8 @@ error[R0201]: cannot compare int (2) and dict ({'b': 1})
 ───╯
 stack trace (most recent call first):
   0: <lambda@4:16>        at prune_error.vl:4:26
-  1: <comprehension@43:5> at <std>/json.vl:43:49
+  1: <comprehension@98:5> at <std>/json.vl:98:49
   2: <native filter>
-  3: json::pruned         at <std>/json.vl:43:5
-  4: json->prune          at <std>/json.vl:26:55
+  3: json::pruned         at <std>/json.vl:98:5
+  4: json->prune          at <std>/json.vl:45:55
   5: <main>               at prune_error.vl:4:7

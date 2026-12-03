@@ -2,26 +2,26 @@
 source: compiler/src/resolve.rs
 expression: "resolve_src(\"let a = twice(2)\\nfn twice(x: int) -> int = x * 2\\n\\\n                 fn scaled(x: int) -> int = x * limit\\nlet limit = 10\\n\\\n                 fn inc(x: int) -> int = x + 1\\nlet inc2 = inc\\nlet inc = 5\\nprint(inc2(inc))\").unwrap()"
 ---
-natives: global#0..#82 (print int float str str->len str->trim ok err context is_ok is_err unwrap or_else int::parse float::parse io::read_line fs::read fs::write len get range map filter reduce flat_map each list->contains list->append list->reverse str->lines str->split list->join int::is float::is bool::is str::is list::is dict dict->keys dict->values dict::is tuple::is str->contains list->len list->get tuple->len tuple->get tuple->contains dict->len dict->get dict->contains json::parse json::encode str->matches str->find_all list->matches list->find_all str->remove str->rewrite str->replace str->words str->upper str->lower str->starts_with str->ends_with regex::is regex::new str->captures list->slice str->slice str::format env::get tty::input tty::output tty::size tty::width tty::raw tty::read_key head last sort min max)
+natives: global#0..#86 (print int float str str->len str->trim ok err context is_ok is_err unwrap or_else int::parse float::parse io::read_line fs::read fs::write len get range map filter reduce flat_map each list->contains list->append list->reverse str->lines str->split list->join int::is float::is bool::is str::is list::is dict dict->keys dict->values dict::is tuple::is str->contains list->len list->get tuple->len tuple->get tuple->contains dict->len dict->get dict->contains json::parse json::encode str->matches str->find_all list->matches list->find_all str->remove str->rewrite str->replace str->words str->upper str->lower str->starts_with str->ends_with regex::is regex::new str->captures list->slice str->slice str::format env::get tty::input tty::output tty::size tty::width tty::raw tty::read_key head last sort min max json::minify json::indent json::escape json::unescape)
 globals:
-  global#83  a            1:5
-  global#84  twice        2:4     fn
-  global#85  scaled       3:4     fn
-  global#86  limit        4:5
-  global#87  inc          5:4     fn
-  global#88  inc2         6:5
-  global#89  inc          7:5
+  global#87  a            1:5
+  global#88  twice        2:4     fn
+  global#89  scaled       3:4     fn
+  global#90  limit        4:5
+  global#91  inc          5:4     fn
+  global#92  inc2         6:5
+  global#93  inc          7:5
 locals:
   local#0   x            2:10
   local#1   x            3:11
   local#2   x            5:8
 uses:
-  1:9     twice -> global#84
+  1:9     twice -> global#88
   2:27    x -> local#0
   3:28    x -> local#1
-  3:32    limit -> global#86
+  3:32    limit -> global#90
   5:25    x -> local#2
-  6:12    inc -> global#87
+  6:12    inc -> global#91
   8:1     print -> global#0
-  8:7     inc2 -> global#88
-  8:12    inc -> global#89
+  8:7     inc2 -> global#92
+  8:12    inc -> global#93

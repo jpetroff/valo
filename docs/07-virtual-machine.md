@@ -425,12 +425,15 @@ do. `headers.rs` embeds and parses these files; a test keeps them in step with
 signature help. At run time a native still checks its own arguments (R0206).
 
 A standard module may also have valo code (C4): `std/json.vl` defines `json::value`,
-`json` and its methods, and declares the natives `json::parse` and `json::encode`,
-which its code calls. `modules.rs` loads it like an imported file
+`json` and its methods, and declares the natives `json::parse`, `json::encode`,
+`json::minify`, `json::indent`, `json::escape` and `json::unescape`, which its code
+calls. `modules.rs` loads it like an imported file
 (`Walk::std_module`, `SourceFile::std`); the debugger shows its frames but does not
 stop in it. The natives are in `vm/src/json.rs`: `serde_json` reads the text, and a
 `Visitor` builds the values directly, because its own object type does not keep the
-order of the keys.
+order of the keys. Before `json::encode` writes a value, `json_ready` (`builtins.rs`) replaces each
+record or class that has a method `json` with its result (S36), and `minify`/`indent`
+(`json::reformat`) only move the space between the tokens of the text.
 
 Globals start empty except the built-in slots: `run` fills them with
 `Value::Native(id)` from `GlobalDesc::kind` before `<main>` starts.

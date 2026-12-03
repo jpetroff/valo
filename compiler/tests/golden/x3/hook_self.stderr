@@ -1,0 +1,10 @@
+error[R0301]: stack overflow: more than 200 methods `json` inside each other's results
+   ╭─[ hook_self.vl:5:7 ]
+   │
+ 5 │ print(json::encode(p(x=1)))
+   │       ──────────┬─────────  
+   │                 ╰─────────── calls nested too deeply
+───╯
+  help: a method `json` that returns `self`, or a value holding it, has no end: return its fields
+stack trace (most recent call first):
+  0: <main> at hook_self.vl:5:7

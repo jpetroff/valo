@@ -73,6 +73,15 @@ Notes from the implementation:
 - Run time erases the arguments (S20 MVP): a `tree<int>` check is a single type-identity check, fields typed `T` check as `any`. Compile time: field reads of a known `tree<int>` infer `int` where `infer` already handles records.
 - LSP hover shows `tree<T>`; formatter and Prettier plugin print the header.
 
+### X3 JSON — done 2026-12-03
+Notes from the implementation:
+- Goldens `compiler/tests/golden/x3/` (encode_options, hook, hook_bad, hook_self, text, class); proptests in `vm/src/json.rs` (`reformat_keeps_the_value`, `escape_round_trip`).
+- Natives appended at the end of `NATIVES` (`json::minify indent escape unescape`); `json::encode` gained `opt(sort_keys)`, `opt(ascii)` in place.
+- `json_ready` replaces records/classes with a `json` method before encoding; a result with no JSON form is R0206 `hook_result`; methods nested in each other's results more than 200 deep are R0301 with its own help (`RuntimeError::json_hook_overflow`).
+- `minify`/`indent` validate with `parse`, then only move whitespace (strings copied verbatim, `[ ]` → `[]`). `indent(width=0)` = `minify`.
+- `set`/`remove`/`merge`/`paths` are valo (`std/json.vl`); `set` err text names the JSON Pointer (`no value at /disks/x`). `->paths()` of an empty object is `[]`; nested empty containers are leaves.
+- `json({'p': point(…)})` stays an R0204 (the class field is `dict<str, json::value>`); a hook object can only be encoded through `json::encode`.
+
 ### X3 JSON (`compiler/src/std/json.vl`, `vm/src/json.rs`)
 Kept: `json::value` (your `json_value`), `parse`, `encode`, `new`, class `json` with `str len get prune`.
 Added (D):

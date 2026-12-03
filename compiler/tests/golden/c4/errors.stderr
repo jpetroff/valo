@@ -21,7 +21,7 @@ error[E0503]: `json` has no `nope`
    │       ──┬─  
    │         ╰─── not found
    │ 
-   │ Help: `json` has: parse, encode, json, new, value
+   │ Help: `json` has: parse, encode, minify, indent, escape, unescape, json, new, value
 ───╯
 error[E0503]: `json` has no `decode`
    ╭─[ errors.vl:5:7 ]
@@ -39,9 +39,9 @@ error[E0205]: `json->prune` takes 1 argument but 0 were given
     │ ─────┬────  
     │      ╰────── called with 0 arguments
     │
-    ├─[ <std>/json.vl:26:8 ]
+    ├─[ <std>/json.vl:45:8 ]
     │
- 26 │     fn prune(drop: (str, any) -> bool) -> json = json(pruned(self, self->keys(), drop))
+ 45 │     fn prune(drop: (str, any) -> bool) -> json = json(pruned(self, self->keys(), drop))
     │        ──┬──  
     │          ╰──── defined here
     │ 
@@ -72,9 +72,9 @@ error[E0404]: parameter value of json: expected dict<str, json::value>, got list
     │      ─┬─  
     │       ╰─── this is list<int>
     │
-    ├─[ <std>/json.vl:14:17 ]
+    ├─[ <std>/json.vl:32:17 ]
     │
- 14 │ pub def json as dict<str, value>
+ 32 │ pub def json as dict<str, value>
     │                 ────────┬───────  
     │                         ╰───────── annotation
 ────╯
@@ -85,9 +85,9 @@ error[E0205]: `json::json` takes 1 argument but 2 were given
     │ ────────┬───────  
     │         ╰───────── called with 2 arguments
     │
-    ├─[ <std>/json.vl:14:9 ]
+    ├─[ <std>/json.vl:32:9 ]
     │
- 14 │ pub def json as dict<str, value>
+ 32 │ pub def json as dict<str, value>
     │         ──┬─  
     │           ╰─── defined here
 ────╯

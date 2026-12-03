@@ -1,0 +1,15 @@
+# A record or class says with its method `json` what it is in JSON (S36).
+import json
+def point as
+  x: int
+  y: int
+  fn json() -> any = [self.x, self.y]
+def named as
+  name: str
+  at: point
+  fn json() -> any = {'name': self.name, 'at': self.at}
+print(json::encode([point(x=1, y=2), named(name='a', at=point(x=0, y=0))]))
+print(json::encode({'p': point(x=3, y=4)}, indent=2))
+def route as list<point>
+  fn start() -> point = self[0]
+print(json::encode(route([point(x=7, y=8)])))

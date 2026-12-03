@@ -51,7 +51,7 @@ use crate::json;
 use crate::text;
 use crate::tty;
 use crate::value::{Dict, ErrVal, Value, quote};
-use crate::vm::{Vm, dict_key, values_equal};
+use crate::vm::{MAX_REENTRY, Vm, dict_key, values_equal};
 
 /// One parameter of a built-in function.
 /// The name of the method behind `v[k]`: `fn [](k)` (S36).
@@ -502,7 +502,7 @@ pub static NATIVES: &[NativeDef] = &[
     },
     NativeDef {
         name: "json::encode",
-        params: &[req("x"), opt("indent")],
+        params: &[req("x"), opt("indent"), opt("sort_keys"), opt("ascii")],
         effect: false,
         f: native_json_encode,
     },
@@ -691,6 +691,31 @@ pub static NATIVES: &[NativeDef] = &[
         params: &[req("xs"), opt("key")],
         effect: false,
         f: native_max,
+    },
+    // ---- X3: JSON text (S36, `json.rs`) ----
+    NativeDef {
+        name: "json::minify",
+        params: &[req("text")],
+        effect: false,
+        f: native_json_minify,
+    },
+    NativeDef {
+        name: "json::indent",
+        params: &[req("text"), opt("width")],
+        effect: false,
+        f: native_json_indent,
+    },
+    NativeDef {
+        name: "json::escape",
+        params: &[req("s")],
+        effect: false,
+        f: native_json_escape,
+    },
+    NativeDef {
+        name: "json::unescape",
+        params: &[req("s")],
+        effect: false,
+        f: native_json_unescape,
     },
 ];
 
@@ -1221,27 +1246,132 @@ fn native_json_parse(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, Runtime
     }
 }
 
-/// `json::encode(x, indent=0)`: JSON text. A class is written as what it
-/// wraps; other values of a `def`, functions, results, `NaN`, … are R0206.
-fn native_json_encode(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    /// More would be a mistake, and cost memory for every line.
-    const MAX_INDENT: i64 = 100;
-    let indent = match &args[1] {
-        Value::Missing => 0,
-        n => match int_arg("json::encode", n)? {
-            i @ 0..=MAX_INDENT => i as usize,
+/// More indent would be a mistake, and cost memory for every line.
+const MAX_INDENT: i64 = 100;
+
+/// An indent argument of `native`: 0 to `MAX_INDENT`, `missing` when absent.
+fn indent_arg(native: &str, v: &Value, missing: usize) -> Result<usize, RuntimeError> {
+    match v {
+        Value::Missing => Ok(missing),
+        n => match int_arg(native, n)? {
+            i @ 0..=MAX_INDENT => Ok(i as usize),
             _ => {
                 let expected = format!("an indent from 0 to {MAX_INDENT}");
-                return Err(arg_type_error("json::encode", &expected, n));
+                Err(arg_type_error(native, &expected, n))
             }
         },
+    }
+}
+
+/// A `bool` argument of `native`; `false` when absent.
+fn flag_arg(native: &str, v: &Value) -> Result<bool, RuntimeError> {
+    match v {
+        Value::Missing => Ok(false),
+        Value::Bool(b) => Ok(*b),
+        other => Err(arg_type_error(native, "a bool", other)),
+    }
+}
+
+/// `json::encode(x, indent=0, sort_keys=false, ascii=false)`: JSON text. A
+/// record or class with a method `json` is written as what it returns (S36);
+/// a class without one as what it wraps; other values of a `def`,
+/// functions, results, `NaN`, … are R0206.
+fn native_json_encode(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let style = json::Style {
+        indent: indent_arg("json::encode", &args[1], 0)?,
+        sort_keys: flag_arg("json::encode", &args[2])?,
+        ascii: flag_arg("json::encode", &args[3])?,
     };
+    let ready = json_ready(vm, &args[0], 0)?;
+    let x = ready.as_ref().unwrap_or(&args[0]);
     let mut path = Vec::new();
-    if let Some(bad) = json::find_unencodable(&args[0], &mut path) {
+    if let Some(bad) = json::find_unencodable(x, &mut path) {
         return Err(RuntimeError::not_json(bad, &path));
     }
-    let text = json::encode(&args[0], indent).map_err(RuntimeError::internal)?;
+    let text = json::encode(x, style).map_err(RuntimeError::internal)?;
     Ok(Value::Str(text.into()))
+}
+
+/// `v` with every record or class that has a method `json` replaced by its
+/// result, also inside lists, dicts and those results (S36); `None` when
+/// nothing changes. `depth` counts the methods called on the way here: a
+/// method that returns `self`, or a value holding it, has no end (R0301).
+/// A result with no JSON form is R0206.
+fn json_ready(vm: &mut Vm<'_>, v: &Value, depth: usize) -> Result<Option<Value>, RuntimeError> {
+    match v {
+        Value::Obj(_) => match vm.hook(v, "json")? {
+            Some(r) => {
+                if depth >= MAX_REENTRY {
+                    return Err(RuntimeError::json_hook_overflow(MAX_REENTRY));
+                }
+                let r = json_ready(vm, &r, depth + 1)?.unwrap_or(r);
+                if json::find_unencodable(&r, &mut Vec::new()).is_some() {
+                    return Err(RuntimeError::hook_result(v, "json", "a JSON value", &r));
+                }
+                Ok(Some(r))
+            }
+            None if !std::ptr::eq(v.unwrapped(), v) => {
+                let inner = v.unwrapped().clone();
+                json_ready(vm, &inner, depth)
+            }
+            None => Ok(None),
+        },
+        Value::List(xs) => {
+            let mut out: Option<Vec<Value>> = None;
+            for (i, x) in xs.iter().enumerate() {
+                if let Some(y) = json_ready(vm, x, depth)? {
+                    out.get_or_insert_with(|| xs[..i].to_vec()).push(y);
+                } else if let Some(out) = &mut out {
+                    out.push(x.clone());
+                }
+            }
+            Ok(out.map(|xs| Value::List(Rc::new(xs))))
+        }
+        Value::Dict(d) => {
+            let mut changed = false;
+            let mut out = Dict::new();
+            for (k, x) in d.iter() {
+                let y = json_ready(vm, x, depth)?;
+                changed |= y.is_some();
+                out.insert(k.clone(), y.unwrap_or_else(|| x.clone()));
+            }
+            Ok(changed.then(|| Value::Dict(Rc::new(out))))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// `json::minify(text)`: the JSON text on one line, without spaces.
+fn native_json_minify(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let text = str_arg("json::minify", &args[0])?;
+    Ok(text_result(vm, json::reformat(text, 0)))
+}
+
+/// `json::indent(text, width=2)`: the JSON text with `width` spaces per level.
+fn native_json_indent(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let text = str_arg("json::indent", &args[0])?;
+    let width = indent_arg("json::indent", &args[1], 2)?;
+    Ok(text_result(vm, json::reformat(text, width)))
+}
+
+/// `json::escape(s)`: the body of a JSON string for `s`.
+fn native_json_escape(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let s = str_arg("json::escape", &args[0])?;
+    Ok(Value::Str(json::escape(s).into()))
+}
+
+/// `json::unescape(s)`: the text of a JSON string body.
+fn native_json_unescape(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let s = str_arg("json::unescape", &args[0])?;
+    Ok(text_result(vm, json::unescape(s)))
+}
+
+/// `ok(text)`, or `err(message)`.
+fn text_result(vm: &Vm<'_>, r: Result<String, String>) -> Value {
+    match r {
+        Ok(text) => Value::Ok(Rc::new(Value::Str(text.into()))),
+        Err(message) => new_err(vm, Value::Str(message.into())),
+    }
 }
 
 /// `xs->append(x)`: a list with `x` added at the end. O(1) when nothing

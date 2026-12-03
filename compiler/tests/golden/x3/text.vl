@@ -1,0 +1,13 @@
+# JSON text in, JSON text out: numbers, order and repeated keys stay as written.
+import json
+let text = '\{ "b" : [1, 2.50, 1e3] ,\n "a": \{"k": "x, y: \\"z\\""\}, "e": [ ], "o": \{\}, "b": null \}'
+print(json::minify(text)?)
+print(json::indent(text)?)
+print(json::indent('[1, [2]]', width=4)?)
+print(json::indent('[1, [2]]', width=0)?)
+print(json::minify('[1,'))
+print(json::escape('a"b\\c\n\t\u{1}é'))
+print(json::unescape('a\\"b\\u00e9\\u0021!')?)
+print(json::unescape('tab\\tend')?)
+print(json::unescape('bad \\x'))
+print(json::unescape('a"b'))
