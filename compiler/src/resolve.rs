@@ -1032,12 +1032,13 @@ impl Resolver {
     fn declare_methods(&mut self, d: &TypeDef, path: &str) -> Vec<(Rc<str>, u32)> {
         let mut out: Vec<(Rc<str>, u32)> = Vec::new();
         for m in &d.methods {
-            if let Some((_, slot)) = out.iter().find(|(n, _)| **n == *m.name) {
+            let key = m.method_key();
+            if let Some((_, slot)) = out.iter().find(|(n, _)| **n == *key) {
                 let first = self.out.globals[*slot as usize].span;
                 self.diags.push(
                     Diagnostic::new(
                         "E0207",
-                        format!("method `{}` is defined twice in {}", m.name, d.name),
+                        format!("method `{key}` is defined twice in {}", d.name),
                         m.name_span,
                     )
                     .label("second definition")
@@ -1045,11 +1046,11 @@ impl Resolver {
                 );
                 continue;
             }
-            let shown = format!("{path}->{}", m.name);
+            let shown = format!("{path}->{key}");
             let g = self.new_global(&shown, m.name_span, GlobalSlot::Fn);
             self.out.lets.insert(m.id, Some(Res::Global(g)));
             self.add_sig(SigKey::Global(g), Sig::of_method(m, path));
-            out.push((m.name.as_str().into(), g.0));
+            out.push((key.into(), g.0));
         }
         out
     }
@@ -1942,7 +1943,47 @@ impl Resolver {
         self.fn_ctx = saved_ctx;
         for m in &d.methods {
             self.fn_def(m, None);
+            self.hook_shape(&d.name, m);
         }
+    }
+
+    /// E0705: a method named like a special method (S36), which a built-in
+    /// or an operator calls, must take its arguments and may only return what
+    /// the caller can use.
+    fn hook_shape(&mut self, ty: &str, m: &FnDef) {
+        let key = m.method_key();
+        let Some(hook) = HOOKS.iter().find(|h| h.name == key) else {
+            return;
+        };
+        let own = &m.params[1..];
+        let required = own.iter().filter(|p| p.default.is_none()).count();
+        let args_fit = required == hook.args;
+        let result_fits = match (hook.result, &m.ret) {
+            (Some((_, fits)), Some(ann)) => may_be(&self.out.types().lower(ann), fits),
+            _ => true,
+        };
+        if args_fit && result_fits {
+            return;
+        }
+        let args = ["no arguments", "one argument", "two arguments"][hook.args];
+        let must = match (args_fit, hook.result) {
+            (false, Some((ret, _))) => format!("take {args} and return {ret}"),
+            (false, None) => format!("take {args}"),
+            (true, Some((ret, _))) => format!("return {ret}"),
+            (true, None) => unreachable!("the result is not checked"),
+        };
+        let span = match (args_fit, &m.ret) {
+            (true, Some(ann)) => ann.span,
+            _ => m.name_span,
+        };
+        self.diags.push(
+            Diagnostic::new("E0705", format!("method `{key}` of {ty} must {must}"), span)
+                .label(format!("`{}` calls this method", hook.caller))
+                .help(format!(
+                    "give it another name if it is not meant for `{}`",
+                    hook.caller
+                )),
+        );
     }
 
     /// Declare parameters (of a fn, lambda or constructor; `what`: parameter
@@ -3568,13 +3609,15 @@ impl Resolver {
     /// E0404: an argument whose type is known, and has no value in common with
     /// the type of the parameter.
     fn never_fits(&mut self, sig: &Sig, noun: &str, p: &SigParam, ann: &TypeExpr, x: &Expr) {
-        // `len(x)` calls a method `len` (C3).
-        if sig
-            .native
-            .is_some_and(|i| NATIVES[i as usize].name == "len")
-            && (self.type_of(x)).is_some_and(|t| self.has_own_method(t, "len"))
-        {
-            return;
+        // `len(x)` calls a method `len`, `map(x, f)` one called `iter` (S36).
+        let first = sig.params.first().is_some_and(|q| std::ptr::eq(p, q));
+        if let Some(i) = sig.native.filter(|_| first) {
+            let hooks = hooks_of(NATIVES[i as usize].name);
+            if let Some(t) = self.type_of(x) {
+                if hooks.iter().any(|h| self.has_own_method(t, h)) {
+                    return;
+                }
+            }
         }
         let what = format!("{noun} {} of {}", p.name, sig.name);
         let native = sig.native.is_some();
@@ -4371,6 +4414,133 @@ pub fn dump(r: &Resolved, sm: &SourceMap) -> String {
 }
 
 // Tests: `cargo test -p valo-compiler resolve`.
+/// What a special method must return: in words, and as a test.
+type HookResult = (&'static str, fn(&Type) -> bool);
+
+/// A special method (S36): a method that a built-in or an operator calls.
+struct Hook {
+    /// The method's name (`fn -()` is `NEG_METHOD`).
+    name: &'static str,
+    /// The number of arguments it is called with (without `self`).
+    args: usize,
+    /// What it must return, if the caller checks it: for messages, and test.
+    result: Option<HookResult>,
+    /// What calls it, for messages.
+    caller: &'static str,
+}
+
+/// The special methods whose shape is not checked by the parser (operators
+/// are: one parameter, `fn -()` none). Their callers are in the VM
+/// (`Vm::hook`, `builtins.rs`).
+const HOOKS: &[Hook] = &[
+    Hook {
+        name: "str",
+        args: 0,
+        result: Some(("a str", |t| *t == Type::Str)),
+        caller: "str(x)",
+    },
+    Hook {
+        name: "len",
+        args: 0,
+        result: Some(("an int", |t| *t == Type::Int)),
+        caller: "len(x)",
+    },
+    Hook {
+        name: "iter",
+        args: 0,
+        result: Some(("a list", |t| matches!(t, Type::List(_)))),
+        caller: "for x in v",
+    },
+    Hook {
+        name: "contains",
+        args: 1,
+        result: Some(("a bool", |t| *t == Type::Bool)),
+        caller: "x in v",
+    },
+    Hook {
+        name: "get",
+        args: 1,
+        result: None,
+        caller: "get(v, k)",
+    },
+    Hook {
+        name: "slice",
+        args: 2,
+        result: None,
+        caller: "v[a:b]",
+    },
+    Hook {
+        name: "int",
+        args: 0,
+        result: Some(("an int", |t| *t == Type::Int)),
+        caller: "int(x)",
+    },
+    Hook {
+        name: "float",
+        args: 0,
+        result: Some(("a float", |t| *t == Type::Float)),
+        caller: "float(x)",
+    },
+    Hook {
+        name: "head",
+        args: 0,
+        result: None,
+        caller: "head(x)",
+    },
+    Hook {
+        name: "last",
+        args: 0,
+        result: None,
+        caller: "last(x)",
+    },
+    Hook {
+        name: "json",
+        args: 0,
+        result: None,
+        caller: "json::encode(x)",
+    },
+    Hook {
+        name: "<",
+        args: 1,
+        result: Some(("a bool", |t| *t == Type::Bool)),
+        caller: "a < b",
+    },
+    Hook {
+        name: "<=",
+        args: 1,
+        result: Some(("a bool", |t| *t == Type::Bool)),
+        caller: "a <= b",
+    },
+];
+
+/// The special methods a built-in calls on its first argument (S36).
+fn hooks_of(native: &str) -> &'static [&'static str] {
+    match native {
+        "len" => &["len", "iter"],
+        "get" => &["get"],
+        "int" => &["int"],
+        "float" => &["float"],
+        "head" => &["head", "iter"],
+        "last" => &["last", "iter"],
+        "list->contains" => &["contains", "iter"],
+        "list->slice" | "str->slice" => &["slice"],
+        "map" | "filter" | "reduce" | "flat_map" | "each" | "dict" | "sort" | "min" | "max" => {
+            &["iter"]
+        }
+        _ => &[],
+    }
+}
+
+/// Whether a value of type `t` may fit `fits`: `any`, a type variable, or a
+/// union with such a member may.
+fn may_be(t: &Type, fits: fn(&Type) -> bool) -> bool {
+    match t {
+        Type::Any | Type::Var(_) => true,
+        Type::Union(ts) => ts.iter().any(|t| may_be(t, fits)),
+        t => fits(t),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

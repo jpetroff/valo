@@ -289,7 +289,18 @@ impl FnDef {
     pub fn is_method(&self) -> bool {
         self.params.first().is_some_and(|p| p.name == SELF)
     }
+
+    /// The name a method is found by (S36): its name, except for `fn -()`,
+    /// unary minus, which may stand beside `fn -(other)`.
+    pub fn method_key(&self) -> &str {
+        match (self.name.as_str(), &self.params[..]) {
+            ("-", [p]) if p.name == SELF => NEG_METHOD,
+            (name, _) => name,
+        }
+    }
 }
+
+pub use valo_vm::builtins::{INDEX_METHOD, NEG_METHOD};
 
 /// Name of the hidden parameter of a method. A keyword, so that nothing else
 /// has this name.

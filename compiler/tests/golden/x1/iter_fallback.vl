@@ -1,0 +1,27 @@
+# A type with only `iter` can be counted, searched and looped over.
+def bag as
+    a: int
+    b: int
+    fn iter() -> list<int> = [self.a, self.b]
+
+let g = bag(a=1, b=2)
+print((len(g), 2 in g, 3 in g, 3 not in g))
+print([x * 2 for x in g])
+print([(x, y) for x in g for y in g if x < y])
+print(filter(g, x => x > 1))
+print(flat_map(g, x => [x, x]))
+print({str(x): x for x in g})
+each(g, x => print(x))
+print((head(g), last(g), sort(g, key=x => -x)))
+
+# A class over a list needs no hooks, and its own methods come first.
+def evens as list<int>
+    fn contains(x: int) -> bool = x % 2 == 0
+print((4 in evens([1]), 3 in evens([3]), len(evens([1, 2])), [x for x in evens([5, 6])]))
+
+# `head` and `last` call methods of that name when there are some.
+def line as
+    words: list<str>
+    fn head() -> str = 'first: {self.words[0]}'
+    fn iter() -> list<str> = self.words
+print((head(line(words=['a', 'b'])), last(line(words=['a', 'b']))))

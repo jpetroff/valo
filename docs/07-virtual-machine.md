@@ -393,9 +393,15 @@ outside, the message names the part inside it that is wrong.
 `CONCAT` and `ECHO` use `Vm::display`: `Value::show` writes the text, and asks
 `Vm::hook` for that of every record and class on the way. Messages and the debugger
 keep `Display`, which is `show` without a hook. When `arith` or `less` does not know
-its operands, `Vm::operator` looks for a method called like the operator. Both use
-`call_value` (below), so they nest at most `MAX_REENTRY` deep. Built-in values do not
-pay for any of this.
+its operands, `Vm::operator` looks for a method called like the operator. The other
+special methods (S36) go through `Vm::hook_with`, which returns `None` at once for
+anything but a record or class: `INDEX` tries `fn []` (`INDEX_METHOD`), `NEG` tries
+`fn -()` (`NEG_METHOD`), and natives ask for theirs (`len`, `contains`, `get`, `int`,
+`float`, `slice`, `head`, `last`). `list_arg` asks for `iter`, so every list built-in,
+and with them comprehensions, go through a value that has one. `sort`, `min` and
+`max` compare with `Vm::less_than`, which knows the method `<`. All use `call_value`
+(below), so they nest at most `MAX_REENTRY` deep. Built-in values do not pay for any
+of this.
 
 **Built-ins that call back into valo** (M8, plan D7). `map(xs, f)` must
 run `f`, a closure, from inside Rust code. `Vm::call_value(f, args)` puts

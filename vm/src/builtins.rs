@@ -54,6 +54,12 @@ use crate::value::{Dict, ErrVal, Value, quote};
 use crate::vm::{Vm, dict_key, values_equal};
 
 /// One parameter of a built-in function.
+/// The name of the method behind `v[k]`: `fn [](k)` (S36).
+pub const INDEX_METHOD: &str = "[]";
+
+/// The name unary minus is found by: `fn -()` (S36). Binary minus is `-`.
+pub const NEG_METHOD: &str = "-()";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ParamSpec {
     /// Name, for keyword arguments and messages.
@@ -655,6 +661,37 @@ pub static NATIVES: &[NativeDef] = &[
         effect: true,
         f: native_tty_read_key,
     },
+    // ---- X1: special methods (S36) ----
+    NativeDef {
+        name: "head",
+        params: &[req("xs")],
+        effect: false,
+        f: native_head,
+    },
+    NativeDef {
+        name: "last",
+        params: &[req("xs")],
+        effect: false,
+        f: native_last,
+    },
+    NativeDef {
+        name: "sort",
+        params: &[req("xs"), opt("key")],
+        effect: false,
+        f: native_sort,
+    },
+    NativeDef {
+        name: "min",
+        params: &[req("xs"), opt("key")],
+        effect: false,
+        f: native_min,
+    },
+    NativeDef {
+        name: "max",
+        params: &[req("xs"), opt("key")],
+        effect: false,
+        f: native_max,
+    },
 ];
 
 /// The result of a type test `int::is(x)`.
@@ -704,7 +741,11 @@ fn native_trim(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError
 
 /// `int(x)`: float → int, rounding toward zero (R0103 for NaN, infinities and
 /// values outside the int range); an int is returned unchanged.
-fn native_int(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+fn native_int(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let is_int = |v: &Value| matches!(v, Value::Int(_));
+    if let Some(n) = vm.checked_hook(&args[0], "int", Vec::new(), "an int", is_int)? {
+        return Ok(n);
+    }
     match args[0].unwrapped() {
         Value::Int(n) => Ok(Value::Int(*n)),
         Value::Float(x) => {
@@ -724,7 +765,11 @@ fn native_int(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError>
 
 /// `float(x)`: int → float (may round above 2^53); a float is returned
 /// unchanged.
-fn native_float(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+fn native_float(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let is_float = |v: &Value| matches!(v, Value::Float(_));
+    if let Some(x) = vm.checked_hook(&args[0], "float", Vec::new(), "a float", is_float)? {
+        return Ok(x);
+    }
     match args[0].unwrapped() {
         Value::Int(n) => Ok(Value::Float(*n as f64)),
         Value::Float(x) => Ok(Value::Float(*x)),
@@ -878,8 +923,15 @@ fn io_message(e: &std::io::Error) -> String {
 
 // ---- M8: lists and higher-order functions ---------------------------------
 
-/// R0206 unless `v` is a list.
-fn list_arg(native: &str, v: Value) -> Result<Rc<Vec<Value>>, RuntimeError> {
+/// R0206 unless `v` is a list, or has a special method `iter` (S36) that
+/// returns one.
+fn list_arg(vm: &mut Vm<'_>, native: &str, v: Value) -> Result<Rc<Vec<Value>>, RuntimeError> {
+    if let Some(xs) = vm.checked_hook(&v, "iter", Vec::new(), "a list", is_list)? {
+        let Value::List(xs) = xs else {
+            unreachable!("checked by is_list")
+        };
+        return Ok(xs);
+    }
     // (A class is a shared pointer: cloning what it wraps is cheap.)
     let list = match &v {
         Value::Obj(_) => v.unwrapped().clone(),
@@ -895,6 +947,11 @@ fn list_arg(native: &str, v: Value) -> Result<Rc<Vec<Value>>, RuntimeError> {
             })
         }
     }
+}
+
+/// Whether `v` is a list (the result of a method `iter`).
+fn is_list(v: &Value) -> bool {
+    matches!(v, Value::List(_))
 }
 
 /// R0206 unless `v` is a dict.
@@ -942,25 +999,34 @@ fn two(mut args: Vec<Value>) -> (Value, Value) {
 /// `len(x)`: number of elements of a list, tuple or dict, or of Unicode
 /// scalar values of a str. Of another value: what its method `len` says (C3).
 fn native_len(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    if let Some(n) = vm.hook(&args[0], "len")? {
-        return match n {
-            Value::Int(_) => Ok(n),
-            other => Err(RuntimeError::hook_result(&args[0], "len", "an int", &other)),
-        };
+    let is_int = |v: &Value| matches!(v, Value::Int(_));
+    if let Some(n) = vm.checked_hook(&args[0], "len", Vec::new(), "an int", is_int)? {
+        return Ok(n);
     }
     match args[0].unwrapped() {
         Value::List(xs) => Ok(Value::Int(xs.len() as i64)),
         Value::Tuple(xs) => Ok(Value::Int(xs.len() as i64)),
         Value::Dict(d) => Ok(Value::Int(d.len() as i64)),
         Value::Str(s) => Ok(Value::Int(s.chars().count() as i64)),
+        Value::Obj(_) => match vm.checked_hook(&args[0], "iter", Vec::new(), "a list", is_list)? {
+            Some(Value::List(xs)) => Ok(Value::Int(xs.len() as i64)),
+            _ => Err(arg_type_error(
+                "len",
+                "a list, tuple, dict or str",
+                &args[0],
+            )),
+        },
         other => Err(arg_type_error("len", "a list, tuple, dict or str", other)),
     }
 }
 
 /// `get(xs, i)`: `xs[i]`, or `none` when `i` is out of range or a key that
 /// the dict does not have (S14).
-fn native_get(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+fn native_get(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     let (xs, i) = two(args);
+    if let Some(v) = vm.hook_with(&xs, "get", vec![i.clone()])? {
+        return Ok(v);
+    }
     let items: &[Value] = match xs.unwrapped() {
         Value::List(xs) => xs,
         Value::Tuple(xs) => xs,
@@ -992,7 +1058,7 @@ fn native_range(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeErro
 /// `map(xs, f)`: `[f(x) for each x]`.
 fn native_map(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     let (xs, f) = two(args);
-    let xs = list_arg("map", xs)?;
+    let xs = list_arg(vm, "map", xs)?;
     let mut out = Vec::with_capacity(xs.len());
     for_each_item(xs, |x| {
         out.push(vm.call_value(f.clone(), vec![x])?);
@@ -1005,7 +1071,7 @@ fn native_map(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> 
 /// return a bool, R0206).
 fn native_filter(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     let (xs, p) = two(args);
-    let xs = list_arg("filter", xs)?;
+    let xs = list_arg(vm, "filter", xs)?;
     let mut out = Vec::new();
     for_each_item(xs, |x| match vm.call_value(p.clone(), vec![x.clone()])? {
         Value::Bool(true) => {
@@ -1026,7 +1092,7 @@ fn native_filter(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeErro
 fn native_reduce(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
     let f = args.pop().expect("three arguments");
     let mut acc = args.pop().expect("three arguments");
-    let xs = list_arg("reduce", args.pop().expect("three arguments"))?;
+    let xs = list_arg(vm, "reduce", args.pop().expect("three arguments"))?;
     for_each_item(xs, |x| {
         let a = std::mem::replace(&mut acc, Value::Unit);
         acc = vm.call_value(f.clone(), vec![a, x])?;
@@ -1038,7 +1104,7 @@ fn native_reduce(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, Runtime
 /// `flat_map(xs, f)`: the lists `f(x)` joined (`f` must return a list).
 fn native_flat_map(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     let (xs, f) = two(args);
-    let xs = list_arg("flat_map", xs)?;
+    let xs = list_arg(vm, "flat_map", xs)?;
     let mut out = Vec::new();
     for_each_item(xs, |x| match vm.call_value(f.clone(), vec![x])? {
         Value::List(ys) => {
@@ -1057,7 +1123,7 @@ fn native_flat_map(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeEr
 /// `each(xs, f)`: call `f(x)` for every element (for its effects); `()`.
 fn native_each(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     let (xs, f) = two(args);
-    let xs = list_arg("each", xs)?;
+    let xs = list_arg(vm, "each", xs)?;
     for_each_item(xs, |x| vm.call_value(f.clone(), vec![x]).map(drop))?;
     Ok(Value::Unit)
 }
@@ -1065,7 +1131,7 @@ fn native_each(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError>
 /// `xs->contains(x)` and `x in xs`: whether a list or tuple has an element
 /// equal to `x` (`==` rules: comparing different types is an error), a dict
 /// has the key `x`, or a str contains the str `x`.
-fn native_contains(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+fn native_contains(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     fn any_equal(xs: &[Value], x: &Value) -> Result<Value, RuntimeError> {
         for y in xs {
             if values_equal(y, x)? {
@@ -1074,8 +1140,23 @@ fn native_contains(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeE
         }
         Ok(Value::Bool(false))
     }
+    let is_bool = |v: &Value| matches!(v, Value::Bool(_));
+    let x = vec![args[1].clone()];
+    if let Some(found) = vm.checked_hook(&args[0], "contains", x, "a bool", is_bool)? {
+        return Ok(found);
+    }
     match (args[0].unwrapped(), &args[1]) {
         (Value::List(xs), x) => any_equal(xs, x),
+        (Value::Obj(_), x) => {
+            match vm.checked_hook(&args[0], "iter", Vec::new(), "a list", is_list)? {
+                Some(Value::List(xs)) => any_equal(&xs, x),
+                _ => Err(arg_type_error(
+                    "contains",
+                    "a list, tuple, dict or str",
+                    &args[0],
+                )),
+            }
+        }
         (Value::Tuple(xs), x) => any_equal(xs, x),
         (Value::Dict(d), x) => Ok(Value::Bool(d.contains_key(&dict_key(x.clone())?))),
         (Value::Str(s), Value::Str(t)) => Ok(Value::Bool(s.contains(&**t))),
@@ -1096,8 +1177,8 @@ fn native_contains(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeE
 
 /// `dict(pairs)`: a dict from a list of `(key, value)` tuples; a later equal
 /// key replaces the value of an earlier one.
-fn native_dict(_vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let pairs = list_arg("dict", args.swap_remove(0))?;
+fn native_dict(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let pairs = list_arg(vm, "dict", args.swap_remove(0))?;
     let mut d = Dict::with_capacity(pairs.len());
     for (i, pair) in pairs.iter().enumerate() {
         match pair {
@@ -1165,16 +1246,16 @@ fn native_json_encode(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, Runti
 
 /// `xs->append(x)`: a list with `x` added at the end. O(1) when nothing
 /// else holds `xs` (it is reused), else a copy.
-fn native_append(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+fn native_append(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     let (xs, x) = two(args);
-    let mut xs = list_arg("list->append", xs)?;
+    let mut xs = list_arg(vm, "list->append", xs)?;
     Rc::make_mut(&mut xs).push(x);
     Ok(Value::List(xs))
 }
 
 /// `xs->reverse()`: the elements in reverse order.
-fn native_reverse(_vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let mut xs = list_arg("list->reverse", args.swap_remove(0))?;
+fn native_reverse(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let mut xs = list_arg(vm, "list->reverse", args.swap_remove(0))?;
     Rc::make_mut(&mut xs).reverse();
     Ok(Value::List(xs))
 }
@@ -1266,4 +1347,142 @@ fn native_tty_read_key(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, Runt
         Err(e) => format!("cannot read a key: {}", io_message(&e)),
     };
     Ok(new_err(vm, Value::Str(msg.into())))
+}
+
+// ---- X1: special methods (S36) ---------------------------------------------
+
+/// The elements of a list, tuple or str (its characters), or what the
+/// method `iter` of a value returns (S36). R0206 for anything else.
+fn sequence(vm: &mut Vm<'_>, native: &str, v: Value) -> Result<Rc<Vec<Value>>, RuntimeError> {
+    if let Some(Value::List(xs)) = vm.checked_hook(&v, "iter", Vec::new(), "a list", is_list)? {
+        return Ok(xs);
+    }
+    match v.unwrapped() {
+        Value::Tuple(xs) => Ok(Rc::new(xs.to_vec())),
+        Value::Str(s) => Ok(Rc::new(
+            s.chars()
+                .map(|c| Value::Str(c.to_string().into()))
+                .collect(),
+        )),
+        Value::List(xs) => Ok(Rc::clone(xs)),
+        _ => Err(arg_type_error(native, "a list, tuple or str", &v)),
+    }
+}
+
+/// `head(xs)`: the first element, or `none` if there is none. A value with a
+/// method `head` says itself.
+fn native_head(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let xs = args.swap_remove(0);
+    if let Some(v) = vm.hook(&xs, "head")? {
+        return Ok(v);
+    }
+    if let Value::Str(s) = xs.unwrapped() {
+        return Ok(s
+            .chars()
+            .next()
+            .map_or(Value::None, |c| Value::Str(c.to_string().into())));
+    }
+    let xs = sequence(vm, "head", xs)?;
+    Ok(xs.first().cloned().unwrap_or(Value::None))
+}
+
+/// `last(xs)`: the last element, or `none` if there is none. A value with a
+/// method `last` says itself.
+fn native_last(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let xs = args.swap_remove(0);
+    if let Some(v) = vm.hook(&xs, "last")? {
+        return Ok(v);
+    }
+    if let Value::Str(s) = xs.unwrapped() {
+        return Ok(s
+            .chars()
+            .last()
+            .map_or(Value::None, |c| Value::Str(c.to_string().into())));
+    }
+    let xs = sequence(vm, "last", xs)?;
+    Ok(xs.last().cloned().unwrap_or(Value::None))
+}
+
+/// The elements of `args[0]` and what they are compared by: themselves, or
+/// `key(x)` when the keyword `key` is given.
+fn keyed(
+    vm: &mut Vm<'_>,
+    native: &str,
+    mut args: Vec<Value>,
+) -> Result<(Rc<Vec<Value>>, Vec<Value>), RuntimeError> {
+    let key = args.pop().expect("two arguments");
+    let xs = sequence(vm, native, args.pop().expect("two arguments"))?;
+    let keys = match key {
+        Value::Missing | Value::None => xs.to_vec(),
+        f => {
+            let mut keys = Vec::with_capacity(xs.len());
+            for x in xs.iter() {
+                keys.push(vm.call_value(f.clone(), vec![x.clone()])?);
+            }
+            keys
+        }
+    };
+    Ok((xs, keys))
+}
+
+/// `sort(xs, key=none)`: the elements in ascending order of `<` (also the
+/// method `<` of a record), or of `key(x)`. Equal ones keep their order.
+fn native_sort(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let (xs, keys) = keyed(vm, "sort", args)?;
+    // A merge sort: it only asks `<`, which may be a method of the program
+    // and fail, and stays correct whatever `<` answers.
+    let n = keys.len();
+    let mut order: Vec<usize> = (0..n).collect();
+    let mut next = order.clone();
+    let mut width = 1;
+    while width < n {
+        let mut start = 0;
+        while start < n {
+            let mid = (start + width).min(n);
+            let end = (start + 2 * width).min(n);
+            let (mut i, mut j) = (start, mid);
+            for slot in &mut next[start..end] {
+                // The right one goes first only if it is less: stable.
+                let right =
+                    j < end && (i == mid || vm.less_than(&keys[order[j]], &keys[order[i]])?);
+                if right {
+                    *slot = order[j];
+                    j += 1;
+                } else {
+                    *slot = order[i];
+                    i += 1;
+                }
+            }
+            start = end;
+        }
+        std::mem::swap(&mut order, &mut next);
+        width *= 2;
+    }
+    Ok(Value::List(Rc::new(
+        order.into_iter().map(|i| xs[i].clone()).collect(),
+    )))
+}
+
+/// `min(xs, key=none)`: the first least element, or `none` for no elements.
+fn native_min(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let (xs, keys) = keyed(vm, "min", args)?;
+    let mut best = 0;
+    for i in 1..keys.len() {
+        if vm.less_than(&keys[i], &keys[best])? {
+            best = i;
+        }
+    }
+    Ok(xs.get(best).cloned().unwrap_or(Value::None))
+}
+
+/// `max(xs, key=none)`: the first greatest element, or `none` for no elements.
+fn native_max(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let (xs, keys) = keyed(vm, "max", args)?;
+    let mut best = 0;
+    for i in 1..keys.len() {
+        if vm.less_than(&keys[best], &keys[i])? {
+            best = i;
+        }
+    }
+    Ok(xs.get(best).cloned().unwrap_or(Value::None))
 }

@@ -1,0 +1,4 @@
+def p as
+    x: int
+    fn contains(y: int) -> any = y
+print(1 in p(x=5))

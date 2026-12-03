@@ -444,6 +444,19 @@ Marks: **U** = the user asked for it or picked it from options, **D** = agent de
 6. **U** `prompt::select` / `multiselect`: Esc gives `ok(none)`, Ctrl+C gives `err('interrupted')`. In a multiselect Space selects, Enter confirms, arrows move.
 7. **U** Live output is research only: `considerations-live-output.md`.
 
+## Round 13 — 2026-12-03 (milestones X0–X5 in `plan-stage-7.md`)
+
+### S36 Hook protocol, generic `def`, std `tree`, fuller std `json` — DECIDED; hook protocol IMPLEMENTED (X1)
+Marks: **U** = the user asked for it or picked it from options, **D** = agent default in the plan, not chosen one by one.
+
+1. **U** Built-ins and operators call methods of user types implicitly (Python's dunder idea). **D** Spelling: the bare name of the built-in served (`len`, `iter`, `contains`, `get`, `slice`, `int`, `float`, `head`, `last`, `json`), symbols for operators (`fn +`, new `fn [](k)` for `v[k]`, new `fn -()` for unary minus). No `__len__`. Supersedes the S30/C3 note "`str`/`len` with required parameters are no hooks": a method named like a hook with the wrong shape is **E0705**.
+2. **D** `iter() -> list<T>` is the shared fallback for comprehensions, `map filter reduce flat_map each head last sort min max` and `in`. Results of list built-ins stay plain lists. Own methods win over the wrapped value. Hook results are checked (R0206).
+3. **D** New prelude natives `head`, `last`, `sort(xs, key=…)`, `min`, `max`.
+4. **D** Open, not in this stage: overridable `==` (S30 stays), reflected operators (`2 * v`), user dict keys / hashing, lazy iterators, a format-spec hook.
+5. **U** Generic `def name<T, …> as` for aliases, records and classes (S20). **D** Arguments required at use (`tree<int>`, else E0403); erased at run time; methods may have their own type variables.
+6. **U** Std module `tree`: an immutable rose tree only (`value: T`, `kids: list<tree<T>>`). Binary and search trees wait for tagged unions (S18).
+7. **U** `json::encode` keeps its name; no `stringify`. **D** `json::value` is the JSON value type; additions: `encode(…, sort_keys, ascii)`, `minify`, `indent`, `escape`, `unescape`, class methods `at`, `pointer`, `set`, `remove`, `merge`, `paths`; the `json` hook for records and classes.
+
 ## Implementation notes from M1 (PROVISIONAL, chosen while building the lexer; not yet confirmed by the user)
 - Indentation: any consistent width; dedent must return to an earlier level (E0003).
 - Tabs or spaces (changed 2026-12-02, requested by the user: "2 spaces default, support tabs and 4 spaces"): a file indents its blocks with spaces **or** tabs, never both. The first indented code line decides; a block indentation containing the other character (alone or mixed in) = E0006 ("tab in indentation; this file indents with spaces", secondary label on the deciding line). A tab counts one column (`lexer::indent_width`), sound because the file never mixes. Only lines that start a logical line are checked: lines in brackets, `|>` lines, comment and blank lines may mix (the formatter writes tabs for levels + spaces for alignment there). Before: spaces only, any tab in indentation = E0006. Formatter: `valo fmt --indent 2|4|tab` (default 2); no other widths (LSP falls back to 2, Prettier refuses).

@@ -1,0 +1,4 @@
+def p as
+    x: int
+    fn iter() -> any = self.x
+print([y for y in p(x=5)])

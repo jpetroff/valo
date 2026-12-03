@@ -2,9 +2,9 @@
 source: compiler/src/resolve.rs
 expression: "resolve_src(\"fn outer(a: int) -> int\\n    fn mid(b: int) -> int\\n        \\\n                 let f = c => a + b + c + mid(0)\\n        f(1)\\n    mid(10)\").unwrap()"
 ---
-natives: global#0..#77 (print int float str str->len str->trim ok err context is_ok is_err unwrap or_else int::parse float::parse io::read_line fs::read fs::write len get range map filter reduce flat_map each list->contains list->append list->reverse str->lines str->split list->join int::is float::is bool::is str::is list::is dict dict->keys dict->values dict::is tuple::is str->contains list->len list->get tuple->len tuple->get tuple->contains dict->len dict->get dict->contains json::parse json::encode str->matches str->find_all list->matches list->find_all str->remove str->rewrite str->replace str->words str->upper str->lower str->starts_with str->ends_with regex::is regex::new str->captures list->slice str->slice str::format env::get tty::input tty::output tty::size tty::width tty::raw tty::read_key)
+natives: global#0..#82 (print int float str str->len str->trim ok err context is_ok is_err unwrap or_else int::parse float::parse io::read_line fs::read fs::write len get range map filter reduce flat_map each list->contains list->append list->reverse str->lines str->split list->join int::is float::is bool::is str::is list::is dict dict->keys dict->values dict::is tuple::is str->contains list->len list->get tuple->len tuple->get tuple->contains dict->len dict->get dict->contains json::parse json::encode str->matches str->find_all list->matches list->find_all str->remove str->rewrite str->replace str->words str->upper str->lower str->starts_with str->ends_with regex::is regex::new str->captures list->slice str->slice str::format env::get tty::input tty::output tty::size tty::width tty::raw tty::read_key head last sort min max)
 globals:
-  global#78  outer        1:4     fn
+  global#83  outer        1:4     fn
 locals:
   local#0   a            1:10
   local#1   mid          2:8

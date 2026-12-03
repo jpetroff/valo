@@ -1,0 +1,17 @@
+# head, last, sort, min and max (S36).
+print((head([3, 1, 2]), last([3, 1, 2]), head([]), last([]), head('abc'), last('abc'), head((1, 'a'))))
+print((sort([3, 1, 2]), sort(['b', 'a', 'c']), sort([]), sort([2.5, -1.0])))
+print(sort(['bb', 'a', 'ccc', 'dd'], key=len))
+print(sort([(2, 'b'), (1, 'z'), (2, 'a')], key=p => p[0]))
+print((min([4, 2, 9]), max([4, 2, 9]), min([]), max([]), max(['bb', 'a'], key=len)))
+
+def ver as
+    major: int
+    minor: int
+    fn <(other: ver) -> bool = self.major < other.major or self.major == other.major and self.minor < other.minor
+    fn <=(other: ver) -> bool = not other < self
+    fn str() -> str = '{self.major}.{self.minor}'
+
+let vs = [ver(major=1, minor=2), ver(major=0, minor=9), ver(major=1, minor=0)]
+print((sort(vs), min(vs), max(vs)))
+print(sort(vs, key=v => v.minor))

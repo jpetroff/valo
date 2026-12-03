@@ -42,6 +42,7 @@ now read. The authoritative plan is `.memory/plan-mvp.md`; syntax is in
 | ~~F1–F3~~ (done) | strict function types (S32) | — | — | `expect`, `lambda_types`, calls through function types | `Proto::sigs`, `Program::natives` | `signature.rs` (`fn_fits`) |
 | ~~T1–T5~~ (done) | text operators, regex, slices, text patterns, formats (S34) | `\`…, `Regex`, `Format` | `ExprKind::{Text, Slice, Format}`, `PatternKind::Text` | `pattern_name` | `text_pattern` | `text.rs`, `format.rs`, `MATCHTEXT`, `Value::Regex` |
 | ~~L1–L4~~ (done) | libraries (`--lib`, `VALO_PATH`, `libs/`), std modules `env` and `tty`, libraries `term`, `layout`, `prompt` (S35) | — | `Libraries`, `Loader::library` | — | — | `tty.rs`, `Host` gains variables and the terminal |
+| ~~X1~~ (done) | special methods `iter contains [] slice get int float head last` (`json` is checked; X3 calls it), unary `fn -()`, E0705; `head last sort min max` (S36, `plan-stage-7.md`) | — | `INDEX_METHOD`, `NEG_METHOD`, `FnDef::method_key` | `HOOKS`, `hook_shape`, `hooks_of` | — | `Vm::{hook_with, checked_hook, less_than}`, `list_arg` asks `iter` |
 
 After the MVP: bytecode files (`valo build`, `valo-vm`, M11), the rest of `match` (M12),
 tagged unions and `validate` (M13), commands and the OS layer (M14), test

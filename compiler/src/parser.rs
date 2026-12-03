@@ -110,10 +110,10 @@ use regex_syntax::ast::{Ast, GroupKind, RepetitionKind, RepetitionRange};
 use valo_vm::text::HoleType;
 
 use crate::ast::{
-    Arg, Arm, BinOp, Binding, Clause, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Hole, Import,
-    ImportName, ImportPath, ImportWhat, Item, Lambda, LambdaOrigin, LogicOp, Match, NodeId, Param,
-    Path, Pattern, PatternKind, Program, SELF, StrPart, TextOp, TextPat, TextSource, TypeDef,
-    TypeExpr, TypeKind, UnaryOp,
+    Arg, Arm, BinOp, Binding, Clause, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Hole,
+    INDEX_METHOD, Import, ImportName, ImportPath, ImportWhat, Item, Lambda, LambdaOrigin, LogicOp,
+    Match, NodeId, Param, Path, Pattern, PatternKind, Program, SELF, StrPart, TextOp, TextPat,
+    TextSource, TypeDef, TypeExpr, TypeKind, UnaryOp,
 };
 use crate::diagnostic::Diagnostic;
 use crate::lexer::bad_format;
@@ -1245,7 +1245,9 @@ impl Parser<'_> {
         }
         let mut m = self.fn_def(true)?;
         if !m.name.starts_with(|c: char| c.is_alphabetic() || c == '_') {
-            let ok = matches!(&m.params[..], [p] if p.default.is_none());
+            // `fn -()` is unary minus (S36).
+            let ok = matches!(&m.params[..], [p] if p.default.is_none())
+                || (m.name == "-" && m.params.is_empty());
             if !ok {
                 self.diags.push(
                     Diagnostic::new(
@@ -1380,9 +1382,14 @@ impl Parser<'_> {
     /// name may be an operator (C3).
     fn fn_def(&mut self, method: bool) -> PResult<FnDef> {
         let kw = self.bump();
-        let t = self.bump();
+        let mut t = self.bump();
         let name = match &t.kind {
             TokenKind::Ident(name) => Some(name.clone()),
+            // `fn [](k)`: the method behind `v[k]` (S36).
+            TokenKind::LBracket if method && self.peek().kind == TokenKind::RBracket => {
+                t.span = t.span.to(self.bump().span);
+                Some(INDEX_METHOD.to_string())
+            }
             op if method => operator_name(op).map(str::to_string),
             _ => None,
         };

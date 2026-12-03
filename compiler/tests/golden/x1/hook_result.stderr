@@ -1,0 +1,9 @@
+error[R0206]: method `iter` of p must return a list, got int (5)
+   ╭─[ hook_result.vl:4:7 ]
+   │
+ 4 │ print([y for y in p(x=5)])
+   │       ─────────┬─────────  
+   │                ╰─────────── calls this method
+───╯
+stack trace (most recent call first):
+  0: <main> at hook_result.vl:4:7

@@ -1395,6 +1395,9 @@ An unknown name before `::` is E0507, an unknown name after it E0503.
 | `reduce(xs, init, f)`           | `f(…f(f(init, x0), x1)…)`                                 |
 | `flat_map(xs, f)`               | the lists `f(x)` joined                                   |
 | `each(xs, f)`                   | calls `f(x)` for every element; `()`                      |
+| `head(xs)`, `last(xs)`          | the first / last element of a list, tuple or str, or `none` |
+| `sort(xs, key=none)`            | the elements in ascending order of `<` or of `key(x)`; equal ones keep their order |
+| `min(xs, key=none)`, `max(xs, key=none)` | the first least / greatest element, or `none`    |
 
 The built-in types also have **methods** ([§19](#19-types-def)), called with `->`.
 Like all methods, they are not values: write `x => x->trim()`.
@@ -1706,44 +1709,62 @@ print(s->only(['bob']))             # → scores({'bob': 5})
   a `str`, `list`, `tuple` or `dict` has the methods of that type. Its own methods
   come first.
 
-### Hooks and operators
+### Special methods and operators
 
-Some methods are also called by the language:
+Some methods are also called by the language: the built-in of the same name
+calls them, or an operator does. Calling one yourself (`v->len()`) is the same.
 
 | Method                        | Called by                                           |
 |-------------------------------|-----------------------------------------------------|
 | `fn str() -> str`             | `print(x)`, `str(x)`, `'{x}'`, also inside a list, dict, … |
 | `fn len() -> int`             | `len(x)`                                            |
+| `fn iter() -> list<T>`        | `[… for x in v]`, `map` `filter` `reduce` `flat_map` `each` `dict`, `sort` `min` `max` `head` `last` |
+| `fn contains(x: T) -> bool`   | `x in v`, `x not in v`                              |
+| `fn [](k: K) -> V`            | `v[k]`                                              |
+| `fn slice(a: int \| none, b: int \| none) -> …` | `v[a:b]` (an open end is `none`) |
+| `fn get(k: K) -> V \| none`   | `get(v, k)`                                         |
+| `fn int() -> int`, `fn float() -> float` | `int(v)`, `float(v)`                     |
+| `fn head()`, `fn last()`      | `head(v)`, `last(v)`                                |
 | `fn +(other: T) -> U`         | `x + other`; also `-` `*` `/` `//` `%` `**`         |
-| `fn <(other: T) -> bool`      | `x < other`, and `other > x`                        |
+| `fn -() -> U`                 | `-x`                                                |
+| `fn <(other: T) -> bool`      | `x < other`, and `other > x`; `sort`, `min`, `max`  |
 | `fn <=(other: T) -> bool`     | `x <= other`, and `other >= x`                      |
 
 ```valo
 def vec as
-    x: int
-    y: int
-    fn +(other: vec) -> vec = vec(x=self.x + other.x, y=self.y + other.y)
-    fn *(k: int) -> vec = vec(x=self.x * k, y=self.y * k)
-    fn <(other: vec) -> bool = self->len() < other->len()
-    fn len() -> int = self.x ** 2 + self.y ** 2
-    fn str() -> str = '<{self.x} {self.y}>'
+    xs: list<float>
+    fn +(other: vec) -> vec = vec(xs=[self.xs[i] + other.xs[i] for i in range(len(self.xs))])
+    fn -() -> vec = vec(xs=[-x for x in self.xs])
+    fn *(k: float) -> vec = vec(xs=[x * k for x in self.xs])
+    fn [](i: int) -> float = self.xs[i]
+    fn iter() -> list<float> = self.xs
+    fn str() -> str = '<{[str(x) for x in self.xs] \* ' '}>'
 
-let v = vec(x=1, y=2)
-print(v + v * 2)                    # → <3 6>
-print([v])                          # → [<1 2>]
-print(v < v * 2)                    # → true
-print(len(v))                       # → 5
-print(2 * v)                        # error[R0201]: unsupported operand types for `*`: int (2) and vec(x=1, y=2)
+let v = vec(xs=[1.0, 2.0])
+print(v + v * 2.0)                  # → <3.0 6.0>
+print((-v, v[1], len(v), 2.0 in v)) # → (<-1.0 -2.0>, 2.0, 2, true)
+print([x * 10.0 for x in v])        # → [10.0, 20.0]
+print((max(v), sort(-v)))           # → (2.0, [-2.0, -1.0])
+print(2.0 * v)                      # error[R0201]: unsupported operand types for `*`: float (2.0) and vec(xs=[1.0, 2.0])
 ```
 
-- An operator is a method of the **left** operand, with exactly one parameter. It is
-  not found through a wrapped value.
+- A method with one of these names must fit: take those arguments (more with a default
+  are fine) and, where the table says, return that type. Otherwise it is E0705: give it
+  another name if it means something else.
+- `iter` stands in for the others: a type with only `iter` can be counted with `len`,
+  searched with `in` and gone through by every list built-in. Their results are plain
+  lists: `map(v, f)` is a list, whatever `v` is.
+- The type's own method comes first; without one, a class uses what it wraps, so a class
+  over a list needs none of them.
+- An operator is a method of the **left** operand, with exactly one parameter (`fn -()`
+  has none). It is not found through a wrapped value.
 - `==` and `!=` always compare the fields.
-- `str` and `len` are hooks if they can be called without arguments. A wrong result
-  type is R0206. Error messages do not call `str`; they show `vec(x=1, y=2)`.
-- Inside `fn str()`, `'{self}'` calls `str` again, without end (R0301). Show the
-  fields instead. `int(self)` and `float(self)` read a wrapped number.
-- Hooks and operators may be nested 200 calls deep (R0301).
+- A result of the wrong type is R0206 when the method runs. Error messages do not call
+  `str`; they show `vec(xs=[1.0, 2.0])`.
+- Inside `fn str()`, `'{self}'` calls `str` again, without end (R0301); so does `int(self)`
+  inside `fn int()`. Show the fields instead. Without a method `int` or `float`,
+  `int(self)` and `float(self)` read a wrapped number.
+- Special methods and operators may be nested 200 calls deep (R0301).
 
 ### Records as types
 
