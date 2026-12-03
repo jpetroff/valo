@@ -1,0 +1,7 @@
+error[E0403]: `tree` needs type arguments, e.g. tree<int>
+   ╭─[ bare.vl:2:12 ]
+   │
+ 2 │ fn size(t: tree) -> int = len(t)
+   │            ──┬─  
+   │              ╰─── missing `<…>`
+───╯

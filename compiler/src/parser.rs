@@ -1065,7 +1065,7 @@ impl Parser<'_> {
             }
         };
         self.bump();
-        if self.header && self.peek().kind != TokenKind::Kw(Keyword::As) {
+        if self.header && !self.def_as_follows() {
             return self.builtin_type(kw.span, name, t.span);
         }
         if self.peek().kind == TokenKind::LBracket {
@@ -1400,6 +1400,24 @@ impl Parser<'_> {
 
     /// `('<' NAME (',' NAME)* ','? '>')?`: the type variables of a `fn` (S20)
     /// or a `def` (S36).
+    /// Whether `as` comes next, maybe after type variables `<T, …>`: in a
+    /// std header, `def list<T>` without it holds the methods of a built-in
+    /// type, `def tree<T> as` is a type of a std module (X4).
+    fn def_as_follows(&self) -> bool {
+        let mut at = self.pos;
+        if self.tokens.get(at).map(|t| &t.kind) == Some(&TokenKind::Lt) {
+            while let Some(t) = self.tokens.get(at) {
+                at += 1;
+                match t.kind {
+                    TokenKind::Gt => break,
+                    TokenKind::Newline | TokenKind::Eof => return false,
+                    _ => {}
+                }
+            }
+        }
+        self.tokens.get(at).map(|t| &t.kind) == Some(&TokenKind::Kw(Keyword::As))
+    }
+
     fn type_vars(&mut self) -> PResult<Vec<(String, Span)>> {
         let mut type_params = Vec::new();
         if self.peek().kind != TokenKind::Lt {

@@ -1358,7 +1358,7 @@ Some belong to a type and are written as a **path**, `type::name`:
 `let` or parameter can hide them: after `let int = 5`, `int::parse` still works.
 An unknown name before `::` is E0507, an unknown name after it E0503.
 
-`fs`, `io`, `json`, `env` and `tty` are standard modules: `import fs`, …
+`fs`, `io`, `json`, `tree`, `env` and `tty` are standard modules: `import fs`, …
 ([§20](#20-modules-import)).
 
 | Function                        | Result                                                    |
@@ -1853,7 +1853,7 @@ print([1, 2] |> map(shapes::area))      # → ['2 cm²', '8 cm²']
 | `import ./lib/shapes as s`           | `s::…`                                          |
 | `from ./lib/shapes import area`      | `area`                                          |
 | `from ./lib/shapes import area as a` | `a`                                             |
-| `import fs`                          | `fs::…`, a standard module (`fs`, `io`, `json`, `env`, `tty`) |
+| `import fs`                          | `fs::…`, a standard module (`fs`, `io`, `json`, `tree`, `env`, `tty`) |
 | `import term`                        | `term::…`, a library (below)                    |
 
 - A path starts with `./` or `../`, is relative to the importing file, and
@@ -1960,6 +1960,66 @@ level (an empty `[]` or `{}` stays on one line); `json::minify(text)` drops all 
 between tokens. Both are an `err` for text that is no JSON. `json::escape(s)` is the body
 of a JSON string for `s` (without quotes); `json::unescape(s)` undoes it, an `err` for an
 invalid escape or a bare `"`.
+
+**The standard module `tree`** is written in valo too: an immutable rose tree, a value
+with any number of kids.
+
+```valo
+import tree
+
+let t = tree(value='a', kids=[tree(value='b', kids=[tree::leaf('d')]), tree::leaf('c')])
+print(t)
+print((len(t), 'd' in t, t[0][0].value, [v->upper() for v in t]))
+print(([n.value for n in t->bfs()], t->paths(), t->levels()))
+print(t->add([1], tree::leaf('e'))?->map(v => v + '!')->str(ascii=true))
+print(tree::from_edges(1, [(1, 2), (2, 3), (1, 4)])?->fold((v, below) => v + reduce(below, 0, (a, b) => a + b)))
+print(tree::from_edges(1, [(1, 2), (3, 2)]))
+```
+
+prints
+
+```text
+a
+├── b
+│   └── d
+└── c
+(4, true, 'd', ['A', 'B', 'D', 'C'])
+(['a', 'b', 'c', 'd'], [[], [0], [0, 0], [1]], [['a'], ['b', 'c'], ['d']])
+a!
+|-- b!
+|   `-- d!
+`-- c!
+    `-- e!
+10
+err('2 has two parents, 1 and 3')
+```
+
+- `tree<T>` is a record `value: T`, `kids: list<tree<T>> = []`; `tree::leaf(v)` has no
+  kids. `==` compares the whole tree. Use it with its argument: `t: tree<int>` (E0403
+  without).
+- Special methods ([§19](#special-methods-and-operators)): `len(t)` counts the nodes, `for v
+  in t` and every list built-in go through the values in pre-order (`iter`), `x in t`,
+  `t[i]` is kid `i`, `print(t)` draws it (`->str(ascii=true)` without box-drawing
+  characters), `json::encode(t)` writes `{"value": …, "kids": […]}`.
+- Shape: `->is_leaf()`, `->height()` (edges on the longest way down), `->leaves()` and
+  `->levels()` (values).
+- Walks give nodes: `->dfs()` (each before its kids), `->dfs_post()` (each after),
+  `->bfs()` (level by level). A **path** is the list of kid numbers from the root;
+  `->paths()` gives them in the order of `dfs`, `->at(path)` is the node there or `none`.
+- Search by value: `->find(p)` (first node in `dfs` order, or `none`), `->find_all(p)`,
+  `->path_of(p)`.
+- New trees: `->map(f)` (values), `->fold(f)` (`f(value, results of the kids)`, from the
+  leaves up), `->prune(drop)` (without the nodes for which `drop(node)` is `true`; the
+  root stays), `->sort(key=…)` (the kids of every node).
+- Edits by path return `tree<T> ! err`, an `err` when there is no node there:
+  `->set(path, sub)`, `->update(path, f)` (the value), `->add(path, kid)` (as the last
+  kid), `->remove(path)` (not the root).
+- `tree::unfold(seed, f)` grows a tree: `f(seed)` is `(value, seeds of the kids)`.
+  `tree::from_edges(root, edges)` builds one from `(parent, kid)` pairs, kids in the
+  order of the edges; an `err` for a value with two parents, a cycle, or a value that
+  `root` does not reach. Its values must be dict keys.
+- Every walk is a loop, so a tree may be thousands of levels deep; the time is in
+  proportion to the number of nodes (`->paths()` also to their depth).
 
 **Libraries** are files that are imported by a bare name. `import term` takes the first
 of these:

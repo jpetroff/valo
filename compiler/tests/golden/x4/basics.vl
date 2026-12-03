@@ -1,0 +1,14 @@
+# The std module `tree`: a value and its kids; special methods (S36).
+import json
+import tree
+let t = tree(value='a', kids=[tree(value='b', kids=[tree::leaf('d'), tree::leaf('e')]), tree::leaf('c')])
+print(t)
+print(t->str(ascii=true))
+print((len(t), 'e' in t, 'x' in t, t[0].value, t[0][1].value))
+print([v->upper() for v in t])
+print((map(t, v => v + '!'), sort(t), head(t), last(t), max(t)))
+print(json::encode(t))
+print(t == tree(value='a', kids=[tree(value='b', kids=[tree::leaf('d'), tree::leaf('e')]), tree::leaf('c')]))
+print(tree::leaf(1) == tree::leaf(2))
+let n: tree<int> = tree(value=1, kids=[tree::leaf(2)])
+print('{n} has {len(n)} nodes')

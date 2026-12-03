@@ -45,6 +45,7 @@ now read. The authoritative plan is `.memory/plan-mvp.md`; syntax is in
 | ~~X1~~ (done) | special methods `iter contains [] slice get int float head last` (`json` is checked; X3 calls it), unary `fn -()`, E0705; `head last sort min max` (S36, `plan-stage-7.md`) | — | `INDEX_METHOD`, `NEG_METHOD`, `FnDef::method_key` | `HOOKS`, `hook_shape`, `hooks_of` | — | `Vm::{hook_with, checked_hook, less_than}`, `list_arg` asks `iter` |
 | ~~X2~~ (done) | generic `def name<T> as` for aliases, records, classes; `module::type<…>` (S36) | — | `TypeDef::type_params`, `Parser::type_vars`, `generic_method`, `TypeKind::PathGeneric` | `type_args` (E0403), type variables in `FnCtx`, `lookup_path_type` | `Types::instance`, `substitute` (aliases) | `TypeDesc::params`; arguments of records and classes erased |
 | ~~X3~~ (done) | `json::encode(sort_keys=, ascii=)` and the `json` method, `json::minify indent escape unescape`, `json->at pointer set remove merge paths` (S36) | — | — | — | — | `json::{Style, reformat, escape, unescape}`, `json_ready`; class methods in `std/json.vl` |
+| ~~X4~~ (done) | std module `tree`: `def tree<T>` rose tree with hooks, walks, search, transforms, edits by path, `unfold`, `from_edges` (S36) | — | `Parser::def_as_follows` (generic defs in std headers) | — | — | none: `std/tree.vl` is valo only (loops over linked records) |
 
 After the MVP: bytecode files (`valo build`, `valo-vm`, M11), the rest of `match` (M12),
 tagged unions and `validate` (M13), commands and the OS layer (M14), test

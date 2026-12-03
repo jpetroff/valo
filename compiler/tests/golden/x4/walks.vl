@@ -1,0 +1,14 @@
+# Shape, walks and search.
+import tree
+let t = tree(value=1, kids=[tree(value=2, kids=[tree::leaf(4), tree(value=5, kids=[tree::leaf(7)])]), tree(value=3, kids=[tree::leaf(6)])])
+fn values(ns: list<tree<int>>) -> list<int> = [n.value for n in ns]
+print((t->is_leaf(), t[1][0]->is_leaf(), t->height(), tree::leaf(0)->height()))
+print((t->leaves(), t->levels()))
+print(values(t->dfs()))
+print(values(t->dfs_post()))
+print(values(t->bfs()))
+print(t->paths())
+print(t->find(v => v % 2 == 1 and v > 1))
+print((t->find(v => v > 10), values(t->find_all(v => v % 2 == 0))))
+print((t->path_of(v => v == 7), t->path_of(v => v == 1), t->path_of(v => v > 10)))
+print((t->at([0, 1, 0]), t->at([]) == t, t->at([0, 9]), t->at([-1])))

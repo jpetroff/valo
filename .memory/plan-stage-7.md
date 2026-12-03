@@ -91,6 +91,15 @@ Added (D):
 - Class methods: `->at(path: list<str | int>) -> any` (`none` if absent), `->pointer('/a/0')` (RFC 6901), `->set(path, v) -> json ! err`, `->remove(path) -> json`, `->merge(other) -> json` (RFC 7386 merge patch: `none` deletes), `->paths() -> list<list<str | int>>` (every leaf path, document order).
 - Nested objects stay plain dicts (C4 rule unchanged).
 
+### X4 `tree` — done 2026-12-03
+Notes from the implementation:
+- Goldens `compiler/tests/golden/x4/` (basics, walks, transform, build, deep, bare); `deep` walks a 5 000-deep chain and a 4 001-node wide tree in the debug build (~1.3 s).
+- Valo only, no Rust helper. Comprehensions and `map` recurse through the native `map` (R0301 at 200), so every walk is a `@tail @acc` loop over linked records (`place`, `row`, `cell`); bottom-up builds (`map fold prune sort json`) fold over the post-order list with a linked result stack; `unfold` grows a pre-order `(value, kid count)` list, then builds from the end.
+- A list only grows in O(1) as an accumulator (moved by own tail calls); a parameter passed on is copied by `->append` (measured: 29 s vs 0.1 s for a 100 000-node BFS).
+- Release timings (10 000 nodes / 5 000-deep chain): `len dfs bfs dfs_post height map json::encode` ≤ 0.03 s each; `str(deep)` 0.1 s (50 MB of text); `deep->paths()` 0.29 s (12.5 M path entries, inherent).
+- Parser: in std headers `def name<T> as` now parses (`def_as_follows`); before, `<` made it a built-in type's method list.
+- Deviations: `str` is Unicode unless `->str(ascii=true)` (no dependence on the environment; std cannot import the `term` library). `update(path, f)` applies `f` to the value (`set` replaces a subtree). `leaves`/`levels` give values, walks give nodes. `prune`'s `drop` is called on every non-root node, also inside a dropped subtree. `from_edges` also rejects a repeated edge (`the edge (1, 2) comes twice`) and says `the root 1 has a parent, 2`.
+
 ### X4 `tree` (`compiler/src/std/tree.vl`, register in `headers.rs` `FILES` + `MODULES`)
 Immutable rose tree; values make cycles impossible, `==` is structural for free.
 ```valo

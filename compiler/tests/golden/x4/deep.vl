@@ -1,0 +1,17 @@
+# Deep and wide trees: every walk is a loop, so none of these overflows.
+import json
+import tree
+@tail
+@acc(t: tree<int> = tree::leaf(0), i = 1)
+fn chain(n: int) -> tree<int> = if i == n then t else chain(n, t=tree(value=i, kids=[t]), i=i + 1)
+let deep = chain(5000)
+let wide = tree(value=0, kids=[tree(value=i, kids=[tree::leaf(-i)]) for i in range(1, 2001)])
+fn report(t: tree<int>) -> ()
+    print((len(t), t->height(), len(t->dfs()), len(t->dfs_post()), len(t->bfs())))
+    print((t->fold((v, below) => 1 + reduce(below, 0, (a, b) => a + b)), len(t->map(v => v + 1)), len(t->leaves())))
+    print((len(json::encode(t)), t->path_of(v => v == 0)->len(), len(unwrap(t->path_of(v => v == 1))), t->at(unwrap(t->path_of(v => v == 1))).value))
+report(deep)
+report(wide)
+print(deep->find(v => v == 0)->is_leaf())
+print((len(str(chain(300))->lines()), len(str(wide)->lines()), len(wide->paths())))
+print(len(tree::unfold(0, n => (n, if n < 4000 then [n + 1] else []))))

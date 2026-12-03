@@ -435,6 +435,15 @@ order of the keys. Before `json::encode` writes a value, `json_ready` (`builtins
 record or class that has a method `json` with its result (S36), and `minify`/`indent`
 (`json::reformat`) only move the space between the tokens of the text.
 
+`std/tree.vl` (X4) is a std module in valo alone, without natives. Its walks are
+loops (`@tail`, `@acc`) over linked records (`place`, `row`, `cell`), not
+recursions through comprehensions: those run in the native `map`, so they nest
+at most `MAX_REENTRY` deep, and a tree may be thousands of levels deep. Its
+results grow as accumulators, which an own tail call moves (`TAKE`), so
+`out->append(x)` does not copy the list. A std header may declare a generic type
+with `def name<T> as` (`Parser::def_as_follows`); `def name<T>` without `as` still
+holds the methods of a built-in type.
+
 Globals start empty except the built-in slots: `run` fills them with
 `Value::Native(id)` from `GlobalDesc::kind` before `<main>` starts.
 `<main>`'s first instructions create the top-level fns (`CLOSURE` +
