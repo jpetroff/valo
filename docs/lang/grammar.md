@@ -347,16 +347,18 @@ The parser accepts a parameter without `: type` and a header without
 ### 4.3a Type definitions
 
 ```ebnf
-type_def     = "def" IDENT "as" type                             (* alias  *)
-             | "def" IDENT "as" type NEWLINE INDENT method { method } DEDENT   (* class *)
-             | "def" IDENT "as" NEWLINE INDENT member { member } DEDENT ;      (* record *)
+type_def     = "def" IDENT [ type_params ] "as" type                             (* alias  *)
+             | "def" IDENT [ type_params ] "as" type NEWLINE INDENT method { method } DEDENT   (* class *)
+             | "def" IDENT [ type_params ] "as" NEWLINE INDENT member { member } DEDENT ;      (* record *)
 member       = field | method ;
 method       = decorators fn_def item_end ;          (* its name may be an operator: see below *)
 field        = IDENT ":" type [ "=" expr ] NEWLINE ;
 ```
 
 The name of a method may also be one of `+ - * / // % ** < <=` (C3); it then has
-exactly one parameter, without a default (E0101). A method gets a hidden first parameter `self`; `pub` (E0101) and `overload` (E0603)
+exactly one parameter, without a default (E0101). `fn -()` without a parameter is unary
+minus, and `fn [](k)` the method behind `v[k]` (S36). The type variables of a `def`
+(S36) are also those of its methods, before their own; declaring one twice is E0207. A method gets a hidden first parameter `self`; `pub` (E0101) and `overload` (E0603)
 have no place before it. A `type_def` may stand only at the top level of a file (E0101). A field without
 `: type` is E0410.
 
@@ -507,7 +509,7 @@ result_type  = union_type [ "!" union_type ] ;
 union_type   = type_atom { "|" type_atom } ;
 
 type_atom    = IDENT [ "<" type_list ">" ]              (* int, list<int> *)
-             | path                                     (* json::value    *)
+             | path [ "<" type_list ">" ]                (* json::value, shapes::pair<int, str> *)
              | "none"
              | "(" ")"                                  (* unit *)
              | "(" type ")"                             (* grouping *)
@@ -539,8 +541,9 @@ The older spelling `list[int]`, `fn f[T]` is E0101 with a hint to write
 `list<int>`, `fn f<T>`.
 
 Valid type names (§7): `int`, `float`, `bool`, `str`, `none`, `any`, `err`,
-the generic names `list<T>`, `dict<K, V>`, `tuple<T, …>`, and the type
-variables declared by the enclosing `fn`.
+the generic names `list<T>`, `dict<K, V>`, `tuple<T, …>`, the types made by
+`def` (with as many type arguments as they have type variables, else E0403),
+and the type variables declared by the enclosing `fn` or `def`.
 
 ---
 
@@ -1005,9 +1008,9 @@ fn_body      = "=" expr
              | NEWLINE INDENT clause { clause } DEDENT ;
 clause       = "|" pattern { "," pattern } [ "if" expr ] "~>" body item_end ;
 
-type_def     = "def" IDENT "as" type
-             | "def" IDENT "as" type NEWLINE INDENT method { method } DEDENT
-             | "def" IDENT "as" NEWLINE INDENT member { member } DEDENT ;
+type_def     = "def" IDENT [ type_params ] "as" type
+             | "def" IDENT [ type_params ] "as" type NEWLINE INDENT method { method } DEDENT
+             | "def" IDENT [ type_params ] "as" NEWLINE INDENT member { member } DEDENT ;
 member       = field | method ;
 method       = decorators fn_def item_end ;          (* its name may be an operator: see below *)
 field        = IDENT ":" type [ "=" expr ] NEWLINE ;
@@ -1068,7 +1071,7 @@ assert_expr  = "assert" expr ;
 type         = result_type [ "->" type ] ;
 result_type  = union_type [ "!" union_type ] ;
 union_type   = type_atom { "|" type_atom } ;
-type_atom    = IDENT [ "<" type_list ">" ] | path | "none"
+type_atom    = IDENT [ "<" type_list ">" ] | path [ "<" type_list ">" ] | "none"
              | "(" ")" | "(" type ")" | "(" type "," [ type_list ] ")" ;
 type_list    = type { "," type } [ "," ] ;
 ```

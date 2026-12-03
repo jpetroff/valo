@@ -558,6 +558,7 @@ impl Sig {
             ret: Some(d.name_span),
             positional: if record.is_some() { 0 } else { sig.positional },
             def: Some(d.name_span),
+            type_params: d.type_params.iter().map(|(n, _)| n.clone()).collect(),
             record,
             makes: Some(id),
             ..sig
@@ -1015,6 +1016,11 @@ impl Resolver {
         };
         self.out.types.push(TypeDesc {
             name: path.as_str().into(),
+            params: d
+                .type_params
+                .iter()
+                .map(|(n, _)| n.as_str().into())
+                .collect(),
             body,
         });
         self.out.type_defs.push(TypeInfo {
@@ -1069,11 +1075,17 @@ impl Resolver {
                 }
                 Item::Def(d) => {
                     if let DefBody::Alias(t) = &d.body {
+                        let saved = self.fn_ctx.replace(FnCtx {
+                            top_len: 0,
+                            type_params: d.type_params.iter().map(|(n, _)| n.clone()).collect(),
+                        });
+                        self.bind_type(t, &d.type_params);
                         self.check_type(t);
+                        self.fn_ctx = saved;
                     }
                     let params = d.body.params().unwrap_or_default();
                     for t in params.iter().filter_map(|p| p.ann.as_ref()) {
-                        self.bind_type(t, &[]);
+                        self.bind_type(t, &d.type_params);
                     }
                     for m in &d.methods {
                         let anns = m.params.iter().filter_map(|p| p.ann.as_ref());
@@ -1180,13 +1192,24 @@ impl Resolver {
                 }
             }
             TypeKind::Path(p) => {
-                let ns = self.namespaces.iter().find(|ns| ns.name == p.namespace);
-                let found = ns.and_then(|ns| ns.types.iter().find(|(n, _)| *n == p.name));
-                if let Some((_, id)) = found {
-                    self.out.type_names.insert(t.span, *id);
+                if let Some(id) = self.lookup_path_type(p) {
+                    self.out.type_names.insert(t.span, id);
                 }
             }
-            TypeKind::Generic(_, ts) | TypeKind::Tuple(ts) => {
+            TypeKind::Generic(n, ts) => {
+                let builtin = GENERIC_TYPES.iter().any(|(g, _)| g == n);
+                if let Some(id) = self.lookup_type(n).filter(|_| !builtin) {
+                    self.out.type_names.insert(t.span, id);
+                }
+                ts.iter().for_each(|t| self.bind_type(t, type_params));
+            }
+            TypeKind::PathGeneric(p, ts) => {
+                if let Some(id) = self.lookup_path_type(p) {
+                    self.out.type_names.insert(t.span, id);
+                }
+                ts.iter().for_each(|t| self.bind_type(t, type_params));
+            }
+            TypeKind::Tuple(ts) => {
                 ts.iter().for_each(|t| self.bind_type(t, type_params));
             }
             TypeKind::Union(a, b) | TypeKind::Result(a, b) => {
@@ -1198,6 +1221,50 @@ impl Resolver {
                 self.bind_type(ret, type_params);
             }
         }
+    }
+
+    /// The type of a module that `p` names, if it exports one.
+    fn lookup_path_type(&self, p: &Path) -> Option<TypeId> {
+        let ns = self.namespaces.iter().find(|ns| ns.name == p.namespace)?;
+        let found = ns.types.iter().find(|(n, _)| *n == p.name);
+        found.map(|(_, id)| *id)
+    }
+
+    /// The number of type variables of type `id` (S36).
+    fn type_arity(&self, id: TypeId) -> usize {
+        self.out.types[id.0 as usize].params.len()
+    }
+
+    /// E0403 unless type `id`, written `shown` at `span`, gets as many type
+    /// arguments as it has type variables (S36).
+    fn type_args(&mut self, id: TypeId, shown: &str, got: usize, span: Span) {
+        let want = self.type_arity(id);
+        if want == got {
+            return;
+        }
+        let d = match (want, got) {
+            (0, _) => Diagnostic::new("E0403", format!("`{shown}` takes no type arguments"), span)
+                .label("remove the `<…>`"),
+            (_, 0) => {
+                let vars = vec!["int"; want].join(", ");
+                Diagnostic::new(
+                    "E0403",
+                    format!("`{shown}` needs type arguments, e.g. {shown}<{vars}>"),
+                    span,
+                )
+                .label("missing `<…>`")
+            }
+            _ => Diagnostic::new(
+                "E0403",
+                format!(
+                    "`{shown}` takes {want} type argument{}, found {got}",
+                    if want == 1 { "" } else { "s" },
+                ),
+                span,
+            )
+            .label("wrong number of type arguments"),
+        };
+        self.diags.push(d);
     }
 
     /// The type made by `def` that `name` means in this file.
@@ -1932,9 +1999,22 @@ impl Resolver {
             DefBody::Record(_) => "field",
             _ => "parameter",
         };
+        for (i, (name, span)) in d.type_params.iter().enumerate() {
+            if let Some((_, first)) = d.type_params[..i].iter().find(|(n, _)| n == name) {
+                self.diags.push(
+                    Diagnostic::new(
+                        "E0207",
+                        format!("type variable `{name}` is declared twice"),
+                        *span,
+                    )
+                    .label("second declaration")
+                    .with(*first, "first declared here"),
+                );
+            }
+        }
         let saved_ctx = self.fn_ctx.replace(FnCtx {
             top_len: self.visible_lets(),
-            type_params: Vec::new(),
+            type_params: d.type_params.iter().map(|(n, _)| n.clone()).collect(),
         });
         self.funcs.push(FnScope::default());
         self.func().scopes.push(Scope::default());
@@ -4002,6 +4082,7 @@ impl Resolver {
                 }
                 if let Some(id) = self.lookup_type(n) {
                     self.out.type_names.insert(t.span, id);
+                    self.type_args(id, n, 0, t.span);
                     return;
                 }
                 if let Some((_, count)) = GENERIC_TYPES.iter().find(|(g, _)| g == n) {
@@ -4025,7 +4106,9 @@ impl Resolver {
             TypeKind::Path(p) => {
                 let Some(ns) = self.namespace(p) else { return };
                 if let Some((_, id)) = ns.types.iter().find(|(n, _)| *n == p.name) {
-                    self.out.type_names.insert(t.span, *id);
+                    let id = *id;
+                    self.out.type_names.insert(t.span, id);
+                    self.type_args(id, &p.to_string(), 0, t.span);
                     return;
                 }
                 let shown = &p.namespace;
@@ -4067,10 +4150,12 @@ impl Resolver {
                         );
                     }
                     Some(_) => {}
-                    None if SCALAR_TYPES.contains(&n.as_str())
-                        || self.is_type_var(n)
-                        || self.lookup_type(n).is_some() =>
-                    {
+                    None if !self.is_type_var(n) && self.lookup_type(n).is_some() => {
+                        let id = self.lookup_type(n).expect("tested above");
+                        self.out.type_names.insert(t.span, id);
+                        self.type_args(id, n, args.len(), t.span);
+                    }
+                    None if SCALAR_TYPES.contains(&n.as_str()) || self.is_type_var(n) => {
                         self.diags.push(
                             Diagnostic::new(
                                 "E0403",
@@ -4081,6 +4166,25 @@ impl Resolver {
                         );
                     }
                     None => self.unknown_type(t.span, n),
+                }
+                for a in args {
+                    self.check_type(a);
+                }
+            }
+            TypeKind::PathGeneric(p, args) => {
+                match self.lookup_path_type(p) {
+                    Some(id) => {
+                        self.out.type_names.insert(t.span, id);
+                        self.type_args(id, &p.to_string(), args.len(), t.span);
+                    }
+                    None => {
+                        // The messages of a path without arguments.
+                        let bare = TypeExpr {
+                            span: t.span,
+                            kind: TypeKind::Path(p.clone()),
+                        };
+                        self.check_type(&bare);
+                    }
                 }
                 for a in args {
                     self.check_type(a);
@@ -4162,8 +4266,12 @@ impl Resolver {
                     && type_params.iter().all(|(v, _)| v != n)
                     && !self.out.type_names.contains_key(&t.span)
             }
-            TypeKind::Path(_) => !self.out.type_names.contains_key(&t.span),
-            TypeKind::Generic(n, _) => !is_builtin_type(n),
+            TypeKind::Path(_) | TypeKind::PathGeneric(..) => {
+                !self.out.type_names.contains_key(&t.span)
+            }
+            TypeKind::Generic(n, _) => {
+                !is_builtin_type(n) && !self.out.type_names.contains_key(&t.span)
+            }
             TypeKind::Union(a, b) => {
                 self.has_unknown_type(a, type_params) || self.has_unknown_type(b, type_params)
             }

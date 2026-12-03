@@ -1,0 +1,9 @@
+(1, 'a')
+21
+x
+(stack([1, 2]), 2, 2)
+node(value=1, kids=[node(value=2, kids=[])])
+[2]
+['a', 'b']
+box(value='a')
+not an int

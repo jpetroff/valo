@@ -1766,6 +1766,36 @@ print(2.0 * v)                      # error[R0201]: unsupported operand types fo
   `int(self)` and `float(self)` read a wrapped number.
 - Special methods and operators may be nested 200 calls deep (R0301).
 
+### Types with type variables
+
+A `def` may declare type variables, like a `fn`. Its fields, the type it wraps and its
+methods use them; a method may add its own.
+
+```valo
+def box<T> as
+    value: T
+    fn map<U>(f: T -> U) -> box<U> = box(value=f(self.value))
+def stack<T> as list<T>
+    fn push(x: T) -> stack<T> = stack(self->append(x))
+def pair<A, B> as (A, B)
+
+let b: box<int> = box(value=20)
+print(b->map(x => x + 1).value)     # → 21
+let s: stack<str> = stack([])->push('a')
+print((s, len(s)))                  # → (stack(['a']), 1)
+let p: pair<int, str> = (1, 'one')
+print(p[1])                         # → one
+```
+
+- Where the type is used it gets its arguments: `box<int>`, also `shapes::box<int>` from a
+  module. `box` alone or with the wrong number is E0403. A constructor takes none:
+  `box(value=20)`.
+- The arguments of a record or class are not checked when the program runs: a `box<int>`
+  is checked to be a `box`, and its field `value` (of type `T`) accepts anything, as a
+  type variable of a `fn` does. An alias puts its arguments in: `pair<int, str>` is
+  checked as `(int, str)`.
+- A type variable declared twice, also by a method, is E0207.
+
 ### Records as types
 
 A record type is a type test in `match`, and tells overloads apart:
@@ -1945,7 +1975,7 @@ working when they arrive; today they are reported as "not supported yet"
 | Syntax                                 | Planned meaning                   |
 |----------------------------------------|-----------------------------------|
 | `[f(a, b) for (a, b) in pairs]`        | destructuring loop variables      |
-| `def name as` + `| a(…)`, `def name<T>` | tagged unions, generic types |
+| `def name as` + `| a(…)`               | tagged unions                     |
 | `` `cmd {arg}` ``                      | command literals                  |
 | `test 'name':`, `mock f = …`           | tests                             |
 

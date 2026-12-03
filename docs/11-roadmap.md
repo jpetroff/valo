@@ -43,6 +43,7 @@ now read. The authoritative plan is `.memory/plan-mvp.md`; syntax is in
 | ~~T1–T5~~ (done) | text operators, regex, slices, text patterns, formats (S34) | `\`…, `Regex`, `Format` | `ExprKind::{Text, Slice, Format}`, `PatternKind::Text` | `pattern_name` | `text_pattern` | `text.rs`, `format.rs`, `MATCHTEXT`, `Value::Regex` |
 | ~~L1–L4~~ (done) | libraries (`--lib`, `VALO_PATH`, `libs/`), std modules `env` and `tty`, libraries `term`, `layout`, `prompt` (S35) | — | `Libraries`, `Loader::library` | — | — | `tty.rs`, `Host` gains variables and the terminal |
 | ~~X1~~ (done) | special methods `iter contains [] slice get int float head last` (`json` is checked; X3 calls it), unary `fn -()`, E0705; `head last sort min max` (S36, `plan-stage-7.md`) | — | `INDEX_METHOD`, `NEG_METHOD`, `FnDef::method_key` | `HOOKS`, `hook_shape`, `hooks_of` | — | `Vm::{hook_with, checked_hook, less_than}`, `list_arg` asks `iter` |
+| ~~X2~~ (done) | generic `def name<T> as` for aliases, records, classes; `module::type<…>` (S36) | — | `TypeDef::type_params`, `Parser::type_vars`, `generic_method`, `TypeKind::PathGeneric` | `type_args` (E0403), type variables in `FnCtx`, `lookup_path_type` | `Types::instance`, `substitute` (aliases) | `TypeDesc::params`; arguments of records and classes erased |
 
 After the MVP: bytecode files (`valo build`, `valo-vm`, M11), the rest of `match` (M12),
 tagged unions and `validate` (M13), commands and the OS layer (M14), test

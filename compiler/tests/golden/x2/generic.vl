@@ -1,0 +1,32 @@
+# Types with type variables (S20, S36).
+def pair<A, B> as (A, B)
+def box<T> as
+  value: T
+  fn map<U>(f: T -> U) -> box<U> = box(value=f(self.value))
+  fn take() -> T = self.value
+def stack<T> as list<T>
+  fn push(x: T) -> stack<T> = stack(self->append(x))
+  fn top() -> T | none = last(self)
+def node<T> as
+  value: T
+  kids: list<node<T>> = []
+
+let p: pair<int, str> = (1, 'a')
+print(p)
+let b: box<int> = box(value=20)
+print(b->map(x => x + 1)->map(str)->take())
+fn unbox<T>(b: box<T>) -> T = b.value
+print(unbox(box(value='x')))
+let s: stack<int> = stack([1])->push(2)
+print((s, s->top(), len(s)))
+let n: node<int> = node(value=1, kids=[node(value=2)])
+print(n)
+print([k.value for k in n.kids])
+let boxes: list<box<str>> = [box(value='a'), box(value='b')]
+print(map(boxes, x => x->take()))
+fn first<T>(xs: list<box<T>>) -> box<T> | none = head(xs)
+print(first(boxes))
+
+# The type arguments are not checked when the program runs.
+let loose: box<int> = box(value='not an int')
+print(loose.value)

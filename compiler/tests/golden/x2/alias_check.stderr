@@ -1,0 +1,9 @@
+error[R0204]: binding bad: expected tuple<int, str>, but element [1] is int (2)
+   ╭─[ alias_check.vl:5:27 ]
+   │
+ 5 │ let bad: pair<int, str> = (1, 2)
+   │                           ───┬──  
+   │                              ╰──── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: <main> at alias_check.vl:5:27

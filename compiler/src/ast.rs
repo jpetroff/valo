@@ -122,6 +122,9 @@ pub struct TypeDef {
     pub name: String,
     /// Span of the name.
     pub name_span: Span,
+    /// Declared type variables (S36): `def tree<T> as`. The methods have them
+    /// too, before their own.
+    pub type_params: Vec<(String, Span)>,
     /// What it is.
     pub body: DefBody,
     /// From `def` to the end.
@@ -432,8 +435,10 @@ pub enum TypeKind {
     Name(String),
     /// `json::value`: a type of a module (S26).
     Path(Path),
-    /// `list<int>`, `dict<str, int>`.
+    /// `list<int>`, `dict<str, int>`, `tree<int>` (S36).
     Generic(String, Vec<TypeExpr>),
+    /// `shapes::pair<int, str>`: a generic type of a module (S36).
+    PathGeneric(Path, Vec<TypeExpr>),
     /// `()`.
     Unit,
     /// `(A, B)`.
@@ -1305,6 +1310,13 @@ impl fmt::Display for TypeExpr {
                 }
                 f.write_str(")")
             }
+            TypeKind::PathGeneric(p, args) => {
+                write!(f, "({p}")?;
+                for a in args {
+                    write!(f, " {a}")?;
+                }
+                f.write_str(")")
+            }
             TypeKind::Unit => f.write_str("()"),
             TypeKind::Tuple(ts) => {
                 f.write_str("(tuple")?;
@@ -1403,6 +1415,10 @@ impl fmt::Display for TypeDef {
     /// `(def ids (list int))`, `(def disk (record (host : str)))`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "(def {} ", self.name)?;
+        if !self.type_params.is_empty() {
+            let vars: Vec<&str> = self.type_params.iter().map(|(v, _)| v.as_str()).collect();
+            write!(f, "[{}] ", vars.join(" "))?;
+        }
         match &self.body {
             DefBody::Alias(t) => write!(f, "{t}")?,
             DefBody::Record(fields) => {

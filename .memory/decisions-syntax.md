@@ -446,7 +446,7 @@ Marks: **U** = the user asked for it or picked it from options, **D** = agent de
 
 ## Round 13 — 2026-12-03 (milestones X0–X5 in `plan-stage-7.md`)
 
-### S36 Hook protocol, generic `def`, std `tree`, fuller std `json` — DECIDED; hook protocol IMPLEMENTED (X1)
+### S36 Hook protocol, generic `def`, std `tree`, fuller std `json` — DECIDED; hook protocol and generic `def` IMPLEMENTED (X1, X2)
 Marks: **U** = the user asked for it or picked it from options, **D** = agent default in the plan, not chosen one by one.
 
 1. **U** Built-ins and operators call methods of user types implicitly (Python's dunder idea). **D** Spelling: the bare name of the built-in served (`len`, `iter`, `contains`, `get`, `slice`, `int`, `float`, `head`, `last`, `json`), symbols for operators (`fn +`, new `fn [](k)` for `v[k]`, new `fn -()` for unary minus). No `__len__`. Supersedes the S30/C3 note "`str`/`len` with required parameters are no hooks": a method named like a hook with the wrong shape is **E0705**.

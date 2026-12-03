@@ -59,7 +59,14 @@ Notes from the implementation:
 - Check `libs/*.vl` for methods that now hit E0705 (none found named `str/len/contains/get/iter/int/float` with other shapes; re-check).
 - Example used by tests and docs: a `vec` class over `list<float>` with `+ - *`, `fn -()`, `[]`, `iter`, `len`, `str`.
 
-### X2 Generic `def`
+### X2 Generic `def` — done 2026-12-03
+Notes from the implementation:
+- Goldens `compiler/tests/golden/x2/` (generic, alias_check, errors, module with `lib::box<int>`); parser unit test `type_definitions`; LSP test `hover_on_generic_types`.
+- The parser copies the def's type variables in front of each method's own and makes `self` a `name<T…>` (`generic_method`); a method that declares one again is E0207, as for a fn.
+- `TypeDesc` (VM) gained `params`; `Types::instance` substitutes them into an alias (`pair<int, str>` checks `(int, str)`), records and classes stay `Named` (erased).
+- New `TypeKind::PathGeneric` for `module::type<…>`.
+- Deviation: field reads of a known `box<int>` are not inferred as `int` (the compiler's `Type::Named` carries no arguments); a field typed `T` is unknown at compile time.
+- `c1/syntax` no longer reports E0009 for `def f<T>`. The labels "missing `[…]`" / "remove the `[…]`" for built-in generics are older text, left as they are (goldens m8b, c1, m9).
 - `def name<T, …> as` for aliases, records and classes (replaces the E0009 at `parser.rs` ~1019 for type variables; tagged unions stay E0009).
 - Type variables are in scope in fields, defaults and methods; methods may have their own (`fn map<U>(f: T -> U) -> tree<U>`).
 - Uses need the arguments (`tree<int>`; bare `tree` is E0403, like other arity errors). Generic aliases substitute.

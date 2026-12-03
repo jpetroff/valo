@@ -378,6 +378,9 @@ pub struct TypeId(pub u32);
 pub struct TypeDesc {
     /// Its name in messages: `disk`, `json::value`.
     pub name: Rc<str>,
+    /// Its type variables (S36): `T` of `def tree<T>`. Not checked when the
+    /// program runs, except that an alias puts its arguments in.
+    pub params: Vec<Rc<str>>,
     /// What it is.
     pub body: TypeBody,
 }

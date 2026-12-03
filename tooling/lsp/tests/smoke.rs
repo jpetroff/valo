@@ -735,6 +735,31 @@ fn hover_on_pattern_names() {
     ed.stop();
 }
 
+/// A type with type variables (S36): its name shows the `def`, the arguments
+/// show themselves.
+#[test]
+fn hover_on_generic_types() {
+    let ed = Editor::start();
+    ed.open("def box<T> as\n    value: T\nfn f(b: box<int>) -> int = 1\nfn g(b: list<box<str>>) -> int = 1\n");
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+    let ask = |line: u32, character: u32| {
+        ed.request(
+            5,
+            HoverRequest::METHOD,
+            json!({ "textDocument": { "uri": URI }, "position": { "line": line, "character": character } }),
+        );
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        resp.response_result.expect("a result")
+    };
+    let def = "```valo\ndef box<T> as\n    value: T\n```";
+    assert_eq!(ask(2, 9)["contents"]["value"], def);
+    assert_eq!(ask(3, 15)["contents"]["value"], def);
+    assert_ne!(ask(2, 13)["contents"]["value"], def);
+    ed.stop();
+}
+
 /// Accumulators (S31) are no part of a fn's signature; only its own calls are
 /// offered their names.
 #[test]

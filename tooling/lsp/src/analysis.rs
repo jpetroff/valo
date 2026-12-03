@@ -216,7 +216,15 @@ impl Analysis {
     fn type_of(&self, text: &str, word: &Word) -> Option<TypeId> {
         let r = &self.resolved;
         if text == self.sm.main().text {
-            let inside = |s: &Span| s.start <= word.span.start && word.span.end <= s.end;
+            // The name of the type, without its arguments (`tree` of
+            // `tree<int>`, S36): `int` there is no `tree`.
+            let inside = |s: &Span| {
+                let name_end = text
+                    .get(s.start as usize..s.end as usize)
+                    .and_then(|t| t.find('<'))
+                    .map_or(s.end, |i| s.start + i as u32);
+                s.start <= word.span.start && word.span.end <= name_end
+            };
             let named = r.type_names.iter().find(|(s, _)| inside(s));
             let defined = || {
                 let i = r.type_defs.iter().position(|d| d.span == word.span)?;
