@@ -1,0 +1,104 @@
+# 9 Driver and command-line interface
+
+**Abstract.** The `valo` binary is a thin driver over the
+`valo_compiler` library: it parses arguments with `clap`, reads the main
+file, invokes the pipeline, runs the VM on a dedicated large-stack thread
+with the real host, renders errors and maps outcomes to distinct exit
+codes. All substantive logic is in the library, shared with the language
+server and debug adapter.
+
+File: [`compiler/src/main.rs`](../../compiler/src/main.rs).
+
+## 9.1 Synopsis
+
+```text
+valo run   <file> [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode]
+valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
+valo fmt   <file|dir>… [--check] [--indent 2|4|tab]     rewrite in place; dir = every .vl below it
+valo fmt   --stdin [--check] [--indent 2|4|tab]         stdin → stdout
+valo build <file> [-o|--out FILE]                       not implemented (M11): error, exit 64
+valo --help | --version
+global: --color auto|always|never                       (default auto)
+```
+
+| Flag | Effect |
+|------|--------|
+| `--echo` | print the value of every top-level expression line (`ECHO` after each; not `let`/`fn`) |
+| `--lib DIR` | library search folder for bare `import name`; repeatable, earlier first, before `VALO_PATH` (§4.7) |
+| `--trace-exec` | one stderr line per executed instruction with the written register (§7.3) |
+| `--dump tokens` | token list of the main file (§3) |
+| `--dump ast` | S-expression AST of the main file, before desugaring (§4) |
+| `--dump resolved` | slots and name uses of the whole program (§6.2) |
+| `--dump bytecode` | disassembly of the whole program (§5.4); with `run --echo` includes `ECHO` |
+| `fmt --check` | write nothing; list files that would change on stdout; exit 1 if any |
+| `fmt --stdin` | format stdin to stdout; diagnostics name `<stdin>` |
+| `fmt --indent 2\|4\|tab` | block indentation unit (default 2); other values are usage errors |
+| `--color` | colour diagnostics; `auto` = stderr is a terminal and `NO_COLOR` unset |
+
+Output routing: `check --dump` writes to stdout and runs nothing; `run
+--dump` writes to stderr before running, so stdout carries only program
+output.
+
+Environment: `VALO_PATH` (library folders, `PATH` syntax, after `--lib`),
+`NO_COLOR`. Variables read by programs (`env::get`, e.g. `term` reads
+`NO_COLOR`, `FORCE_COLOR`, `TERM`) are a library concern
+([`libs/README.md`](../../libs/README.md)).
+
+## 9.2 Control flow
+
+```mermaid
+flowchart TD
+    A["main: Cli::try_parse()"] -->|usage error| X64["exit 64 (help/version: 0)"]
+    A --> T["spawn thread with VM_STACK_BYTES (64 MiB)"] --> CMD["command(cli)"]
+    CMD --> RUN["run"]
+    RUN --> LD["load(path): read main file"] -->|unreadable| X64b["error: cannot read …; exit 64"]
+    LD --> DMP["dump_text (optional) → stderr"]
+    DMP --> CP["compile_program"] -->|"Err(diags)"| X2["render → stderr; exit 2"]
+    CP --> VM["Vm::new(&mut StdHost, {trace_exec}).run"]
+    VM --> FL["host.flush()"]
+    FL -->|Ok| X0["exit 0"]
+    FL -->|flush failed| X1a["error[R0501]; exit 1"]
+    VM -->|"Err(e)"| X1["render_runtime → stderr; exit 1"]
+```
+
+- `Cli::try_parse()` replaces `Cli::parse()` because clap's default usage
+  exit code (2) is reserved for compile errors.
+- `clap` derives the parser and `--help` text from `///` comments;
+  `trace_exec` becomes `--trace-exec`; a `Vec` field makes `--lib`
+  repeatable; `--color` is `global = true`.
+- The main file is read by the driver (unreadable → 64); imported files
+  are read by the compiler (unreadable → E0501, exit 2).
+- Program output is flushed before any error is printed.
+- `fmt`: syntax errors → exit 2; unsupported option → 64; formatter
+  self-check failure → 70.
+
+## 9.3 Library API
+
+```rust
+pub fn parse_source(sm: &SourceMap) -> Result<ast::Program, Vec<Diagnostic>>;
+pub fn compile_program(sm: &mut SourceMap, main_key: &str, loader: &dyn Loader,
+                       opts: CompileOptions) -> Result<Program, Vec<Diagnostic>>;
+pub fn compile_modules(modules: &[Module], sm: &SourceMap, opts: CompileOptions)
+    -> Result<Program, Vec<Diagnostic>>;
+pub fn compile_source(sm: &SourceMap, opts: CompileOptions) -> Result<Program, Vec<Diagnostic>>;
+pub fn check_program(sm: &mut SourceMap, main_key: &str, loader: &dyn Loader) -> Checked;
+pub struct CompileOptions { pub echo: bool }
+```
+
+## 9.4 valo-vm
+
+`vm/src/bin/valo-vm.rs` is a placeholder for a runner of precompiled
+`.vlc` files (requires bytecode serialisation, M11). It prints
+`valo-vm VERSION: not implemented: runs precompiled .vlc files` and exits
+with 2.
+
+## 9.5 Change points
+
+| Change | Location |
+|--------|----------|
+| new flag | field (with `///` doc) on the `Command` variant; pass through in `command` |
+| new subcommand | `Command` variant + arm in `command` |
+| `valo fmt` option | `Command::Fmt` → `fmt_options` → `format::FormatOptions` |
+| another `--indent` value | `enum Indent`, `fmt_options`; `IndentUnit::is_supported` (`format.rs`) |
+| new dump | `enum Dump` + arm in `dump_text` |
+| exit codes | `EXIT_RUNTIME`, `EXIT_COMPILE`, `EXIT_USAGE`, `EXIT_UNFORMATTED`, `EXIT_INTERNAL` |

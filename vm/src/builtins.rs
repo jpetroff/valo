@@ -22,7 +22,7 @@
 //! argument that nothing else holds is consumed in place (`Rc::try_unwrap`,
 //! `Rc::make_mut`), so `->append` on a fresh list does not copy it.
 //!
-//! **Textbook chapter:** `docs/07-virtual-machine.md` (section *Calls*).
+//! **Textbook chapter:** `docs/impl/07-virtual-machine.md` (section *Calls*).
 //!
 //! ## Where to change things
 //!
@@ -33,7 +33,7 @@
 //! | report a wrong argument type  | `arg_type_error` (R0206)                                    |
 //! | call a valo function from a built-in | `vm.call_value(f, args)` (see `native_map`)          |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - function pointers `fn(&mut Vm<'_>, Vec<Value>) -> …` stored in a struct (*Closures and iterators*).
 //! - a `static` table (`pub static NATIVES: &[NativeDef]`) (*Structs*).

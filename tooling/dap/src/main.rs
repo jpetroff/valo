@@ -18,7 +18,7 @@
 //! `cargo install --path tooling/dap`. Running it by hand just waits for DAP
 //! messages on stdin.
 //!
-//! **Textbook chapter:** `docs/13-debugger.md`.
+//! **Textbook chapter:** `docs/impl/13-debugger.md`.
 
 use std::io;
 use std::sync::{Arc, mpsc};

@@ -10,7 +10,7 @@
 //! text with errors, and to learn the layout) → formatted text. Entry point:
 //! [`format()`].
 //!
-//! **Textbook chapter:** `docs/12-editor-tooling.md` (§12.6 *Formatting*).
+//! **Textbook chapter:** `docs/impl/12-editor-tooling.md` (§12.6 *Formatting*).
 //!
 //! ## Approach: a re-indenter driven by the layout tokens
 //!
@@ -76,7 +76,7 @@
 //! | normalise something inside lines               | not here yet: it needs the tokens of each line (found in `Layout::new`) |
 //! | change which lines count as continuations      | `Layout::new` (`Kind`)                       |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `enum FormatError` with `impl Display` and `std::error::Error`
 //!   (*Errors and panics*).

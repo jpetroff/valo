@@ -4,7 +4,7 @@
 Protocol (DAP) to VS Code (or any DAP client: Neovim's nvim-dap, Helix, Zed,
 Emacs dap-mode) and runs the program on the valo VM, which is linked into the
 same process. How debuggers work and why it is built this way:
-[docs/13-debugger.md](../../docs/13-debugger.md). Install:
+[docs/impl/13-debugger.md](../../docs/impl/13-debugger.md). Install:
 [tooling/README.md](../README.md#debugger).
 
 ```text

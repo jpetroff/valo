@@ -42,7 +42,7 @@
 //! `ast::Program` out → `resolve.rs`. `--dump ast` shows the program *before*
 //! this pass. Entry point: `desugar`.
 //!
-//! **Textbook chapter:** `docs/04-syntax-analysis.md` (section *Desugaring*).
+//! **Textbook chapter:** `docs/impl/04-syntax-analysis.md` (section *Desugaring*).
 //!
 //! ## Where to change things
 //!
@@ -54,7 +54,7 @@
 //! | change the partial rewrite                   | `Desugar::partial`          |
 //! | visit a new expression kind                  | `Desugar::children`         |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `&mut` traversal that edits the tree in place (*Ownership and borrowing*).
 //! - `std::mem::replace` to move a value out of a `&mut` place (*Ownership and borrowing*).

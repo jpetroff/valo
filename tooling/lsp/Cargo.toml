@@ -1,7 +1,7 @@
 # Manifest of the language server crate: library `valo_lsp` (the server logic,
 # so tests can drive it in memory) and the `valo-lsp` binary that editors start.
 # Install on PATH: `cargo install --path tooling/lsp`.
-# Explained in docs/12-editor-tooling.md.
+# Explained in docs/impl/12-editor-tooling.md.
 
 [package]
 name = "valo-lsp"

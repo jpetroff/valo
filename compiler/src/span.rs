@@ -11,7 +11,7 @@
 //! diagnostics). `Span` converts to the VM's `SrcSpan` (in
 //! `vm/src/chunk.rs`) when it is stored in bytecode.
 //!
-//! **Textbook chapter:** `docs/02-source-text-and-spans.md`.
+//! **Textbook chapter:** `docs/impl/02-source-text-and-spans.md`.
 //!
 //! ## Where to change things
 //!
@@ -26,7 +26,7 @@
 //! needs no file id. In the first (often only) file a position is simply the
 //! byte offset.
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `impl From<Span> for SrcSpan` — conversion usable as `span.into()` (*Traits, impl and derive*).
 //! - `impl Into<String>` parameters (*Strings and characters*).

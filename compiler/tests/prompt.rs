@@ -3,9 +3,9 @@
 //! Keys are pressed in a real pseudo-terminal (`common/pty.rs`), and a small
 //! emulator (`common/screen.rs`) says what its window then shows: the frame
 //! must be drawn over itself only, whatever the size of the window, and leave
-//! one line. What each key does, and every form of the lines: `golden/l4`.
+//! one line. What each key does, and every form of the lines: `golden/libs/prompt`.
 //!
-//! **Textbook chapter:** `docs/10-testing.md`.
+//! **Textbook chapter:** `docs/impl/10-testing.md`.
 
 #![cfg(target_os = "linux")]
 

@@ -17,7 +17,7 @@
 //! (`desugar.rs`), so a native sees operands of any type and reports wrong
 //! ones with the spelling of the operator (R0201).
 //!
-//! **Textbook chapter:** `docs/07-virtual-machine.md` (*Text*).
+//! **Textbook chapter:** `docs/impl/07-virtual-machine.md` (*Text*).
 //!
 //! ## Where to change things
 //!
@@ -27,7 +27,7 @@
 //! | change replacement              | `replace_all`, `rewrite`             |
 //! | add a text operator             | `TextOp` in `compiler/src/ast.rs`, a native here, `builtins::NATIVES` |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - an enum with a lifetime (`Pat<'a>`) that borrows the pattern (*Lifetimes*).
 //! - `checked_mul` before an allocation (*Integer types and casts*).

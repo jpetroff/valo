@@ -8,7 +8,7 @@
 //! **Pipeline position:** `ast::Program` + `resolve::Resolved` in →
 //! `valo_vm::chunk::Program` out → `Vm::run`. Entry point: `compile`.
 //!
-//! **Textbook chapter:** `docs/06-code-generation.md`.
+//! **Textbook chapter:** `docs/impl/06-code-generation.md`.
 //!
 //! ## Technique (Lua `lcode.c` style, plan D1)
 //!
@@ -81,7 +81,7 @@
 //!
 //! Code generation error codes: E0301 limit exceeded, E0009 not supported yet.
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `HashMap<i64, u16>` — dictionary for constant deduplication (*Structs*).
 //! - `fn finish(mut self)` — consumes the `FuncState` and returns its parts

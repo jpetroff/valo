@@ -7,7 +7,7 @@
 //!
 //! Which bytes are which key: unit tests in `vm/src/tty.rs`.
 //!
-//! **Textbook chapter:** `docs/10-testing.md`.
+//! **Textbook chapter:** `docs/impl/10-testing.md`.
 
 #![cfg(target_os = "linux")]
 

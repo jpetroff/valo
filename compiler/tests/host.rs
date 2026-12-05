@@ -4,7 +4,7 @@
 //! size and keys the test chooses (`env`, `tty`, S35). What a real terminal
 //! does: `tty.rs`.
 //!
-//! **Textbook chapter:** `docs/10-testing.md`.
+//! **Textbook chapter:** `docs/impl/10-testing.md`.
 
 use valo_compiler::span::SourceMap;
 use valo_compiler::{CompileOptions, compile_source};

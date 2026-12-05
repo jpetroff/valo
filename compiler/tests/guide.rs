@@ -11,9 +11,9 @@
 //! | `` ```valo terminal ``  | it needs keys: a test of its own (Linux)       |
 //!
 //! Programs run without colours, with Unicode. The expected output of the
-//! example is `golden/l6/rich.stdout` (`VALO_BLESS=1` rewrites it).
+//! example is `golden/libs/examples/rich.stdout` (`VALO_BLESS=1` rewrites it).
 //!
-//! **Textbook chapter:** `docs/10-testing.md`.
+//! **Textbook chapter:** `docs/impl/10-testing.md`.
 
 mod common;
 
@@ -151,7 +151,7 @@ fn rich_example() {
     assert!(out.status.success(), "{errors}");
     assert_eq!(errors, "");
     let shown = String::from_utf8_lossy(&out.stdout);
-    let expected = repository.join("compiler/tests/golden/l6/rich.stdout");
+    let expected = repository.join("compiler/tests/golden/libs/examples/rich.stdout");
     if std::env::var_os("VALO_BLESS").is_some() {
         fs::create_dir_all(expected.parent().expect("a folder")).expect("create a folder");
         fs::write(&expected, shown.as_bytes()).expect("write the output");

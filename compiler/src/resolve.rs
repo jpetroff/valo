@@ -10,8 +10,8 @@
 //! **Pipeline position:** `ast::Program` in → `Resolved` out → `codegen.rs`.
 //! Entry point: `resolve`. Printed by `valo check --dump resolved` (`dump`).
 //!
-//! **Textbook chapter:** `docs/06-code-generation.md` (*Closures*, M6) and
-//! `docs/11-roadmap.md`.
+//! **Textbook chapter:** `docs/impl/06-code-generation.md` (*Closures*, M6) and
+//! `docs/impl/11-roadmap.md`.
 //!
 //! ## Rules (plan D4, D14, syntax.md S5, S13, S19)
 //!
@@ -104,7 +104,7 @@
 //! | add a builtin type name                   | `SCALAR_TYPES`, `GENERIC_TYPES`, `Resolver::check_type` |
 //! | change the `--dump resolved` format       | `dump`                                       |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `HashMap<NodeId, Res>` — side tables keyed by node id (*Structs*).
 //! - `.iter().rev().find_map(..)` — search from the end (*Closures and iterators*).

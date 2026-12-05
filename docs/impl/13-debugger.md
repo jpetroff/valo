@@ -1,0 +1,231 @@
+# 13 Debugger
+
+**Abstract.** `valo-dap` implements the Debug Adapter Protocol by linking
+the compiler and the VM and running the debuggee on a thread inside the
+adapter process. The VM exposes a minimal debugging interface: a line
+hook called at statement boundaries, a read-only view of frames,
+registers and globals, and an error hook invoked before unwinding.
+Breakpoints, stepping and pausing are policies of the hook; variable names
+come from compiler-emitted register live ranges. No instruction patching
+and no second wire protocol are needed.
+
+Files: [`vm/src/debug.rs`](../../vm/src/debug.rs),
+[`tooling/dap/src/`](../../tooling/dap/README.md),
+[`tooling/vscode/extension.js`](../../tooling/vscode/extension.js). Step
+plan and design notes: [`tooling/dap/README.md`](../../tooling/dap/README.md).
+
+## 13.1 Architecture
+
+```text
+ ┌──────────────────┐   DAP (JSON,          ┌──────────────────────────────────────────┐
+ │ VS Code debug UI │   Content-Length      │ valo-dap process                         │
+ │ (generic)        │◀── framing, stdio) ──▶│  session thread ◀─channel─▶ program thread│
+ └──────────────────┘                       │  (protocol state)          (Vm + DapHook)│
+                                            └──────────────────────────────────────────┘
+```
+
+Debugger runtimes control debuggees via OS APIs (`ptrace` + DWARF), VM
+wire protocols (JDWP, CDP) or interpreter trace hooks (`sys.settrace`,
+`lua_sethook`). valo uses the last, in-process: the adapter calls the VM
+directly, all effects already go through `Host` (`DapHost`), and
+`program::run_program` is the CLI's `run` with a different host, so the
+debugger executes exactly what `valo run` executes.
+
+## 13.2 Protocol
+
+Framing as LSP (`protocol.rs`: `read_message`, `write_message`); messages
+are not JSON-RPC but typed `request` / `response` (`request_seq`,
+`success`) / `event`. Two principles: capability negotiation (the UI hides
+unsupported features) and *stop, then pull*: on `stopped` the UI requests
+`threads` → `stackTrace` → `scopes` → `variables` lazily; frame ids and
+`variablesReference`s need only remain valid until the program resumes.
+
+```mermaid
+sequenceDiagram
+    participant UI as VS Code
+    participant S as valo-dap session
+    participant P as program thread
+    UI->>S: initialize
+    S-->>UI: capabilities
+    UI->>S: launch {program, stopOnEntry, noDebug}
+    S->>S: read + compile (errors → failed launch), learn line starts
+    S-->>UI: initialized
+    UI->>S: setBreakpoints (per file), setExceptionBreakpoints
+    S-->>UI: verified / moved breakpoints
+    UI->>S: configurationDone
+    S->>P: spawn: compile, Vm::run(DapHost) with DapHook
+    P-->>S: Input::Stopped {reason}
+    S-->>UI: stopped
+    UI->>S: stackTrace / scopes / variables / evaluate
+    S->>P: Command::{StackTrace, Variables, Evaluate} {reply}
+    P-->>S: JSON
+    S-->>UI: responses
+    UI->>S: continue | next | stepIn | stepOut | pause | terminate
+    S->>P: Command::{Continue, Step(kind)} / AtomicBool flags
+    P-->>S: Input::ProgramEnded
+    S-->>UI: exited {exitCode}, terminated
+```
+
+`initialized` is sent after a successful `launch`, so breakpoints are
+always validated against the compiled line table. Only `launch` is
+supported (no `attach`). `threads` returns the single thread
+`{id: 1, name: "main"}`.
+
+| Request | Handling |
+|---------|----------|
+| `initialize` | `capabilities()`: `supportsConfigurationDoneRequest`, `supportsTerminateRequest`, `supportsEvaluateForHovers`, `supportsExceptionInfoRequest`, `exceptionBreakpointFilters` (`runtime` "Runtime errors", `assert` "Failed assertions") |
+| `launch` | compile once for errors and line starts; `noDebug` (Run, Ctrl+F5) ignores breakpoints |
+| `setBreakpoints` | verify; move to the next line start |
+| `setExceptionBreakpoints`, `exceptionInfo` | D4 (§13.5) |
+| `configurationDone` | start the program thread |
+| `threads`, `stackTrace` (paged: `startFrame`, `levels`) | |
+| `continue`, `next`, `stepIn`, `stepOut`, `pause`, `terminate`, `disconnect` | |
+| `scopes`, `variables`, `evaluate` (bare names) | D3 |
+
+## 13.3 VS Code integration
+
+`package.json` contributes `breakpoints: [{language: "valo"}]` and a
+debugger of type `valo` (`configurationAttributes.launch`: `program`
+required, `stopOnEntry`; `initialConfigurations`;
+`configurationSnippets`). `launch.json` fields other than `type`,
+`request`, `name` are passed verbatim as `launch` arguments after variable
+substitution (`${file}`, `${workspaceFolder}`).
+
+| `extension.js` registration | Role |
+|-----------------------------|------|
+| `registerDebugAdapterDescriptorFactory` (`ValoDebugAdapterFactory`) | `DebugAdapterExecutable`: `valo.debugger.path`, else `target/debug/valo-dap` in the checkout, else `PATH` (`findBinary`) |
+| `registerDebugConfigurationProvider` (`ValoConfigurationProvider`) | F5 without `launch.json` → debug the active `.vl` file |
+| `registerDebugAdapterTrackerFactory` (`traceFactory`) | log messages to *Valo Debug Adapter* when `valo.trace.debugger` is on |
+
+Commands `valo.runFile` / `valo.debugFile` add editor-title buttons;
+*Run* sends `noDebug: true`.
+
+## 13.4 Adapter structure
+
+```text
+ stdin ─reader thread─▶ mpsc channel ─▶ session::run ─▶ Outbox ─▶ stdout
+                             ▲                            ▲
+                             └─ Input::ProgramEnded ── program thread: Vm::run(DapHost, DapHook)
+                                                          └─ output events
+```
+
+| File (`tooling/dap/src/`) | Role |
+|---------------------------|------|
+| `main.rs` | reader thread; runs the session; `process::exit` ends a still-running program |
+| `protocol.rs` | framing; `Outbox` assigns `seq` and writes whole messages under a `Mutex` (two writers) |
+| `session.rs` | protocol state machine, one arm per request (`Session::handle_request`); `capabilities`; `launch`; `start` spawns the program thread (stack `VM_STACK_BYTES`, `catch_unwind`: a panic becomes an exit code) |
+| `program.rs` | program thread: `run_program`; `DapHook` (`on_line`, `on_error`, `step_done`, `stack_trace`, `variable_json`, `global_name`); `last_code_line`; `LIST_REF_BASE` |
+| `host.rs` | `DapHost`: `print` → `output` event; stdin at EOF; no terminal |
+
+`Rc` values are `!Send`, so the program is compiled on the thread that runs
+it, and while paused the session obtains frames and values as JSON by
+sending `Command`s with a reply channel. The session thread alone emits
+events and responses, so protocol state changes in one place in message
+order. `pause` and Stop set `AtomicBool` flags checked at the next line
+start.
+
+## 13.5 VM support
+
+| Requirement | Provision |
+|-------------|-----------|
+| line table | `Proto::spans` + `Program::files` (same data as stack traces); `LineTable` (`debug.rs`) marks *line starts* |
+| frame inspection | `VmView::depth`, `frame(i)`, `natives_called_by`: read-only view of `Vm::frames` |
+| line hook | `DebugHook::on_line(&VmView, LinePos { file, line }) -> Resume { Continue, Abort }`, called from `Vm::execute` via `debug_line` at line starts only |
+| error hook | `DebugHook::on_error(&VmView, &RuntimeError)`, called in `Vm::run` between `execute` returning `Err` and `unwind`; the view steps the failing frame's pc back by one |
+| variable names | `Proto::locals: [LocalInfo { name, reg, start_pc, end_pc }]` from codegen (`declare_local`, `close_locals`); read via `VmView::locals`, `captures`, `globals` |
+
+**Line starts.** Instructions of one source line need not be contiguous
+(`let y = (x +\n 4)` → load x (l.6), load 4 (l.7), add (l.6)). The first
+instruction of each line in a function is its line start; the hook fires
+only there, so a line is reported once per execution regardless of
+instruction order (cf. DWARF `is_stmt`). Breakpoints on lines without a
+line start move to the next one. Prologue `CHECKTYPE`s carry the header
+position but are never line starts, so *step in* lands on the body's
+first line. `LOOP` targets (`Proto::loop_start`) are line starts, so a
+breakpoint in a one-line self-looping fn fires each iteration. Std-module
+code has no line starts (`LineTable::new`): stepping passes over it and
+stops in callbacks it invokes. The implicit end of `<main>` (next line
+after the last) is skipped (`program::last_code_line`).
+
+**Cost.** Without a hook the loop pays one `Option` test per instruction
+(no measurable effect on a 30-million-call benchmark). Breakpoints are
+a table lookup in the hook; nothing is patched.
+
+**Abort.** Stop → `Resume::Abort` → `Vm::run` returns R0801, which
+unwinds normally; the adapter prints nothing for it.
+
+**Stepping** is a hook policy (`DapHook::step_done`) over the depth
+recorded when the step began:
+
+| Step | Stop at the next line start where depth is |
+|------|---------------------------------------------|
+| step in (F11) | any |
+| step over (F10) | ≤ start depth |
+| step out (Shift+F11) | < start depth |
+
+Consequences: breakpoints are checked before the step condition and end
+the step; step out stops at the caller's next line (the remainder of the
+call line is not a line start); tail calls replace the frame without
+changing depth, so stepping over one lands in the callee (the Call Stack
+shows `… N tail calls elided …`); imported modules run before the main
+file, *stop on entry* waits for the main file's first line, and a name in
+a module frame denotes that module's global (`global_name`, displayed
+`json::limit`).
+
+**Variables.** A local is visible when its range contains the frame's pc;
+a `let` starts after its initialiser; with shadowing only the latest is
+shown. Scopes: *Locals*, *Closure* (only if the closure captured
+something: `Closure::captures` named by `Proto::upvals`; partial
+temporaries `$a0` hidden), *Globals* (methods hidden). `evaluate` (hover)
+resolves locals → captures → globals. Values render as inside other
+values (`Value::repr`: quoted strings, `ok(1)`). Non-empty lists, tuples,
+dicts, records and classes are expandable via `variablesReference =
+LIST_REF_BASE + k` (valid until resume): children `[0]`, `['key']`,
+fields, or `value` for a class. Accumulators show as parameters; a value
+already moved by `TAKE` shows as `()`. While a callback runs, the Call
+Stack shows a `<native map>` label frame.
+
+**Exceptions** (D4). Filters `runtime` and `assert` stop before
+unwinding with all frames and registers intact; the editor shows
+`exceptionInfo` (`R0102 division by zero: 7 // 0`; for R0601 also the
+`err`'s context and origin). Continue lets the error end the program as
+`valo run` would.
+
+## 13.6 Status and roadmap
+
+D0 run · D1 breakpoints, stack, pause, stop on entry · D2 stepping · D3
+variables, hover · D4 stop on errors — done. Planned: D5 conditional
+breakpoints, hit counts, logpoints, function breakpoints, general
+`evaluate`; D6 terminal I/O and `.vlc` files; D7 step back. Step back
+needs no state snapshots: the language is pure except through `Host`, so a
+run with recorded effects (`--record`, planned) can be replayed
+deterministically to one line earlier (DAP `supportsStepBack`,
+`stepBack`, `reverseContinue`).
+
+Build and install:
+
+```bash
+cargo build -p valo-dap                  # found automatically inside the checkout
+cargo install --path tooling/dap         # or: valo-dap on PATH
+cd tooling/vscode && npm install && npm run package
+code --install-extension tooling/vscode/valo-0.1.0.vsix
+```
+
+Troubleshooting: [`tooling/README.md`](../../tooling/README.md#debugger).
+
+## 13.7 Change points
+
+| Change | Location |
+|--------|----------|
+| capability | `tooling/dap/src/session.rs` → `capabilities` |
+| new request | `session.rs` → `Session::handle_request` |
+| launch option | `Session::launch` + `tooling/vscode/package.json` → `debuggers[0].configurationAttributes` |
+| adapter discovery | `extension.js` → `findBinary`, `ValoDebugAdapterFactory` |
+| F5 without launch.json | `extension.js` → `ValoConfigurationProvider` |
+| program output | `tooling/dap/src/host.rs` → `DapHost` |
+| new stop reason | `program.rs` → `DapHook::on_line`; VM: `vm/src/debug.rs` → `DebugHook` |
+| breakpoint placement | `vm/src/debug.rs` → `LineTable` |
+| visible variables | `debug.rs` → `VmView::locals`, `globals`; codegen → `declare_local`, `close_locals` |
+| value rendering | `program.rs` → `variable_json` |
+| exception filter | `session.rs` → `capabilities`, `setExceptionBreakpoints`; `program.rs` → `DapHook::on_error` |
+| session tests | `tooling/dap/tests/smoke.rs` |

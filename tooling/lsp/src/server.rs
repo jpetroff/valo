@@ -19,7 +19,7 @@
 //! must use the text it was sent, not the file on disk (which is stale until
 //! the user saves).
 //!
-//! **Textbook chapter:** `docs/12-editor-tooling.md`.
+//! **Textbook chapter:** `docs/impl/12-editor-tooling.md`.
 //!
 //! ## Where to change things
 //!
@@ -34,7 +34,7 @@
 //! | send changes as edits, not whole text        | `TextDocumentSyncKind::INCREMENTAL` + `didChange` |
 //! | map the editor's tab size / tabs to `valo fmt` | `format_options`                          |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `HashMap<String, Document>` — the open-document store (*Collections*).
 //! - generic functions with a trait bound (`fn notification<N: Notification>`)

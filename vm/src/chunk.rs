@@ -11,7 +11,7 @@
 //! compiler types, because a later milestone (M11) writes `Program`s to
 //! `.vlc` files and loads them without the compiler (plan §2.3).
 //!
-//! **Textbook chapter:** `docs/05-bytecode-format.md`.
+//! **Textbook chapter:** `docs/impl/05-bytecode-format.md`.
 //!
 //! ## Where to change things
 //!
@@ -26,7 +26,7 @@
 //! | build bytecode by hand in a VM test          | `ProtoBuilder` (see tests in `vm.rs`)       |
 //! | record more debug info per local (types, M10) | `struct LocalInfo` (+ `FuncState::declare_local` in codegen) |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `Rc<Proto>` / `Rc<str>` — shared, reference-counted ownership (*Rc shared ownership*).
 //! - `Vec<T>` — growable array (*Structs*).

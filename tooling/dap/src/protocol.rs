@@ -22,7 +22,7 @@
 //! Every message carries its own increasing `seq` number. Responses point back
 //! at their request with `request_seq`.
 //!
-//! **Textbook chapter:** `docs/13-debugger.md` (§13.2).
+//! **Textbook chapter:** `docs/impl/13-debugger.md` (§13.2).
 //!
 //! ## Where to change things
 //!
@@ -31,7 +31,7 @@
 //! | send a new kind of event          | `Outbox::event` (callers pick the name and body) |
 //! | log every message for debugging   | `Outbox::send` / `read_message` (log to stderr, never stdout) |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `Mutex<T>` — a lock: the session thread and the program thread both
 //!   write messages, and a message must never be cut in half by another.

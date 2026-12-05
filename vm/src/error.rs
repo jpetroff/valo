@@ -10,7 +10,7 @@
 //! against the source text. `valo-vm` (post-MVP) will print it from the
 //! program's line table alone.
 //!
-//! **Textbook chapter:** `docs/08-errors-and-diagnostics.md`.
+//! **Textbook chapter:** `docs/impl/08-errors-and-diagnostics.md`.
 //!
 //! ## Where to change things
 //!
@@ -20,7 +20,7 @@
 //! | change the wording of an error       | its constructor in the `impl RuntimeError` block "Constructors" (all messages live there, M9) |
 //! | change how runtime errors are printed| `compiler/src/diagnostic.rs` → `render_runtime`         |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `#[derive(Error)]` from the `thiserror` crate plus `#[error("...")]` —
 //!   generates the standard `Display` and `std::error::Error` impls (*Traits, impl and derive*).

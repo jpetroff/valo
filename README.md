@@ -98,8 +98,8 @@ cargo fmt --check
 `valo-lsp` language server (compile errors as you type) and the `valo-dap`
 debug adapter (F5 runs a `.vl` file under the debugger, with breakpoints
 the call stack, stepping, variables, and stopping at runtime errors). Install steps: [tooling/README.md](tooling/README.md); how
-they work: [docs/12-editor-tooling.md](docs/12-editor-tooling.md) and
-[docs/13-debugger.md](docs/13-debugger.md).
+they work: [docs/impl/12-editor-tooling.md](docs/impl/12-editor-tooling.md) and
+[docs/impl/13-debugger.md](docs/impl/13-debugger.md).
 
 ## Planned crates
 

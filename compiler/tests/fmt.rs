@@ -18,7 +18,7 @@
 //! of single rules are in `src/format.rs`; the CLI (`valo fmt`) is tested in
 //! `tests/cli.rs`.
 //!
-//! **Textbook chapter:** `docs/10-testing.md`.
+//! **Textbook chapter:** `docs/impl/10-testing.md`.
 
 use std::fs;
 use std::path::{Path, PathBuf};

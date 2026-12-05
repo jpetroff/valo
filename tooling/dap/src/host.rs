@@ -7,7 +7,7 @@
 //! one door (`vm/src/host.rs`): the VM needs no change to be run by the
 //! debugger.
 //!
-//! **Textbook chapter:** `docs/13-debugger.md` (§13.5).
+//! **Textbook chapter:** `docs/impl/13-debugger.md` (§13.5).
 //!
 //! ## Where to change things
 //!

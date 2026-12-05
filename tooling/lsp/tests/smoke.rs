@@ -8,7 +8,7 @@
 //! Each test sends JSON-RPC messages exactly as VS Code would and checks the
 //! `textDocument/publishDiagnostics` notifications that come back.
 //!
-//! **Textbook chapter:** `docs/12-editor-tooling.md`.
+//! **Textbook chapter:** `docs/impl/12-editor-tooling.md`.
 
 use std::thread;
 use std::time::Duration;

@@ -10,7 +10,7 @@
 //! **Pipeline position:** passed to `Vm::new` by the CLI
 //! (`compiler/src/main.rs`) or by tests.
 //!
-//! **Textbook chapter:** `docs/07-virtual-machine.md` (section *The host*).
+//! **Textbook chapter:** `docs/impl/07-virtual-machine.md` (section *The host*).
 //!
 //! ## Where to change things
 //!
@@ -20,7 +20,7 @@
 //! | capture output differently in tests     | `TestHost`                                       |
 //! | change keys, raw mode, reading stdin    | `tty.rs`                                         |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `trait` — an interface; `impl Host for StdHost` implements it (*Traits, impl and derive*).
 //! - `&mut dyn Host` in `vm.rs` — "some value implementing Host", chosen at runtime.

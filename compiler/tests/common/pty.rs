@@ -21,7 +21,7 @@
 //! (it prints, then calls `tty::read_key`). Esc alone is told from a sequence
 //! by a pause: send nothing else with it.
 //!
-//! **Textbook chapter:** `docs/10-testing.md`.
+//! **Textbook chapter:** `docs/impl/10-testing.md`.
 
 use std::fs::{self, File};
 use std::io::{Read, Write};

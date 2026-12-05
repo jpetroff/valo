@@ -7,7 +7,7 @@
 //! VM error, unreachable from valid bytecode) and R0501 (output failure,
 //! tested in `cli.rs` by writing to `/dev/full`).
 //!
-//! **Textbook chapter:** `docs/10-testing.md`.
+//! **Textbook chapter:** `docs/impl/10-testing.md`.
 
 use std::fs;
 use std::path::{Path, PathBuf};

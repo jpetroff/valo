@@ -7,7 +7,7 @@
 //!
 //! **Used by:** `resolve.rs` (E0604), `codegen.rs` (`is_irrefutable`).
 //!
-//! **Textbook chapter:** `docs/06-code-generation.md` (*Match*).
+//! **Textbook chapter:** `docs/impl/06-code-generation.md` (*Match*).
 
 use valo_vm::chunk::{Type, TypeDesc};
 use valo_vm::signature::TypeEnv;

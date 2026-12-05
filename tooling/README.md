@@ -1,8 +1,8 @@
 # valo tooling
 
 Developer tools around the language: editor support and a debugger. How they
-work is explained in [docs/12-editor-tooling.md](../docs/12-editor-tooling.md)
-(highlighting, language server) and [docs/13-debugger.md](../docs/13-debugger.md)
+work is explained in [docs/impl/12-editor-tooling.md](../docs/impl/12-editor-tooling.md)
+(highlighting, language server) and [docs/impl/13-debugger.md](../docs/impl/13-debugger.md)
 (debugger).
 
 ```text
@@ -103,7 +103,7 @@ give the same result. It re-indents (2 spaces per level by default; 4
 spaces or tabs on request), collapses blank
 lines and removes trailing spaces; comments, strings and line breaks stay as
 written, and a file with errors is left alone. Design and the reasons for it:
-[docs/12-editor-tooling.md](../docs/12-editor-tooling.md) §12.6.
+[docs/impl/12-editor-tooling.md](../docs/impl/12-editor-tooling.md) §12.6.
 
 ```bash
 valo fmt src/ main.vl          # rewrite files in place (a folder: every .vl below it)

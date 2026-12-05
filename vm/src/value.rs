@@ -7,7 +7,7 @@
 //! printed by `ECHO` / `print`. The compiler never creates `Value`s; it creates
 //! constants (`chunk::Const`) that the VM turns into values.
 //!
-//! **Textbook chapter:** `docs/07-virtual-machine.md` (section *Values*).
+//! **Textbook chapter:** `docs/impl/07-virtual-machine.md` (section *Values*).
 //!
 //! ## Where to change things
 //!
@@ -43,7 +43,7 @@
 //! rules (no int/float mixing, NaN ≠ NaN) and lives in `vm.rs`
 //! (`values_equal`).
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - an `enum` whose variants carry data (`Int(i64)`) (*Enums*).
 //! - `match` must cover every variant — adding a variant makes the compiler

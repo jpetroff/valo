@@ -1,0 +1,11 @@
+error[R0401]: aligns['left']: missing key 'left'
+     ╭─[ <libs>/layout.vl:157:17 ]
+     │
+ 157 │     let place = aligns[align]
+     │                 ──────┬──────  
+     │                       ╰──────── no such key
+─────╯
+  help: get(d, 'left') returns none if the key is missing
+stack trace (most recent call first):
+  0: layout::pad at <libs>/layout.vl:157:17
+  1: <main>      at align_unknown.vl:3:7

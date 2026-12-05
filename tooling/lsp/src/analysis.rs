@@ -21,7 +21,7 @@
 //! Built-in functions have no source file to jump to; their types and
 //! documentation come from the compiler's headers (`headers.rs`).
 //!
-//! **Textbook chapter:** `docs/12-editor-tooling.md`.
+//! **Textbook chapter:** `docs/impl/12-editor-tooling.md`.
 //!
 //! ## Where to change things
 //!

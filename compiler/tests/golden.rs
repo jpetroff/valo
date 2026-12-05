@@ -15,7 +15,8 @@
 //! | `<name>.env`      | environment, one `KEY=VALUE` per line; `KEY` alone removes it (optional, L1) |
 //! | `<name>.files/`   | fixtures copied next to the program (optional, M7)  |
 //!
-//! **How to add a test:** create `tests/golden/mN/<name>.vl` and a
+//! **How to add a test:** create `tests/golden/<area>/<topic>/<name>.vl` (folders:
+//! `tests/golden/README.md`) and a
 //! `<name>.stdout` with the output you *expect* (write it by hand first), then
 //! run `cargo test -p valo-compiler --test golden`.
 //!
@@ -30,7 +31,7 @@
 //! which is called `<libs>` in the expected output. The environment says
 //! nothing about a terminal (`common::set_env`).
 //!
-//! **Textbook chapter:** `docs/10-testing.md`.
+//! **Textbook chapter:** `docs/impl/10-testing.md`.
 
 mod common;
 

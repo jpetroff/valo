@@ -17,7 +17,7 @@
 //! for a tenth of a second (`VTIME`; `poll` does not work for terminals on
 //! macOS).
 //!
-//! **Textbook chapter:** `docs/07-virtual-machine.md` (*The host*).
+//! **Textbook chapter:** `docs/impl/07-virtual-machine.md` (*The host*).
 //!
 //! ## Where to change things
 //!
@@ -28,7 +28,7 @@
 //! | which escapes have no width       | `escape_len`                           |
 //! | support other systems than Unix   | the `cfg(unix)` items                  |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `#[cfg(unix)]` — compiled only there.
 //! - slice patterns `[0x1b, b'[', rest @ ..]` (*Pattern matching*).

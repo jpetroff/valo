@@ -12,7 +12,7 @@
 //! **Pipeline position:** used by `vm.rs` (`Vm::set_hook`, `Vm::debug_line`)
 //! when a hook is installed; never used by `valo run`.
 //!
-//! **Textbook chapter:** `docs/13-debugger.md` (§13.5).
+//! **Textbook chapter:** `docs/impl/13-debugger.md` (§13.5).
 //!
 //! ## Where a line starts
 //!
@@ -47,7 +47,7 @@
 //! | show more of a paused VM                     | `VmView` (`locals`, `globals`)              |
 //! | change where breakpoints may be placed       | `LineTable::new`, `LineTable::resolve`     |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `trait` with a `&mut self` method — the hook keeps its own state (*Traits, impl and derive*).
 //! - `HashMap<*const Proto, …>` — a raw pointer used only as an identity key,

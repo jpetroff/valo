@@ -17,7 +17,7 @@
 //!
 //! **Used by:** `resolve.rs` (E0601, E0602, order of the members).
 //!
-//! **Textbook chapter:** `docs/06-code-generation.md` (*Overloads*).
+//! **Textbook chapter:** `docs/impl/06-code-generation.md` (*Overloads*).
 
 use std::collections::BTreeSet;
 

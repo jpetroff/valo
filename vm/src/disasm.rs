@@ -24,7 +24,7 @@
 //! (the constant value for `LOADK`, the global's name for `GETGLOBAL` /
 //! `SETGLOBAL`, the target for `JMP`).
 //!
-//! **Textbook chapter:** `docs/05-bytecode-format.md` (section *Reading a
+//! **Textbook chapter:** `docs/impl/05-bytecode-format.md` (section *Reading a
 //! disassembly*).
 //!
 //! ## Where to change things
@@ -38,9 +38,9 @@
 //!
 //! Changing the format changes snapshot files
 //! (`compiler/src/snapshots/*.snap`); re-run tests with `INSTA_UPDATE=always`
-//! and review the diff (see `docs/10-testing.md`).
+//! and review the diff (see `docs/impl/10-testing.md`).
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `writeln!(out, ...)` into a `String` (needs `use std::fmt::Write`) (*Macros*).
 //! - format specifiers: `{pc:04}` zero-padded width 4, `{pos:<7}` left-aligned width 7.

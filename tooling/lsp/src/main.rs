@@ -13,9 +13,9 @@
 //! message stream. Log to stderr instead (VS Code shows it in the
 //! "Valo Language Server" output channel).
 //!
-//! **Textbook chapter:** `docs/12-editor-tooling.md`.
+//! **Textbook chapter:** `docs/impl/12-editor-tooling.md`.
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `Box<dyn Error + Send + Sync>` — "any error type", so `?` works on
 //!   errors from different crates (*Traits, impl and derive*).

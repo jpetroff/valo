@@ -8,7 +8,7 @@
 //! **Pipeline position:** built by `parser.rs`, read by `resolve.rs` and
 //! `codegen.rs`. Printed as S-expressions by `valo check --dump ast`.
 //!
-//! **Textbook chapter:** `docs/04-syntax-analysis.md`.
+//! **Textbook chapter:** `docs/impl/04-syntax-analysis.md`.
 //!
 //! ## Structure (M8)
 //!
@@ -70,7 +70,7 @@
 //! so later passes (resolve, type checks) can attach side tables keyed by id,
 //! and a `Span` for diagnostics and the bytecode span table.
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `Box<Expr>` — a heap pointer; needed because a type cannot contain
 //!   itself directly (it would have infinite size) (*Ownership and borrowing*).

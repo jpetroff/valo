@@ -26,7 +26,7 @@
 //!   │ ── disconnect ──────────────────────────────▶ │  reply, process exits
 //! ```
 //!
-//! **Textbook chapter:** `docs/13-debugger.md`. Roadmap: `tooling/dap/README.md`.
+//! **Textbook chapter:** `docs/impl/13-debugger.md`. Roadmap: `tooling/dap/README.md`.
 //!
 //! ## Where to change things
 //!
@@ -38,7 +38,7 @@
 //! | search other folders for libraries (S35)     | `Session::launch`, `DiskLoader::new`          |
 //! | ask a stopped program something new (D3)     | `program::Command` + `Session::ask`            |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `std::sync::mpsc` channels — a queue between threads; `Sender` can be
 //!   cloned, `Receiver` iterates until every sender is gone.

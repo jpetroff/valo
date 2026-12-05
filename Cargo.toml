@@ -4,7 +4,7 @@
 #   tooling/lsp/  valo-lsp       language server for editors (uses the compiler)
 #   tooling/dap/  valo-dap       debug adapter for editors (uses the compiler and the VM)
 # Build everything: `cargo build --workspace`; test: `cargo test --workspace`.
-# Explained in docs/01-rust-primer.md ("Cargo, crates and workspaces").
+# Explained in docs/impl/01-rust-primer.md ("Cargo, crates and workspaces").
 
 [workspace]
 members = ["compiler", "vm", "tooling/lsp", "tooling/dap"]

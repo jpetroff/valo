@@ -9,7 +9,7 @@
 //! **Pipeline position:** `&str` source in → `Lexed { tokens, diags }` out →
 //! `parser.rs`. Entry point: `lex`.
 //!
-//! **Textbook chapter:** `docs/03-lexical-analysis.md`.
+//! **Textbook chapter:** `docs/impl/03-lexical-analysis.md`.
 //!
 //! ## Layout rules (Python's "offside rule")
 //!
@@ -67,7 +67,7 @@
 //! allowed between digits; `0x`/`0o`/`0b` integer literals; decimal integers
 //! may not have leading zeros (Python rule).
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `struct Lexer<'a>` holding `&'a str` — borrows the source text instead of
 //!   copying it (*Lifetimes*).

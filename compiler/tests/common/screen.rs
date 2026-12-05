@@ -20,7 +20,7 @@
 //! - A change of the width wraps the lines anew, as most terminals do (VTE, kitty,
 //!   iTerm2, Windows Terminal, tmux; xterm does not).
 //!
-//! **Textbook chapter:** `docs/10-testing.md`.
+//! **Textbook chapter:** `docs/impl/10-testing.md`.
 
 use valo_vm::tty::width;
 

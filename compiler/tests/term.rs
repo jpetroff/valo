@@ -2,9 +2,9 @@
 //!
 //! What `term::detect` finds out about a real pseudo-terminal
 //! (`common/pty.rs`): its colours, its size, and whether the program is
-//! interactive. The rules themselves, and all text: `golden/l2`.
+//! interactive. The rules themselves, and all text: `golden/libs/term`.
 //!
-//! **Textbook chapter:** `docs/10-testing.md`.
+//! **Textbook chapter:** `docs/impl/10-testing.md`.
 
 #![cfg(target_os = "linux")]
 

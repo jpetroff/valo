@@ -5,7 +5,7 @@
 //! to (I3). Only `file:` URIs have a path; a new unsaved document
 //! (`untitled:Untitled-1`) has none.
 //!
-//! **Textbook chapter:** `docs/12-editor-tooling.md`.
+//! **Textbook chapter:** `docs/impl/12-editor-tooling.md`.
 
 use std::path::{Path, PathBuf};
 

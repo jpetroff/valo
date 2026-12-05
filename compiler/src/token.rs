@@ -8,7 +8,7 @@
 //!
 //! **Pipeline position:** produced by `lexer.rs`, consumed by `parser.rs`.
 //!
-//! **Textbook chapter:** `docs/03-lexical-analysis.md`.
+//! **Textbook chapter:** `docs/impl/03-lexical-analysis.md`.
 //!
 //! ## Where to change things
 //!
@@ -22,7 +22,7 @@
 //! M1 on, even where the parser does not accept it yet, so later milestones
 //! only touch the parser.
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `enum TokenKind` with data-carrying variants (`Int(i64)`, `Kw(Keyword)`) (*Enums*).
 //! - `Option<Keyword>` return from `lookup` (*Option and Result*).

@@ -1,0 +1,81 @@
+# Golden tests
+
+End-to-end programs run by `compiler/tests/golden.rs` with the real `valo run`; stdout, stderr and exit code are compared with files next to the program.
+Layout: `golden/<area>/<topic>/<name>.vl`. The harness recurses, so a deeper level is fine when a topic grows (e.g. `types/function-types/*`).
+Steps (`1.3`, `2.4`, …) refer to `notes/` (`notes/README.md`); old milestone folder names (`m4`, `c3`, …) map to these folders in `notes/golden-map.tsv`.
+
+## Files of one test
+
+| file | meaning |
+|---|---|
+| `<name>.vl` | the program |
+| `<name>.stdout` | expected stdout (required, may be empty) |
+| `<name>.stderr` | expected stderr (absent = must be empty) |
+| `<name>.exit` | expected exit code (absent = 0) |
+| `<name>.args` | extra `run` flags, e.g. `--echo` |
+| `<name>.stdin` | stdin to feed |
+| `<name>.env` | environment, one `KEY=VALUE` per line; `KEY` alone removes it |
+| `<name>.files/` | fixtures copied next to the program (other modules, input files); not collected as tests |
+
+Each program runs alone in a fresh directory (`name.vl:1:1` in messages), with `NO_COLOR`, no terminal, and `VALO_PATH` = the repository's `libs/` (shown as `<libs>`).
+
+## Adding a test
+
+1. Pick the folder below by what the program exercises (not by when it was written). No folder fits: add `<area>/<new-topic>/` and a row here.
+2. Write `<name>.vl` and the expectation files **by hand**; names are `snake_case`, unique within the folder.
+3. `make test-golden FILTER=<area>/<topic>` (= `VALO_GOLDEN=… cargo test -p valo-compiler --test golden`).
+4. `VALO_BLESS=1` (`make bless FILTER=…`) rewrites expectations from the actual output: review the diff before keeping it.
+5. A new error code needs at least one golden whose `.stderr` contains `error[CODE]` (`tests/codes.rs`).
+6. Every golden `.vl` must survive `valo fmt` (`tests/fmt.rs`) and, if it has a stderr, give the same errors as the second file of a program (`diagnostic.rs` test).
+
+## Folders
+
+| folder | covers | notes step |
+|---|---|---|
+| `basics/run` | empty program, comments, no output without `--echo` | 1.1 |
+| `basics/arithmetic` | int literals, `+ - * // % **`, precedence, overflow, line layout, lexer/parser errors | 1.1 |
+| `basics/bindings` | `let`, shadowing, blocks, undefined / use before definition, `_` | 1.2 |
+| `basics/conditionals` | bool, float, comparisons and chains, `and/or/not`, `if/elif/else`, `assert`, tab indentation | 1.2 |
+| `functions/calls` | `fn`, calls, arity, natives, `print`, pipes, annotations required, conversions | 1.3 |
+| `functions/keywords-defaults` | keyword arguments, defaults, E0421–E0425 | 1.3 |
+| `functions/closures-partials` | lambdas, captures, local fns, `_` partials, pipe into `_` | 1.4 |
+| `functions/overloads` | `overload fn` families, dispatch, R0209, E0601–E0603 | 2.2 |
+| `recursion/tail-calls` | proper tail calls, stack limits, truncated traces | 1.3 |
+| `recursion/tail-decorator` | `@tail`, decorators, E0801, E0803 | 3.1 |
+| `recursion/accumulators` | `@acc`, own calls, E0802, E0804, privacy across modules | 3.1 |
+| `recursion/own-loops` | own tail calls kept in the frame (`TAKE`, `LOOP`) | 3.2 |
+| `text/strings` | string literals, escapes, interpolation, raw strings, `print(end=)` | 1.5 |
+| `text/operators` | `\ \* \? \?? \- \/`, repeat `*`, text methods, R0105 | 5.1 |
+| `text/regex` | `re'…'` literals and values, E0011 | 5.1 |
+| `text/slices` | `s[i]`, `x[a:b]` on str and list | 5.2 |
+| `text/patterns` | text and regex patterns in `match`, E0606 | 5.2 |
+| `text/formats` | format specs `'{x:>8.2}'`, E0012 | 5.2 |
+| `results/core` | `none`, `ok/err`, `?`, `context`, `unwrap`, `or_else`, R0601 trails | 1.5 |
+| `results/lowercase-names` | `ok`/`err` names, help for old `Ok`/`Err`/`error` | 2.1 |
+| `collections/lists` | lists, indexing, `range`, `map/filter/reduce/…`, comprehensions, `in`, re-entry limits | 1.6 |
+| `collections/tuples-dicts` | tuples, dicts, `.key`, dict comprehensions, `dict<…>`/`tuple<…>` annotations | 2.3 |
+| `match/expressions` | core `match`: literals, type tests `n: T`, `ok(p)/err(p)`, guards, E0604 | 2.2 |
+| `match/clauses` | `\| pat ~> expr` clauses under a fn header, E0605 | 2.2 |
+| `types/annotations` | runtime checks of annotations, R0204, E0401 | 1.7 |
+| `types/function-types/runtime` | strict function signatures checked on entry (F1) | 4.1 |
+| `types/function-types/lambdas` | lambdas taking expected types (F2) | 4.1 |
+| `types/function-types/compile-time` | calls through function types checked at compile time (F3) | 4.1 |
+| `types/records` | `def` aliases and records, spread copy, E0701, E0704 | 2.4 |
+| `types/classes` | methods, implicit `self`, `->`, delegation, E0404, E0702, E0703, R0211 | 2.4 |
+| `types/builtin-methods` | methods of built-in types (`s->trim()`), removed flat helpers | 2.4 |
+| `types/operators` | operator methods `fn +` … `fn <=`, their lookup and errors | 2.4 |
+| `types/special-methods` | hooks called by built-ins: `str`, `len` (2.4), `iter contains [] slice get int float head last json`, `fn -()`, E0705, `head last sort min max` (7.1) | 2.4, 7.1 |
+| `types/generics` | generic `def name<T> as`, `module::type<…>` | 7.2 |
+| `modules/paths` | `::` paths, `int::parse`, E0507 | 2.1 |
+| `modules/imports` | `import`, `from … import`, short form, privacy, cycles, E0501–E0506 | 2.1 |
+| `modules/std-headers` | std headers, `int::is` …, literal arguments (E0401), body-less `fn` | 2.1 |
+| `modules/library-path` | library search: `--lib`, `VALO_PATH`, `libs/` in parents, std wins | 6.1 |
+| `std/fs-io` | `fs::read/write`, `io::read_line`, stdin, fixtures | 1.5 |
+| `std/env-tty` | `env::get`, `tty::*` without a terminal | 6.1 |
+| `std/json` | std `json`: parse, encode, class `json`, `prune` (2.5); encode options, `json` hook, minify/indent/escape, paths (7.3) | 2.5, 7.3 |
+| `std/tree` | std `tree` rose tree: walks, transforms, edits, deep trees | 7.3 |
+| `libs/term` | `libs/term.vl`: colour support rules, styles, `ask` | 6.2 |
+| `libs/layout` | `libs/layout.vl`: boxes, tables, columns, wrap/cut | 6.2 |
+| `libs/prompt` | `libs/prompt.vl`: `step`/`view` with key lists, non-interactive fallback | 6.2 |
+| `libs/examples` | examples of the language docs; `rich.stdout` = expected output of `examples/rich.vl` (`tests/guide.rs`) | 6.3 |
+| `diagnostics/codes` | error codes no feature folder covers, recovery (several errors), did-you-mean | 1.7 |

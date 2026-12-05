@@ -29,7 +29,7 @@
 //!
 //! - The `//!` block at the top of a file is its **guide**: what it does,
 //!   where it sits in the pipeline, a "where to change things" table, and the
-//!   Rust features it uses (explained in `docs/01-rust-primer.md`).
+//!   Rust features it uses (explained in `docs/impl/01-rust-primer.md`).
 //! - `/// ...` documents the item below it (shown by `cargo doc --open`).
 //! - `// RUST: ...` explains a Rust language feature at the point it is used.
 //! - `// EXTEND: ...` marks the place to edit when adding a feature.

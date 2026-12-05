@@ -10,7 +10,7 @@
 //! The same binary works in any LSP editor (VS Code through
 //! `tooling/vscode`, Neovim, Helix, Zed, …).
 //!
-//! **Textbook chapter:** `docs/12-editor-tooling.md`. Feature roadmap:
+//! **Textbook chapter:** `docs/impl/12-editor-tooling.md`. Feature roadmap:
 //! `tooling/lsp/README.md`.
 //!
 //! ## Message flow

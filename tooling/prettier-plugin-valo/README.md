@@ -6,7 +6,7 @@ compiler, so Prettier, the `valo` CLI and the language server's *Format
 Document* always give the same result. What `valo fmt` changes (indentation,
 blank lines, trailing spaces; never line breaks, strings or comments) is
 described in `compiler/src/format.rs` and in
-[docs/12-editor-tooling.md](../../docs/12-editor-tooling.md) §12.6.
+[docs/impl/12-editor-tooling.md](../../docs/impl/12-editor-tooling.md) §12.6.
 
 You only need this plugin to format valo **through Prettier** (one tool for a
 repository with other languages, `prettier --check` in CI, the Prettier VS Code

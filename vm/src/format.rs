@@ -9,7 +9,7 @@
 //! align := '<' | '>' | '^'          kind := 'x' | 'X' | 'b' | 'o' | 'e' | '%'
 //! ```
 //!
-//! **Textbook chapter:** `docs/07-virtual-machine.md` (*Text*).
+//! **Textbook chapter:** `docs/impl/07-virtual-machine.md` (*Text*).
 
 use std::iter::repeat_n;
 

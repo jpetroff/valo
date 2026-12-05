@@ -14,7 +14,7 @@ The `valo` binary is the main CLI:
 
 Exit codes: 0 ok, 1 runtime error, 2 compile error, 64 usage error or unreadable file.
 
-Tests: unit + `insta` snapshots in `src/`, golden programs in `tests/golden/`
+Tests: unit + `insta` snapshots in `src/`, golden programs in `tests/golden/<area>/<topic>/` (index: `tests/golden/README.md`)
 (`VALO_BLESS=1 cargo test --test golden` rewrites expectations; review the diff),
 CLI tests in `tests/cli.rs`, tests with a terminal in `tests/{tty,term,prompt}.rs`, and the
 programs of `libs/README.md` in `tests/guide.rs`.

@@ -11,7 +11,7 @@
 //! compiler (`compiler/src/codegen.rs`). Output: the program's effects (via
 //! `host::Host`) and either a final `Value` or a `RuntimeError`.
 //!
-//! **Textbook chapter:** `docs/07-virtual-machine.md`.
+//! **Textbook chapter:** `docs/impl/07-virtual-machine.md`.
 //!
 //! ## Where to change things
 //!
@@ -53,7 +53,7 @@
 //! values of finished calls are dropped at once. Calls between valo
 //! functions never recurse in Rust: the loop just switches frames.
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `struct Vm<'h>` holding `&'h mut dyn Host` — a borrowed host that must
 //!   outlive the VM (*Lifetimes*, *Traits, impl and derive*).

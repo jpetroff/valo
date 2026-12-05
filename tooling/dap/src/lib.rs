@@ -19,7 +19,7 @@
 //! (exception filters), terminate; program output and errors in the Debug
 //! Console. Conditional breakpoints and logpoints are next (D5).
 //!
-//! **Textbook chapter:** `docs/13-debugger.md`.
+//! **Textbook chapter:** `docs/impl/13-debugger.md`.
 //!
 //! ## Map of the crate
 //!

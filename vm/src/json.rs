@@ -18,9 +18,9 @@
 //! Values are built while the text is read (`Deserialize`), without
 //! `serde_json::Value` in between: its objects do not keep their order.
 //!
-//! **Textbook chapter:** `docs/07-virtual-machine.md` (*Calls*).
+//! **Textbook chapter:** `docs/impl/07-virtual-machine.md` (*Calls*).
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `impl Visitor for …` — serde calls the method that fits the JSON it found
 //!   (*Traits, impl and derive*).

@@ -8,7 +8,7 @@
 //! To watch a real session's traffic instead, see "Seeing the messages" in
 //! `tooling/dap/README.md`.
 //!
-//! **Textbook chapter:** `docs/13-debugger.md`.
+//! **Textbook chapter:** `docs/impl/13-debugger.md`.
 
 use std::io::{BufReader, Write};
 use std::path::PathBuf;

@@ -10,7 +10,7 @@
 //! **Pipeline position:** every compiler stage creates `Diagnostic`s;
 //! `main.rs` renders them to stderr.
 //!
-//! **Textbook chapter:** `docs/08-errors-and-diagnostics.md`.
+//! **Textbook chapter:** `docs/impl/08-errors-and-diagnostics.md`.
 //!
 //! ## Where to change things
 //!
@@ -26,7 +26,7 @@
 //! (its first line `╭─[ file:line:col ]` is the location). ariadne always
 //! starts a report with its own `Error: …` header line; `snippet` drops it.
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - builder methods taking and returning `self` (`.label(..).help(..)`) (*Ownership and borrowing*).
 //! - an external crate's API (`ariadne::Report::build(...)...finish().write(...)`) (*Cargo, crates and workspaces*).

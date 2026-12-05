@@ -6,7 +6,7 @@
 //! `--stdin`, `--indent`). Each test starts the real `valo` binary;
 //! `env!("CARGO_BIN_EXE_valo")` is its path, provided by Cargo.
 //!
-//! **Textbook chapter:** `docs/10-testing.md`.
+//! **Textbook chapter:** `docs/impl/10-testing.md`.
 
 use std::process::Command;
 

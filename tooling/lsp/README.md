@@ -2,7 +2,7 @@
 
 `valo-lsp` is the semantic half of valo's editor support (the syntactic half
 is the TextMate grammar in `tooling/vscode`). How it works:
-[docs/12-editor-tooling.md](../../docs/12-editor-tooling.md). Build and install:
+[docs/impl/12-editor-tooling.md](../../docs/impl/12-editor-tooling.md). Build and install:
 [tooling/README.md](../README.md).
 
 The server grows in steps. Each step turns on one LSP capability in

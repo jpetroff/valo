@@ -10,7 +10,7 @@
 //! `compiler/src/codegen.rs` (writes instructions) and `vm/src/vm.rs`
 //! (reads and executes them). `vm/src/disasm.rs` prints them.
 //!
-//! **Textbook chapter:** `docs/05-bytecode-format.md`.
+//! **Textbook chapter:** `docs/impl/05-bytecode-format.md`.
 //!
 //! ## Where to change things
 //!
@@ -34,7 +34,7 @@
 //!
 //! Jumps are relative to the next instruction: `pc += sJ`.
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `macro_rules!` — a macro that generates the `OpCode` enum and three
 //!   lookup functions from one list, so they can never disagree (*Macros*).

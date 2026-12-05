@@ -24,7 +24,7 @@
 //! | support `\r` line breaks (old Mac files)    | `LineIndex::new`              |
 //! | use UTF-8 columns (LSP 3.17 `positionEncoding`) | `position` / `offset`     |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `char::len_utf16`, `char::len_utf8` — size of one character in each
 //!   encoding (*Strings and characters*).

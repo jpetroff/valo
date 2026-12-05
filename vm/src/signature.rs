@@ -14,9 +14,9 @@
 //!
 //! **Used by:** `vm.rs` (`find_mismatch`), and the compiler (E0404).
 //!
-//! **Textbook chapter:** `docs/07-virtual-machine.md` (*Type checks*).
+//! **Textbook chapter:** `docs/impl/07-virtual-machine.md` (*Type checks*).
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `Option` combinators and `let … else` (*Option and Result*).
 

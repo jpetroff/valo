@@ -24,7 +24,7 @@
 //!
 //! **Used by:** `resolve.rs`, `codegen.rs`, `pattern.rs`.
 //!
-//! **Textbook chapter:** `docs/06-code-generation.md` (*Type annotations*).
+//! **Textbook chapter:** `docs/impl/06-code-generation.md` (*Type annotations*).
 
 use std::collections::HashMap;
 use std::rc::Rc;

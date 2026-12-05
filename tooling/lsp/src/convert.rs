@@ -21,7 +21,7 @@
 //! | link each code to its documentation      | set `code_description`          |
 //! | quick fixes from `help` lines (L4)       | keep `help` structured in `data`, read it in a code-action handler |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - iterator `map` + `collect` into a `Vec` (*Closures and iterators*).
 //! - `bool::then_some` to build an `Option` "only if not empty" (*Option and Result*).

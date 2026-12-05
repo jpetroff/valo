@@ -22,7 +22,7 @@
 //! Values in the VM use `Rc`, which cannot cross threads, so the hook turns
 //! everything the session asks for into JSON *here*, on the VM's thread.
 //!
-//! **Textbook chapter:** `docs/13-debugger.md` (§13.5). Roadmap:
+//! **Textbook chapter:** `docs/impl/13-debugger.md` (§13.5). Roadmap:
 //! `tooling/dap/README.md` (D1).
 //!
 //! ## Where to change things
@@ -36,7 +36,7 @@
 //! | how stepping decides where to stop        | `Step`, `DapHook::step_done`                    |
 //! | how frames look in the Call Stack view    | `DapHook::stack_trace`                          |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `AtomicBool` — a flag two threads may read and write without a lock.
 //! - `Mutex<BTreeMap<…>>` — the breakpoint table, replaced by the session
@@ -61,7 +61,7 @@ use crate::host::DapHost;
 use crate::protocol::Outbox;
 use crate::session::Input;
 
-/// Exit codes, as the `valo` CLI uses them (`docs/09-driver-and-cli.md`),
+/// Exit codes, as the `valo` CLI uses them (`docs/impl/09-driver-and-cli.md`),
 /// plus 130 for "stopped by the user" (the shell's code for Ctrl+C).
 pub const EXIT_RUNTIME: i32 = 1;
 pub const EXIT_COMPILE: i32 = 2;

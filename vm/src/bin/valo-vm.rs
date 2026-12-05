@@ -9,7 +9,7 @@
 //! **Built as:** `target/debug/valo-vm` (declared under `[[bin]]` in
 //! `vm/Cargo.toml`).
 //!
-//! **Textbook chapter:** `docs/09-driver-and-cli.md`.
+//! **Textbook chapter:** `docs/impl/09-driver-and-cli.md`.
 
 use std::process::ExitCode;
 

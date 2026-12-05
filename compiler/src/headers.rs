@@ -28,7 +28,7 @@
 //! The VM's table stays the authority on names and parameters; the test below
 //! checks that each header agrees with it.
 //!
-//! **Textbook chapter:** `docs/07-virtual-machine.md` (*Calls*).
+//! **Textbook chapter:** `docs/impl/07-virtual-machine.md` (*Calls*).
 //!
 //! ## Where to change things
 //!
@@ -38,7 +38,7 @@
 //! | add a std module with valo code  | a new file in `std/`, `FILES` and `MODULES` |
 //! | add a namespace                  | a new file in `std/`, and `FILES`    |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `include_str!` — a file's text as a constant (*Macros*).
 //! - `OnceLock` — computed on first use, then shared by all threads.

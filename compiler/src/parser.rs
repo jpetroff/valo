@@ -7,7 +7,7 @@
 //! **Pipeline position:** `&[Token]` in → `(ast::Program, Vec<Diagnostic>)`
 //! out → `resolve.rs` / `codegen.rs`. Entry point: `parse`.
 //!
-//! **Textbook chapter:** `docs/04-syntax-analysis.md`.
+//! **Textbook chapter:** `docs/impl/04-syntax-analysis.md`.
 //!
 //! ## Technique
 //!
@@ -95,7 +95,7 @@
 //! parameter after a defaulted one (S19), E0803 and E0804 decorators
 //! (S31), E0009 construct not supported yet.
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `type PResult<T> = Result<T, Failed>` — a type alias; `Failed` is a
 //!   marker meaning "an error was already recorded" (*Option and Result*).

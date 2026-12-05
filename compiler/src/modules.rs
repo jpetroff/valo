@@ -9,7 +9,7 @@
 //! **Pipeline position:** `SourceMap` with the main file in → parsed and
 //! desugared `Vec<Module>` out → `resolve.rs`. Entry point: `load`.
 //!
-//! **Textbook chapter:** `docs/04-syntax-analysis.md` (*Modules*).
+//! **Textbook chapter:** `docs/impl/04-syntax-analysis.md` (*Modules*).
 //!
 //! ## Rules (S26)
 //!
@@ -35,7 +35,7 @@
 //! | add a standard module                   | a `NativeDef` called `module::name` (`vm/src/builtins.rs`); see `native_modules`; with valo code, `headers.rs` |
 //! | change E0501 / E0502                    | `Walk::not_found`, `Walk::cycle` |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `&dyn Loader` — a trait object: the caller chooses the implementation
 //!   at run time (*Traits, impl and derive*).
@@ -580,7 +580,7 @@ impl Walk<'_> {
     }
 }
 
-// Tests: `cargo test -p valo-compiler modules` (goldens: `tests/golden/i3`).
+// Tests: `cargo test -p valo-compiler modules` (goldens: `tests/golden/modules/imports`).
 #[cfg(test)]
 mod tests {
     use super::*;

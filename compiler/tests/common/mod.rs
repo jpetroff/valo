@@ -5,7 +5,7 @@
 //! ([`pty`]) with what is seen in its window ([`screen`]). Use it with
 //! `mod common;`.
 //!
-//! **Textbook chapter:** `docs/10-testing.md`.
+//! **Textbook chapter:** `docs/impl/10-testing.md`.
 
 // Every test file uses only a part of it.
 #![allow(dead_code)]

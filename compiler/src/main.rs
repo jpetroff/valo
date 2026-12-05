@@ -8,7 +8,7 @@
 //! **Built as:** `target/debug/valo` (`[[bin]]` in `compiler/Cargo.toml`).
 //! Run without installing: `cargo run -q --bin valo -- run file.vl`.
 //!
-//! **Textbook chapter:** `docs/09-driver-and-cli.md`.
+//! **Textbook chapter:** `docs/impl/09-driver-and-cli.md`.
 //!
 //! ## Commands
 //!
@@ -44,7 +44,7 @@
 //! | allow another `--indent` value     | `enum Indent` + `fmt_options`; `IndentUnit::is_supported` in `format.rs` |
 //! | change exit codes                  | the `EXIT_*` constants                               |
 //!
-//! ## Rust features used here (see `docs/01-rust-primer.md`)
+//! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `#[derive(Parser)]`, `#[arg(long)]` — clap generates the argument parser
 //!   from the struct definition (*Traits, impl and derive*).
