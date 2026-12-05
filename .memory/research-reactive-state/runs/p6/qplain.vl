@@ -1,4 +1,0 @@
-fn f() -> int ! err
-    let s = 5?
-    ok(s)
-print(f())

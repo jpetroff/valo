@@ -1,5 +1,0 @@
-@tail
-fn down(n: int) -> int = if n == 0 then 0 else down(n - 1)
-print(down(1000000))
-fn down2(n: int) -> int = if n == 0 then 0 else 0 + down2(n - 1)
-print(down2(1000000))

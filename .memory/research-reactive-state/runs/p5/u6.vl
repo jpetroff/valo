@@ -1,9 +1,0 @@
-# wrapper class as adapter (S30: class over a record)
-def board as
-    kept: str = ''
-    fn yank(t: str) -> board = board(**self, kept=t)
-def board_clip as board
-    fn copy(t: str) -> board_clip = board_clip(self->yank(t))
-let w = board_clip(board())
-print(w->copy('x'))
-print(w->copy('x').kept)

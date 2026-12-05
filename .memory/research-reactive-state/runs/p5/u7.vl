@@ -1,8 +1,0 @@
-def board as
-    n: int = 0
-let a = board()
-fn f(x: any) -> str = match x:
-    b: board ~> 'board {b.n}'
-    _ ~> 'other'
-print(f(a))
-

@@ -1,7 +1,0 @@
-fn f(x: int) -> str ! err
-    match x:
-        1 ~> err('a')?
-        _ ~> 'x'
-    ok('went on')
-print(f(1))
-print(f(2))

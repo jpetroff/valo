@@ -1,2 +1,0 @@
-fn f(x: int) -> int = x
-print(f == f)

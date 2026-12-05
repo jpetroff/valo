@@ -1,3 +1,0 @@
-fn changed(x: int) -> int = x
-let p = 1
-print(changed p)

@@ -1,2 +1,0 @@
-@tail
-fn a(n: int) -> int ! err = if n == 0 then ok(1) else a(n - 1)?

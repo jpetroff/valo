@@ -1,8 +1,0 @@
-def board as
-    port: int
-    lines: list<str> = []
-let sel = _.port
-print(sel(board(port=3)))
-print(map([board(port=1), board(port=2)], _.port))
-let s2 = _.lines
-print(s2(board(port=1)))

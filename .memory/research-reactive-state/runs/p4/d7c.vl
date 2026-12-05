@@ -1,4 +1,0 @@
-def board as
-    path: str
-    port: int = 9000
-print(board(port=1))

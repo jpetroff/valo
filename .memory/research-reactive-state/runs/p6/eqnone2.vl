@@ -1,3 +1,0 @@
-let x: str | none = 'y'
-print(x != none)
-print(none == 'y')

@@ -1,2 +1,0 @@
-fn header(width: int) -> str needs state: int = 'x'
-print(1)

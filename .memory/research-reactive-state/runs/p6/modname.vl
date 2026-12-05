@@ -1,5 +1,0 @@
-import ./clipboard
-print(clipboard()->copy('x'))
-let clipboard = clipboard()
-print(clipboard.text)
-print(clipboard::clipboard(text='q'))

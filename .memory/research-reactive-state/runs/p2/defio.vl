@@ -1,6 +1,0 @@
-fn noisy() -> int
-    print('evaluated')
-    1
-fn f(x: int, k: int = noisy()) -> int = x + k
-print(f(1))
-print(f(1))

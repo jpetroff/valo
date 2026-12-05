@@ -1,3 +1,0 @@
-def km as float
-print(str({1: 'a'}) )
-print([] == [])

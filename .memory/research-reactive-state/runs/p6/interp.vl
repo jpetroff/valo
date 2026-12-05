@@ -1,2 +1,0 @@
-let c = true
-print('{3}  (+ - q){if c then ' *' else ''}')

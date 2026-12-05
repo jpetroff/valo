@@ -1,4 +1,0 @@
-def app as
-    fn render(w: int) -> str = 'w {w}'
-let app = app()
-print(app->render(80))

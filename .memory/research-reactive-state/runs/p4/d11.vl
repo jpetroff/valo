@@ -1,5 +1,0 @@
-# keep=old value, reload failed
-def loaded as
-    lines: list<str>
-    stale: str = ''
-print(loaded(lines=['a']))

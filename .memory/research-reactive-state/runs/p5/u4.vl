@@ -1,3 +1,0 @@
-def vec as
-    x: int = 0
-fn f(s: vec) -> int = s.y

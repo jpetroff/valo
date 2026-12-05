@@ -1,7 +1,0 @@
-def user as
-    name: str
-def st as
-    user: user | none = none
-let sel = _.user.name
-print(sel(st(user=user(name='a'))))
-print(sel(st()))

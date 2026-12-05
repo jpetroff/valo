@@ -1,4 +1,0 @@
-def b as
-    path: str
-    title: str = 'board {path}'
-print(b(**b(path='a'), path='z'))

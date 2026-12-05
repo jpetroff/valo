@@ -1,4 +1,0 @@
-let inf = 1e308 * 10.0
-let nan = inf - inf
-print(nan == nan)
-print([nan] == [nan])

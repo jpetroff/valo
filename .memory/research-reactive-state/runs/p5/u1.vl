@@ -1,6 +1,0 @@
-def board as
-    n: int = 0
-def editor as
-    m: int = 0
-def both as board | editor
-fn f(s: both) -> any = s->copy('a')

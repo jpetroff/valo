@@ -1,7 +1,0 @@
-let needs = 1
-let using = 2
-let in_ = 3
-let with = 4
-let on = 5
-fn context2(needs: int) -> int = needs + with
-print(context2(using) + on)

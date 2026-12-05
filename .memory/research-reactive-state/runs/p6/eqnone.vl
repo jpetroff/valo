@@ -1,5 +1,0 @@
-def d as
-    answer: str | none = none
-let x = d(answer='y')
-print(d().answer == none)
-print(x.answer == none)

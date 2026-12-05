@@ -1,8 +1,5 @@
 # Considerations: live output (spinners, progress, parallel bars, log tail + selector)
 
-Source: `.memory/considerations-live-output.md` (LO), L5 of stage 6, 2026-12-01. Research only, no code. **Everything is a PROPOSAL** except quotes of S33/S35. Read with `reactive-state.md` (RS).
-Plan: `phase-8-backlog.md` 8.7 (V1–V5) and 8.8 (F0–F7). Evidence: run = valo in a Python pty checked with `pyte` · sim = Python model · code · web · design (untested). Timer in runs = Ctrl+T every 100 ms.
-
 ## Result
 1. Callbacks suffice for all four programs (spinner, progress bar, two bars, log tail + selector) if a timer can wake the loop (run).
 2. Four runtime pieces missing, in order: flushed output, wait with timeout, Host-kept frame, processes beside the program.

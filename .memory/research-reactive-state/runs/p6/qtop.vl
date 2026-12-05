@@ -1,3 +1,0 @@
-import fs
-let s = fs::read('nope')?
-print('x')

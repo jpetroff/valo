@@ -1,5 +1,0 @@
-def b as
-    n: int = 0
-    fn inc() -> b = b(n=self.n + 1)
-let s = b()
-later s->inc()

@@ -1,7 +1,0 @@
-def board as
-    n: int = 0
-    fn pick(i: int) -> board = board(**self, n=i)
-    fn render() -> str
-        self->pick(3)
-        'n {self.n}'
-print(board()->render())

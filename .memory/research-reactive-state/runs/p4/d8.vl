@@ -1,6 +1,0 @@
-def b as
-    port: int
-    fn init() -> b ! err = ok(self)
-print(b(port=-1))
-fn mk(p: int) -> b ! err = ok(b(port=p)->init()?)
-print(mk(1))

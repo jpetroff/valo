@@ -1,2 +1,0 @@
-test 'x':
-    assert 1 == 1

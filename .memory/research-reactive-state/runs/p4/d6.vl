@@ -1,9 +1,0 @@
-import json
-def board as
-    path: str
-    port: int = 9000
-    lines: list<str> = []
-let raw = unwrap(json::parse(r'{"path":"a","lines":["x"]}'))
-print(board(**raw))
-let back = json::encode(board(path='a'))
-print(back)

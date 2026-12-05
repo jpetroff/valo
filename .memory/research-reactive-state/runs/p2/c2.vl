@@ -1,2 +1,0 @@
-fn changed(x: int) -> int = x
-print(changed(2))

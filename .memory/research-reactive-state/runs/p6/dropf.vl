@@ -1,5 +1,0 @@
-import fs
-fn f() -> int
-    fs::read('nope')
-    3
-print(f())

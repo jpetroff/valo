@@ -1,5 +1,0 @@
-import fs
-fn f() -> int
-    let s = fs::read('nope')?
-    3
-print(f())

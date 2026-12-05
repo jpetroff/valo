@@ -1,4 +1,0 @@
-fn header(p: int) -> str = 'port {p}'
-fn rows(h: int) -> int = if h > 2 then h - 2 else 0
-print(header(1))
-print(rows(24))

@@ -1,8 +1,0 @@
-# event result dropped on a plain value
-def clipboard as
-    text: str = ''
-    fn copy(t: str) -> clipboard = clipboard(text=t)
-fn f(c: clipboard) -> str
-    c->copy('x')
-    c.text
-print('[{f(clipboard())}]')

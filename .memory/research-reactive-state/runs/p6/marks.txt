@@ -1,4 +1,0 @@
-draw arm: runs every change cycle        never reported:  cycle 0.0 % | arm 0.0 %
-draw arm, 5 % fail                       never reported:  cycle 4.2 % | arm 0.0 %
-state arm, block waits now and then      never reported:  cycle 12.9 % | arm 0.0 %
-state arm, 10 % fail                     never reported:  cycle 8.1 % | arm 0.0 %

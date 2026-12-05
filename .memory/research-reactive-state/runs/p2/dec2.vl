@@ -1,3 +1,0 @@
-fn changed(x: int) -> int = x
-let cached = changed(1)
-print(cached)

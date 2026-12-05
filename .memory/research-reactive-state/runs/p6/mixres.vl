@@ -1,5 +1,0 @@
-def setup as
-    port: int = 9000
-    fn use_port(p: int) -> setup ! err = if p > 0 and p < 65536 then ok(setup(**self, port=p)) else err('port must be 1..65535, got {p}')
-print(setup()->use_port(1))
-print(setup()->use_port(0))

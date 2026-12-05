@@ -1,7 +1,0 @@
-def counter as
-    n: int = 0
-    fn add(k: int) -> counter = counter(n=self.n + k)
-fn view(count: counter) -> str = 'count: {count.n}'
-let c = counter()->add(1)->add(1)->add(-1)
-print(view(c))
-assert c == counter(n=1)

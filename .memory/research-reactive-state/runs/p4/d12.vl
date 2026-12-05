@@ -1,9 +1,0 @@
-# invariant with default assert and copy-update
-def r as
-    lo: int
-    hi: int
-    valid: () = assert lo <= hi
-let x = r(lo=1, hi=2)
-print(x)
-print(r(**x, hi=0))
-print(x == r(lo=1,hi=2))

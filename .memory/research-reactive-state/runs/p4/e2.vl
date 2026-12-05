@@ -1,3 +1,0 @@
-def r as
-    lo: int
-print(r::validate({'lo': 1}))

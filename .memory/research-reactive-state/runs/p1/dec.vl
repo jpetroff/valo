@@ -1,3 +1,0 @@
-@needs(state: int)
-fn f(x: int) -> int = x
-print(f(1))

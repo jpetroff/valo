@@ -1,4 +1,0 @@
-def r as
-    lo: int
-    assert lo > 0
-print(r(lo=1))
