@@ -26,6 +26,7 @@
 use std::io;
 use std::sync::Arc;
 
+use valo_vm::event::Notifier;
 use valo_vm::host::Host;
 use valo_vm::process;
 
@@ -38,6 +39,9 @@ pub struct DapHost {
     procs: process::Shared,
     /// A task's handle: it does not end the background commands.
     worker: bool,
+    /// Tasks that ended, for `next_event` (10.1): timers and tasks work
+    /// under the debugger, keys do not.
+    tasks: Notifier,
 }
 
 impl DapHost {
@@ -47,6 +51,7 @@ impl DapHost {
             out,
             procs: process::Shared::default(),
             worker: false,
+            tasks: Notifier::default(),
         }
     }
 }
@@ -121,6 +126,11 @@ impl Host for DapHost {
             out: Arc::clone(&self.out),
             procs: Arc::clone(&self.procs),
             worker: true,
+            tasks: Notifier::default(),
         }))
+    }
+
+    fn notifier(&mut self) -> Option<Notifier> {
+        Some(self.tasks.clone())
     }
 }

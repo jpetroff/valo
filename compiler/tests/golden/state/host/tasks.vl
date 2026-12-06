@@ -1,0 +1,7 @@
+# A task that ends while a key is awaited does not end the wait.
+import task
+import tty
+
+let t = task::spawn(() => 6 * 7)
+print(tty::raw(() => tty::wait_key(1000)))
+print(task::wait(t))

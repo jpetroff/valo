@@ -63,7 +63,8 @@ use valo_compiler::format::{FormatError, FormatOptions, IndentUnit, format};
 use valo_compiler::modules::{self, DiskLoader};
 use valo_compiler::span::SourceMap;
 use valo_compiler::{CompileOptions, ast, compile_program, lexer, parse_source, resolve};
-use valo_vm::host::{Host, StdHost};
+use valo_vm::event::Script;
+use valo_vm::host::{Host, ScriptHost, StdHost};
 use valo_vm::vm::{Options as VmOptions, Vm};
 
 const EXIT_RUNTIME: u8 = 1;
@@ -118,6 +119,11 @@ enum Command {
         /// Print an intermediate representation to stderr before running.
         #[arg(long, value_enum)]
         dump: Option<Dump>,
+        /// Play keys and window sizes from FILE on a virtual clock instead
+        /// of reading the terminal (tests; `<ms> key <name>`,
+        /// `<ms> resize <columns> <rows>` per line, 10.1).
+        #[arg(long, value_name = "FILE", hide = true)]
+        events: Option<PathBuf>,
     },
     /// Compile a source file to bytecode (not implemented yet).
     Build {
@@ -230,7 +236,16 @@ fn command(cli: Cli) -> ExitCode {
             lib,
             trace_exec,
             dump,
-        } => run(&file, &DiskLoader::new(lib), echo, trace_exec, dump, color),
+            events,
+        } => {
+            let flags = RunFlags {
+                echo,
+                trace_exec,
+                dump,
+                events,
+            };
+            run(&file, &DiskLoader::new(lib), flags, color)
+        }
         Command::Check { file, lib, dump } => check(&file, &DiskLoader::new(lib), dump, color),
         Command::Fmt {
             files,
@@ -335,16 +350,41 @@ fn check(path: &Path, loader: &DiskLoader, dump: Option<Dump>, color: bool) -> E
     }
 }
 
-/// `valo run`: compile, then execute on the VM. Dumps go to stderr so that
-/// stdout contains only the program's own output.
-fn run(
-    path: &Path,
-    loader: &DiskLoader,
+/// The flags of `valo run`.
+struct RunFlags {
     echo: bool,
     trace_exec: bool,
     dump: Option<Dump>,
-    color: bool,
-) -> ExitCode {
+    events: Option<PathBuf>,
+}
+
+/// The host of `valo run`: the real one, or one playing an events file.
+fn host_for(events: Option<&Path>) -> Result<Box<dyn Host>, ExitCode> {
+    let Some(path) = events else {
+        return Ok(Box::new(StdHost::new()));
+    };
+    let text = std::fs::read_to_string(path).map_err(|e| {
+        eprintln!("error: cannot read {}: {e}", path.display());
+        ExitCode::from(EXIT_USAGE)
+    })?;
+    match Script::parse(&text) {
+        Ok(script) => Ok(Box::new(ScriptHost::new(script))),
+        Err(e) => {
+            eprintln!("error: {}: {e}", path.display());
+            Err(ExitCode::from(EXIT_USAGE))
+        }
+    }
+}
+
+/// `valo run`: compile, then execute on the VM. Dumps go to stderr so that
+/// stdout contains only the program's own output.
+fn run(path: &Path, loader: &DiskLoader, flags: RunFlags, color: bool) -> ExitCode {
+    let RunFlags {
+        echo,
+        trace_exec,
+        dump,
+        events,
+    } = flags;
     let (mut sm, key) = match load(path) {
         Ok(loaded) => loaded,
         Err(code) => return code,
@@ -361,8 +401,11 @@ fn run(
         Err(diags) => return report(&sm, &diags, color),
     };
     // The real host: the program's output goes to this process's stdout.
-    let mut host = StdHost::new();
-    let result = Vm::new(&mut host, VmOptions { trace_exec }).run(&program);
+    let mut host = match host_for(events.as_deref()) {
+        Ok(host) => host,
+        Err(code) => return code,
+    };
+    let result = Vm::new(host.as_mut(), VmOptions { trace_exec }).run(&program);
     // Buffered program output goes out before any error message.
     let flushed = host.flush();
     match result {

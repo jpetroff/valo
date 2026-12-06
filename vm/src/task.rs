@@ -39,6 +39,7 @@ use std::time::Duration;
 
 use crate::chunk::{GlobalKind, Program};
 use crate::error::{ErrorKind, RuntimeError, TraceEntry};
+use crate::event::Notifier;
 use crate::host::Host;
 use crate::portable::{
     Portable, PortableError, Protos, Thaw, Unknown, program_bytes, program_from, to_portable,
@@ -97,6 +98,9 @@ pub struct Runtime {
     globals: Mutex<Vec<Option<Arc<Portable>>>>,
     /// Workers waiting for a job.
     idle: Mutex<Vec<(u64, mpsc::Sender<Job>)>>,
+    /// Told when a task starts and ends, so that a host waiting for events
+    /// wakes up (`Host::next_event`, 10.1).
+    notifier: Option<Notifier>,
     /// Numbers for workers.
     workers: AtomicU64,
 }
@@ -117,7 +121,7 @@ pub struct Local {
 
 impl Local {
     /// The first spawn of a run: number the program and turn it into bytes.
-    pub fn new(program: &Program, options: Options) -> Local {
+    pub fn new(program: &Program, options: Options, notifier: Option<Notifier>) -> Local {
         let rt = Runtime {
             program: program_bytes(program),
             options,
@@ -126,6 +130,7 @@ impl Local {
             globals: Mutex::new(vec![None; program.globals.len()]),
             idle: Mutex::new(Vec::new()),
             workers: AtomicU64::new(0),
+            notifier,
         };
         Local {
             rt: Arc::new(rt),
@@ -171,10 +176,11 @@ fn cannot_start(why: &str) -> RuntimeError {
 /// `task::start(f)`: run `f()` in a new task; its number.
 pub fn spawn(vm: &mut Vm<'_>, f: Value) -> Result<i64, RuntimeError> {
     if vm.tasks.is_none() {
+        let notifier = vm.host().notifier();
         let Some(program) = vm.program.as_ref() else {
             return Err(cannot_start("this run has no program to copy"));
         };
-        vm.tasks = Some(Box::new(Local::new(program, vm.options)));
+        vm.tasks = Some(Box::new(Local::new(program, vm.options, notifier)));
     }
     let host = vm
         .host()
@@ -196,6 +202,9 @@ pub fn spawn(vm: &mut Vm<'_>, f: Value) -> Result<i64, RuntimeError> {
         tasks.slots.insert(id, slot);
         id
     };
+    if let Some(n) = &rt.notifier {
+        n.started();
+    }
     if let Err(e) = dispatch(&rt, Job { id, f, host }) {
         let fault = PortableError::new(&e);
         finish(&rt, id, State::Fault(fault));
@@ -236,6 +245,9 @@ fn finish(rt: &Runtime, id: i64, state: State) {
     tasks.running = tasks.running.saturating_sub(1);
     drop(tasks);
     rt.ended.notify_all();
+    if let Some(n) = &rt.notifier {
+        n.done(id);
+    }
 }
 
 /// A worker thread: its own copy of the program, then jobs until idle.

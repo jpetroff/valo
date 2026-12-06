@@ -14,6 +14,7 @@
 //! | `<name>.stdin`    | standard input to feed (optional)                    |
 //! | `<name>.env`      | environment, one `KEY=VALUE` per line; `KEY` alone removes it (optional, L1) |
 //! | `<name>.files/`   | fixtures copied next to the program (optional, M7)  |
+//! | `<name>.events`   | timed keys and window sizes on a virtual clock: `valo run --events` (optional, 10.1) |
 //!
 //! **How to add a test:** create `tests/golden/<area>/<topic>/<name>.vl` (folders:
 //! `tests/golden/README.md`) and a
@@ -104,6 +105,12 @@ fn run_case(vl: &Path, scratch: &Path) -> Outcome {
             Some((key, value)) => cmd.env(key, value),
             None => cmd.env_remove(line),
         };
+    }
+    let events = vl.with_extension("events");
+    if events.is_file() {
+        let local = Path::new(name).with_extension("events");
+        fs::copy(&events, dir.join(&local)).expect("copy events");
+        cmd.arg("--events").arg(local);
     }
     if let Some(args) = read_opt(&vl.with_extension("args")) {
         cmd.args(args.split_whitespace());

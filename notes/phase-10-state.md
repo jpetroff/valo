@@ -1,6 +1,6 @@
 # Phase 10 — Stateful execution: `@state`, loops, frames, `defer`, `on`
 
-Status: **in progress** (10.0 done 2026-12-06). Rules: `decisions.md` **S38** (Round 15; supersedes S33 2 and 5, §4). Code comments
+Status: **in progress** (10.0, 10.1 done 2026-12-06). Rules: `decisions.md` **S38** (Round 15; supersedes S33 2 and 5, §4). Code comments
 cite `(S38)` or the step (`(10.2)`). Was `considerations/stateful-execution.md`; the step log is §5.5, the design §1–§4 and §6–§8 below.
 Marks: **U** user (all 13 questions answered 2026-12-06, §8), **D** agent default. Each step: goldens first, then code, `make ci`.
 Input: the user's brief of 2026-12-06 (`@state(keep=X)`, `state.current/previous/stack`, frames with a deferred stack, flush, timed
@@ -252,6 +252,7 @@ Budgets: hot loop and hello-world start-up unchanged (invariant 8); empty frame 
 | step | status | notes |
 |---|---|---|
 | 10.0 decisions | **done** 2026-12-06 | S38 in `decisions.md`; S33 rows 2 and 5 marked superseded; `README.md` rows; backlog 8.8 → here |
+| 10.1 host-events | **done** 2026-12-06 | `vm/src/event.rs` (`Event`, `Notifier`, `Script`); `Host::next_event`/`notifier`; `StdHost` polls stdin + a wake pipe written by the task runtime, 0.1 s slices for resizes; `TestHost` virtual clock (`now`/`sleep`/waits); `ScriptHost` + hidden `valo run --events FILE`; golden `.events`; native `tty::wait_key(ms)`; `DapHost` tasks + time. Goldens `state/host` (6), pty test `wait_for_keys`. **Deviations:** no key reader thread (poll on fd 0 keeps one reader and nothing read ahead after the program); `Source(id, payload)` waits for 10.7; extra events `InputEnd`, `End`; new natives go at the end of `NATIVES` (snapshots shift global slots) |
 
 ---
 

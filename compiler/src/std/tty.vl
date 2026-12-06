@@ -21,3 +21,8 @@ pub fn raw<T>(f: () -> T ! err) -> T ! err
 ## The name of the next key, such as `a`, `enter` or `ctrl-c`, or an err at the
 ## end of input. Only inside of `raw`.
 pub fn read_key() -> str ! err
+
+## The name of the next key within `ms` milliseconds (negative: no limit), or
+## `none` if no key came in time; an err at the end of input. Only inside of
+## `raw`. Output printed before goes out first.
+pub fn wait_key(ms: int) -> str | none ! err

@@ -1,0 +1,6 @@
+# A scripted terminal is 80 x 24 until a `resize` event.
+import tty
+
+print(tty::size())
+print(tty::raw(() => tty::wait_key(-1)))
+print(tty::size())

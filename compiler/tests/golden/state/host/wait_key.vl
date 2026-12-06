@@ -1,0 +1,15 @@
+# Keys within a time limit, on the virtual clock of `wait_key.events` (10.1):
+# `.` marks a wait that ended without a key.
+import tty
+import time
+
+@tail
+fn keys(seen: list<str>) -> list<str> ! err
+    match tty::wait_key(250)?:
+        none ~> keys(seen->append('.'))
+        'q' ~> ok(seen)
+        k ~> keys(seen->append(k))
+
+let start = time::now()
+print(tty::raw(() => keys([])))
+print(time::now() - start)

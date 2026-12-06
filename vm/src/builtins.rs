@@ -45,6 +45,7 @@ use std::sync::OnceLock;
 
 use crate::chunk::NativeId;
 use crate::error::RuntimeError;
+use crate::event::Event;
 use crate::format;
 use crate::host::Stream;
 use crate::json;
@@ -790,6 +791,14 @@ pub static NATIVES: &[NativeDef] = &[
         params: &[req("id")],
         effect: true,
         f: native_proc_terminate,
+    },
+    // ---- 10.1: waiting for events (S38, `event.rs`); new natives go last:
+    // their number is their place in this table ----
+    NativeDef {
+        name: "tty::wait_key",
+        params: &[req("ms")],
+        effect: true,
+        f: native_tty_wait_key,
     },
 ];
 
@@ -1543,12 +1552,34 @@ fn native_tty_raw(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, Runtim
 /// `tty::read_key()`: the name of the next key, or an err at the end of input.
 fn native_tty_read_key(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
     if !vm.host().is_raw() {
-        return Err(RuntimeError::not_raw());
+        return Err(RuntimeError::not_raw("tty::read_key"));
     }
     let msg = match vm.host().read_key() {
         Ok(Some(key)) => return Ok(Value::Ok(Rc::new(Value::Str(key.into())))),
         Ok(None) => "input ended".to_string(),
         Err(e) => format!("cannot read a key: {}", io_message(&e)),
+    };
+    Ok(new_err(vm, Value::Str(msg.into())))
+}
+
+/// `tty::wait_key(ms)`: the next key within `ms` milliseconds (negative: no
+/// limit), `none` if none came, an err at the end of input (10.1). Other
+/// events (tasks that end, a new window size) do not end the wait.
+fn native_tty_wait_key(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let ms = int_arg("tty::wait_key", &args[0])?;
+    if !vm.host().is_raw() {
+        return Err(RuntimeError::not_raw("tty::wait_key"));
+    }
+    let deadline = (ms >= 0).then(|| vm.host().now() + ms as f64 / 1000.0);
+    let msg = loop {
+        let left = deadline.map(|d| (d - vm.host().now()).max(0.0));
+        match vm.host().next_event(left) {
+            Ok(Event::Key(key)) => return Ok(Value::Ok(Rc::new(Value::Str(key.into())))),
+            Ok(Event::Timeout) => return Ok(Value::Ok(Rc::new(Value::None))),
+            Ok(Event::InputEnd | Event::End) => break "input ended".to_string(),
+            Ok(Event::TaskDone(_) | Event::Resize(..)) => {}
+            Err(e) => break format!("cannot read a key: {}", io_message(&e)),
+        }
     };
     Ok(new_err(vm, Value::Str(msg.into())))
 }

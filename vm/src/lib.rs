@@ -42,6 +42,7 @@ pub mod chunk;
 pub mod debug;
 pub mod disasm;
 pub mod error;
+pub mod event;
 pub mod format;
 pub mod host;
 pub mod json;

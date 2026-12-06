@@ -1,0 +1,11 @@
+# After the last scripted key the input has ended: an err, also again.
+import tty
+
+fn two() -> str ! err
+    let a = tty::wait_key(-1)?
+    let b = tty::wait_key(-1)
+    print(b)
+    ok(a)
+
+print(tty::raw(two))
+print(tty::raw(() => tty::wait_key(10)))
