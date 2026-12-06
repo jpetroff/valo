@@ -407,6 +407,7 @@ print(last)                         # → 2
 | `defer e` | `e` runs at the end of the frame, after the body; it sees the states of the frame start. What it defers runs in the next frame |
 | `defer(after=t) e` | at the end of the first frame at least `t` seconds later; the loop sleeps until then |
 | `defer(key=k) e` | replaces a pending `defer` with an equal key that has not run (debounce) |
+| `defer(when=t) r => e` | when task `t` (`task::spawn`) has ended, at the end of the next frame: `r` is its result. With `key=`, a newer request makes an older result be ignored. Not together with `after=` (E0908) |
 | end | after a frame that changed nothing, when nothing is deferred: the value of the `with` is that of the body in the last frame |
 
 An `err` ends the loop, and the `with` evaluates to it: one returned by the
@@ -467,6 +468,32 @@ with search() as s:
 ```
 
 Outside of a loop `immediate_set` is E0903: there is no frame to cut.
+
+**Sources.** A source is a state that the host changes, not the program
+(S38 §3.8): `tty::keys()` (fields `key`, `count`) and `time::every(s)`
+(`count`). A loop with an open source waits for it; it ends when its
+`while` says so, or when the input has ended and nothing else is waiting.
+
+```valo
+import tty
+
+@state
+def counter as
+    n: int = 0
+
+with tty::keys()? as keys, counter() as c while keys.current.key != 'q':
+    on keys.key if keys.current.key == 'up':
+        c->set(n = c.current.n + 1)
+    print('count: {c.current.n}  (up, q)')
+```
+
+| | |
+|-|-|
+| pulses | each key or tick changes every field of its source, even to an equal value: two `up`s are two changes |
+| one per frame | keys and ticks are never merged: each is applied in its own frame, last in the apply step. One that comes while the loop is busy waits for the next frame |
+| `set` on a source | R1003 |
+| keys | the loop holds the terminal in raw mode while it runs; `tty::keys()` is an err without a terminal |
+| long work | goes to a task: `defer(when=task::spawn(() => find(q)), key='find') r => s->set(hits = r)`. Its result is never dropped by `immediate_set` |
 
 `on` stands directly in the body of a `with` (E0909) and names fields of its
 states (E0911). `defer` stands in an `on` block or in deferred work, not

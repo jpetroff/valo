@@ -1,0 +1,7 @@
+# When the input ends and nothing else can change the states, the loop
+# ends: the `with` evaluates to the body's last value.
+import tty
+
+let last = with tty::keys()? as keys while keys.current.key != 'q':
+    keys.current.key
+print('ended after {last}')

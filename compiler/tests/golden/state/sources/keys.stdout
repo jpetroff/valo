@@ -1,0 +1,9 @@
+key= count=0 n=0
+key=up count=1 n=0
+key=up count=1 n=1
+key=up count=2 n=1
+key=up count=2 n=2
+key=down count=3 n=2
+key=up count=4 n=2
+key=up count=4 n=3
+done

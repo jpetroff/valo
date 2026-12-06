@@ -2,15 +2,15 @@
 source: compiler/src/resolve.rs
 expression: "resolve_src(\"let x = 1\\nlet x = x + 1\\nlet y = x * x\\ny + x\").unwrap()"
 ---
-natives: global#0..#105 (print int float str str->len str->trim ok err context is_ok is_err unwrap or_else int::parse float::parse io::read_line fs::read fs::write len get range map filter reduce flat_map each list->contains list->append list->reverse str->lines str->split list->join int::is float::is bool::is str::is list::is dict dict->keys dict->values dict::is tuple::is str->contains list->len list->get tuple->len tuple->get tuple->contains dict->len dict->get dict->contains json::parse json::encode str->matches str->find_all list->matches list->find_all str->remove str->rewrite str->replace str->words str->upper str->lower str->starts_with str->ends_with regex::is regex::new str->captures list->slice str->slice str::format env::get tty::input tty::output tty::size tty::width tty::raw tty::read_key head last sort min max json::minify json::indent json::escape json::unescape task::start task::result task::finished task::ready time::sleep time::now proc::exec proc::launch proc::poll proc::finish proc::terminate tty::wait_key state::new state::set state::put state::run state::queue state::later state::changed)
+natives: global#0..#107 (print int float str str->len str->trim ok err context is_ok is_err unwrap or_else int::parse float::parse io::read_line fs::read fs::write len get range map filter reduce flat_map each list->contains list->append list->reverse str->lines str->split list->join int::is float::is bool::is str::is list::is dict dict->keys dict->values dict::is tuple::is str->contains list->len list->get tuple->len tuple->get tuple->contains dict->len dict->get dict->contains json::parse json::encode str->matches str->find_all list->matches list->find_all str->remove str->rewrite str->replace str->words str->upper str->lower str->starts_with str->ends_with regex::is regex::new str->captures list->slice str->slice str::format env::get tty::input tty::output tty::size tty::width tty::raw tty::read_key head last sort min max json::minify json::indent json::escape json::unescape task::start task::result task::finished task::ready time::sleep time::now proc::exec proc::launch proc::poll proc::finish proc::terminate tty::wait_key state::new state::set state::put state::run state::queue state::later state::changed tty::keys_of time::every_of)
 globals:
-  global#106 x            1:5
-  global#107 x            2:5
-  global#108 y            3:5
+  global#108 x            1:5
+  global#109 x            2:5
+  global#110 y            3:5
 locals: (none)
 uses:
-  2:9     x -> global#106
-  3:9     x -> global#107
-  3:13    x -> global#107
-  4:1     y -> global#108
-  4:5     x -> global#107
+  2:9     x -> global#108
+  3:9     x -> global#109
+  3:13    x -> global#109
+  4:1     y -> global#110
+  4:5     x -> global#109

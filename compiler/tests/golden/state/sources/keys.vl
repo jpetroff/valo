@@ -1,0 +1,14 @@
+# Keys as a source (S38 §3.8): each key is a pulse that changes `key` and
+# `count`, even when it is the same key again, so `on keys.key` fires for
+# both `up`s. The loop ends with the `while` condition.
+import tty
+
+@state
+def counter as
+    n: int = 0
+
+with tty::keys()? as keys, counter() as c while keys.current.key != 'q':
+    print('key={keys.current.key} count={keys.current.count} n={c.current.n}')
+    on keys.key if keys.current.key == 'up':
+        c->set(n = c.current.n + 1)
+print('done')

@@ -833,7 +833,7 @@ pub static NATIVES: &[NativeDef] = &[
     },
     NativeDef {
         name: "state::later",
-        params: &[req("s"), req("work"), req("after"), req("key")],
+        params: &[req("s"), req("work"), req("after"), req("key"), req("when")],
         effect: true,
         f: crate::state::later,
     },
@@ -842,6 +842,19 @@ pub static NATIVES: &[NativeDef] = &[
         params: &[req("s"), req("path")],
         effect: false,
         f: crate::state::changed,
+    },
+    // ---- 10.7: sources (S38, `state.rs`) ----
+    NativeDef {
+        name: "tty::keys_of",
+        params: &[req("s")],
+        effect: true,
+        f: crate::state::keys_of,
+    },
+    NativeDef {
+        name: "time::every_of",
+        params: &[req("s"), req("seconds")],
+        effect: false,
+        f: crate::state::every_of,
     },
 ];
 
@@ -931,7 +944,7 @@ fn native_float(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError
 // ---- M7b: none, results, input, files -------------------------------------
 
 /// A new `err(payload)` created at the running code's current position.
-fn new_err(vm: &Vm<'_>, payload: Value) -> Value {
+pub(crate) fn new_err(vm: &Vm<'_>, payload: Value) -> Value {
     Value::Err(Rc::new(ErrVal {
         payload,
         context: Vec::new(),
@@ -1054,7 +1067,7 @@ fn native_write_file(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, Runtime
 }
 
 /// A short, platform-independent reason for an I/O error.
-fn io_message(e: &std::io::Error) -> String {
+pub(crate) fn io_message(e: &std::io::Error) -> String {
     use std::io::ErrorKind as K;
     match e.kind() {
         K::NotFound => "file not found".into(),

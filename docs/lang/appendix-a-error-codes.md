@@ -126,7 +126,7 @@ E0202 is retired: rebinding a name in the same scope is allowed.
 | E0905 | `state<X>` where `X` is not a type with `@state` |
 | E0906 | `with` of a value that is not a state ([§7.10](07-records-and-classes.md#710-loops-with-and-defer)) |
 | E0907 | `defer` outside of a `with` loop, or in a fn written inside one |
-| E0908 | a malformed `defer`: an option other than `after=` and `key=`, an option given twice or without a name |
+| E0908 | a malformed `defer`: an option other than `after=`, `key=` and `when=`, an option given twice or without a name, `after=` together with `when=`, or work for `when=` that is no function |
 | E0909 | `on` that is not directly in the body of a `with` (in an `if`, `match`, fn, other `on`, or outside of a loop) |
 | E0910 | `defer` directly in the body of a loop, outside of `on` blocks and deferred work: it would run every frame |
 | E0911 | `on` of something that is not a field path of a state of the loop: not a state of the `with`, an unknown field, or a field of a value that is not a record |

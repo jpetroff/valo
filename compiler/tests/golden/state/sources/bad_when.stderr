@@ -1,0 +1,9 @@
+error[E0908]: `after=` and `when=` together
+    ╭─[ bad_when.vl:11:31 ]
+    │
+ 11 │         defer(after=1.0, when=task::spawn(() => 1)) r => s->set(n = r)
+    │                               ──────────┬─────────  
+    │                                         ╰─────────── the work waits for this task
+    │ 
+    │ Help: a timer and a task are two ways to wait: defer twice
+────╯

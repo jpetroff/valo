@@ -1,0 +1,12 @@
+# Keys and ticks in one loop: each comes in its own frame; `on` tells them
+# apart. After the last key the input has ended and the ticks go on until
+# the `while` condition ends the loop.
+import time
+import tty
+
+let t0 = time::now()
+with tty::keys()? as keys, time::every(0.2) as tick while tick.current.count < 5:
+    on keys.key:
+        print('{time::now() - t0:.2}s key {keys.current.key}')
+    on tick.count:
+        print('{time::now() - t0:.2}s tick {tick.current.count}')

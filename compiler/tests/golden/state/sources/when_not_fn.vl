@@ -1,0 +1,11 @@
+# With `when=`, the work is called with the task's result, so it must be a
+# function (E0908).
+import task
+
+@state
+def s0 as
+    n: int = 0
+
+with s0() as s:
+    on s.n:
+        defer(when=task::spawn(() => 2)) s->set(n = 2)

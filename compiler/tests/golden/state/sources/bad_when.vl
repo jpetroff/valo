@@ -1,0 +1,11 @@
+# A timer and a task are two ways to wait: `after=` and `when=` together is
+# E0908.
+import task
+
+@state
+def s0 as
+    n: int = 0
+
+with s0() as s:
+    on s.n:
+        defer(after=1.0, when=task::spawn(() => 1)) r => s->set(n = r)

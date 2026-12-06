@@ -1,0 +1,5 @@
+# The host changes a source: a `set` on it is R1003.
+import time
+
+with time::every(1.0) as tick:
+    tick->set(count = 5)

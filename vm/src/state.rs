@@ -35,13 +35,27 @@
 //! An `err` from the body, deferred work, the value of a change or `commit`
 //! ends the loop: the `with` evaluates to it (S38 §3.7).
 //!
+//! **Sources** (10.7) are states the host changes: `tty::keys()` and
+//! `time::every(s)` (std `tty.vl`, `time.vl`) make a plain state and mark it
+//! with a hidden fourth value, `("keys",)` or `("every", seconds)`
+//! (`tty::keys_of`, `time::every_of`). `state::run` opens such a state as a
+//! source; the driver then waits for keys, ticks and tasks
+//! (`VmLoop::wait`). Each key or tick is a **pulse**: all fields of its
+//! state change, even to equal values, one per frame. `defer(when=t)` puts
+//! an item on the stack that is ready when task `t` ended; its work is then
+//! called with the task's result.
+//!
 //! **Textbook chapter:** `docs/impl/07-virtual-machine.md`.
 
 use std::rc::Rc;
 
+use crate::builtins::{io_message, new_err};
 use crate::chunk::{RecordType, STATE_FIELDS, StateType, TypeId};
 use crate::error::{ErrorKind, RuntimeError};
+use crate::event::Event;
+use crate::host::Stream;
 use crate::state_loop::{self, Driver, Loop, Ready, Wake};
+use crate::task;
 use crate::value::{Obj, Value};
 use crate::vm::{Vm, find_mismatch};
 
@@ -70,10 +84,14 @@ fn value_kind<'v>(native: &str, v: &'v Value) -> Result<(&'v Rc<Obj>, Kind), Run
 }
 
 /// The fields of a plain state `s`: `current`, `previous`, `stack`. A state
-/// of a running loop changes only in its loop (R1003).
+/// of a running loop changes only in its loop (R1003). A source not yet
+/// opened is a plain state.
 fn state_fields<'v>(native: &str, s: &'v Value) -> Result<&'v [Value], RuntimeError> {
     match s {
         Value::Obj(o) if matches!(o.ty.state, Some(StateType::States { .. })) => {
+            if source_of(s).is_some() {
+                return Ok(&o.fields[..STATE_FIELDS.len()]);
+            }
             if o.fields.len() > STATE_FIELDS.len() {
                 return Err(RuntimeError::new(
                     ErrorKind::StateMisuse,
@@ -237,13 +255,93 @@ fn with_fields(
     })))
 }
 
+/// What makes a source change (10.7).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Source {
+    /// `tty::keys()`; `ended` once no key will come.
+    Keys { ended: bool },
+    /// `time::every(period)`; the next tick is due at `next`.
+    Every { period: f64, next: f64 },
+}
+
+/// The source that the hidden fourth value of a state not yet opened marks
+/// it as: `("keys",)` or `("every", seconds)`. The first tick of `every`
+/// is set when the loop opens.
+fn source_of(s: &Value) -> Option<Source> {
+    let Value::Obj(o) = s else { return None };
+    let Some(Value::Tuple(mark)) = o.fields.get(STATE_FIELDS.len()) else {
+        return None;
+    };
+    match &mark[..] {
+        [Value::Str(k)] if &**k == "keys" => Some(Source::Keys { ended: false }),
+        [Value::Str(k), Value::Float(period)] if &**k == "every" => Some(Source::Every {
+            period: *period,
+            next: *period,
+        }),
+        _ => None,
+    }
+}
+
+/// The state `s` with `mark` as its hidden fourth value.
+fn marked(native: &str, s: &Value, mark: Vec<Value>) -> Result<Value, RuntimeError> {
+    let fields = state_fields(native, s)?;
+    let Value::Obj(o) = s else {
+        unreachable!("state_fields checked it")
+    };
+    let mut fields = fields.to_vec();
+    fields.push(Value::Tuple(Rc::from(mark)));
+    Ok(Value::Obj(Rc::new(Obj {
+        ty: Rc::clone(&o.ty),
+        fields: fields.into_boxed_slice(),
+    })))
+}
+
+/// `tty::keys_of(s)`: `s` as the source of keys of a loop, or an err if
+/// standard input is not a terminal.
+pub fn keys_of(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    if !vm.host().is_terminal(Stream::Input) {
+        let msg = "no keys: standard input is not a terminal";
+        return Ok(new_err(vm, Value::Str(msg.into())));
+    }
+    let s = marked("tty::keys", &args[0], vec![Value::Str("keys".into())])?;
+    Ok(Value::Ok(Rc::new(s)))
+}
+
+/// `time::every_of(s, seconds)`: `s` as a source that ticks every `seconds`.
+pub fn every_of(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let period = match args[1] {
+        Value::Float(x) if x.is_finite() && x > 0.0 => x,
+        _ => {
+            return Err(RuntimeError::native_arg(
+                "time::every",
+                "seconds above 0",
+                &args[1],
+            ));
+        }
+    };
+    let mark = vec![Value::Str("every".into()), Value::Float(period)];
+    marked("time::every", &args[0], mark)
+}
+
 /// A loop that runs: its number, its states and the record type of each.
 #[derive(Debug)]
 pub struct Running {
     serial: i64,
-    lp: Loop<Value, Queued, ()>,
+    lp: Loop<Value, Queued, Pulse>,
     /// Per state: `state<T>` and `keep`.
     types: Vec<(Rc<RecordType>, usize)>,
+    /// Per state: what changes it, if it is a source.
+    sources: Vec<Option<Source>>,
+    /// The loop switched raw mode on (for keys) and switches it off.
+    raw: bool,
+}
+
+/// An input event: a key or a tick for the source `state`.
+#[derive(Debug)]
+pub struct Pulse {
+    state: usize,
+    /// The name of the key; `None` for a tick.
+    key: Option<String>,
 }
 
 /// A change queued by `set` in a loop: functions of the state built so far.
@@ -294,6 +392,8 @@ pub fn run(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     };
     let mut lp = Loop::new();
     let mut types = Vec::new();
+    let mut sources = Vec::new();
+    let now = vm.host().now();
     for s in states.iter() {
         let fields = state_fields("`with`", s)?;
         let (_, kind) = value_kind("`with`", &fields[0])?;
@@ -301,12 +401,40 @@ pub fn run(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
             Value::List(l) => l.to_vec(),
             _ => vec![fields[0].clone()],
         };
-        lp.open_stack(stack, kind.keep);
+        let i = lp.open_stack(stack, kind.keep);
+        let source = source_of(s).map(|source| match source {
+            Source::Every { period, .. } => Source::Every {
+                period,
+                next: now + period,
+            },
+            keys => keys,
+        });
+        if source.is_some() {
+            lp.make_source(i);
+        }
+        sources.push(source);
         types.push((states_type(vm, kind.states)?, kind.keep));
+    }
+    // Keys come in raw mode, while the loop runs.
+    let keys = sources
+        .iter()
+        .any(|s| matches!(s, Some(Source::Keys { .. })));
+    let raw = keys && !vm.host().is_raw();
+    if raw {
+        if let Err(e) = vm.host().enter_raw() {
+            let msg = format!("no raw mode: {}", io_message(&e));
+            return Ok(new_err(vm, Value::Str(msg.into())));
+        }
     }
     vm.loop_serial += 1;
     let serial = vm.loop_serial;
-    vm.loops.push(Running { serial, lp, types });
+    vm.loops.push(Running {
+        serial,
+        lp,
+        types,
+        sources,
+        raw,
+    });
     let mut d = VmLoop {
         at: vm.loops.len() - 1,
         vm,
@@ -352,7 +480,13 @@ pub fn queue(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
         names,
         values: args[2].clone(),
     };
-    let lp = &mut running(vm, serial)?.lp;
+    let r = running(vm, serial)?;
+    if r.sources.get(i).is_some_and(Option::is_some) {
+        return Err(misuse(
+            "a source changes only by its host: `set` cannot change it",
+        ));
+    }
+    let lp = &mut r.lp;
     if matches!(args[3], Value::Bool(true)) {
         lp.immediate_set(i, change)?;
     } else {
@@ -361,10 +495,13 @@ pub fn queue(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     Ok(Value::Unit)
 }
 
-/// `state::later(s, work, after, key)`: `defer(after=t, key=k) work`.
+/// `state::later(s, work, after, key, when)`: `defer(after=t, key=k) work`,
+/// or `defer(when=t) work` for a task `t`.
 pub fn later(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
     let (serial, _) = handle("`defer`", &args[0])?;
+    let when = args.pop().unwrap_or(Value::None);
     let ready = match &args[2] {
+        _ if !matches!(when, Value::None) => Ready::Task(task_id(&when)?),
         Value::None => Ready::Now,
         Value::Int(n) => Ready::At(*n as f64),
         Value::Float(x) if x.is_finite() => Ready::At(*x),
@@ -382,6 +519,21 @@ pub fn later(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeErro
     let work = args.swap_remove(1);
     running(vm, serial)?.lp.defer(work, ready, key)?;
     Ok(Value::Unit)
+}
+
+/// The number of the task `t` (a `task<T>` of `std/task.vl`).
+fn task_id(t: &Value) -> Result<i64, RuntimeError> {
+    if let Value::Obj(o) = t {
+        let id = o.ty.fields.iter().position(|f| &**f == "id");
+        if let (true, Some(Value::Int(id))) = (&*o.ty.name == "task", id.map(|i| &o.fields[i])) {
+            return Ok(*id);
+        }
+    }
+    Err(RuntimeError::native_arg(
+        "`defer`",
+        "a task (`task::spawn`) for `when`",
+        t,
+    ))
 }
 
 /// The driver of a loop in the VM: calls closures.
@@ -443,14 +595,58 @@ impl VmLoop<'_, '_> {
         }
         Ok(v)
     }
+
+    /// No key comes any more: raw mode goes off at once, so that waiting
+    /// for ticks and tasks does not see the end of input again.
+    fn keys_ended(&mut self) {
+        let r = self.running();
+        let mut any = false;
+        for s in &mut r.sources {
+            if let Some(Source::Keys { ended }) = s {
+                *ended = true;
+                any = true;
+            }
+        }
+        if any && std::mem::take(&mut r.raw) {
+            let _ = self.vm.host().leave_raw();
+        }
+    }
+
+    /// The first task an item waits for that has ended, with its result.
+    fn ended_task(&mut self) -> Result<Option<(i64, Value)>, RuntimeError> {
+        for id in self.running().lp.pending_tasks() {
+            if task::finished(self.vm, id)? {
+                return Ok(Some((id, task::wait(self.vm, id)?)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// A tick due at `now`, taken; else the time of the next tick.
+    fn tick(&mut self, now: f64) -> Result<Pulse, Option<f64>> {
+        let mut first: Option<f64> = None;
+        for (i, s) in self.running().sources.iter_mut().enumerate() {
+            if let Some(Source::Every { period, next }) = s {
+                if *next <= now {
+                    *next += *period;
+                    return Ok(Pulse {
+                        state: i,
+                        key: None,
+                    });
+                }
+                first = Some(first.map_or(*next, |t| t.min(*next)));
+            }
+        }
+        Err(first)
+    }
 }
 
 impl Driver for VmLoop<'_, '_> {
     type Work = Value;
     type Change = Queued;
-    type Input = ();
+    type Input = Pulse;
 
-    fn lp(&mut self) -> &mut Loop<Value, Queued, ()> {
+    fn lp(&mut self) -> &mut Loop<Value, Queued, Pulse> {
         &mut self.running().lp
     }
 
@@ -470,9 +666,14 @@ impl Driver for VmLoop<'_, '_> {
         self.call(self.body.clone(), states)
     }
 
-    fn work(&mut self, work: Value, _result: Option<Value>) -> Result<(), RuntimeError> {
+    fn work(&mut self, work: Value, result: Option<Value>) -> Result<(), RuntimeError> {
         let states = self.records();
-        self.call(work, states).map(|_| ())
+        let f = self.call(work, states)?;
+        // `defer(when=t) r => …`: the work is a function of the result.
+        if let Some(r) = result {
+            self.call(f, vec![r])?;
+        }
+        Ok(())
     }
 
     fn change(
@@ -519,25 +720,87 @@ impl Driver for VmLoop<'_, '_> {
         }
     }
 
-    fn input(&mut self, (): ()) -> Result<Option<(usize, Value)>, RuntimeError> {
-        Ok(None)
+    fn input(&mut self, p: Pulse) -> Result<Option<(usize, Value)>, RuntimeError> {
+        let Value::Obj(o) = self.running().lp.current(p.state).clone() else {
+            return Err(RuntimeError::internal("a source that is no record"));
+        };
+        let mut fields = o.fields.to_vec();
+        for (name, v) in o.ty.fields.iter().zip(fields.iter_mut()) {
+            match (&**name, &p.key, &*v) {
+                ("count", _, Value::Int(n)) => *v = Value::Int(n + 1),
+                ("key", Some(k), _) => *v = Value::Str(k.as_str().into()),
+                _ => {}
+            }
+        }
+        let value = Value::Obj(Rc::new(Obj {
+            ty: Rc::clone(&o.ty),
+            fields: fields.into_boxed_slice(),
+        }));
+        Ok(Some((p.state, value)))
     }
 
     fn now(&mut self) -> f64 {
         self.vm.host().now()
     }
 
-    fn wait(&mut self, timeout: Option<f64>) -> Result<Wake<()>, RuntimeError> {
-        match timeout {
-            Some(t) => {
-                self.vm.host().sleep(t);
-                Ok(Wake::Timeout)
+    /// Tasks first, then ticks that are due, then keys and the host's
+    /// events until the time limit; a tick takes no key's place.
+    fn wait(&mut self, timeout: Option<f64>) -> Result<Wake<Pulse>, RuntimeError> {
+        let deadline = timeout.map(|t| self.vm.host().now() + t);
+        let mut waited = false;
+        loop {
+            if let Some((id, result)) = self.ended_task()? {
+                return Ok(Wake::Task(id, result));
             }
-            // Sources and tasks (10.7) are the only things to wait for
-            // without a time limit.
-            None => Ok(Wake::End),
+            let now = self.vm.host().now();
+            let next_tick = match self.tick(now) {
+                Ok(pulse) => return Ok(Wake::Input(pulse)),
+                Err(next) => next,
+            };
+            if waited && deadline.is_some_and(|d| now >= d) {
+                return Ok(Wake::Timeout);
+            }
+            waited = true;
+            let until = match (deadline, next_tick) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
+            let limit = until.map(|u| (u - now).max(0.0));
+            let r = self.running();
+            let keys = r
+                .sources
+                .iter()
+                .position(|s| matches!(s, Some(Source::Keys { ended: false })));
+            if keys.is_none() && r.lp.pending_tasks().is_empty() {
+                match limit {
+                    Some(l) if l > 0.0 => self.vm.host().sleep(l),
+                    Some(_) => {}
+                    None => return Ok(Wake::End),
+                }
+                continue;
+            }
+            match self.vm.host().next_event(limit) {
+                Ok(Event::Key(key)) => {
+                    if let Some(state) = keys {
+                        let key = Some(key);
+                        return Ok(Wake::Input(Pulse { state, key }));
+                    }
+                }
+                Ok(Event::InputEnd | Event::End) => self.keys_ended(),
+                Ok(Event::Timeout | Event::Resize(..) | Event::TaskDone(_)) => {}
+                Err(e) => {
+                    let msg = format!("cannot read a key: {}", io_message(&e));
+                    let e = new_err(self.vm, Value::Str(msg.into()));
+                    return self.check(e).map(|_| Wake::End);
+                }
+            }
         }
     }
 
-    fn close(&mut self, _: usize) {}
+    fn close(&mut self, state: usize) {
+        let r = self.running();
+        if matches!(r.sources[state], Some(Source::Keys { .. })) && std::mem::take(&mut r.raw) {
+            let _ = self.vm.host().leave_raw();
+        }
+    }
 }

@@ -26,3 +26,22 @@ pub fn read_key() -> str ! err
 ## `none` if no key came in time; an err at the end of input. Only inside of
 ## `raw`. Output printed before goes out first.
 pub fn wait_key(ms: int) -> str | none ! err
+
+# ---- keys as a source of a loop (S38, 10.7) ----
+
+## The keys pressed, as a source of a `with` loop: `key` is the name of the
+## last key (as `read_key` names it), `count` how many came. Each key is a
+## change of both fields, even if it is the same key again, and one key
+## comes per frame. The loop holds the terminal in raw mode while it runs.
+@state
+pub def keyboard as
+    key: str = ''
+    count: int = 0
+
+## A source of keys for `with`: `with tty::keys()? as k while …`. An err if
+## standard input is not a terminal.
+pub fn keys() -> state<keyboard> ! err = keys_of(keyboard())
+
+## `s` marked as the source of keys of a loop; an err if standard input is
+## not a terminal. Called by `keys`.
+pub fn keys_of(s: state<keyboard>) -> state<keyboard> ! err

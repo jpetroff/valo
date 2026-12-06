@@ -420,6 +420,8 @@ pub struct Defer {
     pub after: Option<Expr>,
     /// `key=`: replaces a pending item with an equal key.
     pub key: Option<Expr>,
+    /// `when=`: a task; the work is a function of its result (10.7).
+    pub when: Option<Expr>,
     /// What runs.
     pub body: Expr,
     /// The first state of the `with` around; `None` outside of one (E0907).
@@ -1207,6 +1209,7 @@ impl Expr {
                 d.state.iter().for_each(&mut *f);
                 d.after.iter().for_each(&mut *f);
                 d.key.iter().for_each(&mut *f);
+                d.when.iter().for_each(&mut *f);
                 f(&d.body);
             }
             ExprKind::Block(items) => {
@@ -1447,6 +1450,9 @@ impl fmt::Display for Expr {
                 }
                 if let Some(k) = &d.key {
                     write!(f, " key={k}")?;
+                }
+                if let Some(t) = &d.when {
+                    write!(f, " when={t}")?;
                 }
                 write!(f, " {})", d.body)
             }

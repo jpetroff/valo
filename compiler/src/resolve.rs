@@ -2951,7 +2951,7 @@ impl Resolver {
     /// `defer(after=t, key=k) e` (S38, 10.4): only in a loop (E0907); `e` is
     /// a lambda of the states of the innermost `with`.
     fn defer(&mut self, d: &Defer) {
-        for x in d.after.iter().chain(&d.key) {
+        for x in d.after.iter().chain(&d.key).chain(&d.when) {
             self.expr(x);
         }
         if d.in_body {
@@ -2965,8 +2965,13 @@ impl Resolver {
             Some(s) => {
                 self.expr(s);
                 let types = self.loop_types.last().cloned().unwrap_or_default();
+                // With `when=`, the work is a function of the task's result.
+                let ret = match d.when {
+                    Some(_) => Type::Fn(vec![Type::Any], Box::new(Type::Any)),
+                    None => Type::Any,
+                };
                 self.expected
-                    .insert(d.body.id, Type::Fn(types, Box::new(Type::Any)));
+                    .insert(d.body.id, Type::Fn(types, Box::new(ret)));
             }
             None => self.diags.push(
                 Diagnostic::new("E0907", "`defer` outside of a `with` loop", d.kw)
@@ -2975,6 +2980,31 @@ impl Resolver {
             ),
         }
         self.expr(&d.body);
+        if let (Some(t), ExprKind::Lambda(l)) = (&d.when, &d.body.kind) {
+            self.when_work(t, &l.body);
+        }
+    }
+
+    /// E0908 unless the work of `defer(when=t)` is a function: it is called
+    /// with the task's result (10.7).
+    fn when_work(&mut self, task: &Expr, work: &Expr) {
+        if matches!(work.kind, ExprKind::Lambda(_)) {
+            return;
+        }
+        let known = self.type_of(work).cloned();
+        if known.is_none_or(|t| t.accepts_all() || matches!(t, Type::Fn(..))) {
+            return;
+        }
+        self.diags.push(
+            Diagnostic::new(
+                "E0908",
+                "the work of `defer(when=…)` is no function",
+                work.span,
+            )
+            .label("this is called with the task's result")
+            .with(task.span, "the task")
+            .help("take the result as a parameter: `defer(when=t) r => s->set(x = r)`"),
+        );
     }
 
     /// In a method of a `@state` type, its constructor makes a plain value

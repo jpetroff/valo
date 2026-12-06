@@ -1,0 +1,14 @@
+# Keys that come at once are applied one per frame, last in the apply step,
+# never merged: `count` goes up by one at a time. A key that comes while the
+# loop is busy waits for the next apply, so from `b` on, the change a key
+# made applies together with the next key.
+import tty
+
+@state
+def typed as
+    text: str = ''
+
+with tty::keys()? as keys, typed() as t while keys.current.key != 'enter':
+    print('frame: key={keys.current.key} count={keys.current.count} text={t.current.text}')
+    on keys.key:
+        t->set(text = t.current.text + keys.current.key)

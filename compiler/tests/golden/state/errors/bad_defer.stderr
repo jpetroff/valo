@@ -5,7 +5,7 @@ error[E0908]: `defer` has no option `delay`
    │               ──┬──  
    │                 ╰──── not an option of `defer`
    │ 
-   │ Help: the options are `after=` (seconds) and `key=`
+   │ Help: the options are `after=` (seconds), `key=` and `when=` (a task)
 ───╯
 error[E0908]: `after` is given twice
    ╭─[ bad_defer.vl:9:24 ]
@@ -21,5 +21,5 @@ error[E0908]: an option of `defer` without a name
     │               ┬  
     │               ╰── not an option of `defer`
     │ 
-    │ Help: the options are `after=` (seconds) and `key=`
+    │ Help: the options are `after=` (seconds), `key=` and `when=` (a task)
 ────╯

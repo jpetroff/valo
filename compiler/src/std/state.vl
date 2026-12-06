@@ -40,7 +40,9 @@ pub fn queue(s: any, names: any, values: any, immediate: bool) -> ()
 ## `defer(after=t, key=k) work` in the loop of the state `s`: `work` runs at
 ## the end of the frame (or of the first frame `after` seconds later), with
 ## the states as they are then; a pending item with the same `key` goes.
-pub fn later(s: any, work: any, after: any, key: any) -> ()
+## With `when=t` (a task, 10.7) it runs at the end of the frame after the
+## task ended, and its value is called with the task's result.
+pub fn later(s: any, work: any, after: any, key: any, when: any) -> ()
 
 ## `on s.a.b` (10.5): whether that field of the state `s` of the running loop
 ## changed in the last frame; `path` holds field indexes, outermost first
