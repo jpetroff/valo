@@ -337,80 +337,9 @@ effects (§13.6).
 
 ## 7.10 Loops
 
-A `with` block (S38) runs as a **loop** of frames (`state_loop.rs`, 10.3).
-The scheduling is plain Rust behind the `Driver` trait: the loop calls the
-driver to run the body, a deferred item, a queued change and the `commit`
-hook, and to wait for the host. The VM's driver runs closures (10.4); the
-unit and property tests drive it with Rust values.
-
-| step | what happens |
-|------|--------------|
-| STATE | the `while` condition; false → end. Open states stay fixed for the frame |
-| BODY | `set`/`immediate_set` queue a `Change`, `defer` pushes an `Item` (`Ready::Now`, `At(t)`, `Task(id)`; a `key` replaces a pending item with an equal key) |
-| STACK | the items ready at its start run in `defer` order; what they defer waits for the next frame. `immediate_set` stops it and drops what is ready (not task results) |
-| APPLY | the immediate changes if any, else all the others, in order, each on the value built so far; then `commit` once per changed state; all or nothing. Then one input event. A changed state pushes its old value into its history (≤ `keep`); per field, a flag says whether it changed (`diff`, by `value::same`: total equality, pointers first, floats by bits) |
-| WAKE | a change or ready work → next frame (looking at the host with a zero time limit when sources or tasks are open); otherwise `Driver::wait` until the next timer; nothing that could come → end |
-| SETTLE | more than `SETTLE` (100) frames in a row with no input, due timer or finished task → R1002 |
-
-Frame 0 counts every field as changed. An input event is a pulse: all its
-state's fields count as changed, even when equal. Errors leave the states as
-they were at the start of the frame; the states close in reverse order on
-every end (`Driver::close`). `set`, `immediate_set` and `defer` while
-changes are applied (from `commit`) are R1003.
-
-**In the VM** (10.4, `state.rs`). `desugar.rs` turns the body and `while`
-condition of a `with`, every `defer`, and the values of a `set` on a state
-of the loop into lambdas (`LambdaOrigin::Loop`, `Change`); code generation
-calls `state::run([a, b], cond, body)`, `state::later(x, work, after, key)`
-and `state::queue(x, names, values, immediate)`. `state::run` pushes a
-`Running` loop on `vm.loops` and drives it with `VmLoop`, which calls the
-lambdas through `call_value` with one `state<T>` record per open state,
-made for the call: `current`, `previous`, `stack`, and a hidden fourth value,
-the handle `(loop number, index)` that `queue` and `later` look up (R1003
-when the loop has ended). An `err` returned by any of them (or a `commit`
-that rejects) is kept and ends the loop; `state::run` returns it.
-
-`on s.a.b` (10.5) becomes, in `desugar.rs`, an `if` of `Changed` tests
-joined by `and` (comma, guard) and `or` (stacked lines); the resolver turns
-the path into field indexes, code generation into `state::changed(s, [i,
-j])`, which asks `Loop::changed_path`: the flag of the outermost field, and
-for a deeper path a comparison with the value before the last change
-(`Open::before`).
-
-**Sources and tasks** (10.7). `tty::keys()` and `time::every(s)` are valo
-code in `std/tty.vl` and `std/time.vl` (now modules with code): each makes a
-plain state of a std `@state` type (`keyboard`, `ticks`) and lets a native
-(`tty::keys_of`, `time::every_of`) add a hidden fourth value that marks it:
-`("keys",)` or `("every", s)`. `state::run` opens a marked state as a source
-(`Loop::make_source`), records a `Source` per state in `Running`, and
-switches raw mode on for keys (off in `Driver::close`, or as soon as the
-input ends). `VmLoop::wait` looks, in this order, at tasks that items wait
-for (`Loop::pending_tasks`, `task::finished`, `task::wait`), at ticks that
-are due (one per call: none is merged), then asks `Host::next_event` with
-the time limit cut at the next tick. A key or tick becomes a `Pulse`, which
-`Driver::input` turns into the source's next value (`count + 1`, `key`).
-`defer(when=t)` passes `t` as the fifth argument of `state::later`
-(`Ready::Task(t.id)`); when the task has ended, `Driver::work` calls the
-work with the states and then the function it returns with the result.
-
-**Child loops** (10.8). Code generation evaluates the heads of a `with`
-only if `state::mount(body, key)` says so (`with_loop`: a `TEST` and two
-jumps), then calls `state::run(heads | none, cond, body, key)`. With no loop
-running, that is a root loop as before. Called while a body runs (`Running::
-bodies`), it is one frame of a child loop: `Running` holds one `Loop` for the
-root and all its children, with a `Slot` per state (type, keep, source, and
-the `Group` it belongs to) and a `Group` per loop (identity: the body's
-function as the site, the occurrence in the parent's body, `key`). `mount`
-finds the group or leaves a `Pending::New`; `run` opens its states
-(`open_states`) and runs `child_frame` inline. After the root's body,
-`VmLoop::sweep` closes the groups not reached (`close_group`: children
-first, then states in reverse via `Loop::close_state`, whose places are
-reused; `Loop::drop_items` takes their deferred items). Handles are `(group,
-index)`, so a stale handle to a reused place is R1003. Deferred items carry
-their group (`Deferred`) and its depth as rank: `take_ready` runs lower
-ranks first. An `err` deep in a child unwinds as an internal error to the
-root, which keeps the `err` in `Running::failed` and resets the VM's frames
-(`Vm::depth`, `Vm::back_to`).
+`with` loops over states (S38, phase 10) run in `vm/src/state_loop.rs` (the
+scheduling) and `vm/src/state.rs` (the natives and the VM's driver). They have
+their own chapter: [§15 State loops](15-state-loops.md).
 
 ## 7.11 Change points
 
@@ -425,6 +354,5 @@ root, which keeps the `err` in `Running::failed` and resets the VM's frames
 | limits | `MAX_FRAMES`, `MAX_STACK`, `MAX_REENTRY`, `VM_STACK_BYTES` |
 | new effect | `Host` method + `StdHost`, `TestHost`, `DapHost` |
 | keys, raw mode, text width | `tty.rs` |
-| what a loop frame does, when it wakes or ends | `state_loop::run`, `frames`, `wake`, `apply` |
-| a new source of a loop | std `@state` type + marking native; `Source`, `source_of`, `VmLoop::wait`, `Driver::input` (`state.rs`) |
+| loops over states (S38) | [§15.5](15-state-loops.md#155-change-points) |
 | number formatting | `impl Display for Value` |

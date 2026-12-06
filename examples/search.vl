@@ -1,0 +1,37 @@
+# A search box with a debounce: type to search a word list, ctrl-u clears,
+# esc quits (S38).
+#
+#   valo run examples/search.vl
+#
+# Keys change the query at once; the lookup runs 0.3 s after the last key
+# (`defer(after=…, key=…)`: a newer key replaces the waiting lookup), in a
+# task, and its result comes back with `defer(when=…)`. `immediate_set`
+# clears the query and drops any lookup that was ready to apply.
+import task
+import tty
+
+@state
+def search as
+    query: str = ''
+    hits: list<str> = []
+
+let words = ['apple', 'apricot', 'banana', 'blueberry', 'cherry', 'grape', 'grapefruit', 'lemon', 'lime', 'mango']
+
+fn find(q: str) -> list<str> = [w for w in words if w->starts_with(q)]
+
+fn edit(query: str, key: str) -> str
+    if key == 'backspace' and len(query) > 0: query[:len(query) - 1]
+    elif len(key) == 1: query + key
+    else: query
+
+with tty::keys()? as keys, search() as s while keys.current.key != 'esc':
+    on keys.key if keys.current.key == 'ctrl-u':
+        s->immediate_set(query = '', hits = [])
+    on keys.key if keys.current.key != 'ctrl-u':
+        s->set(query = edit(s.current.query, keys.current.key))
+    on s.query if len(s.current.query) > 0:
+        defer(after=0.3, key='find')
+            let q = s.current.query
+            defer(when=task::spawn(() => find(q)), key='found') r => s->set(hits = r)
+    on s:
+        print('> {s.current.query}  {s.current.hits}', end='\r\n')

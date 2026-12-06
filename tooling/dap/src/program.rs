@@ -114,6 +114,9 @@ pub fn captures_ref(frame: usize) -> i64 {
     3 + 2 * frame as i64
 }
 
+/// `variablesReference` of the Loop scope: the `with` loop that runs (S38).
+pub const LOOP_REF: i64 = LIST_REF_BASE - 1;
+
 /// First `variablesReference` of an expandable value (M8); far above the
 /// scope references (`locals_ref` of frame 200 000 is about 400 000).
 pub const LIST_REF_BASE: i64 = 1 << 30;
@@ -424,6 +427,7 @@ impl DapHook<'_> {
                 Ok(Command::Variables { reference, reply }) => {
                     let vars = match usize::try_from(reference - locals_ref(0)) {
                         _ if reference == GLOBALS_REF => vm.globals(),
+                        _ if reference == LOOP_REF => vm.running_loop(),
                         _ if reference >= LIST_REF_BASE => self.items(reference),
                         Ok(k) if k % 2 == 0 => vm.locals(k / 2),
                         Ok(k) => vm.captures(k / 2),

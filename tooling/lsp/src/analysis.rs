@@ -68,11 +68,23 @@ impl Analysis {
             let (shown, doc) = match self.type_of(text, &word) {
                 Some(id) => {
                     let info = &self.resolved.type_defs[id.0 as usize];
-                    (self.sm.slice(info.def).to_string(), self.doc_at(info.span))
+                    let shown = self.sm.slice(info.def).to_string();
+                    let doc = self.doc_at(info.span);
+                    match self.resolved.state_keep(id) {
+                        Some(keep) => state_type(&shown, doc, keep),
+                        None => (shown, doc),
+                    }
                 }
                 None => {
                     let res = self.target(text, &word)?;
-                    (self.describe(res), self.doc(res))
+                    let mut doc = self.doc(res);
+                    let open = res
+                        .binding()
+                        .is_some_and(|b| self.resolved.open_states.contains(&b));
+                    if open {
+                        add_paragraph(&mut doc, &open_state_note(&word.name));
+                    }
+                    (self.describe(res), doc)
                 }
             };
             value = format!("```valo\n{shown}\n```");
@@ -425,6 +437,51 @@ impl Analysis {
             (None, None) => String::new(),
         }
     }
+}
+
+/// The hover of a type with `@state(keep=n)` (S38): the decorator above
+/// its `def`, and what its states hold.
+fn state_type(def: &str, mut doc: String, keep: u16) -> (String, String) {
+    let decorator = match keep {
+        0 => "@state".to_string(),
+        n => format!("@state(keep={n})"),
+    };
+    let name = def
+        .strip_prefix("pub ")
+        .unwrap_or(def)
+        .strip_prefix("def ")
+        .and_then(|d| d.split([' ', '<']).next())
+        .unwrap_or("T");
+    let previous = match keep {
+        0 => "always `none` (it keeps no older value)".to_string(),
+        _ => "the value before, or `none`".to_string(),
+    };
+    let note = format!(
+        "A `@state` type: `{name}(…)` makes a state, a `state<{name}>` with \
+         `current` (its value), `previous` ({previous}) and `stack` (the last {} \
+         values, newest first). `s->set(f = v)` makes a new state; in a `with` \
+         loop it queues a change for the end of the frame.",
+        u32::from(keep) + 1
+    );
+    add_paragraph(&mut doc, &note);
+    (format!("{decorator}\n{def}"), doc)
+}
+
+/// What a hover adds for the name of an open state (S38).
+fn open_state_note(name: &str) -> String {
+    format!(
+        "An open state of a `with` loop: `{name}.current` is its value in this \
+         frame; `{name}->set(f = v)` queues a change, applied at the end of the \
+         frame; `on {name}.f:` runs when the field changed."
+    )
+}
+
+/// `doc` with `text` as one more paragraph.
+fn add_paragraph(doc: &mut String, text: &str) {
+    if !doc.is_empty() {
+        doc.push_str("\n\n");
+    }
+    doc.push_str(text);
 }
 
 /// A name or path in a text.

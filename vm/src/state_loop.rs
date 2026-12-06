@@ -25,7 +25,7 @@
 //! it with plain Rust and check the invariants of S38 §3.10 over random
 //! schedules.
 //!
-//! **Textbook chapter:** `docs/impl/07-virtual-machine.md` (*Loops*).
+//! **Textbook chapter:** `docs/impl/15-state-loops.md` (§15.2 *Frames*).
 //!
 //! ## Where to change things
 //!
@@ -318,6 +318,17 @@ impl<W, C, I> Loop<W, C, I> {
     /// Drop the items of the stack for which `gone` holds.
     pub fn drop_items(&mut self, gone: impl Fn(&W) -> bool) {
         self.stack.retain(|i| !gone(&i.work));
+    }
+
+    /// The changes queued for the end of the frame (`set` and
+    /// `immediate_set`).
+    pub fn queued(&self) -> usize {
+        self.changes.len() + self.immediate.len()
+    }
+
+    /// The deferred items not yet run (timers and tasks included).
+    pub fn deferred(&self) -> usize {
+        self.stack.len()
     }
 
     /// The number of open states.
