@@ -1,0 +1,5 @@
+frame 0: []
+first deferred
+second deferred finishes
+frame 1: ['immediate']
+done

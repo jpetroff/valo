@@ -1,0 +1,22 @@
+# The search pattern: a reset with `immediate_set` drops the `set`s and ready
+# work of its frame, but a debounce timer (`defer(after=…, key=…)`) that is
+# not due survives; re-armed with the same key, the lookup runs once, for
+# the query after the reset.
+import time
+
+@state
+def search as
+    query: str = ''
+    hits: list<str> = []
+    step: int = 0
+
+let t0 = time::now()
+with search() as s while s.current.step < 4:
+    print('{time::now() - t0}s query={s.current.query} hits={s.current.hits}')
+    on s.step:
+        if s.current.step == 0: s->set(query = 'ab', step = 1)
+        elif s.current.step == 1: s->immediate_set(query = '', hits = [], step = 2)
+        elif s.current.step == 2: s->set(step = 3)
+        else: ()
+    on s.query:
+        defer(after=0.5, key='find') s->set(hits = ['hit for "{s.current.query}"'], step = 4)

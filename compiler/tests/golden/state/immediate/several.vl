@@ -1,0 +1,11 @@
+# Several `immediate_set`s of one frame all apply, in the order of the
+# calls; each sees the value built so far.
+@state
+def counter as
+    n: int = 0
+
+with counter() as c while c.current.n < 20:
+    print(c.current.n)
+    on c.n if c.current.n == 0:
+        c->immediate_set(n = c.current.n + 1)
+        c->immediate_set(n = c.current.n * 10)

@@ -1,0 +1,22 @@
+# `immediate_set` in the body or an `on` block (S38 §3.5): the block goes on,
+# but every `set` of the frame (of every state of the loop, before or after)
+# is dropped, and so is the work ready at the end of the frame; timers that
+# are not due yet stay.
+@state
+def a as
+    n: int = 0
+
+@state
+def b as
+    n: int = 0
+
+with a() as x, b() as y while x.current.n < 2:
+    print('frame: x={x.current.n} y={y.current.n}')
+    on x.n if x.current.n == 0:
+        defer print('ready work: dropped')
+        defer(after=1) print('timer: kept')
+        y->set(n = 5)
+        x->immediate_set(n = 1)
+        x->set(n = 100)
+        print('  the block goes on')
+        defer print('deferred after it: dropped')

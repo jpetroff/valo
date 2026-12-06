@@ -73,7 +73,7 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 10.3 | loop-runtime | S38 5 | done | Rust tests | phase-10-state |
 | 10.4 | with-defer | S38 5, 6, 9 | done | `state/with`, `state/defer`, `state/errors` | phase-10-state |
 | 10.5 | on | S38 8 | done | `state/on` | phase-10-state |
-| 10.6 | immediate | S38 7 | planned | `state/immediate` | phase-10-state |
+| 10.6 | immediate | S38 7 | done | `state/immediate` | phase-10-state |
 | 10.7 | sources-tasks | S38 10, 12 | planned | `state/sources` | phase-10-state |
 | 10.8 | nested | S38 11 | planned | `state/nested` | phase-10-state |
 | 10.9 | docs-tooling | S38 | planned | – | phase-10-state |

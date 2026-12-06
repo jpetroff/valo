@@ -449,6 +449,25 @@ with pos() as p while p.current.x < 2:
 | `on … if g:` | `g` is evaluated only if the fields of its line changed; lines are tried top to bottom until one fires |
 | frame 0 | every field counts as changed: every `on` fires (use a guard on `s.previous` to skip it) |
 
+**`immediate_set`.** `s->immediate_set(f = e)` is a `set` that makes the
+other work of its frame stale (S38 §3.5): new input that invalidates what
+was queued before it.
+
+| where | effect |
+|-------|--------|
+| body or `on` block | the block goes on; the deferred work that is ready at the end of the frame is dropped |
+| deferred work | that function finishes; the rest of the frame's deferred work is dropped |
+| at the end of the frame | every plain `set` of the frame, of every state of the loop (before or after the call), is dropped; the `immediate_set`s apply, in the order of the calls |
+| kept | timers (`after=`) not yet due, and what deferred work waits for outside the loop |
+
+```valo
+with search() as s:
+    on s.query if s.current.query == '':
+        s->immediate_set(hits = [])   # pending results of the old query go
+```
+
+Outside of a loop `immediate_set` is E0903: there is no frame to cut.
+
 `on` stands directly in the body of a `with` (E0909) and names fields of its
 states (E0911). `defer` stands in an `on` block or in deferred work, not
 directly in the body, which would defer the work again every frame (E0910).
