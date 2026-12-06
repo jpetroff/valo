@@ -323,6 +323,9 @@ pub struct Resolved {
     /// The second constructor of each `@state` type, which makes a plain
     /// value: its methods call it (S38). By the `TypeDef` node.
     pub plain_constructors: HashMap<NodeId, GlobalId>,
+    /// The names of open states (S38): the states of a `with`, in its
+    /// condition, body and deferred work. For hovers.
+    pub open_states: HashSet<BindingId>,
 }
 
 /// A change of a state: `s->set(a = x, b = y)` or `s->set(**v)` (S38).
@@ -372,6 +375,15 @@ impl Resolved {
     /// The known signature of a name's target.
     pub fn sig(&self, r: Res) -> Option<&Sig> {
         self.known.get(&sig_key(r)).map(|&i| &self.sigs[i])
+    }
+
+    /// How many older values the states of `id` keep, if `id` is a type
+    /// with `@state` (S38). For hovers.
+    pub fn state_keep(&self, id: TypeId) -> Option<u16> {
+        match self.types.get(id.0 as usize)?.body.own()?.state? {
+            StateType::Value { keep, .. } => Some(keep),
+            StateType::States { .. } => None,
+        }
     }
 
     /// To lower annotations.
@@ -3112,6 +3124,7 @@ impl Resolver {
             for p in &l.params {
                 if let Some(Some(Res::Local(id))) = self.out.lets.get(&p.id) {
                     self.open.insert(*id);
+                    self.out.open_states.insert(*id);
                 }
             }
         }

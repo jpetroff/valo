@@ -27,7 +27,8 @@
 //!
 //! | native                               | made by                         |
 //! |--------------------------------------|---------------------------------|
-//! | `state::run(states, cond, body)`     | `with a as x while c: body`     |
+//! | `state::mount(body, key)`            | before the heads of a `with`    |
+//! | `state::run(states, cond, body, key)`| `with a as x key=k while c: body`|
 //! | `state::queue(s, names, values, imm)`| `s->set(f = v)` in a loop       |
 //! | `state::later(s, work, after, key)`  | `defer(after=t, key=k) work`    |
 //! | `state::changed(s, path)`            | `on s.a.b` (10.5)               |
@@ -45,7 +46,15 @@
 //! an item on the stack that is ready when task `t` ended; its work is then
 //! called with the task's result.
 //!
-//! **Textbook chapter:** `docs/impl/07-virtual-machine.md`.
+//! **Child loops** (10.8): a `with` reached while a body runs is one frame
+//! of a child loop. `state::mount(body, key)` (called before the heads are
+//! evaluated) finds it by its identity or asks for its heads; `state::run`
+//! then opens it (if new) and runs its `while` and body inline. A `Running`
+//! holds one `Loop` for a root and all its children (`Group`s), so they share
+//! frames, the stack and the apply step; children not reached in a frame
+//! close after the root's body (`VmLoop::sweep`).
+//!
+//! **Textbook chapter:** `docs/impl/15-state-loops.md`.
 
 use std::rc::Rc;
 
@@ -501,6 +510,40 @@ impl Running {
             .flatten()
             .any(|s| matches!(s.source, Some(Source::Keys { .. })))
     }
+}
+
+/// A running loop as a debugger shows it (`VmView::running_loop`): its
+/// frame, each open state (named after its type; `child n ·` for those of
+/// child loops), and counts of queued changes, deferred items and child
+/// loops.
+pub(crate) fn summary(r: &Running) -> Vec<(Rc<str>, Value)> {
+    let mut out: Vec<(Rc<str>, Value)> = vec![("frame".into(), Value::Int(r.lp.frame() as i64))];
+    for (n, g) in r.groups.iter().enumerate() {
+        for &i in &g.states {
+            let Some(Some(slot)) = r.slots.get(i) else {
+                continue;
+            };
+            let ty = slot
+                .ty
+                .name
+                .strip_prefix("state<")
+                .and_then(|t| t.strip_suffix('>'));
+            let ty = ty.unwrap_or(&slot.ty.name);
+            let name = match n {
+                0 => ty.to_string(),
+                _ => format!("child {n} · {ty}"),
+            };
+            out.push((name.into(), r.record(i, r.lp.current(i).clone())));
+        }
+    }
+    let count = |n: usize| Value::Int(n as i64);
+    out.push(("queued changes".into(), count(r.lp.queued())));
+    out.push(("deferred".into(), count(r.lp.deferred())));
+    out.push((
+        "child loops".into(),
+        count(r.groups.len().saturating_sub(1)),
+    ));
+    out
 }
 
 /// The handle `(loop, index)` of an open state.

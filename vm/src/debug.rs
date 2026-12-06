@@ -110,6 +110,8 @@ pub struct VmView<'a> {
     pub(crate) global_builtin: &'a [bool],
     /// Built-ins running right now (`Vm::native_marks`, M8).
     pub(crate) native_marks: &'a [(NativeId, usize)],
+    /// The `with` loops that run (S38).
+    pub(crate) loops: &'a [crate::state::Running],
     /// Called from `on_error`: the innermost frame's `pc` is already past
     /// the failing instruction.
     pub(crate) at_error: bool,
@@ -240,6 +242,20 @@ impl VmView<'_> {
                 let name = NATIVES.get(m.0.0 as usize).map_or("?", |d| d.name);
                 Rc::from(format!("<native {name}>"))
             })
+            .collect()
+    }
+
+    /// The innermost `with` loop that runs (S38), as the Loop scope of a
+    /// debugger shows it: its frame, its open states (`state<T>` records:
+    /// `current`, `previous`, `stack`), what waits for the end of the
+    /// frame, and its child loops. Empty outside of loops.
+    pub fn running_loop(&self) -> Vec<Variable> {
+        self.loops
+            .last()
+            .map(crate::state::summary)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(name, value)| Variable { name, value })
             .collect()
     }
 

@@ -1,0 +1,27 @@
+# A counter driven by keys: a `with` loop over the keys and one state (S38).
+#
+#   valo run examples/counter.vl        (up/down change it, q quits)
+#
+# Each key is a frame: the `on` lines react to it, `set` queues the change,
+# and the next frame shows it. The terminal is in raw mode while the loop
+# runs, so a line ends in `\r\n`.
+import tty
+
+@state(keep=1)
+def counter as
+    n: int = 0
+
+    ## The count stays within 0..9: `commit` sees every new value.
+    fn commit(prev: counter | none) -> counter ! err
+        if self.n < 0: ok(counter(n = 0))
+        elif self.n > 9: ok(counter(n = 9))
+        else: ok(self)
+
+with tty::keys()? as keys, counter() as c while keys.current.key != 'q':
+    on keys.key if keys.current.key == 'up':
+        c->set(n = c.current.n + 1)
+    on keys.key if keys.current.key == 'down':
+        c->set(n = c.current.n - 1)
+    on c.n:
+        print('count: {c.current.n} {'#' * c.current.n}', end='\r\n')
+print('bye')

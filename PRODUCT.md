@@ -2,7 +2,7 @@
 
 Dense guide for agents and humans. It states the rules that recur across `.memory/` (plans, decisions, research) and `docs/`, so
 later work can load this instead of the whole history. Precedence when sources disagree: **code > `.memory/decisions-syntax.md`
-(S1–S37) > `.memory/plan-stage-N.md` > docs**. IDs: `S#` syntax decision · `D#`/`Q#` plan decision/open question (stage 1:
+(S1–S38) > `.memory/plan-stage-N.md` > docs**. IDs: `S#` syntax decision · `D#`/`Q#` plan decision/open question (stage 1:
 D1–D29, Q1–Q30) · milestone ids `M0–M10, I0–I4, O1–O3, C0–C4, A0–A4, F0–F4, T0–T6, L0–L6, X0–X5` · `E####` compile, `R####` runtime codes.
 
 ## 1. What valo is, and is not
@@ -19,9 +19,12 @@ D1–D29, Q1–Q30) · milestone ids `M0–M10, I0–I4, O1–O3, C0–C4, A0–
   not `Send`; tasks are separate worker VMs that copy values, S37); Windows process semantics first; a package manager. Also not in valo: exceptions, `null`, mutation, `for`/`while`
   statements, `return`, inheritance, auto-currying, `async fn`/futures (research recommends neither, `considerations-live-output.md` #14).
 - Built in phase 9 (S37): tasks (`task::spawn/wait/all/first/next/map`, worker VMs on OS threads), commands `$(…)` / `$&(…)` + `proc`.
+- Built in phase 10 (S38): `@state(keep=N)` types and `state<T>` values, `with … as … key=k while c:` loops (one frame per
+  change or event, child loops), queued `s->set`, `defer(after=, key=, when=)`, `on` lines, `immediate_set`, sources `tty::keys()` /
+  `time::every(s)` (`docs/lang/11-states-and-loops.md`, `docs/impl/15-state-loops.md`).
 - Not built yet (decided or planned): tagged unions (E0009), effect handler and
   `--dry-run/--record/--replay`, effect inference `valo check --effects` (S22; only `NativeDef.effect` exists), bytecode files `valo build`
-  (M11, `postcard`, not bincode), test files `*_test.vl` (S25, M16), exhaustiveness, HM inference, `imbl` lists, `with` blocks (S33).
+  (M11, `postcard`, not bincode), test files `*_test.vl` (S25, M16), exhaustiveness, HM inference, `imbl` lists, open-state parameters (S38 F1), `on ! e:` error lines.
 
 ## 2. Language design principles
 
@@ -146,7 +149,7 @@ D1–D29, Q1–Q30) · milestone ids `M0–M10, I0–I4, O1–O3, C0–C4, A0–
 - **Docs ship with the feature:** `docs/lang/syntax.md` + `grammar.md` (user manual), `docs/impl/` chapters, `//!` file guides and
   `// EXTEND:` markers in touched files, `libs/README.md` (its programs run in `compiler/tests/guide.rs`).
 - **Tooling kept in sync** (each stage ends with a "Docs and tooling" milestone): TextMate grammar `tooling/vscode/syntaxes/valo.tmLanguage.json`
-  + a line in `tooling/vscode/samples/showcase.vl`; LSP hover/signature/completion/definition; DAP (new values in the Variables view,
+  + a line in `tooling/vscode/samples/showcase.vl`; LSP hover/signature/completion/definition; DAP (new values in the Variables view, e.g. the Loop scope,
   `LineTable`); one formatter `valo fmt` (`compiler/src/format.rs`) used by CLI, LSP and Prettier; `compiler/tests/fmt.rs` reformats every
   `.vl` with 2/4/tab and checks stability.
 - **Process:** one subagent per milestone, in sequence, never two at once; each ends with tests, docs part and a short report. Commit
@@ -171,6 +174,7 @@ D1–D29, Q1–Q30) · milestone ids `M0–M10, I0–I4, O1–O3, C0–C4, A0–
 | Modules private by default, `pub`, not values | resolved at compile time, zero run-time cost | S26 |
 | Text operators `\ \* \? \?? \- \/`, each also a method | short text code; `=~`/`!~` dropped | S34 |
 | `@acc`/`@tail` decorators above the fn; no `recur` | accumulators stay out of the signature; own name recursion | S31 |
+| States change only by `set`, applied once per loop frame; immediate-mode bodies | no mutation; one value per frame, history by `keep` | S38 |
 | Register VM, Lua-shaped, compiler-independent VM crate | WASM + `.vlc`; Lua 5.0 paper | D1–D4 |
 
 **Rejected alternatives (with the reason they lost)**
@@ -179,7 +183,7 @@ D1–D29, Q1–Q30) · milestone ids `M0–M10, I0–I4, O1–O3, C0–C4, A0–
   ANF IR now (D1) · Lua bit-packed instrs or a Rust enum `Instr` (D2) · NaN-boxing (D3) · multiple returns (D19) · CALLHOST opcode (D14) ·
   call-site inlining of defaults (D28) · wrapping or bigint ints (D8) · Lua int→float promotion (D10) · exceptions (D26).
 - `pure`/`io` markers with compiler enforcement and curried functions (both feasibility suggestions, superseded by S22, S1).
-- `Some(x)` wrapper (S9) · `"…"` strings (E0001 + hint, S12) · `with` for copy-update (S17; `with` is planned for S33 blocks) ·
+- `Some(x)` wrapper (S9) · `"…"` strings (E0001 + hint, S12) · `with` for copy-update (S17; `with` opens state loops, S38) ·
   `:` after a fn header (E0101, reserved, S2) · `[T]` generics (S20) · `=~`/`!~` (S34) · `recur`, `acc` in the parameter list (S31).
 - Open multimethods (backend B), body-less family declarations, static methods (S29/S30, `considerations-functions-modules.md`).
 - printf `%`, AWK `$1`, Raku hyper operators, infix starts/ends-with, regex `findall` returning groups (stage 5). `@ref` hidden references (S33).
@@ -187,7 +191,7 @@ D1–D29, Q1–Q30) · milestone ids `M0–M10, I0–I4, O1–O3, C0–C4, A0–
 
 **Still open — do not present as settled:** overridable `==`, reflected operators (`2 * v`), user dict keys/hashing, lazy iterators,
 format-spec hook (S36 #4); negative indices (Q-S22); `filter_map` / auto-wrap `ok` (Q-S26, Q29 default: explicit `ok`); event-fed tasks and
-`task::cancel` (phase 9 Later, Q-S24); all of S33 beyond its 7 locked lines; where `imbl` would move `map`/`filter` from Rust to a valo prelude (D7).
+`task::cancel` (phase 9 Later, Q-S24); S38 follow-ups (`phase-10-state.md` §7–§8: open-state parameters F1, `on ! e:`, coroutines); where `imbl` would move `map`/`filter` from Rust to a valo prelude (D7).
 
 **Checklist for any new language addition**
 1. Is the syntax decided (an `S#` entry, U or D)? Does it reuse an existing form instead of adding a second way? Ambiguity goldens for

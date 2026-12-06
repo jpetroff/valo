@@ -251,6 +251,25 @@ let alive = server->status().is_running
 let sizes = task::map(mounts, m => $(du -s {m}), limit=2)
 let fastest = task::first([task::spawn(() => $(ping -c 1 {h})) for h in ['a', 'b']])
 
+# --- states and loops (S38) ------------------------------------------------------
+@state(keep=1)
+def search as
+    query: str = ''
+    hits: list<str> = []
+
+with tty::keys()? as keys, search() as s key=0 while keys.current.key != 'esc':
+    on keys.key if keys.current.key == 'ctrl-u':
+        s->immediate_set(query = '', hits = [])
+    on keys.key if keys.current.key != 'ctrl-u':
+        s->set(query = s.current.query + keys.current.key)
+    on s.query:                                  # stacked lines: either fires
+    on s.hits:
+        defer(after=0.3, key='find')
+            let q = s.current.query
+            defer(when=task::spawn(() => find(q)), key='found') r => s->set(hits = r)
+    with time::every(1.0) as tick:              # a child loop
+        print('{tick.current.count}: {s.current.query} → {s.previous}')
+
 # --- tests (S25) ---------------------------------------------------------------
 test 'grade thresholds':
     mock fs::read = path => ok('91')

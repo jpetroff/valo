@@ -521,7 +521,7 @@ on_line      = "on" expr { "," expr } [ "if" expr ] ":" ;
   `s.f.g`. An `on_expr` stands only directly in a `with` body (E0909).
 - `while` is not a keyword: it starts the condition only after a `with_head`; neither is `key`, which starts the key of a child loop (10.8) only when `=` follows.
 - The options of `defer` are `after = expr`, `key = expr` and `when = expr` (E0908); `after` and `when` exclude each other.
-- A loop over states (S38, [§7.10](07-records-and-classes.md#710-loops-with-and-defer)).
+- A loop over states (S38, [§11.2](11-states-and-loops.md#112-loops-with-and-defer)).
 
 ### 4.6 Calls and arguments
 

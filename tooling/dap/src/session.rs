@@ -349,6 +349,18 @@ impl Session {
                             { "name": "Closure", "variablesReference": captures, "expensive": false }
                         ));
                     }
+                    // Loop: the `with` loop that runs (S38), if any.
+                    let has_loop = self
+                        .ask(|reply| Command::Variables {
+                            reference: program::LOOP_REF,
+                            reply,
+                        })
+                        .is_some_and(|b| b["variables"].as_array().is_some_and(|v| !v.is_empty()));
+                    if has_loop {
+                        scopes.push(json!(
+                            { "name": "Loop", "variablesReference": program::LOOP_REF, "expensive": false }
+                        ));
+                    }
                     scopes.push(json!(
                         { "name": "Globals",
                           "variablesReference": program::GLOBALS_REF, "expensive": false }

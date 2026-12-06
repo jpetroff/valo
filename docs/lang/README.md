@@ -20,6 +20,7 @@ is described in the [implementation docs](../impl/README.md).
 | 8 | [Modules and libraries](08-modules-and-libraries.md) | `import`, `pub`, module paths, the library search path, writing a library |
 | 9 | [Standard functions and libraries](09-standard-library.md) | the prelude, methods of the built-in types, `io`, `fs`, `env`, `tty`, `json`, `tree`, `task`, `time`, `proc`; the libraries `term`, `layout`, `prompt` |
 | 10 | [Native libraries (future)](10-native-libraries-future.md) | the planned way to add modules written in Rust; **not implemented** |
+| 11 | [States and loops](11-states-and-loops.md) | `@state`, `with` loops in frames, `set`, `defer`, `on`, `immediate_set`, keys and clocks as sources, tasks, child loops |
 | A | [Error codes](appendix-a-error-codes.md) | every `E` and `R` code with its meaning |
 
 New to valo? Read chapters 1, 4, 5 and 6 in order; chapter 9 is a reference to come
@@ -62,7 +63,7 @@ mac   85% warn
 ```
 
 - Indentation-based blocks, no `;`, no braces; everything is an expression, there is
-  no `return` and there are no loops.
+  no `return` and no `for`/`while` statement.
 - `let` bindings are immutable and all values are immutable; rebinding shadows.
 - Type annotations are required on `fn` parameters and results, and are checked
   strictly when the program runs; many mistakes are found at compile time.
@@ -74,6 +75,8 @@ mac   85% warn
 - Records, classes and methods with `def … as`; special methods let your types work
   with `len`, `for`, `in`, `print` and the operators.
 - Modules with `import` and `pub`; libraries by name from `libs/` or `VALO_PATH`.
+- Programs that wait for keys, clocks and tasks run `with` loops over states: frames,
+  `on` lines, `defer` (chapter 11).
 
 ## Not in the language yet
 

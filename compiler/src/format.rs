@@ -559,6 +559,22 @@ mod tests {
         assert_eq!(fmt(want), want);
     }
 
+    /// Loops (S38): stacked `on` lines share one block; `defer` with a
+    /// block; a child `with` with `key=` inside a body.
+    #[test]
+    fn loops_keep_their_shape() {
+        let src = "@state(keep=1)\ndef c as\n    n: int = 0\n\n\
+                   with c() as a key=1 while a.current.n < 2:\n\
+                   \x20   on a.n:\n    on a:\n        defer(after=0.5)\n            a->set(n = 1)\n\
+                   \x20   with c() as b key=a.current.n:\n        b.current.n\n";
+        let want = "@state(keep=1)\ndef c as\n  n: int = 0\n\n\
+                    with c() as a key=1 while a.current.n < 2:\n\
+                    \x20 on a.n:\n  on a:\n    defer(after=0.5)\n      a->set(n = 1)\n\
+                    \x20 with c() as b key=a.current.n:\n    b.current.n\n";
+        assert_eq!(fmt(src), want);
+        assert_eq!(fmt(want), want);
+    }
+
     #[test]
     fn trailing_spaces_crlf_and_final_newline() {
         assert_eq!(fmt("let x = 1   \r\nprint(x)\t"), "let x = 1\nprint(x)\n");

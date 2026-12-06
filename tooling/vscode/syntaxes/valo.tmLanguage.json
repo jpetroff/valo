@@ -16,6 +16,7 @@
     { "include": "#strings" },
     { "include": "#command" },
     { "include": "#lambda-parameters" },
+    { "include": "#with-header" },
     { "include": "#keywords" },
     { "include": "#numbers" },
     { "include": "#keyword-argument" },
@@ -738,6 +739,29 @@
       ]
     },
 
+    "with-header": {
+      "comment": "The header of a loop (S38): `with a as x, b as y key=k while c:`. `while` and `key=` are no keywords, so they are coloured only here, up to the `:` that ends the header (one followed by a space or the end of the line).",
+      "begin": "\\b(with)\\b",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.state.valo" }
+      },
+      "end": "(?=:(?:\\s|$))",
+      "patterns": [
+        {
+          "match": "\\b(while)\\b",
+          "name": "keyword.control.loop.valo"
+        },
+        {
+          "match": "\\b(key)\\s*(=)(?![=>~])",
+          "captures": {
+            "1": { "name": "keyword.other.key.valo" },
+            "2": { "name": "keyword.operator.assignment.valo" }
+          }
+        },
+        { "include": "$self" }
+      ]
+    },
+
     "keywords": {
       "comment": "Every `enum Keyword` word in compiler/src/token.rs, grouped by role.",
       "patterns": [
@@ -748,6 +772,11 @@
         {
           "match": "\\b(match)\\b",
           "name": "keyword.control.match.valo"
+        },
+        {
+          "comment": "Loops over states (S38): `with` (outside its header), `on` lines, `defer`.",
+          "match": "\\b(with|on|defer)\\b",
+          "name": "keyword.control.state.valo"
         },
         {
           "match": "\\b(for|in)\\b",

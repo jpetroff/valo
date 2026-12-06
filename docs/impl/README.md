@@ -23,6 +23,7 @@ verification, history and tooling.
 | 12 | [Editor tooling](12-editor-tooling.md) | VS Code extension, TextMate grammar, language server, position encodings, the re-indenting formatter and its routes (CLI, LSP, Prettier) | `tooling/lsp/`, `tooling/vscode/`, `compiler/src/format.rs`, `tooling/prettier-plugin-valo/` |
 | 13 | [Debugger](13-debugger.md) | In-process DAP adapter, VM debug hook and view, line starts, stepping, variables from register live ranges, stop on error | `tooling/dap/`, `vm/src/debug.rs` |
 | 14 | [Tasks and processes](14-concurrency.md) | Worker VMs on OS threads, portable copies of values and of the program, structured end, shared host, `$(…)`/`$&(…)` from lexer to `process.rs` | `vm/src/task.rs`, `portable.rs`, `process.rs` |
+| 15 | [State loops](15-state-loops.md) | `@state` and `state<T>`, frames over a `Driver`, the VM's driver, `on`, sources and tasks, child loops, tooling | `vm/src/state_loop.rs`, `vm/src/state.rs`, `compiler/src/codegen.rs` (`with_loop`) |
 
 ## Source conventions
 

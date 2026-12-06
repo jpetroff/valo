@@ -1114,3 +1114,68 @@ fn standard_modules_are_stepped_over() {
     assert_eq!(c.output("stdout"), "{}\n");
     c.disconnect();
 }
+
+const LOOP: &str = "@state(keep=1)\ndef counter as\n    n: int = 0\n\n\
+                    with counter() as c while c.current.n < 2:\n    c->set(n = c.current.n + 1)\n    print(c.current.n)\n";
+
+/// A paused `with` loop (S38): its states in Locals, and a Loop scope with
+/// the frame, the open states and what waits for the end of the frame.
+#[test]
+fn loops_show_their_states() {
+    let file = program("dap_loop.vl", LOOP);
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.breakpoints(&file, &[7]);
+    c.request("configurationDone", json!({}));
+    c.stopped("breakpoint");
+    c.request("scopes", json!({ "frameId": 0 }));
+    let scopes = c.response("scopes")["body"]["scopes"].clone();
+    let refs: Vec<(String, i64)> = scopes
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["name"].as_str().unwrap().to_string(),
+                s["variablesReference"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    let names: Vec<&str> = refs.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["Locals", "Loop", "Globals"]);
+    let state = "state(counter(n=0))";
+    assert_eq!(
+        vars(&c.variables(refs[0].1)),
+        [("c", state, "state<counter>")]
+    );
+    assert_eq!(
+        vars(&c.variables(refs[1].1)),
+        [
+            ("frame", "0", "int"),
+            ("counter", state, "state<counter>"),
+            ("queued changes", "1", "int"),
+            ("deferred", "0", "int"),
+            ("child loops", "0", "int"),
+        ]
+    );
+    // Frame 1: the state expands into its value, the one before and the
+    // stack, newest first.
+    c.resume();
+    c.stopped("breakpoint");
+    c.request("variables", json!({ "variablesReference": refs[0].1 }));
+    let locals = c.response("variables")["body"]["variables"].clone();
+    let expand = locals[0]["variablesReference"].as_i64().unwrap();
+    assert_eq!(
+        vars(&c.variables(expand)),
+        [
+            ("current", "counter(n=1)", "counter"),
+            ("previous", "counter(n=0)", "counter"),
+            ("stack", "[counter(n=1), counter(n=0)]", "list"),
+        ]
+    );
+    assert_eq!(vars(&c.variables(refs[1].1))[0], ("frame", "1", "int"));
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    assert_eq!(c.output("stdout"), "0\n1\n");
+    c.disconnect();
+}

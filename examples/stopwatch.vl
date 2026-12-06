@@ -1,0 +1,26 @@
+# A stopwatch: space starts and stops it, q quits (S38).
+#
+#   valo run examples/stopwatch.vl
+#
+# The ticking is a child loop: a `with` inside the body. It is mounted when
+# the body first reaches it (when the watch starts) and closed, with its
+# clock, when the body no longer does. Its ticks change the parent's state.
+import time
+import tty
+
+@state
+def watch as
+    running: bool = false
+    tenths: int = 0
+
+with tty::keys()? as keys, watch() as w while keys.current.key != 'q':
+    on keys.key if keys.current.key == 'space':
+        w->set(running = not w.current.running)
+    if w.current.running:
+        with time::every(0.1) as tick:
+            on tick.count if tick.current.count > 0:
+                w->set(tenths = w.current.tenths + 1)
+    else: ()
+    on w:
+        let state = if w.current.running: 'running' else: 'stopped'
+        print('{w.current.tenths // 10}.{w.current.tenths % 10} s  {state}', end='\r\n')

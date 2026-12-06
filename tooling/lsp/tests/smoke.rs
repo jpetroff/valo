@@ -1026,3 +1026,52 @@ fn formatting() {
     assert_eq!(format(11, 2, true), json!(null));
     ed.stop();
 }
+
+/// Types with `@state` and the open states of a `with` loop (S38): hovers.
+#[test]
+fn states() {
+    let uri = "file:///tmp/valo_states.vl";
+    let text = "## A counter.\n@state(keep=2)\ndef counter as\n    n: int = 0\n\n\
+                with counter() as c while c.current.n < 3:\n    c->set(n = c.current.n + 1)\n\
+                let s: state<counter> = counter()\n";
+    let ed = Editor::start();
+    let doc = json!({ "uri": uri, "languageId": "valo", "version": 1, "text": text });
+    ed.notify(DidOpenTextDocument::METHOD, json!({ "textDocument": doc }));
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+    let id = std::cell::Cell::new(10);
+    let hover = |line: u32, character: u32| -> String {
+        id.set(id.get() + 1);
+        ed.request(
+            id.get(),
+            HoverRequest::METHOD,
+            json!({ "textDocument": { "uri": uri }, "position": { "line": line, "character": character } }),
+        );
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        let h = resp.response_result.expect("a result");
+        h["contents"]["value"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    };
+    // The type: its decorator, its doc, what its states hold.
+    let ty = "```valo\n@state(keep=2)\ndef counter as\n    n: int = 0\n```\n\nA counter.\n\n\
+              A `@state` type: `counter(…)` makes a state, a `state<counter>`";
+    for (line, character) in [(2, 5), (5, 6), (7, 15)] {
+        let h = hover(line, character);
+        assert!(h.starts_with(ty), "{line}:{character}: {h}");
+        assert!(h.contains("the last 3 values"), "{h}");
+    }
+    // The loop's name for the state: its type and how its `set` works.
+    for (line, character) in [(5, 18), (6, 4)] {
+        let h = hover(line, character);
+        assert!(h.starts_with("```valo\nc: state<counter>\n```"), "{h}");
+        assert!(h.contains("An open state of a `with` loop"), "{h}");
+    }
+    // A plain state is no open state.
+    let h = hover(7, 4);
+    assert!(h.starts_with("```valo\nlet s: state<counter>"), "{h}");
+    assert!(!h.contains("open state"), "{h}");
+    ed.stop();
+}
