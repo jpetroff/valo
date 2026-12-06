@@ -424,6 +424,30 @@ pub struct Defer {
     pub body: Expr,
     /// The first state of the `with` around; `None` outside of one (E0907).
     pub state: Option<Expr>,
+    /// Directly in a loop body, outside `on` and deferred work: it would
+    /// run every frame (E0910). Set by `desugar.rs`.
+    pub in_body: bool,
+}
+
+/// `on` lines and their body (S38, 10.5).
+#[derive(Debug, Clone, PartialEq)]
+pub struct On {
+    /// One per stacked line; the body runs if any of them fires.
+    pub lines: Vec<OnLine>,
+    /// The body.
+    pub body: Expr,
+}
+
+/// `on s.a, t.b if g:` — fires when all the fields changed in the last
+/// frame and `g` is true.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OnLine {
+    /// The keyword.
+    pub kw: Span,
+    /// Field paths: `s`, `s.a`, `s.a.b`.
+    pub paths: Vec<Expr>,
+    /// `if g`.
+    pub guard: Option<Expr>,
 }
 
 /// Where a lambda comes from.
@@ -824,6 +848,19 @@ pub enum ExprKind {
     With(Box<With>),
     /// `defer(after=t, key=k) e`: work for the end of the frame (S38, 10.4).
     Defer(Box<Defer>),
+    /// `on s.a, t.b if g:` (stacked lines) and a body (S38, 10.5).
+    /// `desugar.rs` turns one standing directly in a `with` body into an `if`
+    /// of `Changed` tests; anywhere else it stays, and is E0909.
+    On(Box<On>),
+    /// Whether the field `path` of the open state `state` changed in the
+    /// last frame (any field for an empty path). Made by `desugar.rs` for
+    /// `on`.
+    Changed {
+        /// The state.
+        state: Box<Expr>,
+        /// Field names, outermost first, with their spans.
+        path: Vec<(String, Span)>,
+    },
     /// `re'…'` (S24): a valid regex.
     Regex(String),
     /// A string literal without interpolation (escapes decoded; M7).
@@ -1158,6 +1195,14 @@ impl Expr {
                 w.cond.iter().for_each(&mut *f);
                 f(&w.body);
             }
+            ExprKind::On(o) => {
+                for l in &o.lines {
+                    l.paths.iter().for_each(&mut *f);
+                    l.guard.iter().for_each(&mut *f);
+                }
+                f(&o.body);
+            }
+            ExprKind::Changed { state, .. } => f(state),
             ExprKind::Defer(d) => {
                 d.state.iter().for_each(&mut *f);
                 d.after.iter().for_each(&mut *f);
@@ -1370,6 +1415,30 @@ impl fmt::Display for Expr {
                     write!(f, " while {c}")?;
                 }
                 write!(f, " {})", w.body)
+            }
+            ExprKind::On(o) => {
+                f.write_str("(on")?;
+                for l in &o.lines {
+                    f.write_str(" (")?;
+                    for (i, p) in l.paths.iter().enumerate() {
+                        if i > 0 {
+                            f.write_str(" ")?;
+                        }
+                        write!(f, "{p}")?;
+                    }
+                    if let Some(g) = &l.guard {
+                        write!(f, " if {g}")?;
+                    }
+                    f.write_str(")")?;
+                }
+                write!(f, " {})", o.body)
+            }
+            ExprKind::Changed { state, path } => {
+                write!(f, "(changed {state}")?;
+                for (p, _) in path {
+                    write!(f, ".{p}")?;
+                }
+                f.write_str(")")
             }
             ExprKind::Defer(d) => {
                 f.write_str("(defer")?;

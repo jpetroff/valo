@@ -63,7 +63,7 @@ use valo_vm::builtins::native_id;
 
 use crate::ast::{
     Arg, BinOp, Binding, Clause, CmdArg, DefBody, Expr, ExprKind, FnDef, Import, ImportPath,
-    ImportWhat, Item, Lambda, LambdaOrigin, NodeId, Param, Path, Program, StrPart, TextOp,
+    ImportWhat, Item, Lambda, LambdaOrigin, LogicOp, NodeId, Param, Path, Program, StrPart, TextOp,
 };
 use crate::span::Span;
 
@@ -106,8 +106,16 @@ pub const PROC: &str = "proc$";
 struct Desugar {
     next_id: u32,
     command: Option<Span>,
-    /// The names of the states of every `with` around, innermost last (S38).
-    loops: Vec<Vec<(String, Span)>>,
+    /// Every `with` around, innermost last (S38).
+    loops: Vec<LoopCtx>,
+}
+
+/// A `with` being desugared.
+struct LoopCtx {
+    /// The names of its states.
+    names: Vec<(String, Span)>,
+    /// Directly in its body: not in an `on` block or deferred work.
+    in_body: bool,
 }
 
 /// Whether an argument is a lambda.
@@ -212,7 +220,11 @@ impl Desugar {
         } = &mut e.kind
         {
             if let ExprKind::Name(n) = &recv.kind {
-                let open = self.loops.iter().flatten().any(|(s, _)| s == n);
+                let open = self
+                    .loops
+                    .iter()
+                    .flat_map(|l| &l.names)
+                    .any(|(s, _)| s == n);
                 if open && matches!(name.as_str(), "set" | "immediate_set") {
                     let n = n.clone();
                     self.change(&n, args);
@@ -753,11 +765,14 @@ impl Desugar {
             .iter()
             .map(|h| (h.name.clone(), h.name_span))
             .collect();
-        self.loops.push(names.clone());
+        self.loops.push(LoopCtx {
+            names: names.clone(),
+            in_body: true,
+        });
         if let Some(c) = &mut w.cond {
             self.expr(c);
         }
-        self.expr(&mut w.body);
+        self.loop_body(&mut w.body);
         self.loops.pop();
         if let Some(c) = w.cond.take() {
             w.cond = Some(self.loop_lambda(&names, c));
@@ -776,14 +791,122 @@ impl Desugar {
         for x in d.after.iter_mut().chain(&mut d.key) {
             self.expr(x);
         }
-        self.expr(&mut d.body);
-        let Some(names) = self.loops.last().cloned() else {
+        d.in_body = self.loops.last().is_some_and(|l| l.in_body);
+        self.outside_body(|me| me.expr(&mut d.body));
+        let Some(names) = self.loops.last().map(|l| l.names.clone()) else {
             return;
         };
         let (first, span) = names[0].clone();
         d.state = Some(self.node(span, ExprKind::Name(first)));
         let body = std::mem::replace(&mut d.body, hole(e.span));
         d.body = self.loop_lambda(&names, body);
+    }
+
+    /// Run `f` with the innermost loop marked as not directly in its body
+    /// (an `on` block, deferred work).
+    fn outside_body(&mut self, f: impl FnOnce(&mut Self)) {
+        let was = self
+            .loops
+            .last_mut()
+            .map(|l| std::mem::replace(&mut l.in_body, false));
+        f(self);
+        if let (Some(l), Some(was)) = (self.loops.last_mut(), was) {
+            l.in_body = was;
+        }
+    }
+
+    /// The body of a `with`: an `on` standing directly in it becomes an `if`
+    /// (`on`); any other `on` stays, for E0909.
+    fn loop_body(&mut self, body: &mut Expr) {
+        match &mut body.kind {
+            ExprKind::On(_) => self.on(body),
+            ExprKind::Block(items) => {
+                for item in items.iter_mut() {
+                    match item {
+                        Item::Expr(e) if matches!(e.kind, ExprKind::On(_)) => self.on(e),
+                        other => self.item(other),
+                    }
+                }
+            }
+            _ => self.expr(body),
+        }
+    }
+
+    /// `on` in a loop body (S38 §3.6): the comma is `and`, stacked lines are
+    /// `or`, the guard comes after the fields of its line.
+    ///
+    /// ```text
+    /// on s.a, t.b if g:      →   if changed(s.a) and changed(t.b) and g
+    /// on s.c:                       or changed(s.c):
+    ///     body                      body
+    ///                            else: ()
+    /// ```
+    fn on(&mut self, e: &mut Expr) {
+        let ExprKind::On(o) = &mut e.kind else {
+            unreachable!("called for an on")
+        };
+        let logic = |op, at: Span, lhs: Option<Expr>, rhs: Expr, me: &mut Self| match lhs {
+            None => rhs,
+            Some(lhs) => me.node(
+                lhs.span.to(rhs.span),
+                ExprKind::Logic {
+                    op,
+                    op_span: at,
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                },
+            ),
+        };
+        let mut cond = None;
+        for l in std::mem::take(&mut o.lines) {
+            let mut line = None;
+            for p in l.paths {
+                let test = self.changed(p);
+                line = Some(logic(LogicOp::And, l.kw, line, test, self));
+            }
+            if let Some(mut g) = l.guard {
+                self.expr(&mut g);
+                line = Some(logic(LogicOp::And, l.kw, line, g, self));
+            }
+            if let Some(line) = line {
+                cond = Some(logic(LogicOp::Or, l.kw, cond, line, self));
+            }
+        }
+        self.outside_body(|me| me.expr(&mut o.body));
+        let span = e.span;
+        let body = std::mem::replace(&mut o.body, hole(span));
+        let cond = cond.unwrap_or_else(|| self.node(span, ExprKind::Bool(false)));
+        let unit = self.node(span, ExprKind::Unit);
+        e.kind = ExprKind::If {
+            cond: Box::new(cond),
+            then_br: Box::new(body),
+            else_br: Box::new(unit),
+        };
+    }
+
+    /// `s.a.b` after `on`: whether that field of `s` changed.
+    fn changed(&mut self, p: Expr) -> Expr {
+        let span = p.span;
+        let mut path = Vec::new();
+        let mut root = p;
+        while let ExprKind::Field {
+            base,
+            name,
+            name_span,
+        } = root.kind
+        {
+            path.push((name, name_span));
+            root = *base;
+        }
+        path.reverse();
+        self.expr(&mut root);
+        self.node(
+            span,
+            ExprKind::Changed {
+                state: Box::new(root),
+                path,
+            },
+        )
     }
 
     /// `s->set(a = x)` on a state of a loop (S38): every value becomes a
@@ -832,6 +955,14 @@ impl Desugar {
                 self.expr(x)
             }
             ExprKind::With(_) | ExprKind::Defer(_) => unreachable!("handled by `expr`"),
+            // Not directly in a loop body (E0909): its fields stay as they are.
+            ExprKind::On(o) => {
+                for g in o.lines.iter_mut().filter_map(|l| l.guard.as_mut()) {
+                    self.expr(g);
+                }
+                self.expr(&mut o.body);
+            }
+            ExprKind::Changed { state, .. } => self.expr(state),
             ExprKind::Binary { lhs, rhs, .. }
             | ExprKind::Logic { lhs, rhs, .. }
             | ExprKind::Pipe { lhs, rhs, .. }

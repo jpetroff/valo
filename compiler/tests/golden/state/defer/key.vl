@@ -6,9 +6,8 @@ def counter as
 
 with counter() as c:
     print('frame n = {c.current.n}')
-    if c.current.n == 0:
+    on c.n if c.current.n == 0:
         defer(key='k') print('first')
         defer(key='k') print('second')
         defer print('no key')
         defer(key='k') c->set(n = 1)
-    else: ()

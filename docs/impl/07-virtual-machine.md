@@ -370,6 +370,13 @@ the handle `(loop number, index)` that `queue` and `later` look up (R1003
 when the loop has ended). An `err` returned by any of them (or a `commit`
 that rejects) is kept and ends the loop; `state::run` returns it.
 
+`on s.a.b` (10.5) becomes, in `desugar.rs`, an `if` of `Changed` tests
+joined by `and` (comma, guard) and `or` (stacked lines); the resolver turns
+the path into field indexes, code generation into `state::changed(s, [i,
+j])`, which asks `Loop::changed_path`: the flag of the outermost field, and
+for a deeper path a comparison with the value before the last change
+(`Open::before`).
+
 ## 7.11 Change points
 
 | Change | Location |

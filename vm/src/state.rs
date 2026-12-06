@@ -30,6 +30,7 @@
 //! | `state::run(states, cond, body)`     | `with a as x while c: body`     |
 //! | `state::queue(s, names, values, imm)`| `s->set(f = v)` in a loop       |
 //! | `state::later(s, work, after, key)`  | `defer(after=t, key=k) work`    |
+//! | `state::changed(s, path)`            | `on s.a.b` (10.5)               |
 //!
 //! An `err` from the body, deferred work, the value of a change or `commit`
 //! ends the loop: the `with` evaluates to it (S38 §3.7).
@@ -320,6 +321,24 @@ pub fn run(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
         Some(e) => Ok(e),
         None => result,
     }
+}
+
+/// `state::changed(s, path)`: `on s.a.b` (10.5), `path` being field
+/// indexes.
+pub fn changed(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let (serial, i) = handle("`on`", &args[0])?;
+    let Value::List(path) = &args[1] else {
+        return Err(RuntimeError::internal("state::changed without a list"));
+    };
+    let path: Vec<usize> = path
+        .iter()
+        .filter_map(|v| match v {
+            Value::Int(n) => usize::try_from(*n).ok(),
+            _ => None,
+        })
+        .collect();
+    let lp = &running(vm, serial)?.lp;
+    Ok(Value::Bool(lp.changed_path(i, &path)))
 }
 
 /// `state::queue(s, names, values, immediate)`: `s->set(…)` in a loop.

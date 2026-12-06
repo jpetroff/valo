@@ -112,9 +112,9 @@ use valo_vm::text::HoleType;
 use crate::ast::{
     Arg, Arm, BinOp, Binding, Clause, CmdArg, CmpLink, CmpOp, DefBody, Defer, Expr, ExprKind,
     FnDef, Hole, INDEX_METHOD, Import, ImportName, ImportPath, ImportWhat, Item, Lambda,
-    LambdaOrigin, LogicOp, Match, NodeId, Param, Path, Pattern, PatternKind, Program, SELF,
-    StateDecl, StrPart, TextOp, TextPat, TextSource, TypeDef, TypeExpr, TypeKind, UnaryOp, With,
-    WithHead,
+    LambdaOrigin, LogicOp, Match, NodeId, On, OnLine, Param, Path, Pattern, PatternKind, Program,
+    SELF, StateDecl, StrPart, TextOp, TextPat, TextSource, TypeDef, TypeExpr, TypeKind, UnaryOp,
+    With, WithHead,
 };
 use crate::diagnostic::Diagnostic;
 use crate::lexer::bad_format;
@@ -3237,7 +3237,54 @@ impl Parser<'_> {
                 key,
                 body,
                 state: None,
+                in_body: false,
             })),
+        })
+    }
+
+    /// After `on` (S38, 10.5):
+    ///
+    /// ```text
+    /// on      := on_line ( NEWLINE on_line )* branch
+    /// on_line := 'on' expr (',' expr)* ['if' expr] ':'
+    /// ```
+    ///
+    /// A line whose `:` ends the line and is followed by another `on` line
+    /// at the same indentation is stacked with it: one body for all.
+    fn on_expr(&mut self, kw: Token) -> PResult<Expr> {
+        let mut lines = Vec::new();
+        let mut at = kw.span;
+        loop {
+            let mut paths = vec![self.expr(0)?];
+            while self.peek().kind == TokenKind::Comma {
+                self.bump();
+                paths.push(self.expr(0)?);
+            }
+            let guard = if self.peek().kind == TokenKind::Kw(Keyword::If) {
+                self.bump();
+                Some(self.expr(0)?)
+            } else {
+                None
+            };
+            self.expect(&TokenKind::Colon, "`:` after the `on` line")?;
+            lines.push(OnLine {
+                kw: at,
+                paths,
+                guard,
+            });
+            let next = self.tokens.get(self.pos + 1).map(|t| &t.kind);
+            if self.peek().kind == TokenKind::Newline && next == Some(&TokenKind::Kw(Keyword::On)) {
+                self.bump();
+                at = self.bump().span;
+                continue;
+            }
+            break;
+        }
+        let body = self.branch()?;
+        Ok(Expr {
+            id: self.id(),
+            span: kw.span.to(body.span),
+            kind: ExprKind::On(Box::new(On { lines, body })),
         })
     }
 
@@ -4158,6 +4205,7 @@ impl Parser<'_> {
             TokenKind::Kw(Keyword::Match) => self.match_expr(t),
             TokenKind::Kw(Keyword::With) => self.with_expr(t),
             TokenKind::Kw(Keyword::Defer) => self.defer_expr(t),
+            TokenKind::Kw(Keyword::On) => self.on_expr(t),
             TokenKind::StrStart => self.string(t.span),
             TokenKind::CmdStart(background) => self.command(t.span, background),
             TokenKind::Regex(text) => Ok(Expr {

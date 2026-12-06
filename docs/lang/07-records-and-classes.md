@@ -418,3 +418,38 @@ runs: a `set` kept in a lambda and called later is R1003.
 `defer` stands in a `with` (E0907), not in a fn written inside one. A
 `with` in a running loop (a nested loop) is not supported yet (R1003).
 
+**`on`.** An `on` line runs its block when fields of the states changed in
+the last frame (S38 §3.6):
+
+```valo
+@state
+def pos as
+    x: int = 0
+    y: int = 0
+
+with pos() as p while p.current.x < 2:
+    on p.x, p.y:                  # x AND y changed in the same frame
+        print('moved diagonally')
+    on p.x:                       # stacked lines: x OR y (once per frame)
+    on p.y:
+        print('moved')
+    on p.x if p.current.x == 0:   # a guard
+        defer p->set(x = 1, y = 1)
+    on p.x if p.current.x == 1:
+        p->set(x = 2)
+```
+
+| | |
+|-|-|
+| `on s.f:` | `s.current.f` differs from the frame before (total equality: an equal value set again is no change) |
+| `on s:` | any field of `s` changed |
+| `on s.f.g:` | `f` is a record field and its `g` changed |
+| `on s.a, t.b:` | all of them changed in the same frame; fields changing in different frames never fire it |
+| `on …` stacked | the block runs if any line fires, at most once per frame |
+| `on … if g:` | `g` is evaluated only if the fields of its line changed; lines are tried top to bottom until one fires |
+| frame 0 | every field counts as changed: every `on` fires (use a guard on `s.previous` to skip it) |
+
+`on` stands directly in the body of a `with` (E0909) and names fields of its
+states (E0911). `defer` stands in an `on` block or in deferred work, not
+directly in the body, which would defer the work again every frame (E0910).
+

@@ -1,0 +1,8 @@
+frame 0
+  guard a
+  guard b
+  fired
+frame 1
+  guard a
+  guard c
+  fired

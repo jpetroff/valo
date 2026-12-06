@@ -7,7 +7,6 @@ def counter as
 let r = with counter() as c:
     print('frame {c.current.n}')
     c->set(n = c.current.n + 1)
-    if c.current.n == 1:
+    on c.n if c.current.n == 1:
         defer err('stopped at {c.current.n}')
-    else: ()
 print(r)

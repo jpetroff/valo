@@ -7,10 +7,9 @@ def counter as
 
 with counter() as c while c.current.n < 2:
     print('body {c.current.n}')
-    if c.current.n == 0:
+    on c.n if c.current.n == 0:
         defer
             print('deferred sees {c.current.n}')
             c->set(n = 1)
             print('still {c.current.n}')
             defer print('deferred later sees {c.current.n}')
-    else: ()

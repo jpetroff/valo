@@ -1,0 +1,8 @@
+hp 3 at point(x=0, y=0)
+  something changed
+  moved along x
+hp 2 at point(x=0, y=1)
+  something changed
+hp 1 at point(x=5, y=2)
+  something changed
+  moved along x

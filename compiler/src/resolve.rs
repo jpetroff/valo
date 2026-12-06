@@ -130,8 +130,8 @@ use valo_vm::value::Value;
 
 use crate::ast::{
     Arg, Arm, BinOp, Binding, DefBody, Defer, Expr, ExprKind, FnDef, Import, ImportName,
-    ImportWhat, Item, Lambda, LambdaOrigin, Match, NodeId, Param, Path, Pattern, PatternKind, SELF,
-    StateDecl, StrPart, TypeDef, TypeExpr, TypeKind, With,
+    ImportWhat, Item, Lambda, LambdaOrigin, Match, NodeId, On, Param, Path, Pattern, PatternKind,
+    SELF, StateDecl, StrPart, TypeDef, TypeExpr, TypeKind, With,
 };
 use crate::desugar::SLICE;
 use crate::diagnostic::Diagnostic;
@@ -317,6 +317,9 @@ pub struct Resolved {
     pub hooks: HashMap<Span, GlobalId>,
     /// `s->set(…)` of a state (S38, 10.2), by the `MethodCall` node.
     pub state_sets: HashMap<NodeId, StateSet>,
+    /// The field indexes of the path of every `Changed` test of `on` (S38,
+    /// 10.5), by its node.
+    pub on_paths: HashMap<NodeId, Vec<u16>>,
     /// The second constructor of each `@state` type, which makes a plain
     /// value: its methods call it (S38). By the `TypeDef` node.
     pub plain_constructors: HashMap<NodeId, GlobalId>,
@@ -2373,7 +2376,10 @@ impl Resolver {
             ExprKind::Str(_) | ExprKind::Interp(_) => Type::Str,
             ExprKind::Regex(_) => Type::Regex,
             ExprKind::None => Type::None,
-            ExprKind::Unit | ExprKind::Assert(_) | ExprKind::Defer(_) => Type::Unit,
+            ExprKind::Unit | ExprKind::Assert(_) | ExprKind::Defer(_) | ExprKind::On(_) => {
+                Type::Unit
+            }
+            ExprKind::Changed { .. } => Type::Bool,
             ExprKind::List(items) => Type::List(or_any(same(&mut items.iter()))),
             ExprKind::Tuple(items) => {
                 let item = |x| self.type_of(x).cloned().unwrap_or(Type::Any);
@@ -2873,11 +2879,87 @@ impl Resolver {
         self.loop_types.pop();
     }
 
+    /// E0909: an `on` that is not directly in a `with` body (`desugar.rs`
+    /// turned those into `if`s).
+    fn misplaced_on(&mut self, o: &On) {
+        let kw = o.lines[0].kw;
+        self.diags.push(
+            Diagnostic::new("E0909", "`on` outside of the body of a `with`", kw)
+                .label("not directly in a loop body")
+                .help("`on` lines stand directly in the body of a `with`, not in an `if`, `match`, fn or other `on`"),
+        );
+        for g in o.lines.iter().filter_map(|l| l.guard.as_ref()) {
+            self.expr(g);
+        }
+        self.expr(&o.body);
+    }
+
+    /// A `Changed` test of `on s.a.b` (S38 §3.6): `s` is a state of the loop
+    /// (E0911) and `a.b` a path of fields of its type, records all the way
+    /// down to the last.
+    fn changed(&mut self, e: &Expr, state: &Expr, path: &[(String, Span)]) {
+        self.expr(state);
+        let bad = |msg: String, span: Span| Diagnostic::new("E0911", msg, span);
+        let of = self
+            .type_of(state)
+            .and_then(|t| self.state_value(t))
+            .map(|(of, _)| of);
+        let Some(mut of) = of.filter(|_| self.is_open(state)) else {
+            self.diags.push(
+                bad(
+                    "`on` of something that is not a state of the `with`".into(),
+                    state.span,
+                )
+                .label("not a state of this loop")
+                .help("name a field of a state bound by `with … as s`: `on s.field:`"),
+            );
+            return;
+        };
+        let mut indexes = Vec::new();
+        for (k, (name, span)) in path.iter().enumerate() {
+            let ty = self.out.types[of.0 as usize].name.to_string();
+            let fields = self.fields.get(&of).cloned().unwrap_or_default();
+            let Some(i) = fields.iter().position(|(n, _)| n == name) else {
+                let known: Vec<&str> = fields.iter().map(|(n, _)| n.as_str()).collect();
+                let d = bad(format!("`{ty}` has no field `{name}`"), *span).label("unknown field");
+                self.diags.push(match suggest(name, &known) {
+                    Some(s) => d.help(format!("did you mean `{s}`?")),
+                    None => d.help(format!("the fields are: {}", known.join(", "))),
+                });
+                return;
+            };
+            indexes.push(i as u16);
+            if k + 1 < path.len() {
+                let next = match head(&fields[i].1, &self.out.types) {
+                    Type::Named(id, _) if self.fields.contains_key(id) => Some(*id),
+                    _ => None,
+                };
+                let Some(next) = next else {
+                    self.diags.push(
+                        bad(format!("`{name}` is not a record"), *span)
+                            .label(format!("of type `{}`: it has no fields", fields[i].1))
+                            .help("`on` goes into fields of records only"),
+                    );
+                    return;
+                };
+                of = next;
+            }
+        }
+        self.out.on_paths.insert(e.id, indexes);
+    }
+
     /// `defer(after=t, key=k) e` (S38, 10.4): only in a loop (E0907); `e` is
     /// a lambda of the states of the innermost `with`.
     fn defer(&mut self, d: &Defer) {
         for x in d.after.iter().chain(&d.key) {
             self.expr(x);
+        }
+        if d.in_body {
+            self.diags.push(
+                Diagnostic::new("E0910", "`defer` directly in the body of a loop", d.kw)
+                    .label("this would defer the work again in every frame")
+                    .help("put it in an `on` block: `on s.field: defer …`"),
+            );
         }
         match &d.state {
             Some(s) => {
@@ -3095,6 +3177,8 @@ impl Resolver {
             | ExprKind::Assert(operand) => self.expr(operand),
             ExprKind::With(w) => self.with(w),
             ExprKind::Defer(d) => self.defer(d),
+            ExprKind::On(o) => self.misplaced_on(o),
+            ExprKind::Changed { state, path } => self.changed(e, state, path),
             ExprKind::Binary {
                 op,
                 op_span,

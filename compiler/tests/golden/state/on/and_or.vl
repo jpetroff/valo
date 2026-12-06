@@ -1,0 +1,21 @@
+# `on a, b:` fires when all its fields changed in the same frame (AND);
+# stacked `on` lines fire the block when any of them does (OR), at most once
+# per frame. In frame 0 every field counts as changed (S38 §3.6).
+@state
+def pos as
+    x: int = 0
+    y: int = 0
+    step: int = 0
+
+with pos() as p while p.current.step < 4:
+    print('frame {p.current.step}: x={p.current.x} y={p.current.y}')
+    on p.x, p.y:
+        print('  x and y changed')
+    on p.x:
+    on p.y:
+        print('  x or y changed (once)')
+    on p.step:
+        if p.current.step == 0: p->set(step = 1, x = 1)
+        elif p.current.step == 1: p->set(step = 2, y = 1)
+        elif p.current.step == 2: p->set(step = 3, x = 2, y = 2)
+        else: p->set(step = 4)
