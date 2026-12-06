@@ -1123,6 +1123,7 @@ impl<'r> FuncState<'r> {
                         NArg::Expr(&d.body),
                         d.after.as_ref().map_or(NArg::None, NArg::Expr),
                         d.key.as_ref().map_or(NArg::None, NArg::Expr),
+                        d.when.as_ref().map_or(NArg::None, NArg::Expr),
                     ];
                     self.native_call(dst, "state::later", e.span, &args);
                 }

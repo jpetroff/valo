@@ -788,7 +788,7 @@ impl Desugar {
         let ExprKind::Defer(d) = &mut e.kind else {
             unreachable!("called for a defer")
         };
-        for x in d.after.iter_mut().chain(&mut d.key) {
+        for x in d.after.iter_mut().chain(&mut d.key).chain(&mut d.when) {
             self.expr(x);
         }
         d.in_body = self.loops.last().is_some_and(|l| l.in_body);

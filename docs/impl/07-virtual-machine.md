@@ -377,6 +377,22 @@ j])`, which asks `Loop::changed_path`: the flag of the outermost field, and
 for a deeper path a comparison with the value before the last change
 (`Open::before`).
 
+**Sources and tasks** (10.7). `tty::keys()` and `time::every(s)` are valo
+code in `std/tty.vl` and `std/time.vl` (now modules with code): each makes a
+plain state of a std `@state` type (`keyboard`, `ticks`) and lets a native
+(`tty::keys_of`, `time::every_of`) add a hidden fourth value that marks it:
+`("keys",)` or `("every", s)`. `state::run` opens a marked state as a source
+(`Loop::make_source`), records a `Source` per state in `Running`, and
+switches raw mode on for keys (off in `Driver::close`, or as soon as the
+input ends). `VmLoop::wait` looks, in this order, at tasks that items wait
+for (`Loop::pending_tasks`, `task::finished`, `task::wait`), at ticks that
+are due (one per call: none is merged), then asks `Host::next_event` with
+the time limit cut at the next tick. A key or tick becomes a `Pulse`, which
+`Driver::input` turns into the source's next value (`count + 1`, `key`).
+`defer(when=t)` passes `t` as the fifth argument of `state::later`
+(`Ready::Task(t.id)`); when the task has ended, `Driver::work` calls the
+work with the states and then the function it returns with the result.
+
 ## 7.11 Change points
 
 | Change | Location |
@@ -391,4 +407,5 @@ for a deeper path a comparison with the value before the last change
 | new effect | `Host` method + `StdHost`, `TestHost`, `DapHost` |
 | keys, raw mode, text width | `tty.rs` |
 | what a loop frame does, when it wakes or ends | `state_loop::run`, `frames`, `wake`, `apply` |
+| a new source of a loop | std `@state` type + marking native; `Source`, `source_of`, `VmLoop::wait`, `Driver::input` (`state.rs`) |
 | number formatting | `impl Display for Value` |

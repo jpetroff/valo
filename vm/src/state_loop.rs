@@ -269,6 +269,11 @@ impl<W, C, I> Loop<W, C, I> {
         self.open_state(value, 0, true)
     }
 
+    /// Make state `state` a source: the host changes it (10.7).
+    pub fn make_source(&mut self, state: usize) {
+        self.states[state].source = true;
+    }
+
     fn open_state(&mut self, value: Value, keep: usize, source: bool) -> usize {
         let changed = vec![true; fields(&value)];
         self.states.push(Open {
@@ -421,6 +426,20 @@ impl<W, C, I> Loop<W, C, I> {
             }
         }
         any
+    }
+
+    /// The tasks that items wait for and that have not finished, each once,
+    /// in `defer` order.
+    pub fn pending_tasks(&self) -> Vec<i64> {
+        let mut ids = Vec::new();
+        for item in &self.stack {
+            if let (Ready::Task(id), None) = (item.ready, &item.result) {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+        }
+        ids
     }
 
     /// Take the items ready at `now`, in `defer` order.

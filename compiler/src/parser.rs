@@ -3173,7 +3173,7 @@ impl Parser<'_> {
     ///
     /// Other options are E0908; the work is parsed anyway.
     fn defer_expr(&mut self, kw: Token) -> PResult<Expr> {
-        let (mut after, mut key) = (None, None);
+        let (mut after, mut key, mut when) = (None, None, None);
         if self.peek().kind == TokenKind::LParen {
             let open = self.bump().span;
             let (args, _) = self.call_args(open)?;
@@ -3181,7 +3181,7 @@ impl Parser<'_> {
                 let bad = |msg: String, span: Span| {
                     Diagnostic::new("E0908", msg, span)
                         .label("not an option of `defer`")
-                        .help("the options are `after=` (seconds) and `key=`")
+                        .help("the options are `after=` (seconds), `key=` and `when=` (a task)")
                 };
                 match a {
                     Arg::Keyword {
@@ -3192,6 +3192,7 @@ impl Parser<'_> {
                         let slot = match name.as_str() {
                             "after" => &mut after,
                             "key" => &mut key,
+                            "when" => &mut when,
                             _ => {
                                 self.diags.push(bad(
                                     format!("`defer` has no option `{name}`"),
@@ -3220,6 +3221,13 @@ impl Parser<'_> {
                         .push(bad("not an option of `defer`".into(), span)),
                 }
             }
+            if let (Some(_), Some(t)) = (&after, &when) {
+                self.diags.push(
+                    Diagnostic::new("E0908", "`after=` and `when=` together", t.span)
+                        .label("the work waits for this task")
+                        .help("a timer and a task are two ways to wait: defer twice"),
+                );
+            }
         }
         let body = if self.indent_follows() {
             self.bump();
@@ -3235,6 +3243,7 @@ impl Parser<'_> {
                 kw: kw.span,
                 after,
                 key,
+                when,
                 body,
                 state: None,
                 in_body: false,

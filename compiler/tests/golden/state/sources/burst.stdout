@@ -1,0 +1,5 @@
+frame: key= count=0 text=
+frame: key=a count=1 text=
+frame: key=a count=1 text=a
+frame: key=b count=2 text=a
+frame: key=c count=3 text=ab

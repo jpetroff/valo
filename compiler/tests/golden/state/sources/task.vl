@@ -1,0 +1,21 @@
+# `defer(when=t) r => …` runs when task `t` has ended, with its result. A
+# newer request with the same `key` replaces the older one, so only `new`
+# is added to `hits`; `immediate_set` drops ready work, but never a task's result.
+# With nothing left to wait for, the loop ends.
+import task
+
+@state
+def lookup as
+    step: int = 0
+    hits: str = ''
+
+with lookup() as s:
+    print('step={s.current.step} hits={s.current.hits}')
+    on s.step:
+        if s.current.step == 0:
+            defer(when=task::spawn(() => 'old'), key='find') r => s->set(hits = s.current.hits + r)
+            defer(when=task::spawn(() => 'new'), key='find') r => s->set(hits = s.current.hits + r)
+            s->set(step = 1)
+        elif s.current.step == 1:
+            s->immediate_set(step = 2)
+        else: ()

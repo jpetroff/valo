@@ -439,6 +439,7 @@ A program that reads standard input to its end is in
 | `tty::raw<T>(f: () -> T ! err) -> T ! err` | the result of `f()`, called in raw mode: keys arrive at once and are not shown. The terminal is always restored. An err without a terminal |
 | `tty::read_key() -> str ! err` | the name of the next key (`a`, `enter`, `up`, `ctrl-c`, …), only inside `tty::raw` (R0501 outside) |
 | `tty::wait_key(ms: int) -> str \| none ! err` | like `read_key`, but waits at most `ms` milliseconds (negative: no limit): `ok(none)` if no key came. A task that ends or a new window size does not end the wait |
+| `tty::keys() -> state<tty::keyboard> ! err` | a source of keys for a `with` loop ([§7.10](07-records-and-classes.md#710-loops-with-and-defer)): `key` is the last key, `count` how many came. An err without a terminal |
 
 ```valo EDITOR=vi
 import env
@@ -520,6 +521,7 @@ print('started')                                        # → started
 |----------|--------|
 | `time::sleep(seconds: float) -> ()` | waits `seconds` seconds |
 | `time::now() -> float` | the seconds since 1970-01-01 UTC, with fractions |
+| `time::every(seconds: float) -> state<time::ticks>` | a source for a `with` loop ([§7.10](07-records-and-classes.md#710-loops-with-and-defer)): `count` goes up every `seconds` (above 0, R0206), the first time `seconds` after the loop opens |
 
 ### `proc`: programs
 

@@ -1,0 +1,11 @@
+error[R1003]: a source changes only by its host: `set` cannot change it
+   ╭─[ set_source.vl:5:5 ]
+   │
+ 5 │     tick->set(count = 5)
+   │     ──────────┬─────────  
+   │               ╰─────────── not allowed here
+───╯
+stack trace (most recent call first):
+  0: <loop@5:5>          at set_source.vl:5:5
+  1: <native state::run>
+  2: <main>              at set_source.vl:4:1

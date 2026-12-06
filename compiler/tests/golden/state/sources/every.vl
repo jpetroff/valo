@@ -1,0 +1,8 @@
+# `time::every(s)` ticks every `s` seconds, the first time `s` after the
+# loop opens; each tick is a frame (virtual clock of the `.events` file).
+import time
+
+let t0 = time::now()
+with time::every(0.5) as tick while tick.current.count < 4:
+    print('{time::now() - t0:.2}s count={tick.current.count}')
+print('{time::now() - t0:.2}s end')

@@ -1,0 +1,5 @@
+# `time::every` needs a period above 0 (R0206).
+import time
+
+with time::every(0.0) as tick while tick.current.count < 2:
+    ()

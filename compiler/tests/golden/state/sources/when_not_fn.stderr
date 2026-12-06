@@ -1,0 +1,11 @@
+error[E0908]: the work of `defer(when=…)` is no function
+    ╭─[ when_not_fn.vl:11:42 ]
+    │
+ 11 │         defer(when=task::spawn(() => 2)) s->set(n = 2)
+    │                    ──────────┬─────────  ──────┬──────  
+    │                              ╰────────────────────────── the task
+    │                                                │        
+    │                                                ╰──────── this is called with the task's result
+    │ 
+    │ Help: take the result as a parameter: `defer(when=t) r => s->set(x = r)`
+────╯

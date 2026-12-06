@@ -1,0 +1,10 @@
+# `tty::keys()` is an err when standard input is not a terminal; `?` gives
+# it back from the fn, before any loop opens.
+import tty
+
+fn run() -> str ! err
+    with tty::keys()? as keys while keys.current.key != 'q':
+        ()
+    ok('done')
+
+print(run())
