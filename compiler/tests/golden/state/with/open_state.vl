@@ -1,0 +1,12 @@
+# In a loop, a state shows as outside: its value; a state made in the
+# body is a plain value, and `set` on it makes a new one.
+@state(keep=1)
+def counter as
+    n: int = 0
+
+with counter() as c while c.current.n < 1:
+    print(c)
+    let other = counter(n = 5)
+    let next = other->set(n = 6)
+    print([other.current.n, next.current.n])
+    c->set(n = 1)

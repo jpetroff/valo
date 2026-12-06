@@ -1,0 +1,13 @@
+# The `commit` method runs once per changed state per frame, on the value
+# all its changes built (S38 §3.1).
+@state
+def volume as
+    level: int = 0
+    fn commit(prev: volume | none) -> volume ! err
+        print('  commit {self.level}')
+        ok(volume(level = min([self.level, 10])))
+
+with volume() as v while v.current.level < 10:
+    print('level {v.current.level}')
+    v->set(level = v.current.level + 4)
+    v->set(level = v.current.level + 4)

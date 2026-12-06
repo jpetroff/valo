@@ -110,10 +110,11 @@ use regex_syntax::ast::{Ast, GroupKind, RepetitionKind, RepetitionRange};
 use valo_vm::text::HoleType;
 
 use crate::ast::{
-    Arg, Arm, BinOp, Binding, Clause, CmdArg, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Hole,
-    INDEX_METHOD, Import, ImportName, ImportPath, ImportWhat, Item, Lambda, LambdaOrigin, LogicOp,
-    Match, NodeId, Param, Path, Pattern, PatternKind, Program, SELF, StateDecl, StrPart, TextOp,
-    TextPat, TextSource, TypeDef, TypeExpr, TypeKind, UnaryOp,
+    Arg, Arm, BinOp, Binding, Clause, CmdArg, CmpLink, CmpOp, DefBody, Defer, Expr, ExprKind,
+    FnDef, Hole, INDEX_METHOD, Import, ImportName, ImportPath, ImportWhat, Item, Lambda,
+    LambdaOrigin, LogicOp, Match, NodeId, Param, Path, Pattern, PatternKind, Program, SELF,
+    StateDecl, StrPart, TextOp, TextPat, TextSource, TypeDef, TypeExpr, TypeKind, UnaryOp, With,
+    WithHead,
 };
 use crate::diagnostic::Diagnostic;
 use crate::lexer::bad_format;
@@ -3119,6 +3120,127 @@ impl Parser<'_> {
         self.block()
     }
 
+    /// After `with` (S38, 10.4):
+    ///
+    /// ```text
+    /// with := 'with' head (',' head)* ['while' expr] ':' branch
+    /// head := expr 'as' NAME
+    /// ```
+    ///
+    /// `while` is not a keyword: only here, after a head, does it start the
+    /// condition.
+    fn with_expr(&mut self, kw: Token) -> PResult<Expr> {
+        let mut heads = Vec::new();
+        loop {
+            let value = self.expr(0)?;
+            self.expect(
+                &TokenKind::Kw(Keyword::As),
+                "`as` and a name after the state",
+            )?;
+            let (name, name_span) = self.import_name_token("the name of the state")?;
+            heads.push(WithHead {
+                value,
+                name,
+                name_span,
+            });
+            if self.peek().kind != TokenKind::Comma {
+                break;
+            }
+            self.bump();
+        }
+        let cond = match &self.peek().kind {
+            TokenKind::Ident(w) if w == "while" => {
+                self.bump();
+                Some(self.expr(0)?)
+            }
+            _ => None,
+        };
+        self.expect(&TokenKind::Colon, "`:` after the `with` header")?;
+        let body = self.branch()?;
+        Ok(Expr {
+            id: self.id(),
+            span: kw.span.to(body.span),
+            kind: ExprKind::With(Box::new(With { heads, cond, body })),
+        })
+    }
+
+    /// After `defer` (S38, 10.4):
+    ///
+    /// ```text
+    /// defer  := 'defer' ['(' option (',' option)* ')'] ( NEWLINE INDENT block | expr )
+    /// option := ('after' | 'key') '=' expr
+    /// ```
+    ///
+    /// Other options are E0908; the work is parsed anyway.
+    fn defer_expr(&mut self, kw: Token) -> PResult<Expr> {
+        let (mut after, mut key) = (None, None);
+        if self.peek().kind == TokenKind::LParen {
+            let open = self.bump().span;
+            let (args, _) = self.call_args(open)?;
+            for a in args {
+                let bad = |msg: String, span: Span| {
+                    Diagnostic::new("E0908", msg, span)
+                        .label("not an option of `defer`")
+                        .help("the options are `after=` (seconds) and `key=`")
+                };
+                match a {
+                    Arg::Keyword {
+                        name,
+                        name_span,
+                        value,
+                    } => {
+                        let slot = match name.as_str() {
+                            "after" => &mut after,
+                            "key" => &mut key,
+                            _ => {
+                                self.diags.push(bad(
+                                    format!("`defer` has no option `{name}`"),
+                                    name_span,
+                                ));
+                                continue;
+                            }
+                        };
+                        if slot.is_some() {
+                            self.diags.push(
+                                Diagnostic::new(
+                                    "E0908",
+                                    format!("`{name}` is given twice"),
+                                    name_span,
+                                )
+                                .label("second time"),
+                            );
+                        }
+                        *slot = Some(value);
+                    }
+                    Arg::Positional(x) => self
+                        .diags
+                        .push(bad("an option of `defer` without a name".into(), x.span)),
+                    Arg::Spread { span, .. } | Arg::Placeholder(span) => self
+                        .diags
+                        .push(bad("not an option of `defer`".into(), span)),
+                }
+            }
+        }
+        let body = if self.indent_follows() {
+            self.bump();
+            self.bump();
+            self.block()?
+        } else {
+            self.expr(0)?
+        };
+        Ok(Expr {
+            id: self.id(),
+            span: kw.span.to(body.span),
+            kind: ExprKind::Defer(Box::new(Defer {
+                kw: kw.span,
+                after,
+                key,
+                body,
+                state: None,
+            })),
+        })
+    }
+
     /// ```text
     /// match := 'match' expr ':' NEWLINE INDENT arm+ DEDENT
     /// ```
@@ -4034,6 +4156,8 @@ impl Parser<'_> {
             }
             TokenKind::Kw(Keyword::If) => self.if_expr(t),
             TokenKind::Kw(Keyword::Match) => self.match_expr(t),
+            TokenKind::Kw(Keyword::With) => self.with_expr(t),
+            TokenKind::Kw(Keyword::Defer) => self.defer_expr(t),
             TokenKind::StrStart => self.string(t.span),
             TokenKind::CmdStart(background) => self.command(t.span, background),
             TokenKind::Regex(text) => Ok(Expr {

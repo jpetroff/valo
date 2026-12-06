@@ -1,0 +1,8 @@
+# A `set` on the state of a loop that has ended is R1003.
+@state
+def counter as
+    n: int = 0
+
+let f = with counter() as c:
+    () => c->set(n = 1)
+f()

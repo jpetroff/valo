@@ -1,0 +1,13 @@
+# A loop (S38): the body runs once per frame and sees the states fixed for
+# the whole frame; `set` is applied at the end of the frame. The value of
+# the `with` is that of the body in the last frame.
+@state(keep=1)
+def counter as
+    n: int = 0
+
+let last = with counter() as c while c.current.n < 3:
+    print('frame: n = {c.current.n}, previous = {c.previous}')
+    c->set(n = c.current.n + 1)
+    print('  still {c.current.n} in this frame')
+    c.current.n
+print(last)

@@ -1093,6 +1093,28 @@ impl<'r> FuncState<'r> {
                 self.emit(Instr::abx(OpCode::LOADK, dst, k), e.span);
             }
             ExprKind::None => self.emit(Instr::abc(OpCode::LOADNONE, dst, 0, 0), e.span),
+            // `with a as x while c: body` → `state::run([a], (x) => c, (x) => body)`
+            // (S38, 10.4; the lambdas are made by `desugar.rs`).
+            ExprKind::With(w) => {
+                let heads = w.heads.iter().map(|h| &h.value).collect();
+                let cond = w.cond.as_ref().map_or(NArg::None, NArg::Expr);
+                let args = [NArg::Exprs(heads), cond, NArg::Expr(&w.body)];
+                self.native_call(dst, "state::run", e.span, &args);
+            }
+            // `defer(after=t, key=k) e` → `state::later(x, (x) => e, t, k)`.
+            ExprKind::Defer(d) => match &d.state {
+                Some(state) => {
+                    let args = [
+                        NArg::Expr(state),
+                        NArg::Expr(&d.body),
+                        d.after.as_ref().map_or(NArg::None, NArg::Expr),
+                        d.key.as_ref().map_or(NArg::None, NArg::Expr),
+                    ];
+                    self.native_call(dst, "state::later", e.span, &args);
+                }
+                // E0907 was reported.
+                None => self.emit(Instr::abc(OpCode::LOADUNIT, dst, 0, 0), e.span),
+            },
             // `e?` (D26): unwrap an ok, or return the err from this function.
             ExprKind::Try(inner) => {
                 self.expr(inner, dst);
@@ -1202,6 +1224,23 @@ impl<'r> FuncState<'r> {
     /// `s->set(**v)` → `state::put(s, v)` (S38, 10.2).
     fn state_set(&mut self, e: &Expr, recv: &Expr, args: &[Arg], set: &StateSet, dst: u8) {
         let span = e.span;
+        if set.queued {
+            // In a loop: `state::queue(s, names | none, values | value,
+            // immediate)`, the values being lambdas of the state (10.4).
+            let values: Vec<&Expr> = args
+                .iter()
+                .filter_map(|a| match a {
+                    Arg::Keyword { value, .. } | Arg::Spread { value, .. } => Some(value),
+                    _ => None,
+                })
+                .collect();
+            let (names, values) = match (set.names.is_empty(), values.first()) {
+                (true, Some(v)) => (NArg::None, NArg::Expr(v)),
+                _ => (NArg::Strs(&set.names), NArg::Exprs(values)),
+            };
+            let args = [NArg::Expr(recv), names, values, NArg::Bool(set.immediate)];
+            return self.native_call(dst, "state::queue", span, &args);
+        }
         let base = if u16::from(dst) + 1 == self.free_reg {
             dst
         } else {
@@ -1242,6 +1281,53 @@ impl<'r> FuncState<'r> {
             self.free_to(first);
             self.emit(Instr::abc(OpCode::CALL, base, 3, 0), span);
         }
+        if base != dst {
+            self.emit(Instr::abc(OpCode::MOVE, dst, base, 0), span);
+            self.free_to(base);
+        } else {
+            self.free_to(base + 1);
+        }
+    }
+
+    /// A call of the built-in `name` with `args` in order, its result in
+    /// `dst`.
+    fn native_call(&mut self, dst: u8, name: &str, span: Span, args: &[NArg<'_>]) {
+        let base = if u16::from(dst) + 1 == self.free_reg {
+            dst
+        } else {
+            self.alloc(span)
+        };
+        let regs: Vec<u8> = args.iter().map(|_| self.alloc(span)).collect();
+        self.native(base, name, span);
+        for (a, &r) in args.iter().zip(&regs) {
+            match a {
+                NArg::Expr(x) => self.expr(x, r),
+                NArg::None => self.emit(Instr::abc(OpCode::LOADNONE, r, 0, 0), span),
+                NArg::Bool(b) => self.emit(Instr::abc(OpCode::LOADBOOL, r, u8::from(*b), 0), span),
+                NArg::Strs(names) => {
+                    let first = self.free_reg as u8;
+                    for n in names.iter() {
+                        let x = self.alloc(span);
+                        self.load_str(n, x, span);
+                    }
+                    let count = names.len().min(255) as u8;
+                    self.emit(Instr::abc(OpCode::NEWLIST, r, first, count), span);
+                    self.free_to(first);
+                }
+                NArg::Exprs(xs) => {
+                    let first = self.free_reg as u8;
+                    for x in xs {
+                        let reg = self.alloc(x.span);
+                        self.expr(x, reg);
+                    }
+                    let count = xs.len().min(255) as u8;
+                    self.emit(Instr::abc(OpCode::NEWLIST, r, first, count), span);
+                    self.free_to(first);
+                }
+            }
+        }
+        let n = args.len() as u8;
+        self.emit(Instr::abc(OpCode::CALL, base, n, 0), span);
         if base != dst {
             self.emit(Instr::abc(OpCode::MOVE, dst, base, 0), span);
             self.free_to(base);
@@ -1357,6 +1443,8 @@ impl<'r> FuncState<'r> {
         let name = match (&l.origin, binding) {
             (LambdaOrigin::Partial(f), _) => format!("<partial {f}@{line}:{col}>"),
             (LambdaOrigin::Comprehension, _) => format!("<comprehension@{line}:{col}>"),
+            (LambdaOrigin::Loop, _) => format!("<loop@{line}:{col}>"),
+            (LambdaOrigin::Change, _) => format!("<change@{line}:{col}>"),
             (LambdaOrigin::Source, Some(b)) => b.to_string(),
             (LambdaOrigin::Source, None) => format!("<lambda@{line}:{col}>"),
         };
@@ -2121,6 +2209,21 @@ fn is_bool_syntax(e: &Expr) -> bool {
 }
 
 // Tests: `cargo test -p valo-compiler codegen`.
+
+/// An argument of `native_call`.
+enum NArg<'a> {
+    /// An expression.
+    Expr(&'a Expr),
+    /// `none`.
+    None,
+    /// A bool.
+    Bool(bool),
+    /// A list of strings.
+    Strs(&'a [String]),
+    /// A list of expressions.
+    Exprs(Vec<&'a Expr>),
+}
+
 #[cfg(test)]
 mod tests {
     use crate::span::SourceMap;

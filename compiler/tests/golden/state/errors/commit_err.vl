@@ -1,0 +1,12 @@
+# In a loop, a `commit` that rejects a value ends the loop with its `err`
+# (outside of loops it is R1001).
+@state
+def volume as
+    level: int = 0
+    fn commit(prev: volume | none) -> volume ! err
+        if self.level > 5: err('{self.level} is too loud') else: ok(self)
+
+let r = with volume() as v:
+    print('level {v.current.level}')
+    v->set(level = v.current.level + 4)
+print(r)

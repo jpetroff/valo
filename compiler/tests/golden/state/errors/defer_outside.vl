@@ -1,0 +1,10 @@
+# `defer` belongs to a running `with` (E0907): not outside, and not in a
+# fn written inside one.
+@state
+def counter as
+    n: int = 0
+
+defer print('never')
+with counter() as c:
+    fn later() -> () = defer print('never either')
+    later()

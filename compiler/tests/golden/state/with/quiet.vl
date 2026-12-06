@@ -1,0 +1,14 @@
+# Without `while`, a loop ends when a frame changes nothing: a value set to
+# what it already is is no change (S38 §3.4).
+@state
+def level as
+    n: int = 0
+
+let frames = with level() as l:
+    print('level {l.current.n}')
+    l->set(n = min([l.current.n + 1, 3]))
+    l.current.n
+print('ended at {frames}')
+
+# Without changes the body runs once.
+with level() as l: print('once: {l}')

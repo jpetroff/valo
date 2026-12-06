@@ -76,6 +76,7 @@ pub fn desugar(mut program: Program) -> Program {
     let mut d = Desugar {
         next_id: program.next_id,
         command: None,
+        loops: Vec::new(),
     };
     for item in &mut program.items {
         d.item(item);
@@ -105,6 +106,8 @@ pub const PROC: &str = "proc$";
 struct Desugar {
     next_id: u32,
     command: Option<Span>,
+    /// The names of the states of every `with` around, innermost last (S38).
+    loops: Vec<Vec<(String, Span)>>,
 }
 
 /// Whether an argument is a lambda.
@@ -114,6 +117,15 @@ fn is_lambda(a: &Arg) -> bool {
             matches!(x.kind, ExprKind::Lambda(_))
         }
         _ => false,
+    }
+}
+
+/// A placeholder for an expression that is moved out and put back.
+fn hole(span: Span) -> Expr {
+    Expr {
+        id: NodeId(u32::MAX),
+        span,
+        kind: ExprKind::Unit,
     }
 }
 
@@ -172,22 +184,41 @@ impl Desugar {
     }
 
     fn fn_def(&mut self, d: &mut FnDef) {
+        // A fn written in a loop runs whenever it is called: it is not part
+        // of the frame (E0907 for its `defer`).
+        let loops = std::mem::take(&mut self.loops);
         for p in d.params.iter_mut().chain(&mut d.accs) {
             if let Some(e) = &mut p.default {
                 self.expr(e);
             }
         }
         self.expr(&mut d.body);
+        self.loops = loops;
     }
 
     /// Rewrite `e`: children first (so `a |> f |> g` works from the inside
     /// out), then `e` itself. A pipe handles its right side itself, because
     /// a `_` there is filled by the piped value, not turned into a lambda.
     fn expr(&mut self, e: &mut Expr) {
-        if matches!(e.kind, ExprKind::Pipe { .. }) {
-            return self.pipe(e);
+        match e.kind {
+            ExprKind::Pipe { .. } => return self.pipe(e),
+            ExprKind::With(_) => return self.with(e),
+            ExprKind::Defer(_) => return self.defer(e),
+            _ => {}
         }
         self.children(e);
+        if let ExprKind::MethodCall {
+            recv, name, args, ..
+        } = &mut e.kind
+        {
+            if let ExprKind::Name(n) = &recv.kind {
+                let open = self.loops.iter().flatten().any(|(s, _)| s == n);
+                if open && matches!(name.as_str(), "set" | "immediate_set") {
+                    let n = n.clone();
+                    self.change(&n, args);
+                }
+            }
+        }
         match &e.kind {
             ExprKind::Call { args, .. } | ExprKind::MethodCall { args, .. }
                 if has_placeholder(args) =>
@@ -679,6 +710,114 @@ impl Desugar {
         }
     }
 
+    /// A lambda of the states `names` (S38): the body, `while` condition or
+    /// deferred work of a loop.
+    fn loop_lambda(&mut self, names: &[(String, Span)], body: Expr) -> Expr {
+        let params = names
+            .iter()
+            .map(|(name, span)| Param {
+                id: self.id(),
+                name: name.clone(),
+                span: *span,
+                ann: None,
+                default: None,
+            })
+            .collect();
+        let span = body.span;
+        self.node(
+            span,
+            ExprKind::Lambda(Box::new(Lambda {
+                params,
+                body,
+                origin: LambdaOrigin::Loop,
+            })),
+        )
+    }
+
+    /// `with a as x while c: body` (S38): the condition and the body become
+    /// lambdas of `x`, called by the loop every frame.
+    ///
+    /// ```text
+    /// with a as x, b as y while c: body   →   with a as x, b as y
+    ///                                             while (x, y) => c: (x, y) => body
+    /// ```
+    fn with(&mut self, e: &mut Expr) {
+        let ExprKind::With(w) = &mut e.kind else {
+            unreachable!("called for a with")
+        };
+        for h in &mut w.heads {
+            self.expr(&mut h.value);
+        }
+        let names: Vec<(String, Span)> = w
+            .heads
+            .iter()
+            .map(|h| (h.name.clone(), h.name_span))
+            .collect();
+        self.loops.push(names.clone());
+        if let Some(c) = &mut w.cond {
+            self.expr(c);
+        }
+        self.expr(&mut w.body);
+        self.loops.pop();
+        if let Some(c) = w.cond.take() {
+            w.cond = Some(self.loop_lambda(&names, c));
+        }
+        let body = std::mem::replace(&mut w.body, hole(e.span));
+        w.body = self.loop_lambda(&names, body);
+    }
+
+    /// `defer e` in a loop (S38): `e` becomes a lambda of the states of the
+    /// innermost `with`, which see their values when it runs; the first state
+    /// names the loop. Outside of a loop `state` stays `None` (E0907).
+    fn defer(&mut self, e: &mut Expr) {
+        let ExprKind::Defer(d) = &mut e.kind else {
+            unreachable!("called for a defer")
+        };
+        for x in d.after.iter_mut().chain(&mut d.key) {
+            self.expr(x);
+        }
+        self.expr(&mut d.body);
+        let Some(names) = self.loops.last().cloned() else {
+            return;
+        };
+        let (first, span) = names[0].clone();
+        d.state = Some(self.node(span, ExprKind::Name(first)));
+        let body = std::mem::replace(&mut d.body, hole(e.span));
+        d.body = self.loop_lambda(&names, body);
+    }
+
+    /// `s->set(a = x)` on a state of a loop (S38): every value becomes a
+    /// lambda of `s`, evaluated when the change is applied, with `s.current`
+    /// the value built so far.
+    ///
+    /// ```text
+    /// s->set(a = x, b = y)   →   s->set(a = (s) => x, b = (s) => y)
+    /// s->set(**v)            →   s->set(**((s) => v))
+    /// ```
+    fn change(&mut self, state: &str, args: &mut [Arg]) {
+        for a in args {
+            if let Arg::Keyword { value, .. } | Arg::Spread { value, .. } = a {
+                let span = value.span;
+                let body = std::mem::replace(value, hole(span));
+                let param = Param {
+                    id: self.id(),
+                    name: state.to_string(),
+                    span,
+                    ann: None,
+                    default: None,
+                };
+                *value = self.node(
+                    span,
+                    ExprKind::Lambda(Box::new(Lambda {
+                        params: vec![param],
+                        body,
+                        origin: LambdaOrigin::Change,
+                    })),
+                );
+            }
+        }
+    }
+
     /// Recurse into the sub-expressions of `e`.
     /// EXTEND: every new `ExprKind` with children needs an arm.
     fn children(&mut self, e: &mut Expr) {
@@ -692,6 +831,7 @@ impl Desugar {
             ExprKind::Not(x) | ExprKind::Assert(x) | ExprKind::Unary { operand: x, .. } => {
                 self.expr(x)
             }
+            ExprKind::With(_) | ExprKind::Defer(_) => unreachable!("handled by `expr`"),
             ExprKind::Binary { lhs, rhs, .. }
             | ExprKind::Logic { lhs, rhs, .. }
             | ExprKind::Pipe { lhs, rhs, .. }

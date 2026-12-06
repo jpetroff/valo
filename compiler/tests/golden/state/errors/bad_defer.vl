@@ -1,0 +1,9 @@
+# The options of `defer` are `after` and `key` (E0908).
+@state
+def counter as
+    n: int = 0
+
+with counter() as c:
+    defer(delay=1) print('a')
+    defer(after=1, after=2) print('b')
+    defer(5) print('c')

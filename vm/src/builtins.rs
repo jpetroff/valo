@@ -819,6 +819,24 @@ pub static NATIVES: &[NativeDef] = &[
         effect: true,
         f: crate::state::put,
     },
+    NativeDef {
+        name: "state::run",
+        params: &[req("states"), req("cond"), req("body")],
+        effect: true,
+        f: crate::state::run,
+    },
+    NativeDef {
+        name: "state::queue",
+        params: &[req("s"), req("names"), req("values"), req("immediate")],
+        effect: true,
+        f: crate::state::queue,
+    },
+    NativeDef {
+        name: "state::later",
+        params: &[req("s"), req("work"), req("after"), req("key")],
+        effect: true,
+        f: crate::state::later,
+    },
 ];
 
 /// The result of a type test `int::is(x)`.
