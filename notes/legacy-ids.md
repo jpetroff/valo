@@ -92,7 +92,7 @@ Stage N = phase N for N = 1…7. Post-MVP milestones that were never started (M1
 |---|---|---|
 | RS L1–L7 ⚠ | locked points of reactive state (= S33 1–7) | `considerations/reactive-state.md` |
 | RS decisions 1–20 | open reactive-state decisions | same file, Decisions |
-| RS order 0–7 | reactive-state implementation order | same file; `phase-8-backlog.md` 8.8 |
+| RS order 0–7 | reactive-state implementation order | same file; `phase-8-backlog.md` 8.8; replaced by phase 10 (`phase-10-state.md` §5) |
 | RS marks M1/M2 ⚠ | per cycle / per arm | same file (not milestones M1/M2) |
 | RS rules 1–8 (§3.4) | `@needs` rules | same file |
 | R6 D1–D9 ⚠, rules 1–41 | adversarial review (`.memory/research-reactive-state/reports/06-review.md`) | cited in `reactive-state.md`, `concurrency.md` |

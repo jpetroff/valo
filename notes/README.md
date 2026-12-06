@@ -8,13 +8,14 @@ Language and tooling docs for users live in `docs/`; this folder is the *why* an
 |---|---|
 | `README.md` | this index; how to add a step or golden test |
 | `architecture.md` | pipeline, modules, instruction encoding, opcodes, data shapes, D1–D29, Q1–Q30, testing strategy |
-| `decisions.md` | syntax decisions S1–S37 (status, U/D, supersessions), lexer notes, open questions Q-S21…Q-S27 |
+| `decisions.md` | syntax decisions S1–S38 (status, U/D, supersessions), lexer notes, open questions Q-S21…Q-S27 |
 | `phase-1-core.md` … `phase-7-type-extensions.md` | done phases: steps, decisions, error codes, perf numbers, golden folders |
 | `phase-8-backlog.md` | planned work 8.1–8.12 (nothing implemented) |
 | `phase-9-concurrency.md` | tasks on worker VMs, `$(…)` commands, `$&(…)` background processes (S37) |
+| `phase-10-state.md` | `@state`, loops, frames, `defer`, `on`, `immediate_set` (S38): model, invariants, plan 10.0–10.9, step log |
 | `considerations/functions-modules.md` | overloads, clauses, imports, Rust native modules (options, rejected alternatives) |
 | `considerations/live-output.md` | spinners/progress/frames: minimal path V1–V5, full path F0–F7, 14 decisions |
-| `considerations/reactive-state.md` | S33 `with` blocks: locked L1–L7, model, 20 decisions, VM mechanism |
+| `considerations/reactive-state.md` | S33 `with` blocks: locked L1–L7, model, 20 decisions, VM mechanism (archived on branch `isolate-consideration-docs`; superseded in part by S38) |
 | `considerations/concurrency.md` | Rust concurrency survey, integration levels L0–L3, verdicts on RS/LO decisions |
 | `considerations/feasibility.md` | founding feasibility report and where valo deviated |
 | `legacy-ids.md` | every old ID and file name → new place; ID collision warnings |
@@ -55,7 +56,7 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 8.5 | os-commands | M14, S23 | planned | – | plan-stage-1, decisions-syntax |
 | 8.6 | test-files | M16, S25 | planned | – | plan-stage-1, decisions-syntax |
 | 8.7 | live-output | V1–V5 (L5) | planned | – | considerations-live-output |
-| 8.8 | reactive-state | S33, RS order 0–7, LO F0–F7 | planned (direction locked) | – | considerations-reactive-state, research-reactive-state/ |
+| 8.8 | reactive-state | S33, RS order 0–7, LO F0–F7 | → phase 10 (S38) | – | considerations-reactive-state, research-reactive-state/ |
 | 8.9 | native-modules | stage-2 Q7 | planned | – | considerations-functions-modules |
 | 8.10 | runtime-data-perf | D1, D17, D18, Q-S23 | planned | – | several |
 | 8.11 | parallelism | concurrency L3 | planned | – | research-rust-concurrency |
@@ -66,6 +67,16 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 9.3 | commands | M14, S23, S37 | done | `os/commands` | phase-9-concurrency |
 | 9.4 | background | S37, live-output V5 | done | `os/background` | phase-9-concurrency |
 | 9.5 | docs-tooling | S37 | done | – | phase-9-concurrency |
+| 10.0 | decisions | S38 | done | – | phase-10-state |
+| 10.1 | host-events | live-output V2 | planned | `state/host` | phase-10-state |
+| 10.2 | state-values | S38 1–4, 13 | planned | `state/values` | phase-10-state |
+| 10.3 | loop-runtime | S38 5 | planned | Rust tests | phase-10-state |
+| 10.4 | with-defer | S38 5, 6, 9 | planned | `state/with`, `state/defer`, `state/errors` | phase-10-state |
+| 10.5 | on | S38 8 | planned | `state/on` | phase-10-state |
+| 10.6 | immediate | S38 7 | planned | `state/immediate` | phase-10-state |
+| 10.7 | sources-tasks | S38 10, 12 | planned | `state/sources` | phase-10-state |
+| 10.8 | nested | S38 11 | planned | `state/nested` | phase-10-state |
+| 10.9 | docs-tooling | S38 | planned | – | phase-10-state |
 Order of phase 8 is not decided. Suggested by the research: 8.7 V1–V4 first (no language change), union-member check and `try_each` (8.12 holes) any time.
 
 ## Conventions
