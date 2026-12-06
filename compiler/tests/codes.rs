@@ -18,9 +18,10 @@ use valo_vm::error::ErrorKind;
 /// Codes tested elsewhere or not reachable from a program.
 const NOT_IN_GOLDENS: &[&str] = &["R0501", "R0801", "R0901"];
 
-/// Codes whose goldens arrive with the milestone that produces them.
-// (none at the moment)
-const PENDING: &[&str] = &[];
+/// Codes whose goldens arrive with the milestone that produces them: R1002
+/// and R1003 come from the loop runtime (10.3), reachable from programs
+/// with `with` (10.4).
+const PENDING: &[&str] = &["R1002", "R1003"];
 
 fn stderr_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("read golden dir").flatten() {

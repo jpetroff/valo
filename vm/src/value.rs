@@ -467,6 +467,44 @@ fn show_items<E>(xs: &[Value], out: &mut String, hook: &mut ShowHook<'_, E>) -> 
 /// Longest value text shown inside an error message.
 pub const PREVIEW_CHARS: usize = 40;
 
+/// Total equality, for telling whether a state changed (S38 §3.4): the
+/// same object first; floats by their bits (`NaN` equals itself, `0.0` is
+/// not `-0.0`); dicts in order; functions by identity; never an error. Not
+/// `==` (`values_equal`), which rejects different types and functions.
+pub fn same(a: &Value, b: &Value) -> bool {
+    fn all(x: &[Value], y: &[Value]) -> bool {
+        x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same(a, b))
+    }
+    match (a, b) {
+        (Value::Unit, Value::Unit) | (Value::None, Value::None) => true,
+        (Value::Missing, Value::Missing) => true,
+        (Value::Bool(x), Value::Bool(y)) => x == y,
+        (Value::Int(x), Value::Int(y)) => x == y,
+        (Value::Float(x), Value::Float(y)) => x.to_bits() == y.to_bits(),
+        (Value::Native(x), Value::Native(y)) => x == y,
+        (Value::Str(x), Value::Str(y)) => Rc::ptr_eq(x, y) || x == y,
+        (Value::Regex(x), Value::Regex(y)) => Rc::ptr_eq(x, y) || x == y,
+        (Value::List(x), Value::List(y)) => Rc::ptr_eq(x, y) || all(x, y),
+        (Value::Tuple(x), Value::Tuple(y)) => Rc::ptr_eq(x, y) || all(x, y),
+        (Value::Dict(x), Value::Dict(y)) => {
+            Rc::ptr_eq(x, y)
+                || (x.len() == y.len()
+                    && x.iter()
+                        .zip(y.iter())
+                        .all(|((k, v), (l, w))| k == l && same(v, w)))
+        }
+        (Value::Obj(x), Value::Obj(y)) => {
+            Rc::ptr_eq(x, y) || (x.ty.id == y.ty.id && all(&x.fields, &y.fields))
+        }
+        (Value::Ok(x), Value::Ok(y)) => Rc::ptr_eq(x, y) || same(x, y),
+        (Value::Err(x), Value::Err(y)) => {
+            Rc::ptr_eq(x, y) || (same(&x.payload, &y.payload) && x.context == y.context)
+        }
+        (Value::Closure(x), Value::Closure(y)) => Rc::ptr_eq(x, y),
+        _ => false,
+    }
+}
+
 /// `text` cut to `PREVIEW_CHARS` characters, ending in `…` when cut.
 pub fn preview(text: &str) -> String {
     if text.chars().count() <= PREVIEW_CHARS {

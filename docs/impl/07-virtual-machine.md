@@ -14,7 +14,8 @@ Files (`vm/src/`): [`vm.rs`](../../vm/src/vm.rs),
 [`signature.rs`](../../vm/src/signature.rs),
 [`text.rs`](../../vm/src/text.rs), [`format.rs`](../../vm/src/format.rs),
 [`json.rs`](../../vm/src/json.rs), [`host.rs`](../../vm/src/host.rs),
-[`tty.rs`](../../vm/src/tty.rs).
+[`tty.rs`](../../vm/src/tty.rs), [`state.rs`](../../vm/src/state.rs),
+[`state_loop.rs`](../../vm/src/state_loop.rs).
 
 ## 7.1 State and frame layout
 
@@ -334,7 +335,30 @@ single effect interface is the basis for planned hosts that trace,
 simulate (`--dry-run`), record (`--record`) or replay (`--replay`)
 effects (§13.6).
 
-## 7.10 Change points
+## 7.10 Loops
+
+A `with` block (S38) runs as a **loop** of frames (`state_loop.rs`, 10.3).
+The scheduling is plain Rust behind the `Driver` trait: the loop calls the
+driver to run the body, a deferred item, a queued change and the `commit`
+hook, and to wait for the host. The VM's driver runs closures (10.4); the
+unit and property tests drive it with Rust values.
+
+| step | what happens |
+|------|--------------|
+| STATE | the `while` condition; false → end. Open states stay fixed for the frame |
+| BODY | `set`/`immediate_set` queue a `Change`, `defer` pushes an `Item` (`Ready::Now`, `At(t)`, `Task(id)`; a `key` replaces a pending item with an equal key) |
+| STACK | the items ready at its start run in `defer` order; what they defer waits for the next frame. `immediate_set` stops it and drops what is ready (not task results) |
+| APPLY | the immediate changes if any, else all the others, in order, each on the value built so far; then `commit` once per changed state; all or nothing. Then one input event. A changed state pushes its old value into its history (≤ `keep`); per field, a flag says whether it changed (`diff`, by `value::same`: total equality, pointers first, floats by bits) |
+| WAKE | a change or ready work → next frame (looking at the host with a zero time limit when sources or tasks are open); otherwise `Driver::wait` until the next timer; nothing that could come → end |
+| SETTLE | more than `SETTLE` (100) frames in a row with no input, due timer or finished task → R1002 |
+
+Frame 0 counts every field as changed. An input event is a pulse: all its
+state's fields count as changed, even when equal. Errors leave the states as
+they were at the start of the frame; the states close in reverse order on
+every end (`Driver::close`). `set`, `immediate_set` and `defer` while
+changes are applied (from `commit`) are R1003.
+
+## 7.11 Change points
 
 | Change | Location |
 |--------|----------|
@@ -347,4 +371,5 @@ effects (§13.6).
 | limits | `MAX_FRAMES`, `MAX_STACK`, `MAX_REENTRY`, `VM_STACK_BYTES` |
 | new effect | `Host` method + `StdHost`, `TestHost`, `DapHost` |
 | keys, raw mode, text width | `tty.rs` |
+| what a loop frame does, when it wakes or ends | `state_loop::run`, `frames`, `wake`, `apply` |
 | number formatting | `impl Display for Value` |

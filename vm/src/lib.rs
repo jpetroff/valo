@@ -51,6 +51,7 @@ pub mod portable;
 pub mod process;
 pub mod signature;
 pub mod state;
+pub mod state_loop;
 pub mod suggest;
 pub mod task;
 pub mod text;

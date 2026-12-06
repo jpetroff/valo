@@ -101,6 +101,12 @@ pub enum ErrorKind {
     Internal,
     /// R1001 the `commit` method of a `@state` type rejected a value (S38).
     StateRejected,
+    /// R1002 a loop (`with`) kept changing its states with no outside cause
+    /// for more than `state_loop::SETTLE` frames (S38 §3.4).
+    StateSettle,
+    /// R1003 a loop used wrongly: `set` or `defer` in a `commit` hook, an
+    /// open state used after its loop closed (S38 §3.7).
+    StateMisuse,
 }
 
 impl ErrorKind {
@@ -133,6 +139,8 @@ impl ErrorKind {
         ErrorKind::Interrupted,
         ErrorKind::Internal,
         ErrorKind::StateRejected,
+        ErrorKind::StateSettle,
+        ErrorKind::StateMisuse,
     ];
 
     /// Short text under the source snippet of the failing instruction.
@@ -163,6 +171,8 @@ impl ErrorKind {
             ErrorKind::UnhandledErr => "err not handled",
             ErrorKind::AssertionFailed => "this is false",
             ErrorKind::StateRejected => "rejected by `commit`",
+            ErrorKind::StateSettle => "changes without end",
+            ErrorKind::StateMisuse => "not allowed here",
             ErrorKind::Interrupted => "stopped here",
             ErrorKind::Internal => "internal error",
         }
@@ -195,6 +205,8 @@ impl ErrorKind {
             ErrorKind::GlobalUninit => "R0302",
             ErrorKind::AssertionFailed => "R0701",
             ErrorKind::StateRejected => "R1001",
+            ErrorKind::StateSettle => "R1002",
+            ErrorKind::StateMisuse => "R1003",
             ErrorKind::Interrupted => "R0801",
             ErrorKind::HostIo => "R0501",
             ErrorKind::Internal => "R0901",
