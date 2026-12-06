@@ -1,4 +1,4 @@
-# Syntax decisions (S1–S37)
+# Syntax decisions (S1–S38)
 
 Source of truth for concrete syntax (was `.memory/decisions-syntax.md`; earlier names `syntax.md`). IDs `S<n>` are stable and cited in code.
 Status: **DECIDED** (user picked) · **PROV** (agent default, approved with a plan or chosen while building, not asked one by one) · **OPEN**. **U**/**D** = user / agent default.
@@ -16,11 +16,12 @@ Arrows: `->` return/function types and method calls (S30) · `=>` lambdas · `~>
 | S26–S30 | modules, namespaces, lowercase, overloads/match, classes | R7 11-28 | DECIDED | phase 2 |
 | S31 | `@acc`, `@tail` | R8 11-29 | DECIDED | phase 3 |
 | S32 | strict function signatures | R9 11-29 | DECIDED | phase 4 |
-| S33 | `with` blocks, stateful context objects | R10 11-30 | DIRECTION DECIDED, not implemented | 8.8 |
+| S33 | `with` blocks, stateful context objects | R10 11-30 | DIRECTION DECIDED; L2, L3 superseded by S38 | phase 10 |
 | S34 | text operators, slices, text patterns, formats | R11 12-01 | DECIDED | phase 5 |
 | S35 | extension libraries, terminal | R12 12-01 | DECIDED | phase 6 |
 | S36 | hook protocol, generic def, tree, json | R13 12-03 | DECIDED | phase 7 |
 | S37 | `$(…)` / `$&(…)` commands, tasks | R14 12-05 | DECIDED | phase 9 |
+| S38 | `@state`, loops, frames, `defer`, `on`, `immediate_set` | R15 12-06 | DIRECTION DECIDED | phase 10 |
 
 ## S1 Calls and partial application — DECIDED
 - `f(a, b)`, parens mandatory, no juxtaposition, **no auto-currying**; arity mismatch = error (compile time for known callee, else runtime), hint `use add(1, _) for a partial`.
@@ -181,7 +182,7 @@ Decorators are compile-time declarations; closed set; body-line declaration and 
 8. **D** calls through a declared fn type checked at compile time (also in nested fns that capture it: E0205, E0401, E0404); result known unless it may hold a record/class; keywords E0422.
 9. **D** pattern `f: int -> int` matches by the same rules (undeclared lambda does not match).
 
-## S33 `with` blocks and stateful context objects — DIRECTION DECIDED (all lines U); details PROV; not implemented
+## S33 `with` blocks and stateful context objects — DIRECTION DECIDED (all lines U); 2 and 5 superseded by S38; details PROV
 1. `with EXPR as NAME, … [while COND]:` blocks; without `on` arms runs once and closes its objects; with `on` arms it waits.
 2. Stateful context objects: classes with `on name(args) = …` lines (pure transitions state → next); ordinary values until a `with` opens them.
 3. They stay accessible to nested called functions and objects as context.
@@ -189,7 +190,8 @@ Decorators are compile-time declarations; closed set; body-line declaration and 
 5. A waiting `with` that is the last expression of an arm runs beside its parent; anywhere else the code waits (by position, no keyword).
 6. Functions can be marked cached; rendering runs on every change cycle and is never cached.
 7. No `@ref`.
-Everything else (`@needs`, `@cached`, `later`, `from old`, `changed(…)`) is a proposal: `considerations/reactive-state.md`.
+Everything else (`@needs`, `@cached`, `later`, `from old`, `changed(…)`) is a proposal: `considerations/reactive-state.md` (archived).
+S38 (2026-12-06): 1, 3, 4, 6, 7 kept; 2 → `@state` + `set`/`immediate_set` + `commit` hook; 5 → nested `with` inside a running body is a child loop, outside = root that blocks; `later` → `defer`, `from old` → `s.previous`, `@history(n)` → `keep`.
 
 ## S34 Text operators, slices, text patterns, format specs — DECIDED; IMPLEMENTED (phase 5)
 Operator table, precedence, regex replacement, methods: `phase-5-text.md` (rules section). `?` stays postfix only. **U** `s[i]`, `x[a:b]` family (**D** by character, clamped, negative R0401, no step). **U** text patterns `'GET {path} HTTP/{v}' ~>` (whole string) and `re'(?<pct>\d+)%' ~>` (found; named groups bind) (**D** `{n: int}`/`float`/`str`; adjacent holes E0606). **U** format specs `'{x:>8.2}'` (**D** `[[fill] < > ^] [+] [0] [width] [,] [.digits] [x X b o e %]`, no space after `:`). **D** `=~`/`!~` dropped (E0101 with help).
@@ -211,6 +213,23 @@ Operator table, precedence, regex replacement, methods: `phase-5-text.md` (rules
 2. **U** `$&(…)` = background spawn (`cmd &`) → `proc::proc` handle. **U** fields are read as snapshots: `p->status()` → `proc::state(pid, stdout, stderr, is_running, code: int | none)`, `p->wait()` → `proc::out ! err`, `p->kill()` → `() ! err`. **D** still running at program end → SIGTERM, 1 s, SIGKILL.
 3. **U** threads = worker VMs on OS threads; captured values deep-copied in, result copied back (Erlang-style); effects allowed.
 4. **U** task handles as std functions, no keywords, no `async fn`, no colouring: `task::spawn(f) -> task<T>`, `wait`, `all`, `first`, `next`, `done`; **D** `task::map(xs, f, limit=…)` in valo. Revises live-output decision 14 (handles yes; `future<T>`/`await`/cancel-by-drop still no). **D** the program waits for every task before it ends; a task fault re-raises at its `wait`.
+
+## S38 `@state`, loops, frames, `defer`, `on`, `immediate_set` — DIRECTION DECIDED (R15, 2026-12-06); phase 10
+Full model, invariants and plan: `phase-10-state.md` (§3 model, §8 Q1–Q13 answers, F1–F8 defaults). **U** unless marked **D**.
+1. `@state(keep=N)` on a `def` (record or class), N int literal 0…1024, default 0; `keep` belongs to the type. **D** the constructor returns `state<T>` (`current` = the record); fields named `current previous stack` are errors.
+2. Optional hook `fn commit(prev: T | none) -> T ! err`: `self` = proposed value; may normalise or reject; once per state per apply; may not `set`/`immediate_set`/`defer`.
+3. Reading: `s.current: T` (fixed for a whole frame), `s.previous: T | none` (compile error when keep = 0), `s.stack: list<T>` (`[current, …]`, ≤ keep + 1).
+4. Changing only through `s->set(field=v, …)` (named fields; whole value `s->set(**v)`). Outside a loop it **returns a new state** (old current pushed into history, hook applied); inside a loop it **queues a change** and returns `()`; `defer s->set(…)` ≡ `s->set(…)`; arguments evaluated when applied (two `n = s.current.n + 1` in one frame add 2). **D** dropping the returned state outside a loop is an error; `immediate_set` outside a loop is an error.
+5. `with EXPR as NAME, … [key=K] [while COND]:` opens a **loop**; **frame = tick** (no `frame` object): state fixed → body (top to bottom, every frame: immediate mode, Q1) → stack (deferred work, snapshot) → apply (all changes or none; hooks; at most one input event) → wake/sleep/end. One history entry per frame with a change. Without `on` and without sources it runs once (S33 1).
+6. `defer EXPR` / `defer(after=s, key=k, when=t) EXPR` / block: deferred function on the loop's stack (`later` renamed). `key=` replaces the pending item with that key; `when=t` runs when task `t` ends, with its result. **D** `defer` directly in a body outside `on` is an error.
+7. `s->immediate_set(…)` (replaces `flush`): drops the ready stack and every `set` change of the whole loop in this frame, applies only immediate changes, starts the next frame; timers not yet due, `when=` registrations, input and tasks survive. Callable in body, `on` blocks and deferred functions.
+8. `on s.a, s.b if guard:` + block: comma = **AND** in the same frame; stacked `on` lines = OR (block runs once); fires on mount (frame 0: everything changed). Only directly in a `with` body. Change = total equality against the previous frame.
+9. Errors (v1): a fault, `?` failure, `err` from a deferred function or hook, or a failing child loop closes the loop (children first, states in reverse) and the root `with` evaluates to that `err`; `on ! e:` later.
+10. Sources are std states opened by `with` (`tty::keys`, `time::every`, `net::listen`, `fs::watch`); **D** event fields are pulses; one input event per frame, never dropped or merged.
+11. Nested `with` inside a running body = **child loop** (identity: source site + order + `key=`; not reached → closed); outside any body = root, blocks.
+12. No coroutines: long work goes to tasks (S37) and comes back with `defer(when=t) r => …`.
+13. Hard keywords `with`, `on`, `defer`; existing uses renamed.
+Rejected: `frame` object and `flush` (→ `immediate_set`); comma = OR (Vue); `on` inside `if`; coroutines/`async`; S33 2 transition lines; S33 5 placement rule.
 
 ## Lexer implementation notes (M1, PROV unless noted)
 - Indentation: any consistent width; dedent must return to an earlier level (E0003).

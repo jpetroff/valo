@@ -29,7 +29,7 @@ Backtick command literals `` `ssh {host} df -P {mount}` `` → `cmd` value (noth
 ## 8.7 live-output (LO minimal path V1–V5)
 See `considerations/live-output.md`. V1 flush stdout per line on terminals + `io::flush()`, `time::now()`, `time::sleep()` · V2 `Host::next_event(timeout)`, `tty::wait_key(ms) -> str | none ! err`, quiet mode · V3 Host-owned frame `tty::frame(lines)` (print above, errors end the frame first, line diff, synchronized output) · V4 `libs/live.vl` (`run show finish bar spinner`, pure `step`/`view`) · V5 jobs `proc::start`, lines/exit as events (with 8.5). V1–V4 need no language change. Recommended first.
 
-## 8.8 reactive-state (S33 full path)
+## 8.8 reactive-state (S33 full path) → phase 10 (`phase-10-state.md`, S38)
 See `considerations/reactive-state.md` (locked L1–L7 = S33) and `considerations/concurrency.md`. Order (RS §10): 0 union-member check, dropped values errors, `try_each` · 1 `with` without `on` · 2 call-graph facts + `@needs` + `@cached` (prototype first: nobody has) · 3 tasks, arms, `fs::watch`, `io::lines`, `time::every`, `tui::script` · 4 `on` in `def`, `from old`, `changed` · 5 screen, draw, net, children · 6 `@history`, path sends, `later` · 7 http, processes, replay. LO names the same path F0–F7 (F0 = order 0 … F7 bytecode loops for `map`/`each`).
 
 ## 8.9 native-modules (Rust crates)

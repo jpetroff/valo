@@ -1,8 +1,8 @@
-# Considerations: stateful execution — `@state`, loops, frames, `defer`, `on`
+# Phase 10 — Stateful execution: `@state`, loops, frames, `defer`, `on`
 
-Status: **DIRECTION DECIDED** (all 13 questions answered by the user, 2026-12-06, §8); details marked D are agent defaults; nothing
-implemented, none of the syntax below parses. Against `main` (85a4b8c). Next step: record as S38 in `decisions.md` (supersedes parts of
-S33, §4) and open phase 10 (§5).
+Status: **in progress** (10.0 done 2026-12-06). Rules: `decisions.md` **S38** (Round 15; supersedes S33 2 and 5, §4). Code comments
+cite `(S38)` or the step (`(10.2)`). Was `considerations/stateful-execution.md`; the step log is §5.5, the design §1–§4 and §6–§8 below.
+Marks: **U** user (all 13 questions answered 2026-12-06, §8), **D** agent default. Each step: goldens first, then code, `make ci`.
 Input: the user's brief of 2026-12-06 (`@state(keep=X)`, `state.current/previous/stack`, frames with a deferred stack, flush, timed
 defers, hidden changed flags, `on a, b if g:`, stacked `on` lines, the loop flowchart) and the Q&A of the same day. Background: S33
 (`decisions.md`), the archived `considerations/reactive-state.md` and `research-reactive-state/web/w1…w9` (branch
@@ -235,7 +235,7 @@ on clock.count:
 ### 5.4 Milestones
 | step | content | goldens (`compiler/tests/golden/state/…`) |
 |---|---|---|
-| 10.0 decisions | S38 in `decisions.md` from §8; S33 supersessions (§4); this note → `phase-10-state.md` | – |
+| 10.0 decisions | S38 in `decisions.md` from §8; S33 supersessions (§4); this note → `phase-10-state.md` (**done**) | – |
 | 10.1 host-events | `next_event`, virtual clock, task-done notifications, `tty::wait_key(ms)` as test vehicle | `state/host` |
 | 10.2 state-values | `@state`, `state<T>`, constructor + `commit` hook, `set` outside loops, `keep`/`stack`/`previous`, keywords + renames | `state/values` |
 | 10.3 loop-runtime | `state.rs` loop, stack, apply, wake/sleep/end, settle; Rust tests of invariants 1–5 (proptest over random schedules) | Rust tests |
@@ -247,6 +247,11 @@ on clock.count:
 | 10.9 docs-tooling | `docs/lang` chapter, `docs/impl/15-state-loops.md`, TextMate + showcase, `valo fmt`, LSP hover (`state<T>`, keep), DAP Variables (open states, history, stack), `examples/` counter + debounced search + port listener, PRODUCT.md | fmt stability |
 Depends on live-output V1 (flush), V2 (`next_event`, folded into 10.1) and V3 (`tty::frame`) for drawing.
 Budgets: hot loop and hello-world start-up unchanged (invariant 8); empty frame < 5 µs; frame with 100 states and 50 `on` lines < 50 µs.
+
+### 5.5 Step log
+| step | status | notes |
+|---|---|---|
+| 10.0 decisions | **done** 2026-12-06 | S38 in `decisions.md`; S33 rows 2 and 5 marked superseded; `README.md` rows; backlog 8.8 → here |
 
 ---
 
