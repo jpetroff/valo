@@ -774,6 +774,16 @@ pub enum ExprKind {
     /// An interpolated string `'a {x} b'` (S12, M7): text and expressions
     /// in order; each expression is converted to text when it runs.
     Interp(Vec<StrPart>),
+    /// A command `$(ls -l {dir})` or, in the background, `$&(…)` (S37): a
+    /// pipeline of one or more commands, each a list of arguments. Only the
+    /// parser produces it; `desugar.rs` rewrites it into a call of the std
+    /// module `proc` before name resolution.
+    Command {
+        /// `$&(…)`.
+        background: bool,
+        /// The commands of the pipeline (`a | b`), in order.
+        commands: Vec<Vec<CmdArg>>,
+    },
     /// `lhs |> rhs` (S1). Only the parser produces it; `desugar.rs`
     /// rewrites it into a `Call` before name resolution.
     Pipe {
@@ -881,6 +891,15 @@ pub enum ExprKind {
         /// Right operand.
         rhs: Box<Expr>,
     },
+}
+
+/// One argument of a command (S37).
+#[derive(Debug, Clone, PartialEq)]
+pub enum CmdArg {
+    /// Text and `{expr}` pieces written together: one argument.
+    Parts(Vec<StrPart>),
+    /// `{*xs}`: every element of a list, each one argument.
+    Spread(Expr),
 }
 
 /// A piece of an interpolated string.
@@ -1096,6 +1115,20 @@ impl Expr {
                     }
                 }
             }
+            ExprKind::Command { commands, .. } => {
+                for arg in commands.iter().flatten() {
+                    match arg {
+                        CmdArg::Spread(x) => f(x),
+                        CmdArg::Parts(parts) => {
+                            for p in parts {
+                                if let StrPart::Expr(x) = p {
+                                    f(x);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             ExprKind::List(items) | ExprKind::Tuple(items) => items.iter().for_each(f),
             ExprKind::Dict(entries) => {
                 for (k, v) in entries {
@@ -1172,6 +1205,33 @@ impl fmt::Display for Expr {
                     match p {
                         StrPart::Text(t) => write!(f, " {}", quote(t))?,
                         StrPart::Expr(e) => write!(f, " {e}")?,
+                    }
+                }
+                f.write_str(")")
+            }
+            ExprKind::Command {
+                background,
+                commands,
+            } => {
+                f.write_str(if *background { "(command&" } else { "(command" })?;
+                for (i, cmd) in commands.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(" |")?;
+                    }
+                    for arg in cmd {
+                        match arg {
+                            CmdArg::Spread(e) => write!(f, " (* {e})")?,
+                            CmdArg::Parts(parts) => {
+                                f.write_str(" (arg")?;
+                                for p in parts {
+                                    match p {
+                                        StrPart::Text(t) => write!(f, " {}", quote(t))?,
+                                        StrPart::Expr(e) => write!(f, " {e}")?,
+                                    }
+                                }
+                                f.write_str(")")?;
+                            }
+                        }
                     }
                 }
                 f.write_str(")")

@@ -1,0 +1,7 @@
+true
+sh -c echo started; sleep 0.4; echo done; exit 3
+true none
+err('`sh -c echo started; sleep 0.4; echo done; exit 3` failed with exit code 3')
+false 3
+started
+done

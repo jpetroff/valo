@@ -64,6 +64,20 @@ impl Re {
     }
 }
 
+// A regex crosses to a worker VM (9.1) as its source and is compiled again.
+impl serde::Serialize for Re {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.source())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Re {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Re, D::Error> {
+        let source = String::deserialize(d)?;
+        Re::new(&source).map_err(serde::de::Error::custom)
+    }
+}
+
 impl PartialEq for Re {
     fn eq(&self, other: &Re) -> bool {
         self.source() == other.source()
@@ -588,7 +602,7 @@ pub fn captures(_vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
 }
 
 /// What the text in a hole `{n: int}` must be, and becomes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HoleType {
     /// Any text.
     Str,
@@ -610,7 +624,7 @@ impl HoleType {
 }
 
 /// A text pattern of a `match` (S34): `MATCHTEXT`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub enum TextPattern {
     /// `'GET {path} HTTP/{v}'`: the fixed texts around the holes. They are one
     /// more than the holes; those between two holes are not empty.

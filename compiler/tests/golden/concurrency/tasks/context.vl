@@ -1,0 +1,23 @@
+# A task gets a copy of what its function captured and of the globals.
+import task
+
+def point as
+    x: int
+    y: int
+
+let origin = point(x=1, y=2)
+let names = {'a': [1, 2], 'b': [3]}
+let offset = 10
+
+fn shift(p: point) -> point = point(x=p.x + offset, y=p.y)
+
+let p = task::wait(task::spawn(() => shift(origin)))
+print('{p.x} {p.y}')
+print(p == shift(origin))
+print(task::wait(task::spawn(() => names['a'] + names['b'])))
+let add = x => x + offset
+print(task::wait(task::spawn(() => map([1, 2], add))))
+print(task::wait(task::spawn(() => re'[0-9]+')))
+let r = task::wait(task::spawn(() => ok(12)))
+print(r? + 1)
+print(task::wait(task::spawn(() => err('no'))))

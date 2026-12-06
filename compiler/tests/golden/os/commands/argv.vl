@@ -1,0 +1,7 @@
+# `$(…)` splits its text into arguments; `{x}` is one argument (S37).
+let dir = 'my dir'
+let xs = ['1', '2 3']
+let r = $(printf '[%s]\n' plain {dir} 'two  spaces' x{1 + 2}y {*xs} '' a\ b)?
+print(r.stdout, end='')
+print(r.code)
+print($(printf '[%s]' \(paren\) (balanced) \| \{x\})?.stdout)

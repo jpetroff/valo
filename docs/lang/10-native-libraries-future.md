@@ -54,7 +54,6 @@ any other module.
 These are also planned and would make such modules more useful; none exists yet:
 
 - tagged unions (`def event as | up(…) | down(…)`), which Rust enums would map to;
-- command literals `` `cmd {arg}` `` and `run(…)` for starting processes;
 - compiled bytecode files (`valo build`, `valo-vm`), which would record the modules a
   program needs;
 - test files and `valo test`.

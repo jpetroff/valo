@@ -1010,6 +1010,7 @@ impl<'r> FuncState<'r> {
                 ..
             } => self.call(e, &Callee::Method(recv, name), args, *piped, dst, false),
             ExprKind::Pipe { .. } => unreachable!("pipes are removed by desugar.rs"),
+            ExprKind::Command { .. } => unreachable!("commands are removed by desugar.rs"),
             ExprKind::Name(_) | ExprKind::Path(_) => self.name(e, dst),
             ExprKind::Unary {
                 op: UnaryOp::Neg,

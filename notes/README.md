@@ -8,9 +8,10 @@ Language and tooling docs for users live in `docs/`; this folder is the *why* an
 |---|---|
 | `README.md` | this index; how to add a step or golden test |
 | `architecture.md` | pipeline, modules, instruction encoding, opcodes, data shapes, D1–D29, Q1–Q30, testing strategy |
-| `decisions.md` | syntax decisions S1–S36 (status, U/D, supersessions), lexer notes, open questions Q-S21…Q-S27 |
+| `decisions.md` | syntax decisions S1–S37 (status, U/D, supersessions), lexer notes, open questions Q-S21…Q-S27 |
 | `phase-1-core.md` … `phase-7-type-extensions.md` | done phases: steps, decisions, error codes, perf numbers, golden folders |
 | `phase-8-backlog.md` | planned work 8.1–8.12 (nothing implemented) |
+| `phase-9-concurrency.md` | tasks on worker VMs, `$(…)` commands, `$&(…)` background processes (S37) |
 | `considerations/functions-modules.md` | overloads, clauses, imports, Rust native modules (options, rejected alternatives) |
 | `considerations/live-output.md` | spinners/progress/frames: minimal path V1–V5, full path F0–F7, 14 decisions |
 | `considerations/reactive-state.md` | S33 `with` blocks: locked L1–L7, model, 20 decisions, VM mechanism |
@@ -59,6 +60,12 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 8.10 | runtime-data-perf | D1, D17, D18, Q-S23 | planned | – | several |
 | 8.11 | parallelism | concurrency L3 | planned | – | research-rust-concurrency |
 | 8.12 | other open items | Q-S21…Q-S27, lints | planned | – | several |
+| 9.0 | decisions-notes | S37 | done | – | phase-9-concurrency |
+| 9.1 | portable-values | concurrency L3 | done | – | phase-9-concurrency |
+| 9.2 | tasks | concurrency L3, 8.11 | done | `concurrency/tasks` | phase-9-concurrency |
+| 9.3 | commands | M14, S23, S37 | done | `os/commands` | phase-9-concurrency |
+| 9.4 | background | S37, live-output V5 | done | `os/background` | phase-9-concurrency |
+| 9.5 | docs-tooling | S37 | done | – | phase-9-concurrency |
 Order of phase 8 is not decided. Suggested by the research: 8.7 V1–V4 first (no language change), union-member check and `try_each` (8.12 holes) any time.
 
 ## Conventions

@@ -1,0 +1,7 @@
+# A fault in a task nobody waits for ends the program when it ends.
+import task
+
+fn ratio(a: int, b: int) -> int = a // b
+
+let _ = task::spawn(() => ratio(1, 0))
+print('main is done')

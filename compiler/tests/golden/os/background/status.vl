@@ -1,0 +1,11 @@
+# `$&(…)` starts a command in the background; `status` looks, `wait` waits (S37).
+let p = $&(sh -c 'echo started; sleep 0.4; echo done; exit 3')
+print(p.pid > 0)
+print(p.command)
+let early = p->status()
+print('{early.is_running} {early.code}')
+let r = p->wait()
+print(r)
+let late = p->status()
+print('{late.is_running} {late.code}')
+print(late.stdout, end='')

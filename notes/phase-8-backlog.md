@@ -20,7 +20,7 @@ List patterns `[a, b, *rest]`, record patterns (`disk(host=h)`), variant pattern
 - Effect inference: per-fn io bit = fixpoint over the call graph seeded by `NativeDef.effect`; unknown fn values = maybe-io; `valo check --effects` prints `pure` / `io (via run, read_file)`; stored in debug info for traces. **No enforcement** (S22) — but S33 needs an amendment: `on` lines, `@cached`, `while COND`, frames *are* restricted by inferred effects (`considerations/reactive-state.md` §9). Optional later `pure fn` assertion (not planned).
 - Ops extras from the feasibility report: `--error-format json`, deterministic mode (clock/random/env from the handler), `Secret` values redacted, default timeouts, plan/apply with idempotent `ensure.*` helpers, lint for footguns (unused result, unchecked `allow_fail`).
 
-## 8.5 os-commands (M14, S23)
+## 8.5 os-commands (M14, S23) → moved to phase 9 (9.3, 9.4; spelling `$(…)`/`$&(…)`, S37)
 Backtick command literals `` `ssh {host} df -P {mount}` `` → `cmd` value (nothing runs until `run(c)`); argv split at compile time on unquoted whitespace; each `{expr}` exactly one argv element, `{*xs}` spreads `list<str>`; glued text stays one element (`--name={n}`); `'…'` groups words; no other shell metacharacters; escapes `` \` `` `\{` `\}`; non-str values via `str()`, lists only via `{*xs}`. Lexer reuses the interpolation mode stack (E0009 today). `run(c, timeout=30, allow_fail=false, stdin=none, env={}, cwd=none) -> out ! err`, `out` record `status stdout stderr duration`; non-zero exit → err (command, status, stderr tail) unless `allow_fail`. Pipelines `c1 | c2` (only for `cmd` in expressions; pipefail). `std::process` behind a cargo feature (no WASM). Many hosts: `proc::all(cmds, limit=4) -> list<out ! err>` (Host runs them side by side; Q-S24), `proc::start`/`proc::pool` for live output (8.7).
 
 ## 8.6 test-files (M16, S25)
@@ -41,7 +41,7 @@ See `considerations/reactive-state.md` (locked L1–L7 = S33) and `consideration
 - Static type inference (HM, row polymorphism; S20 full checking), delta-compressed line info (D17), fused compare-jump (D18), RK/immediate operands, ANF IR (D1).
 - Lazy streams / pull iterators (Q-S23): separate functional feature; `io::lines()`/`fs::watch` cover logs.
 
-## 8.11 parallelism (concurrency research L3)
+## 8.11 parallelism (concurrency research L3) → moved to phase 9 (9.1, 9.2; `par_map` → `task::map`, S37)
 `par_map(xs, f)` for S22-pure `f` on worker VMs over `Arc<Program>`, arguments deep-copied (Erlang-style); benchmark `Rc`→`Arc` vs copy first; needs bytecode `map`/`each` loops (shared with 8.8 step F7). `considerations/concurrency.md`.
 
 ## 8.12 other open items

@@ -1,0 +1,6 @@
+# Only the main thread reads input.
+import task
+import io
+
+print(io::read_line())
+print(task::wait(task::spawn(() => io::read_line())))

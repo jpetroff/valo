@@ -1,0 +1,4 @@
+a
+b
+err('`sh -c exit 3 | cat` failed with exit code 3')
+err('`sh -c echo out; exit 4 | sh -c cat; exit 0` failed with exit code 4')

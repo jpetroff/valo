@@ -241,11 +241,15 @@ let request = match 'GET /x HTTP/1.1':
     re'^(?<verb>[A-Z]+)' ~> verb
     _ ~> ''
 
-# --- command literals (S23) --------------------------------------------------
+# --- commands and tasks (S37) ---------------------------------------------------
 let mounts = ['/', '/home']
-let c = `df -P --output=pcent {*mounts}`
-let piped = `ps aux` | `grep 'valo {name}' --color=never` | `wc -l`
-let escaped = `echo \`literal\` \{braces\} --name={name}`
+let c = $(df -P --output=pcent {*mounts})?
+let piped = $(ps aux | grep 'valo {name}' --color=never | wc -l)?.stdout
+let escaped = $(echo \(literal\) (balanced) \{braces\} \> --name={name})
+let server = $&(python3 -m http.server 8000)
+let alive = server->status().is_running
+let sizes = task::map(mounts, m => $(du -s {m}), limit=2)
+let fastest = task::first([task::spawn(() => $(ping -c 1 {h})) for h in ['a', 'b']])
 
 # --- tests (S25) ---------------------------------------------------------------
 test 'grade thresholds':

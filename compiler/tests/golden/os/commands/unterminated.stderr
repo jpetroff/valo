@@ -1,0 +1,20 @@
+error[E0013]: unterminated quote in a command
+   ╭─[ unterminated.vl:1:16 ]
+   │
+ 1 │ let a = $(echo 'open
+   │         ─┬     ┬  
+   │          ╰──────── in the command starting here
+   │                │  
+   │                ╰── this `'` is never closed
+   │ 
+   │ Help: close the quote before the end of the line
+───╯
+error[E0013]: unterminated command
+   ╭─[ unterminated.vl:2:9 ]
+   │
+ 2 │ let b = $(echo hello
+   │         ──────┬─────  
+   │               ╰─────── this command has no closing `)` on its line
+   │ 
+   │ Help: commands end on the line where they start; write `\)` for a literal `)`
+───╯

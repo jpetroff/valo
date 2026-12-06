@@ -24,6 +24,7 @@ the arrow, is all that the program prints.
 10. [Precedence](#110-precedence)
 11. [Items and expressions](#111-items-and-expressions)
 12. [Reserved syntax](#112-reserved-syntax)
+13. [Commands](#113-commands)
 
 ---
 
@@ -465,5 +466,58 @@ yet"):
 | `[f(a, b) for (a, b) in pairs]`        | destructuring loop variables      |
 | list, tuple and dict patterns, `1 \| 2` in a pattern | richer `match` patterns |
 | `def name as` + lines `\| a(…)`        | tagged unions                     |
-| `` `cmd {arg}` ``                      | command literals                  |
 | `test 'name':`, `mock f = …`           | tests                             |
+
+A backtick is E0001: commands are written `$(…)` ([§1.13](#113-commands)).
+
+---
+
+## 1.13 Commands
+
+`$(…)` runs a program and waits for it; `$&(…)` starts one in the background
+(decision S37). Both run **without a shell**: the text between the brackets is
+split into arguments where it has unquoted spaces, at compile time, so a value
+with spaces or quotes in it never turns into more arguments.
+
+| In a command | Means |
+|--------------|-------|
+| `word`, `x{n}y` | one argument; text glued to `{…}` stays one argument |
+| `{expr}` | the value of `expr` as **one** argument (any value, shown as `str(x)` would) |
+| `{*xs}` | one argument per element of the `list<str>` `xs` (none for an empty list) |
+| `'two words'`, `''` | one argument with the spaces kept; `''` is an empty argument |
+| `a \| b` | a pipeline: what `a` writes is the input of `b` |
+| `( … )` | balanced brackets are text: `$(echo (a))` passes `(a)` |
+| `\(` `\)` `\\|` `\ ` `\{` `\}` `\'` `\\` | the character itself; also `\;` `\&` `\>` `\<` `\*` `\?` `\~` `\$` `\"` and the string escapes `\n` `\t` … |
+
+```valo
+let dir = 'my dir'
+let r = $(printf '[%s]\n' {dir} x{1 + 2}y 'two  words')?
+print(r.stdout, end='')
+print($(printf 'b\na\n' | sort)?.stdout, end='')
+```
+```text
+[my dir]
+[x3y]
+[two  words]
+a
+b
+```
+
+`$(…)` is `proc::run(argv)` (or `proc::pipe` for a pipeline): its value is
+`proc::out ! err`, with the fields `code`, `stdout`, `stderr` and `duration`. A
+program that cannot start, runs longer than 30 seconds, or ends with an exit code
+other than 0 gives an `err` that names the command and the last line it wrote to
+stderr. A pipeline fails when any of its programs fails (pipefail). For a timeout,
+input, environment variables, another folder or a failing command that is not an
+error, call `proc::run` with options ([§9.9](09-standard-library.md#99-task-time-and-proc)).
+
+`$&(…)` returns a `proc::proc` at once. `p->status()` shows what it has written so
+far and whether it still runs, `p->wait()` waits for it (`proc::out ! err`), and
+`p->kill()` ends it. A command still running when the program ends is ended too.
+
+The characters a shell would treat specially (`;` `&` `>` `<` `*` `?` `~` `$` `` ` ``
+`"`) are E0014 unless they are quoted or escaped: `$(ls > out.txt)` would not
+redirect anything, so it is an error with a hint at what to write instead. A command
+without its `)` is E0013; an empty command, an empty side of `|`, or `{*xs}` glued to
+other text is E0015.
+

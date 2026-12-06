@@ -17,23 +17,45 @@
 //! | give the program real stdin                  | `read_line` (now: end of input; D6)         |
 //! | give the program a terminal (`tty`, S35)     | the `Host` methods that are not here (D6)   |
 //! | send output to the integrated terminal       | `runInTerminal` reverse request (README, D6) |
+//! | change what tasks and commands do (S37)       | `share`, the `*_command` methods            |
+//!
+//! Tasks (`import task`) run in VMs of their own on worker threads; `share`
+//! gives each a handle that prints to the same console. Only the main VM is
+//! debugged: a breakpoint in code a task runs does not stop.
 
 use std::io;
 use std::sync::Arc;
 
 use valo_vm::host::Host;
+use valo_vm::process;
 
 use crate::protocol::Outbox;
 
 /// Sends the program's output to the client as `output` events.
 pub struct DapHost {
     out: Arc<Outbox>,
+    /// Background commands (`$&(…)`), shared with the tasks' handles.
+    procs: process::Shared,
+    /// A task's handle: it does not end the background commands.
+    worker: bool,
 }
 
 impl DapHost {
     /// A host writing through `out`.
     pub fn new(out: Arc<Outbox>) -> DapHost {
-        DapHost { out }
+        DapHost {
+            out,
+            procs: process::Shared::default(),
+            worker: false,
+        }
+    }
+}
+
+impl Drop for DapHost {
+    fn drop(&mut self) {
+        if !self.worker {
+            process::shutdown(&self.procs);
+        }
     }
 }
 
@@ -52,6 +74,9 @@ impl Host for DapHost {
     /// the program yet: `read_line` reports end of input. D6 runs the
     /// program in the integrated terminal instead (`runInTerminal`).
     fn read_line(&mut self) -> io::Result<Option<String>> {
+        if self.worker {
+            return Err(valo_vm::host::input_on_worker());
+        }
         Ok(None)
     }
 
@@ -65,5 +90,37 @@ impl Host for DapHost {
 
     fn env(&self, name: &str) -> Option<String> {
         std::env::var_os(name).map(|v| v.to_string_lossy().into_owned())
+    }
+
+    fn run_command(
+        &mut self,
+        cmds: &[Vec<String>],
+        opts: &process::Options<'_>,
+    ) -> io::Result<process::Output> {
+        process::run(cmds, opts)
+    }
+
+    fn start_command(&mut self, cmds: &[Vec<String>]) -> io::Result<i64> {
+        Ok(process::start(&self.procs, cmds))
+    }
+
+    fn poll_command(&mut self, id: i64) -> io::Result<process::Snapshot> {
+        process::poll(&self.procs, id)
+    }
+
+    fn wait_command(&mut self, id: i64) -> io::Result<process::Output> {
+        process::wait(&self.procs, id)
+    }
+
+    fn end_command(&mut self, id: i64) -> io::Result<()> {
+        process::terminate(&self.procs, id)
+    }
+
+    fn share(&mut self) -> Option<Box<dyn Host + Send>> {
+        Some(Box::new(DapHost {
+            out: Arc::clone(&self.out),
+            procs: Arc::clone(&self.procs),
+            worker: true,
+        }))
     }
 }

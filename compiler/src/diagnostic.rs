@@ -58,6 +58,9 @@ pub const E_CODES: &[(&str, &str)] = &[
     ("E0010", "malformed number literal"),
     ("E0011", "invalid regex"),
     ("E0012", "malformed format spec"),
+    ("E0013", "unterminated command"),
+    ("E0014", "shell syntax in a command"),
+    ("E0015", "malformed command"),
     // parser
     ("E0101", "unexpected token"),
     ("E0102", "`if` without `else`"),

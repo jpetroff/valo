@@ -1,0 +1,5 @@
+# `first` and `next` need a task to wait for.
+import task
+
+print(task::all([]))
+print(task::first([]))

@@ -55,7 +55,7 @@ print(term::red('a') + t::red('b') + red('c'))      # → abc
 
 A bare name is searched in this order; the first hit wins:
 
-1. standard modules (`fs`, `io`, `json`, `env`, `tty`). They and the names of
+1. standard modules (`fs`, `io`, `json`, `env`, `tty`, `tree`, `task`, `time`, `proc`). They and the names of
    built-in types (`str`, `list`, …) always win;
 2. the folders of `--lib DIR`, in the order given:
    `valo run main.vl --lib vendor --lib ../shared` (also `valo check`);

@@ -39,6 +39,7 @@ and `.memory/plan-stage-2.md` … `plan-stage-7.md`; syntax:
 | X3 | `json::encode(sort_keys=, ascii=)`, `json` method, `minify indent escape unescape`, `json->at pointer set remove merge paths` | — | — | — | — | `json::{Style, reformat, escape, unescape}`, `json_ready` |
 | X4 | std module `tree` | — | `def_as_follows` | — | — | none (pure valo) |
 | X5 | grammar/tooling for S36 | — | — | `Resolved::hooks`, `hook_called` | — | LSP hover on hooks |
+| 9.1–9.4 | tasks, `$(…)`, `$&(…)` (S37, §14) | `CmdStart`, `CmdText`, `CmdSep`, `CmdPipe`, `CmdEnd` | `Command`, `CmdArg`; desugar to `proc$::pipe` | — | serde derives on `Program` | `portable.rs`, `task.rs`, `process.rs`, natives `task::* time::* proc::*` |
 
 ## 11.2 Planned work
 
@@ -47,7 +48,7 @@ and `.memory/plan-stage-2.md` … `plan-stage-7.md`; syntax:
 | M11 | bytecode files: serialised `Program` with magic, version, source hash; `valo build`; `valo-vm file.vlc`; load-time verifier (jump targets, registers < `num_regs`, indices) |
 | M12 rest | remaining `match` features (exhaustiveness) |
 | M13 | tagged unions, `validate` (nested coercion, Q28) |
-| M14 | OS layer: command literals `` `cmd` `` (lexer already reserves them, E0009), `run` |
+| phase 9 later | tasks fed by events (S33 `on`), `task::cancel`, `detach=true` for `$&(…)`, effect handler over tasks and commands, Windows (§14.5) |
 | M16 | test files, `valo test`, `test`/`mock` blocks |
 | effects | effect handler over `Host` (`--dry-run`, `--record`, `--replay`); effect inference (`valo check --effects`) |
 | later | persistent lists, sets, triple-quoted strings, static type inference, delta-compressed line info, fused compare-jump, immediate operands |

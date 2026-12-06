@@ -67,11 +67,14 @@ const FILES: &[(&str, &str)] = &[
     ("tty", include_str!("std/tty.vl")),
     ("json", include_str!("std/json.vl")),
     ("tree", include_str!("std/tree.vl")),
+    ("task", include_str!("std/task.vl")),
+    ("time", include_str!("std/time.vl")),
+    ("proc", include_str!("std/proc.vl")),
 ];
 
 /// Those that also hold valo code: they are modules of a program that imports
 /// them (`modules.rs`).
-const MODULES: &[&str] = &["json", "tree"];
+const MODULES: &[&str] = &["json", "tree", "task", "proc"];
 
 /// The text of a standard module written in valo.
 pub fn module_text(name: &str) -> Option<&'static str> {

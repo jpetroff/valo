@@ -1,0 +1,61 @@
+# Tasks: `import task` (S37).
+#
+# A task runs a function on another thread, in a VM of its own, beside the
+# rest of the program. The function and every value it captured are copied
+# into the task, and its result is copied back: nothing is shared, so tasks
+# cannot disturb each other. Their effects (printing, files) go through the
+# same host, a line at a time.
+#
+# The program ends only when every task has ended. A fault in a task is raised
+# again where the task is waited for; one in a task nobody waits for, or an
+# `err` nobody looks at, ends the program with that error when it ends.
+
+## A task whose result is a `T`. The same task may be waited for many times.
+pub def task<T> as
+    id: int
+
+## Starts `f()` on another thread and returns at once.
+pub fn spawn<T>(f: () -> T) -> task<T> = task(id=start(f))
+
+## The result of `t`, after waiting for it to end.
+pub fn wait<T>(t: task<T>) -> T = result(t.id)
+
+## Whether `t` has ended; never waits.
+pub fn done<T>(t: task<T>) -> bool = finished(t.id)
+
+## The results of all tasks, in the order of the list.
+pub fn all<T>(ts: list<task<T>>) -> list<T> = [wait(t) for t in ts]
+
+## The result of the task that ends first; the others go on.
+pub fn first<T>(ts: list<task<T>>) -> T = wait(ts[ready([t.id for t in ts])])
+
+## The result of the task that ends first and the tasks still left, for
+## results in the order the tasks end.
+pub fn next<T>(ts: list<task<T>>) -> (T, list<task<T>>)
+    let i = ready([t.id for t in ts])
+    (wait(ts[i]), ts[:i] + ts[i + 1:])
+
+## `f(x)` for every `x`, each in a task; results in the order of `xs`. With
+## `limit` above 0 at most that many tasks run, each taking every
+## `limit`-th item.
+pub fn map<T, U>(xs: list<T>, f: T -> U, limit: int = 0) -> list<U>
+    if limit <= 0 or limit >= len(xs):
+        all([spawn(() => f(x)) for x in xs])
+    else:
+        let n = len(xs)
+        let parts = all([spawn(() => [f(xs[j]) for j in range(n) if j % limit == k]) for k in range(limit)])
+        [parts[i % limit][i // limit] for i in range(n)]
+
+# ---- built-ins on task numbers ----
+
+## Starts `f()` in a new task; its number.
+pub fn start(f: () -> any) -> int
+
+## The result of task number `id`, after waiting for it.
+pub fn result(id: int) -> any
+
+## Whether task number `id` has ended.
+pub fn finished(id: int) -> bool
+
+## Waits until one of the tasks numbered `ids` has ended; its place in `ids`.
+pub fn ready(ids: list<int>) -> int

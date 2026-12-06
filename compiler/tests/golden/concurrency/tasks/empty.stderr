@@ -1,0 +1,10 @@
+error[R0401]: no task to wait for: the list is empty
+    ╭─[ <std>/task.vl:30:51 ]
+    │
+ 30 │ pub fn first<T>(ts: list<task<T>>) -> T = wait(ts[ready([t.id for t in ts])])
+    │                                                   ────────────┬────────────  
+    │                                                               ╰────────────── out of range
+────╯
+stack trace (most recent call first):
+  0: task::first at <std>/task.vl:30:51
+  1: <main>      at empty.vl:5:7

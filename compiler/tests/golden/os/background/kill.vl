@@ -1,0 +1,5 @@
+# `kill` ends a background command; its code tells the signal (128 + 15).
+let p = $&(sleep 10)
+print(p->kill())
+let s = p->status()
+print('{s.is_running} {s.code}')

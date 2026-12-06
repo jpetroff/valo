@@ -1,0 +1,36 @@
+error[E0014]: `>` is shell syntax, and commands run without a shell
+   ╭─[ errors.vl:1:14 ]
+   │
+ 1 │ let a = $(ls > out.txt)
+   │              ┬  
+   │              ╰── in a shell this redirects input or output
+   │ 
+   │ Help: use the result's `stdout`, `fs::write`, or `proc::run(argv, stdin=…)`; or write `\>` for the character itself
+───╯
+error[E0014]: `*` is shell syntax, and commands run without a shell
+   ╭─[ errors.vl:2:16 ]
+   │
+ 2 │ let b = $(echo *.txt ~ $HOME)
+   │                ┬  
+   │                ╰── in a shell this expands file names
+   │ 
+   │ Help: quote it to pass it as it is: `'*.txt'`; or write `\*` for the character itself
+───╯
+error[E0014]: `~` is shell syntax, and commands run without a shell
+   ╭─[ errors.vl:2:22 ]
+   │
+ 2 │ let b = $(echo *.txt ~ $HOME)
+   │                      ┬  
+   │                      ╰── in a shell this means the home directory
+   │ 
+   │ Help: use `{env::get('HOME')}`, or quote it: `'~'`; or write `\~` for the character itself
+───╯
+error[E0014]: `$` is shell syntax, and commands run without a shell
+   ╭─[ errors.vl:2:24 ]
+   │
+ 2 │ let b = $(echo *.txt ~ $HOME)
+   │                        ┬  
+   │                        ╰── in a shell this reads a variable
+   │ 
+   │ Help: interpolate a value with `{…}`; or write `\$` for the character itself
+───╯

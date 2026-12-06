@@ -62,8 +62,8 @@
 use valo_vm::builtins::native_id;
 
 use crate::ast::{
-    Arg, Binding, Clause, DefBody, Expr, ExprKind, FnDef, Item, Lambda, LambdaOrigin, NodeId,
-    Param, Program, StrPart, TextOp,
+    Arg, BinOp, Binding, Clause, CmdArg, DefBody, Expr, ExprKind, FnDef, Import, ImportPath,
+    ImportWhat, Item, Lambda, LambdaOrigin, NodeId, Param, Path, Program, StrPart, TextOp,
 };
 use crate::span::Span;
 
@@ -75,17 +75,36 @@ pub const SLICE: &str = "list->slice";
 pub fn desugar(mut program: Program) -> Program {
     let mut d = Desugar {
         next_id: program.next_id,
+        command: None,
     };
     for item in &mut program.items {
         d.item(item);
+    }
+    // Commands call the std module `proc` under a name no program can
+    // write (S37): it needs no `import`, and a program's own `proc` stays.
+    if let Some(span) = d.command {
+        program.imports.push(Import {
+            span,
+            path: ImportPath {
+                text: "proc".into(),
+                span,
+            },
+            what: ImportWhat::Module {
+                alias: Some((PROC.into(), span)),
+            },
+        });
     }
     program.next_id = d.next_id;
     program
 }
 
-/// Pass state: the next fresh `NodeId`.
+/// The name under which a file with commands imports `proc` (S37).
+pub const PROC: &str = "proc$";
+
+/// Pass state: the next fresh `NodeId`, and where the first command is.
 struct Desugar {
     next_id: u32,
+    command: Option<Span>,
 }
 
 /// Whether an argument is a lambda.
@@ -180,8 +199,82 @@ impl Desugar {
             ExprKind::Slice { .. } => self.slice(e),
             ExprKind::Format { .. } => self.format(e),
             ExprKind::Comprehension { .. } => self.comprehension(e),
+            ExprKind::Command { .. } => self.command(e),
             _ => {}
         }
+    }
+
+    /// `$(a {x} | b {*ys})` → `proc$::pipe([['a', '{x}'], ['b'] + ys])`;
+    /// `$&(…)` → `proc$::start_pipe(…)` (S37). Arguments with `{…}` are
+    /// interpolated strings, so any value becomes its text.
+    fn command(&mut self, e: &mut Expr) {
+        let ExprKind::Command {
+            background,
+            commands,
+        } = std::mem::replace(&mut e.kind, ExprKind::Unit)
+        else {
+            unreachable!("checked by the caller");
+        };
+        let span = e.span;
+        self.command.get_or_insert(span);
+        let cmds = commands.into_iter().map(|c| self.argv(c, span)).collect();
+        let list = self.node(span, ExprKind::List(cmds));
+        let name = if background { "start_pipe" } else { "pipe" };
+        let callee = self.node(
+            span,
+            ExprKind::Path(Path {
+                namespace: PROC.into(),
+                namespace_span: span,
+                name: name.into(),
+                name_span: span,
+            }),
+        );
+        e.kind = ExprKind::Call {
+            callee: Box::new(callee),
+            args: vec![Arg::Positional(list)],
+            piped: None,
+        };
+    }
+
+    /// The argument list of one command: a list literal, joined with `+` to
+    /// the lists that `{*xs}` spread.
+    fn argv(&mut self, args: Vec<CmdArg>, span: Span) -> Expr {
+        let mut chunks = Vec::new();
+        let mut words = Vec::new();
+        for arg in args {
+            match arg {
+                CmdArg::Parts(parts) => {
+                    let kind = match parts.as_slice() {
+                        [StrPart::Text(t)] => ExprKind::Str(t.clone()),
+                        _ => ExprKind::Interp(parts),
+                    };
+                    words.push(self.node(span, kind));
+                }
+                CmdArg::Spread(xs) => {
+                    if !words.is_empty() {
+                        let list = ExprKind::List(std::mem::take(&mut words));
+                        chunks.push(self.node(span, list));
+                    }
+                    chunks.push(xs);
+                }
+            }
+        }
+        if !words.is_empty() || chunks.is_empty() {
+            chunks.push(self.node(span, ExprKind::List(words)));
+        }
+        let mut chunks = chunks.into_iter();
+        let first = chunks.next().expect("at least one chunk");
+        chunks.fold(first, |lhs, rhs| {
+            self.node(
+                span,
+                ExprKind::Binary {
+                    op: BinOp::Add,
+                    op_span: span,
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                },
+            )
+        })
     }
 
     /// A call of the built-in `name` (by id, D14) with positional `args`.
@@ -695,6 +788,20 @@ impl Desugar {
                 for p in parts {
                     if let StrPart::Expr(x) = p {
                         self.expr(x);
+                    }
+                }
+            }
+            ExprKind::Command { commands, .. } => {
+                for arg in commands.iter_mut().flatten() {
+                    match arg {
+                        CmdArg::Spread(x) => self.expr(x),
+                        CmdArg::Parts(parts) => {
+                            for p in parts {
+                                if let StrPart::Expr(x) = p {
+                                    self.expr(x);
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -1,0 +1,13 @@
+error[R0102]: division by zero: 1 // 0
+   ╭─[ fault.vl:4:35 ]
+   │
+ 4 │ fn ratio(a: int, b: int) -> int = a // b
+   │                                   ───┬──  
+   │                                      ╰──── divisor is zero
+───╯
+stack trace (most recent call first):
+  0: ratio      at fault.vl:4:35
+     (... 1 tail call elided ...)
+  1: <task>
+  2: task::wait at <std>/task.vl:21:35
+  3: <main>     at fault.vl:8:7

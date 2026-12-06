@@ -1,0 +1,9 @@
+error[E0015]: malformed command
+   ╭─[ malformed_pipe.vl:1:9 ]
+   │
+ 1 │ let a = $(echo a | )
+   │         ─────┬─────  
+   │              ╰─────── no command after the last `|`
+   │ 
+   │ Help: write the program and its arguments: `$(ls -l)`
+───╯

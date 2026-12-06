@@ -195,7 +195,7 @@ A **library** is a module imported by a bare name. `import term` takes the first
 
 The libraries that come with valo are in `libs/` of the repository: `term` (colours and
 terminal support), `layout` (boxes, tables, columns) and `prompt` (choosing from a list
-with the keys); see [§9.10](09-standard-library.md#910-the-libraries-term-layout-and-prompt).
+with the keys); see [§9.11](09-standard-library.md#911-the-libraries-term-layout-and-prompt).
 A program inside the repository finds them through rule 4; elsewhere, add the folder to
 `VALO_PATH`.
 

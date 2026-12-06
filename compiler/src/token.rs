@@ -233,6 +233,20 @@ pub enum TokenKind {
     StrEnd,
     /// `re'…'` (S24): what stands between the quotes.
     Regex(String),
+    /// `$(` (false) or `$&(` (true, in the background) opening a command
+    /// (S37). A command is `CmdStart (CmdText | InterpStart <tokens>
+    /// InterpEnd | CmdSep | CmdPipe)* CmdEnd`; `{*xs}` is `InterpStart *
+    /// xs InterpEnd`.
+    CmdStart(bool),
+    /// Text of an argument, escapes decoded and quotes removed. Pieces of
+    /// one argument follow each other without a `CmdSep`.
+    CmdText(String),
+    /// Unquoted spaces between two arguments.
+    CmdSep,
+    /// `|` between two commands of a pipeline.
+    CmdPipe,
+    /// `)` closing a command.
+    CmdEnd,
     /// End of a logical line.
     Newline,
     /// Indentation increased.
@@ -258,6 +272,11 @@ impl TokenKind {
             TokenKind::Format(_) => "a format".into(),
             TokenKind::InterpEnd => "`}` in a string".into(),
             TokenKind::StrEnd => "end of string".into(),
+            TokenKind::CmdStart(_) => "a command".into(),
+            TokenKind::CmdText(_) => "command text".into(),
+            TokenKind::CmdSep => "a space in a command".into(),
+            TokenKind::CmdPipe => "`|` in a command".into(),
+            TokenKind::CmdEnd => "end of command".into(),
             TokenKind::Newline => "end of line".into(),
             TokenKind::Indent => "indentation".into(),
             TokenKind::Dedent => "end of indented block".into(),
@@ -276,6 +295,12 @@ impl fmt::Display for TokenKind {
             TokenKind::StrText(s) => return write!(f, "STR_TEXT({})", quote(s)),
             TokenKind::Format(s) => return write!(f, "FORMAT({s})"),
             TokenKind::Regex(r) => return write!(f, "re'{r}'"),
+            TokenKind::CmdText(s) => return write!(f, "CMD_TEXT({})", quote(s)),
+            TokenKind::CmdStart(false) => "CMD_START",
+            TokenKind::CmdStart(true) => "CMD_START_BACKGROUND",
+            TokenKind::CmdSep => "CMD_SEP",
+            TokenKind::CmdPipe => "CMD_PIPE",
+            TokenKind::CmdEnd => "CMD_END",
             TokenKind::Kw(k) => k.as_str(),
             TokenKind::Plus => "+",
             TokenKind::Minus => "-",

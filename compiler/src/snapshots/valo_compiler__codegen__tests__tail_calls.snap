@@ -4,11 +4,11 @@ expression: "disasm(\"fn loop(n: int, acc: int) -> int\\n    if n == 0: acc\\n  
 ---
 function <main> arity=0 regs=3 consts=0 protos=2   ; t.vl:1:1
   0000  [1:4]   CLOSURE   0 0      ; <fn loop/2>
-  0001  [1:4]   SETGLOBAL 0 87     ; loop
+  0001  [1:4]   SETGLOBAL 0 98     ; loop
   0002  [7:4]   CLOSURE   0 1      ; <fn g/1>
-  0003  [7:4]   SETGLOBAL 0 88     ; g
+  0003  [7:4]   SETGLOBAL 0 99     ; g
   0004  [8:1]   GETGLOBAL 0 0      ; print
-  0005  [8:7]   GETGLOBAL 1 88     ; g
+  0005  [8:7]   GETGLOBAL 1 99     ; g
   0006  [8:9]   LOADI     2 3
   0007  [8:7]   CALL      1 1
   0008  [8:1]   CALL      0 1
@@ -58,7 +58,7 @@ constants: (none)
   function g arity=1 regs=5 consts=0 protos=0 -> int   ; t.vl:7:4
     0000  [7:6]   CHECKTYPE 0 0      ; parameter n of g: int
     0001  [7:23]  LOADI     1 1
-    0002  [7:27]  GETGLOBAL 2 87     ; loop
+    0002  [7:27]  GETGLOBAL 2 98     ; loop
     0003  [7:32]  MOVE      3 0
     0004  [7:35]  LOADI     4 0
     0005  [7:27]  CALL      2 2

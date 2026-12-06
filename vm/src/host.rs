@@ -28,8 +28,10 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, BufWriter, IsTerminal, Write};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::tty;
+use crate::{process, tty};
 
 /// Side effects the VM may perform.
 pub trait Host {
@@ -81,6 +83,68 @@ pub trait Host {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
+
+    /// Seconds since 1970-01-01 UTC (`time::now`, 9.2).
+    fn now(&self) -> f64 {
+        let since = SystemTime::now().duration_since(UNIX_EPOCH);
+        since.map_or(0.0, |d| d.as_secs_f64())
+    }
+
+    /// Wait `seconds` (`time::sleep`, 9.2); output written so far goes out
+    /// first.
+    fn sleep(&mut self, seconds: f64) {
+        let _ = self.flush();
+        if seconds > 0.0 && seconds.is_finite() {
+            std::thread::sleep(Duration::from_secs_f64(seconds.min(1e9)));
+        }
+    }
+
+    /// Run a pipeline of programs to its end (`$(…)`, S37).
+    fn run_command(
+        &mut self,
+        _cmds: &[Vec<String>],
+        _opts: &process::Options<'_>,
+    ) -> io::Result<process::Output> {
+        Err(no_processes())
+    }
+
+    /// Start a pipeline in the background (`$&(…)`); its number.
+    fn start_command(&mut self, _cmds: &[Vec<String>]) -> io::Result<i64> {
+        Err(no_processes())
+    }
+
+    /// The state of background pipeline `id`, without waiting.
+    fn poll_command(&mut self, _id: i64) -> io::Result<process::Snapshot> {
+        Err(no_processes())
+    }
+
+    /// Wait for background pipeline `id` to end.
+    fn wait_command(&mut self, _id: i64) -> io::Result<process::Output> {
+        Err(no_processes())
+    }
+
+    /// End background pipeline `id`.
+    fn end_command(&mut self, _id: i64) -> io::Result<()> {
+        Err(no_processes())
+    }
+
+    /// Another handle to this host, for a task's VM on a worker thread
+    /// (S37, 9.1): its output goes where this host's goes, in order, but it
+    /// reads no input (only the main thread does). `None` if this host
+    /// cannot be shared: then there are no tasks.
+    fn share(&mut self) -> Option<Box<dyn Host + Send>> {
+        None
+    }
+}
+
+/// A host that runs no programs.
+fn no_processes() -> io::Error {
+    io::Error::new(io::ErrorKind::Unsupported, "this host runs no programs")
+}
+
+/// Why a task cannot read input (S37): only the main thread reads.
+pub fn input_on_worker() -> io::Error {
+    io::Error::other("only the main thread reads input, not a task")
 }
 
 /// The streams a program can ask about.
@@ -104,25 +168,47 @@ fn not_a_terminal() -> io::Error {
 /// per few kilobytes instead of one per `print`), so it must be flushed:
 /// before anything goes to stderr (keeps a terminal readable) and at exit.
 /// Raw mode ends at the latest when the host is dropped, also by a panic.
+///
+/// Tasks (S37) get their own `StdHost` from `share`: all handles write into
+/// one buffer behind a lock, so lines of different threads never mix and
+/// keep their order. Only the main handle reads input, so a main thread
+/// waiting for a key never holds the lock that tasks need for output.
 #[derive(Debug)]
 pub struct StdHost {
     // RUST: `BufWriter` collects writes in memory and passes them on in
-    // large chunks.
-    out: BufWriter<io::Stdout>,
+    // large chunks. `Arc<Mutex<…>>` lets several threads use one of them,
+    // one at a time.
+    out: Arc<Mutex<BufWriter<io::Stdout>>>,
     /// Standard input, once the program reads it.
     input: Option<tty::Input>,
+    /// A handle of a task: reads no input.
+    worker: bool,
+    /// Programs started in the background (`$&(…)`), shared by all handles;
+    /// the main handle ends those still running when it is dropped.
+    procs: process::Shared,
 }
 
 impl StdHost {
     /// A host writing to this process's stdout/stderr.
     pub fn new() -> StdHost {
         StdHost {
-            out: BufWriter::new(io::stdout()),
+            out: Arc::new(Mutex::new(BufWriter::new(io::stdout()))),
             input: None,
+            worker: false,
+            procs: process::Shared::default(),
         }
     }
 
+    /// The output buffer. A thread that panicked while writing left it
+    /// usable: take it anyway.
+    fn out(&self) -> MutexGuard<'_, BufWriter<io::Stdout>> {
+        self.out.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn input(&mut self) -> io::Result<&mut tty::Input> {
+        if self.worker {
+            return Err(input_on_worker());
+        }
         let input = match self.input.take() {
             Some(input) => input,
             None => tty::Input::new()?,
@@ -139,6 +225,9 @@ impl Drop for StdHost {
     fn drop(&mut self) {
         // Nobody is left to hear about an error.
         let _ = self.leave_raw();
+        if !self.worker {
+            process::shutdown(&self.procs);
+        }
     }
 }
 
@@ -152,20 +241,26 @@ impl Host for StdHost {
     fn write_stdout(&mut self, s: &str) -> io::Result<()> {
         // `write_all` returns `Err` if the pipe is closed, which the VM
         // reports as R0501.
-        self.out.write_all(s.as_bytes())
+        self.out().write_all(s.as_bytes())
     }
 
     fn write_stderr(&mut self, s: &str) -> io::Result<()> {
-        self.out.flush()?;
+        // Held while writing stderr too, so stdout cannot slip in between.
+        let mut out = self.out();
+        out.flush()?;
         io::stderr().lock().write_all(s.as_bytes())
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.out.flush()
+        self.out().flush()
     }
 
     fn read_line(&mut self) -> io::Result<Option<String>> {
-        self.out.flush()?;
+        if self.worker {
+            return Err(input_on_worker());
+        }
+        // Flushed, and the lock let go, before the wait for input.
+        self.out().flush()?;
         Ok(self.input()?.read_line()?.map(strip_line_ending))
     }
 
@@ -209,17 +304,56 @@ impl Host for StdHost {
         }
         // The terminal is restored even if nothing can be written.
         let shown = match self.is_terminal(Stream::Output) {
-            true => self.out.write_all(RESET.as_bytes()),
+            true => self.out().write_all(RESET.as_bytes()),
             false => Ok(()),
         };
-        let flushed = self.out.flush();
+        let flushed = self.out().flush();
         self.input()?.leave_raw()?;
         shown.and(flushed)
     }
 
     fn read_key(&mut self) -> io::Result<Option<String>> {
-        self.out.flush()?;
+        if self.worker {
+            return Err(input_on_worker());
+        }
+        self.out().flush()?;
         self.input()?.read_key()
+    }
+
+    fn run_command(
+        &mut self,
+        cmds: &[Vec<String>],
+        opts: &process::Options<'_>,
+    ) -> io::Result<process::Output> {
+        // What the program printed so far comes before what the command does.
+        self.out().flush()?;
+        process::run(cmds, opts)
+    }
+
+    fn start_command(&mut self, cmds: &[Vec<String>]) -> io::Result<i64> {
+        self.out().flush()?;
+        Ok(process::start(&self.procs, cmds))
+    }
+
+    fn poll_command(&mut self, id: i64) -> io::Result<process::Snapshot> {
+        process::poll(&self.procs, id)
+    }
+
+    fn wait_command(&mut self, id: i64) -> io::Result<process::Output> {
+        process::wait(&self.procs, id)
+    }
+
+    fn end_command(&mut self, id: i64) -> io::Result<()> {
+        process::terminate(&self.procs, id)
+    }
+
+    fn share(&mut self) -> Option<Box<dyn Host + Send>> {
+        Some(Box::new(StdHost {
+            out: Arc::clone(&self.out),
+            input: None,
+            worker: true,
+            procs: Arc::clone(&self.procs),
+        }))
     }
 }
 

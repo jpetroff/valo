@@ -717,6 +717,80 @@ pub static NATIVES: &[NativeDef] = &[
         effect: false,
         f: native_json_unescape,
     },
+    // ---- 9.2: tasks and time (S37, `task.rs`) ----
+    NativeDef {
+        name: "task::start",
+        params: &[req("f")],
+        effect: true,
+        f: native_task_start,
+    },
+    NativeDef {
+        name: "task::result",
+        params: &[req("id")],
+        effect: false,
+        f: native_task_result,
+    },
+    NativeDef {
+        name: "task::finished",
+        params: &[req("id")],
+        effect: false,
+        f: native_task_finished,
+    },
+    NativeDef {
+        name: "task::ready",
+        params: &[req("ids")],
+        effect: false,
+        f: native_task_ready,
+    },
+    NativeDef {
+        name: "time::sleep",
+        params: &[req("seconds")],
+        effect: true,
+        f: native_time_sleep,
+    },
+    NativeDef {
+        name: "time::now",
+        params: &[],
+        effect: true,
+        f: native_time_now,
+    },
+    // ---- 9.3, 9.4: commands (S37, `process.rs`) ----
+    NativeDef {
+        name: "proc::exec",
+        params: &[
+            req("cmds"),
+            req("timeout"),
+            req("stdin"),
+            req("env"),
+            req("cwd"),
+        ],
+        effect: true,
+        f: native_proc_exec,
+    },
+    NativeDef {
+        name: "proc::launch",
+        params: &[req("cmds")],
+        effect: true,
+        f: native_proc_launch,
+    },
+    NativeDef {
+        name: "proc::poll",
+        params: &[req("id")],
+        effect: true,
+        f: native_proc_poll,
+    },
+    NativeDef {
+        name: "proc::finish",
+        params: &[req("id")],
+        effect: true,
+        f: native_proc_finish,
+    },
+    NativeDef {
+        name: "proc::terminate",
+        params: &[req("id")],
+        effect: true,
+        f: native_proc_terminate,
+    },
 ];
 
 /// The result of a type test `int::is(x)`.
@@ -1615,4 +1689,167 @@ fn native_max(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> 
         }
     }
     Ok(xs.get(best).cloned().unwrap_or(Value::None))
+}
+
+// ---- 9.2: tasks and time (S37) ----
+
+/// `task::start(f)`: run `f()` in a new task (`task.rs`); its number.
+fn native_task_start(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let f = args.swap_remove(0);
+    Ok(Value::Int(crate::task::spawn(vm, f)?))
+}
+
+/// `task::result(id)`: the result of task `id`, after waiting for it.
+fn native_task_result(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let id = int_arg("task::result", &args[0])?;
+    crate::task::wait(vm, id)
+}
+
+/// `task::finished(id)`: whether task `id` has ended.
+fn native_task_finished(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let id = int_arg("task::finished", &args[0])?;
+    Ok(Value::Bool(crate::task::finished(vm, id)?))
+}
+
+/// `task::ready(ids)`: the place in `ids` of a task that has ended.
+fn native_task_ready(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let xs = list_arg(vm, "task::ready", args.swap_remove(0))?;
+    let ids = xs
+        .iter()
+        .map(|x| int_arg("task::ready", x))
+        .collect::<Result<Vec<i64>, RuntimeError>>()?;
+    Ok(Value::Int(crate::task::ready(vm, &ids)? as i64))
+}
+
+/// `time::sleep(seconds)`.
+fn native_time_sleep(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let Value::Float(s) = args[0] else {
+        return Err(arg_type_error("time::sleep", "a float", &args[0]));
+    };
+    vm.host().sleep(s);
+    Ok(Value::Unit)
+}
+
+/// `time::now()`: seconds since 1970, with fractions.
+fn native_time_now(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(vm.host().now()))
+}
+
+// ---- 9.3, 9.4: commands (S37) ----
+
+/// The commands of a pipeline: a list of lists of str.
+fn commands_arg(vm: &mut Vm<'_>, native: &str, v: Value) -> Result<Vec<Vec<String>>, RuntimeError> {
+    let cmds = list_arg(vm, native, v)?;
+    let mut out = Vec::with_capacity(cmds.len());
+    for c in cmds.iter() {
+        let Value::List(argv) = c else {
+            return Err(arg_type_error(native, "a list of lists of str", c));
+        };
+        let argv = argv
+            .iter()
+            .map(|a| str_arg(native, a).map(str::to_string))
+            .collect::<Result<Vec<String>, RuntimeError>>()?;
+        out.push(argv);
+    }
+    Ok(out)
+}
+
+/// A tuple of values.
+fn tuple(items: Vec<Value>) -> Value {
+    Value::Tuple(items.into())
+}
+
+/// `(code, stdout, stderr, seconds)`.
+fn output_value(o: crate::process::Output) -> Value {
+    tuple(vec![
+        Value::Int(o.code),
+        Value::Str(o.stdout.into()),
+        Value::Str(o.stderr.into()),
+        Value::Float(o.duration),
+    ])
+}
+
+/// A host failure of a background command: a fault (R0501).
+fn command_failed(e: &std::io::Error) -> RuntimeError {
+    RuntimeError::new(
+        crate::error::ErrorKind::HostIo,
+        format!("cannot run a command: {}", io_message(e)),
+    )
+}
+
+/// `proc::exec(cmds, timeout, stdin, env, cwd)`: run a pipeline to its end.
+fn native_proc_exec(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let cmds = commands_arg(
+        vm,
+        "proc::exec",
+        std::mem::replace(&mut args[0], Value::Unit),
+    )?;
+    let timeout = int_arg("proc::exec", &args[1])?;
+    let stdin = match &args[2] {
+        Value::None => None,
+        v => Some(str_arg("proc::exec", v)?),
+    };
+    let env = match &args[3] {
+        Value::Dict(d) => d
+            .iter()
+            .map(|(k, v)| {
+                let k = str_arg("proc::exec", k.value())?.to_string();
+                Ok((k, str_arg("proc::exec", v)?.to_string()))
+            })
+            .collect::<Result<Vec<_>, RuntimeError>>()?,
+        other => return Err(arg_type_error("proc::exec", "a dict", other)),
+    };
+    let cwd = match &args[4] {
+        Value::None => None,
+        v => Some(str_arg("proc::exec", v)?),
+    };
+    let opts = crate::process::Options {
+        timeout: (timeout > 0).then(|| std::time::Duration::from_secs(timeout.unsigned_abs())),
+        stdin,
+        env,
+        cwd,
+    };
+    let result = vm.host().run_command(&cmds, &opts);
+    match result {
+        Ok(o) => Ok(Value::Ok(Rc::new(output_value(o)))),
+        Err(e) => Ok(new_err(vm, Value::Str(io_message(&e).into()))),
+    }
+}
+
+/// `proc::launch(cmds)`: start a pipeline in the background.
+fn native_proc_launch(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let cmds = commands_arg(vm, "proc::launch", args.swap_remove(0))?;
+    let host = vm.host();
+    let id = host.start_command(&cmds).map_err(|e| command_failed(&e))?;
+    let pid = host.poll_command(id).map_err(|e| command_failed(&e))?.pid;
+    Ok(tuple(vec![Value::Int(id), Value::Int(pid)]))
+}
+
+/// `proc::poll(id)`: (pid, stdout, stderr, running, code).
+fn native_proc_poll(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let id = int_arg("proc::poll", &args[0])?;
+    let s = vm.host().poll_command(id).map_err(|e| command_failed(&e))?;
+    Ok(tuple(vec![
+        Value::Int(s.pid),
+        Value::Str(s.stdout.into()),
+        Value::Str(s.stderr.into()),
+        Value::Bool(s.running),
+        s.code.map_or(Value::None, Value::Int),
+    ]))
+}
+
+/// `proc::finish(id)`: wait; (code, stdout, stderr, seconds).
+fn native_proc_finish(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let id = int_arg("proc::finish", &args[0])?;
+    let o = vm.host().wait_command(id).map_err(|e| command_failed(&e))?;
+    Ok(output_value(o))
+}
+
+/// `proc::terminate(id)`: end it; `err` if that fails.
+fn native_proc_terminate(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let id = int_arg("proc::terminate", &args[0])?;
+    match vm.host().end_command(id) {
+        Ok(()) => Ok(Value::Ok(Rc::new(Value::Unit))),
+        Err(e) => Ok(new_err(vm, Value::Str(io_message(&e).into()))),
+    }
 }

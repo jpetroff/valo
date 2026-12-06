@@ -50,7 +50,7 @@ its context chain and where it came from), lists (`[1, 2]`, `xs[i]`, `+`, `x in 
 (with `end=`), `int`, `float`, `str`, `int::parse`, `float::parse`, `int::is` (and for `float`, `bool`, `str`, `list`, `dict`, `tuple`), `ok`,
 `err`, `context`, `is_ok`, `is_err`, `unwrap`, `or_else`, `len`, `get`, `range`, `map`, `filter`, `reduce`, `flat_map`, `each`,
 `dict`, methods of built-in types (`s->trim()`, `xs->append(x)`, `d->keys()`), the standard modules `fs`
-(`read`, `write`), `io` (`read_line`), `json` (`parse`, `encode`, `new`), `env` (`get`) and `tty` (keys, size and width), and modules (`import ./lib/json`,
+(`read`, `write`), `io` (`read_line`), `json` (`parse`, `encode`, `new`), `env` (`get`), `tty` (keys, size and width), `task` (`spawn`, `wait`, `all`, `next`, `map` on worker threads), `time` and `proc` (commands `$(ls {dir})` and `$&(…)` without a shell), and modules (`import ./lib/json`,
 `from ./lib/json import new`, `pub fn`), libraries (`import term`, found with `--lib`, `VALO_PATH` or in `libs/`), overloads (`overload fn`), and `match` with literals, type tests, `ok(…)`/`err(…)` and guards, also as clauses of a `fn`, type aliases, records, classes and methods (`def`, `x->f()`), also as operators (`fn +(other: vec)`) and hooks (`fn str()`, `fn len()`)
 run end to end (indentation-aware lexer → Pratt parser → desugaring → name resolver →
 register bytecode → VM with call frames and stack traces).

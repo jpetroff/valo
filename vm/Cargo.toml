@@ -20,6 +20,7 @@ path = "src/bin/valo-vm.rs"
 
 [dependencies]
 indexmap.workspace = true
+postcard.workspace = true
 regex.workspace = true
 serde.workspace = true
 # `float_roundtrip`: a float that is written reads back as the same float.

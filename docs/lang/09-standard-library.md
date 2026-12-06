@@ -2,7 +2,7 @@
 
 This chapter is the reference of everything that comes with valo: the **prelude**
 (functions that need no import), the functions and methods of the **built-in types**,
-the **standard modules** (`io`, `fs`, `env`, `tty`, `json`, `tree`), and the
+the **standard modules** (`io`, `fs`, `env`, `tty`, `json`, `tree`, `task`, `time`, `proc`), and the
 **libraries** in `libs/` (`term`, `layout`, `prompt`).
 
 Signatures are written as in valo. `T`, `U`, `A`, `K`, `V` are type variables;
@@ -19,8 +19,9 @@ with their documentation, on hover.
 6. [`tree`](#96-tree)
 7. [`io` and `fs`](#97-io-and-fs)
 8. [`env` and `tty`](#98-env-and-tty)
-9. [Finding the right function](#99-finding-the-right-function)
-10. [The libraries `term`, `layout` and `prompt`](#910-the-libraries-term-layout-and-prompt)
+9. [`task`, `time` and `proc`](#99-task-time-and-proc)
+10. [Finding the right function](#910-finding-the-right-function)
+11. [The libraries `term`, `layout` and `prompt`](#911-the-libraries-term-layout-and-prompt)
 
 ---
 
@@ -456,7 +457,107 @@ names of all keys, the errors and the limits are in
 
 ---
 
-## 9.9 Finding the right function
+## 9.9 `task`, `time` and `proc`
+
+### `task`: work on several things at once
+
+A **task** runs a function on another thread, beside the rest of the program
+(decision S37). The function and every value it captured are **copied** into the
+task, and its result is copied back: tasks share nothing, so they cannot disturb
+each other or the program, and they really run at the same time on a computer with
+several cores. Their effects go through the same output, a line at a time; only the
+main program can read input (R0501 in a task).
+
+| Function | Result |
+|----------|--------|
+| `task::spawn<T>(f: () -> T) -> task<T>` | starts `f()` in a task and returns at once |
+| `task::wait<T>(t: task<T>) -> T` | the result of `t`, after waiting for it; the same task may be waited for many times |
+| `task::done<T>(t: task<T>) -> bool` | whether `t` has ended; never waits |
+| `task::all<T>(ts: list<task<T>>) -> list<T>` | every result, in the order of the list |
+| `task::first<T>(ts: list<task<T>>) -> T` | the result of the task that ends first; the others go on |
+| `task::next<T>(ts: list<task<T>>) -> (T, list<task<T>>)` | the result of the task that ends first, and the tasks still left: results in the order they come |
+| `task::map<T, U>(xs: list<T>, f: T -> U, limit: int = 0) -> list<U>` | `f(x)` for every `x`, each in a task, results in the order of `xs`; with `limit` above 0, at most that many tasks |
+
+There are no special words: `wait` is an ordinary call, which may stand anywhere,
+also in a callback of `map` or inside another task.
+
+```valo
+import task
+import time
+
+fn slow(name: str, seconds: float) -> str
+    time::sleep(seconds)
+    name
+
+let ts = [task::spawn(() => slow('c', 0.6)), task::spawn(() => slow('a', 0.0)), task::spawn(() => slow('b', 0.3))]
+print(task::first(ts))                                  # → a
+print(task::all(ts))                                    # → ['c', 'a', 'b']
+print(task::map(range(1, 6), n => n * n, limit=2))      # → [1, 4, 9, 16, 25]
+```
+
+`task::next` gives results as they come: a function that calls it again on the
+tasks still left shows each one when it ends
+(`compiler/tests/golden/concurrency/tasks/order.vl`).
+
+The program ends only when every task has ended. A runtime error in a task stops
+nothing at first: it is raised again at the `wait` for that task, with the task's
+stack below a `<task>` line. A task that nobody waits for and fails, or returns an
+`err` that nobody looks at, ends the program with that error (R0601 for the `err`)
+when it ends. A task for each of many files, writing what it finds, needs no `wait`:
+
+```valo
+import fs
+import task
+
+let _ = [task::spawn(() => fs::write('{n}.txt', '{n * n}\n')) for n in range(3)]
+print('started')                                        # → started
+```
+
+### `time`
+
+| Function | Result |
+|----------|--------|
+| `time::sleep(seconds: float) -> ()` | waits `seconds` seconds |
+| `time::now() -> float` | the seconds since 1970-01-01 UTC, with fractions |
+
+### `proc`: programs
+
+`$(…)` and `$&(…)` ([§1.13](01-core-syntax.md#113-commands)) are the short forms of
+this module and need no import; import `proc` for the options, the types and the
+function forms.
+
+| Function | Result |
+|----------|--------|
+| `proc::run(argv: list<str>, timeout: int = 30, allow_fail: bool = false, stdin: str \| none = none, env: dict<str, str> = {}, cwd: str \| none = none) -> out ! err` | runs `argv[0]` with the other elements as its arguments and waits for it; `err` if it cannot start, runs longer than `timeout` seconds (0: no limit) or ends with an exit code other than 0 (unless `allow_fail`). `stdin` is its input (else none), `env` adds variables, `cwd` is where it runs |
+| `proc::pipe(cmds: list<list<str>>, …) -> out ! err` | programs connected by pipes, like `$(a \| b)`, with the options of `run`; the exit code is that of the last program that failed |
+| `proc::start(argv: list<str>) -> proc` | starts a program in the background, like `$&(…)` |
+| `proc::start_pipe(cmds: list<list<str>>) -> proc` | starts a pipeline in the background |
+
+| Type | Fields and methods |
+|------|--------------------|
+| `proc::out` | `code: int`, `stdout: str`, `stderr: str`, `duration: float` (seconds) |
+| `proc::proc` | `id: int`, `pid: int`, `command: str`; `p->status() -> state` (never waits), `p->wait() -> out ! err`, `p->kill() -> () ! err` (SIGTERM, SIGKILL a second later) |
+| `proc::state` | `pid: int`, `stdout: str`, `stderr: str` (all written so far), `is_running: bool`, `code: int \| none` (`none` while it runs) |
+
+```valo
+import proc
+
+print(proc::run(['sh', '-c', 'exit 5'], allow_fail=true)?.code)     # → 5
+print(proc::run(['cat'], stdin='hi')?.stdout)                       # → hi
+print(proc::run(['sleep', '5'], timeout=1))                         # → err('`sleep` did not end within 1 s')
+
+let p = $&(sh -c 'echo started; sleep 0.2; echo done')
+print(p->status().is_running)                                      # → true
+print(p->wait()?.stdout->lines())                                  # → ['started', 'done']
+print(p->status().code)                                            # → 0
+```
+
+A background command that is still running when the program ends gets SIGTERM, and
+SIGKILL a second later. Commands run on Unix only.
+
+---
+
+## 9.10 Finding the right function
 
 | To… | Use |
 |-----|-----|
@@ -474,11 +575,14 @@ names of all keys, the errors and the limits are in
 | a failure | `err(…)`, `T ! err`, `?`, `context` |
 | read input, files, variables | `io::read_line`, `fs::read`, `fs::write`, `env::get` |
 | JSON | `json::parse`, `json::encode`, `json::new` |
+| work on several things at once | `task::spawn`, `task::map`, `task::all`, `task::next` |
+| run a program | `$(…)`, `$&(…)`, `proc::run` |
+| wait, measure time | `time::sleep`, `time::now` |
 | colours, tables, boxes, menus | the libraries `term`, `layout`, `prompt` |
 
 ---
 
-## 9.10 The libraries `term`, `layout` and `prompt`
+## 9.11 The libraries `term`, `layout` and `prompt`
 
 These are libraries in `libs/` of the repository, written in valo
 ([§8.6](08-modules-and-libraries.md#86-libraries-and-the-search-path) says how they are

@@ -1,0 +1,96 @@
+# Processes: `import proc` (S37).
+#
+# `$(ls -l {dir})` runs a command and waits for it; `$&(…)` starts one in the
+# background. Both use this module, also without `import proc`. A command runs
+# without a shell: its text is split into arguments where it has spaces,
+# `{x}` is one argument (`{*xs}` one per element), `'…'` keeps spaces, and
+# `a | b` sends what `a` writes to `b`. Import the module for the options of
+# `run` and `pipe`.
+
+## How a command ended: its exit code, what it wrote, and how many seconds
+## it took.
+pub def out as
+    code: int
+    stdout: str
+    stderr: str
+    duration: float
+
+## A background command at one moment (`p->status()`).
+pub def state as
+    pid: int
+    stdout: str
+    stderr: str
+    is_running: bool
+    code: int | none
+
+## A command started in the background by `$&(…)` or `proc::start`.
+pub def proc as
+    id: int
+    pid: int
+    command: str
+
+    ## What it has written so far, and whether it still runs; never waits.
+    fn status() -> state
+        let s = poll(self.id)
+        state(pid=s[0], stdout=s[1], stderr=s[2], is_running=s[3], code=s[4])
+
+    ## Waits for it to end: `err` if its exit code is not 0.
+    fn wait() -> out ! err = ended(self.command, finish(self.id), false)
+
+    ## Ends it: SIGTERM, and SIGKILL if it still runs a second later.
+    fn kill() -> () ! err = terminate(self.id)
+
+## Runs a program with its arguments and waits for it. `err` if it cannot
+## start, runs longer than `timeout` seconds (0: no limit), or ends with an exit
+## code other than 0 (unless `allow_fail`). `stdin` is its input; `env` adds
+## environment variables; `cwd` is where it runs.
+pub fn run(argv: list<str>, timeout: int = 30, allow_fail: bool = false, stdin: str | none = none, env: dict<str, str> = {}, cwd: str | none = none) -> out ! err =
+    pipe([argv], timeout=timeout, allow_fail=allow_fail, stdin=stdin, env=env, cwd=cwd)
+
+## Runs programs connected by pipes, like `$(a | b)`: what each writes is
+## the input of the next. The exit code is that of the last one that failed.
+pub fn pipe(cmds: list<list<str>>, timeout: int = 30, allow_fail: bool = false, stdin: str | none = none, env: dict<str, str> = {}, cwd: str | none = none) -> out ! err
+    let r = exec(cmds, timeout, stdin, env, cwd)?
+    ended(text(cmds), r, allow_fail)
+
+## Starts a program in the background, like `$&(…)`.
+pub fn start(argv: list<str>) -> proc = start_pipe([argv])
+
+## Starts programs connected by pipes in the background, like `$&(a | b)`.
+pub fn start_pipe(cmds: list<list<str>>) -> proc
+    let r = launch(cmds)
+    proc(id=r[0], pid=r[1], command=text(cmds))
+
+## The command as one line, for messages.
+fn text(cmds: list<list<str>>) -> str = [c->join(' ') for c in cmds]->join(' | ')
+
+## The result of a command that ended.
+fn ended(command: str, r: (int, str, str, float), allow_fail: bool) -> out ! err
+    let o = out(code=r[0], stdout=r[1], stderr=r[2], duration=r[3])
+    if o.code == 0 or allow_fail:
+        ok(o)
+    else:
+        err('`{command}` failed with exit code {o.code}{last_line(o.stderr)}')
+
+## `: ` and the last line of `s` that is not empty, or nothing.
+fn last_line(s: str) -> str
+    let lines = [l for l in s->lines() if l->trim() != '']
+    if len(lines) == 0 then '' else ': {lines[len(lines) - 1]->trim()}'
+
+# ---- built-ins ----
+
+## Runs `cmds` to the end: (code, stdout, stderr, seconds), or `err` if a
+## program cannot start or the time runs out.
+pub fn exec(cmds: list<list<str>>, timeout: int, stdin: str | none, env: dict<str, str>, cwd: str | none) -> (int, str, str, float) ! err
+
+## Starts `cmds` in the background: (number, process id).
+pub fn launch(cmds: list<list<str>>) -> (int, int)
+
+## Background command number `id` now: (pid, stdout, stderr, running, code).
+pub fn poll(id: int) -> (int, str, str, bool, int | none)
+
+## Waits for background command number `id`: (code, stdout, stderr, seconds).
+pub fn finish(id: int) -> (int, str, str, float)
+
+## Ends background command number `id`.
+pub fn terminate(id: int) -> () ! err

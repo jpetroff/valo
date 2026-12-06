@@ -74,6 +74,9 @@ Each program runs alone in a fresh directory (`name.vl:1:1` in messages), with `
 | `std/env-tty` | `env::get`, `tty::*` without a terminal | 6.1 |
 | `std/json` | std `json`: parse, encode, class `json`, `prune` (2.5); encode options, `json` hook, minify/indent/escape, paths (7.3) | 2.5, 7.3 |
 | `std/tree` | std `tree` rose tree: walks, transforms, edits, deep trees | 7.3 |
+| `concurrency/tasks` | `task::spawn/wait/all/first/next/map`, context copied in, effects, nested spawns, faults re-raised at `wait` and at the end, unwaited `err` (R0601), input in a task (R0501) | 9.2 |
+| `os/commands` | `$(…)`: argv splitting, `{*xs}`, quoting, escapes, pipes and pipefail, failures, `proc::run` options, in a task, E0001 backtick, E0013–E0015 | 9.3 |
+| `os/background` | `$&(…)`: `status` snapshots, partial output, `kill`, missing program (127), gathering, commands left running at the end, in a task | 9.4 |
 | `libs/term` | `libs/term.vl`: colour support rules, styles, `ask` | 6.2 |
 | `libs/layout` | `libs/layout.vl`: boxes, tables, columns, wrap/cut | 6.2 |
 | `libs/prompt` | `libs/prompt.vl`: `step`/`view` with key lists, non-interactive fallback | 6.2 |

@@ -628,26 +628,56 @@
     },
 
     "command": {
-      "comment": "Backtick command literal: builds a `cmd` value, split into argv at compile time. `{expr}` = one argv element, `{*xs}` spreads a list, `'...'` groups words; shell metacharacters are plain text.",
+      "comment": "`$(…)` runs a program, `$&(…)` starts one in the background (S37). Split into argv at compile time: `{expr}` = one argument, `{*xs}` spreads a list, `'...'` groups words, `|` pipes; balanced `( )` are text; unquoted shell characters are errors (E0014).",
       "name": "string.interpolated.command.valo",
-      "begin": "`",
+      "begin": "(\\$&?)(\\()",
       "beginCaptures": {
-        "0": { "name": "punctuation.definition.string.begin.valo" }
+        "1": { "name": "keyword.operator.command.valo" },
+        "2": { "name": "punctuation.definition.string.begin.valo" }
       },
-      "end": "`",
+      "end": "\\)",
       "endCaptures": {
         "0": { "name": "punctuation.definition.string.end.valo" }
       },
       "patterns": [
         {
-          "comment": "The program name (first word).",
-          "match": "\\G\\s*([^\\s`{}'\\\\]+)",
+          "comment": "The program name (first word, also after `|`).",
+          "match": "(?:\\G|(?<=\\|))\\s*([^\\s(){}'\\\\|]+)",
           "captures": {
             "1": { "name": "entity.name.function.command.valo" }
           }
         },
+        { "include": "#command-parts" },
         {
-          "match": "\\\\[`{}]",
+          "match": "\\|",
+          "name": "keyword.operator.pipe.command.valo"
+        },
+        {
+          "match": "[;&><*?~$`\"]",
+          "name": "invalid.illegal.shell-syntax.valo"
+        },
+        {
+          "match": "(?<=[\\s(])--?[A-Za-z0-9][A-Za-z0-9_-]*",
+          "name": "constant.other.option.valo"
+        },
+        { "include": "#command-group" }
+      ]
+    },
+
+    "command-group": {
+      "comment": "Balanced brackets inside a command are text.",
+      "begin": "\\(",
+      "end": "\\)",
+      "patterns": [
+        { "include": "#command-parts" },
+        { "include": "#command-group" }
+      ]
+    },
+
+    "command-parts": {
+      "patterns": [
+        {
+          "match": "\\\\[()|\\s;&><*?~$`\"{}'\\\\ntr0]",
           "name": "constant.character.escape.valo"
         },
         {
@@ -671,15 +701,11 @@
           "end": "'",
           "patterns": [
             {
-              "match": "\\\\[`{}]",
+              "match": "\\\\[()|\\s;&><*?~$`\"{}'\\\\ntr0]",
               "name": "constant.character.escape.valo"
             },
             { "include": "#interpolation" }
           ]
-        },
-        {
-          "match": "(?<=[\\s`])--?[A-Za-z0-9][A-Za-z0-9_-]*",
-          "name": "constant.other.option.valo"
         }
       ]
     },

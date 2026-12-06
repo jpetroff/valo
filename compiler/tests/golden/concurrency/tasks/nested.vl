@@ -1,0 +1,9 @@
+# Tasks start tasks; a wait may stand anywhere, also in a callback.
+import task
+
+fn fib(n: int) -> int = if n < 2 then n else fib(n - 1) + fib(n - 2)
+
+let outer = task::spawn(() => task::all([task::spawn(() => fib(n)) for n in range(15, 20)]))
+print(task::wait(outer))
+print(map([task::spawn(() => fib(10))], task::wait))
+print(task::done(outer))

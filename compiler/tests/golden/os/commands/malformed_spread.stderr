@@ -1,0 +1,9 @@
+error[E0015]: malformed command
+   ╭─[ malformed_spread.vl:2:20 ]
+   │
+ 2 │ let a = $(echo --x={*xs})
+   │                    ──┬──  
+   │                      ╰──── `{*…}` must be a whole argument
+   │ 
+   │ Help: each element of the list becomes one argument; put spaces around it
+───╯

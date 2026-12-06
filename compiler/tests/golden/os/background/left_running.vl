@@ -1,0 +1,6 @@
+# A command still running when the program ends is ended with it.
+import time
+
+let p = $&(sleep 30)
+let t0 = time::now()
+print('leaving {p->status().is_running}')

@@ -1,0 +1,2 @@
+let a = $(ls > out.txt)
+let b = $(echo *.txt ~ $HOME)

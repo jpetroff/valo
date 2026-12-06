@@ -2691,6 +2691,7 @@ impl Resolver {
             }
             ExprKind::Builtin(_) => {}
             ExprKind::Pipe { .. } => unreachable!("pipes are removed by desugar.rs"),
+            ExprKind::Command { .. } => unreachable!("commands are removed by desugar.rs"),
             ExprKind::In { .. }
             | ExprKind::Text { .. }
             | ExprKind::Slice { .. }

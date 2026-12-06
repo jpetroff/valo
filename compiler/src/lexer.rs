@@ -51,7 +51,8 @@
 //! `Lexer::double_quoted`), E0002 integer out of range, E0003 bad dedent,
 //! E0004 unterminated string, E0005 invalid escape, E0006 tabs and spaces mixed in indentation,
 //! E0007 unterminated interpolation, E0008 empty interpolation `{}`, E0009
-//! syntax not supported yet, E0010 malformed number, E0011 invalid regex, E0012 malformed format spec.
+//! syntax not supported yet, E0010 malformed number, E0011 invalid regex, E0012 malformed format spec,
+//! E0013 unterminated command, E0014 shell syntax in a command (S37).
 //!
 //! ## Strings (M7, syntax.md S12, plan D25)
 //!
@@ -210,9 +211,11 @@ struct Lexer<'a> {
     interps: Vec<Interp>,
 }
 
-/// An open interpolation `'…{expr}…'`.
+/// An open interpolation `'…{expr}…'` (or `$(… {expr} …)`, S37).
 #[derive(Debug, Clone, Copy)]
 struct Interp {
+    /// In a command: where its text goes on after the `}`.
+    cmd: Option<Cmd>,
     /// Bracket depth outside the interpolation (`depth` is one more while
     /// it is open, which also suppresses line layout inside it).
     depth: u32,
@@ -222,6 +225,17 @@ struct Interp {
     brace: usize,
     /// The quote that ends the string: `'` (or `"`, see `double_quoted`).
     quote: char,
+}
+
+/// Where the lexer is inside a command `$(…)` (S37).
+#[derive(Debug, Clone, Copy)]
+struct Cmd {
+    /// Byte offset of the `$`.
+    start: usize,
+    /// Byte offset of an open `'`: spaces and `|` are text until it closes.
+    quote: Option<usize>,
+    /// Unclosed `(` of the command text (balanced ones are text).
+    parens: u32,
 }
 
 // RUST: `impl Lexer<'_>` — methods for any lifetime; `'_` means "some
@@ -503,6 +517,9 @@ impl Lexer<'_> {
                 self.depth = i.depth;
                 self.pos += 1;
                 self.push(TokenKind::InterpEnd, start);
+                if let Some(cmd) = i.cmd {
+                    return self.command_body(cmd);
+                }
                 return self.string_body(i.string_start, i.quote);
             }
             '}' => (TokenKind::RBrace, 1),
@@ -536,7 +553,9 @@ impl Lexer<'_> {
             '\\' => (TokenKind::Backslash, 1),
             '\'' => return self.string(1, false, '\''),
             '"' => return self.double_quoted(1, false),
-            '`' => return self.quoted(0, '`', "command literals"),
+            '`' => return self.backtick(),
+            '$' if two(self, "$(") => return self.command(2, false),
+            '$' if two(self, "$&(") => return self.command(3, true),
             other => {
                 // RUST: `len_utf8()` — a char may take 1–4 bytes in UTF-8.
                 self.pos += other.len_utf8();
@@ -609,32 +628,259 @@ impl Lexer<'_> {
         self.push(TokenKind::BackslashQuestion, start);
     }
 
-    /// A quoted literal not supported yet (commands). Skip to the closing quote on the same line to avoid cascades.
-    fn quoted(&mut self, prefix: usize, quote: char, what: &str) {
+    /// E0001 for a backtick: S23's command literals became `$(…)` (S37).
+    /// Skips to the closing backtick on the same line to avoid cascades.
+    fn backtick(&mut self) {
         let start = self.pos;
-        self.pos += prefix + 1;
+        self.pos += 1;
         while let Some(c) = self.peek() {
             if c == '\n' {
                 break;
             }
             self.pos += c.len_utf8();
             if c == '\\' {
-                // Skip the escaped character so `\'` does not end the literal.
+                // Skip the escaped character so `\`` does not end the literal.
                 if let Some(n) = self.peek().filter(|n| *n != '\n') {
                     self.pos += n.len_utf8();
                 }
-            } else if c == quote {
+            } else if c == '`' {
                 break;
             }
         }
-        self.error(
-            "E0009",
-            format!("{what} are not supported yet"),
-            start,
-            self.pos,
+        let text = &self.src[start..self.pos];
+        let inner = text.trim_start_matches('`').trim_end_matches('`');
+        self.diags.push(
+            Diagnostic::new(
+                "E0001",
+                "unexpected character `` ` ``",
+                Span::new(start, start + 1),
+            )
+            .label("commands are written `$(…)`")
+            .help(format!("write `$({inner})`")),
         );
         // Keep the line non-empty so layout stays consistent for the parser.
         self.line_has_tokens = true;
+    }
+
+    // ---- commands (S37, 9.3) ---------------------------------------------
+
+    /// A command `$(…)` or `$&(…)` whose opening is `open_len` bytes at
+    /// `pos`. Its text is split into arguments here: `CmdText` pieces, `CmdSep`
+    /// between arguments, `CmdPipe` between commands, `{…}` as in strings.
+    fn command(&mut self, open_len: usize, background: bool) {
+        let start = self.pos;
+        self.pos += open_len;
+        self.push(TokenKind::CmdStart(background), start);
+        self.command_body(Cmd {
+            start,
+            quote: None,
+            parens: 0,
+        });
+    }
+
+    /// Command text from `pos` up to the `)` that ends the command (emits
+    /// `CmdEnd`) or to a `{` (emits `InterpStart` and returns).
+    fn command_body(&mut self, mut cmd: Cmd) {
+        let mut text = String::new();
+        let mut text_start = self.pos;
+        loop {
+            let Some(c) = self.peek() else {
+                return self.unterminated_command(cmd, text, text_start);
+            };
+            let quoted = cmd.quote.is_some();
+            match c {
+                '\n' => return self.unterminated_command(cmd, text, text_start),
+                '\\' => self.command_escape(&mut text),
+                '\'' if quoted => {
+                    // `''` is an empty argument: its text is pushed even if empty.
+                    self.push(TokenKind::CmdText(std::mem::take(&mut text)), text_start);
+                    cmd.quote = None;
+                    self.pos += 1;
+                    text_start = self.pos;
+                }
+                '\'' => {
+                    self.flush_command_text(&mut text, text_start);
+                    cmd.quote = Some(self.pos);
+                    self.pos += 1;
+                    text_start = self.pos;
+                }
+                '{' => {
+                    self.flush_command_text(&mut text, text_start);
+                    let brace = self.pos;
+                    let inner = &self.src[brace + 1..];
+                    let blank = inner.len() - inner.trim_start_matches([' ', '\t']).len();
+                    if inner[blank..].starts_with('}') {
+                        self.pos = brace + 1 + blank + 1;
+                        self.diags.push(
+                            Diagnostic::new(
+                                "E0008",
+                                "empty interpolation `{}` in a command",
+                                Span::new(brace, self.pos),
+                            )
+                            .label("expected an expression between the braces")
+                            .help("write `\\{` and `\\}` for literal braces"),
+                        );
+                        text_start = self.pos;
+                        continue;
+                    }
+                    self.pos += 1;
+                    self.push(TokenKind::InterpStart, brace);
+                    self.interps.push(Interp {
+                        cmd: Some(cmd),
+                        depth: self.depth,
+                        string_start: cmd.start,
+                        brace,
+                        quote: '\'',
+                    });
+                    self.depth += 1;
+                    return;
+                }
+                _ if quoted => {
+                    text.push(c);
+                    self.pos += c.len_utf8();
+                }
+                ')' if cmd.parens == 0 => {
+                    self.flush_command_text(&mut text, text_start);
+                    if self.tokens.last().map(|t| &t.kind) == Some(&TokenKind::CmdSep) {
+                        self.tokens.pop();
+                    }
+                    self.push(TokenKind::CmdEnd, self.pos);
+                    self.pos += 1;
+                    return;
+                }
+                ' ' | '\t' | '\r' => {
+                    self.flush_command_text(&mut text, text_start);
+                    let sep = self.pos;
+                    while matches!(self.peek(), Some(' ' | '\t' | '\r')) {
+                        self.pos += 1;
+                    }
+                    let last = self.tokens.last().map(|t| &t.kind);
+                    if !matches!(
+                        last,
+                        Some(TokenKind::CmdStart(_) | TokenKind::CmdPipe | TokenKind::CmdSep)
+                    ) {
+                        self.push(TokenKind::CmdSep, sep);
+                    }
+                    text_start = self.pos;
+                }
+                '|' => {
+                    self.flush_command_text(&mut text, text_start);
+                    if self.tokens.last().map(|t| &t.kind) == Some(&TokenKind::CmdSep) {
+                        self.tokens.pop();
+                    }
+                    self.push(TokenKind::CmdPipe, self.pos);
+                    self.pos += 1;
+                    while matches!(self.peek(), Some(' ' | '\t' | '\r')) {
+                        self.pos += 1;
+                    }
+                    text_start = self.pos;
+                }
+                ';' | '&' | '>' | '<' | '*' | '?' | '~' | '$' | '`' | '"' => {
+                    self.shell_syntax(c);
+                    text.push(c);
+                    self.pos += 1;
+                }
+                _ => {
+                    match c {
+                        '(' => cmd.parens += 1,
+                        ')' => cmd.parens -= 1,
+                        _ => {}
+                    }
+                    text.push(c);
+                    self.pos += c.len_utf8();
+                }
+            }
+        }
+    }
+
+    /// Emit the text collected so far (if any) as one `CmdText`.
+    fn flush_command_text(&mut self, text: &mut String, text_start: usize) {
+        if !text.is_empty() {
+            self.push(TokenKind::CmdText(std::mem::take(text)), text_start);
+        }
+    }
+
+    /// One escape after `\` in a command: those of strings, and `\(` `\)`
+    /// `\|`, `\ ` (a space inside an argument) and the shell characters.
+    fn command_escape(&mut self, text: &mut String) {
+        let next = self.src[self.pos + 1..].chars().next();
+        match next {
+            Some(
+                c @ ('(' | ')' | '|' | ' ' | ';' | '&' | '>' | '<' | '*' | '?' | '~' | '$' | '`'
+                | '"'),
+            ) => {
+                text.push(c);
+                self.pos += 2;
+            }
+            _ => self.escape(text),
+        }
+    }
+
+    /// E0014 for a character that a shell would treat specially: valo runs
+    /// the program itself, without a shell (S23, S37).
+    fn shell_syntax(&mut self, c: char) {
+        let (what, instead) = match c {
+            ';' | '&' => (
+                "runs commands one after another",
+                "write two commands: `$(a)` then `$(b)`",
+            ),
+            '>' | '<' => (
+                "redirects input or output",
+                "use the result's `stdout`, `fs::write`, or `proc::run(argv, stdin=…)`",
+            ),
+            '*' | '?' => (
+                "expands file names",
+                "quote it to pass it as it is: `'*.txt'`",
+            ),
+            '~' => (
+                "means the home directory",
+                "use `{env::get('HOME')}`, or quote it: `'~'`",
+            ),
+            '$' => ("reads a variable", "interpolate a value with `{…}`"),
+            _ => ("quotes text", "quote with `'…'`"),
+        };
+        self.diags.push(
+            Diagnostic::new(
+                "E0014",
+                format!("`{c}` is shell syntax, and commands run without a shell"),
+                Span::new(self.pos, self.pos + c.len_utf8()),
+            )
+            .label(format!("in a shell this {what}"))
+            .help(format!(
+                "{instead}; or write `\\{c}` for the character itself"
+            )),
+        );
+    }
+
+    /// E0013: the command reaches the end of the line or file. The token
+    /// stream is closed with `CmdEnd` so the line still looks complete.
+    fn unterminated_command(&mut self, cmd: Cmd, mut text: String, text_start: usize) {
+        self.flush_command_text(&mut text, text_start);
+        self.push(TokenKind::CmdEnd, self.pos);
+        if !self.interps.is_empty() {
+            return;
+        }
+        let d = match cmd.quote {
+            Some(q) => Diagnostic::new(
+                "E0013",
+                "unterminated quote in a command",
+                Span::new(q, q + 1),
+            )
+            .label("this `'` is never closed")
+            .with(
+                Span::new(cmd.start, cmd.start + 2),
+                "in the command starting here",
+            )
+            .help("close the quote before the end of the line"),
+            None => Diagnostic::new(
+                "E0013",
+                "unterminated command",
+                Span::new(cmd.start, self.pos),
+            )
+            .label("this command has no closing `)` on its line")
+            .help("commands end on the line where they start; write `\\)` for a literal `)`"),
+        };
+        self.diags.push(d);
     }
 
     // ---- strings (M7, syntax.md S12, plan D25) ---------------------------
@@ -745,6 +991,7 @@ impl Lexer<'_> {
                     self.pos += 1;
                     self.push(TokenKind::InterpStart, brace);
                     self.interps.push(Interp {
+                        cmd: None,
                         depth: self.depth,
                         string_start,
                         brace,
@@ -1266,13 +1513,31 @@ mod tests {
     }
 
     #[test]
+    fn commands() {
+        assert_eq!(
+            kinds("$(ls  -l {d}x 'a b' | wc)"),
+            "CMD_START CMD_TEXT('ls') CMD_SEP CMD_TEXT('-l') CMD_SEP INTERP_START d INTERP_END \
+             CMD_TEXT('x') CMD_SEP CMD_TEXT('a b') CMD_PIPE CMD_TEXT('wc') CMD_END NEWLINE EOF"
+        );
+        assert_eq!(
+            kinds("$&(a {*xs} '' )"),
+            "CMD_START_BACKGROUND CMD_TEXT('a') CMD_SEP INTERP_START * xs INTERP_END CMD_SEP \
+             CMD_TEXT('') CMD_END NEWLINE EOF"
+        );
+    }
+
+    #[test]
     fn lexical_errors() {
         assert_eq!(codes("1 $ 2"), ["E0001"]);
         assert_eq!(codes("9223372036854775808"), ["E0002"]);
         assert_eq!(codes("9223372036854775807"), Vec::<&str>::new());
         assert_eq!(codes("a:\n    b\n  c"), ["E0003"]);
         assert_eq!(codes("a:\n  b\nc:\n\td"), ["E0006"]);
-        assert_eq!(codes("`ls`"), ["E0009"]);
+        assert_eq!(codes("`ls`"), ["E0001"]);
+        assert_eq!(codes("$(ls > x)"), ["E0014"]);
+        assert_eq!(codes("$(ls"), ["E0013"]);
+        assert_eq!(codes("$(ls 'x)"), ["E0013"]);
+        assert!(codes("$(ls '> x' \\> (a) {x})").is_empty());
         assert_eq!(
             codes("re'(' re'a{2,1}' re\"x\""),
             ["E0011", "E0011", "E0001"]

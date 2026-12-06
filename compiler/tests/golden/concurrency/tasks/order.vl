@@ -1,0 +1,23 @@
+# Results as the tasks finish: `first`, `next`; `all` keeps the list order.
+import task
+import time
+
+fn slow(name: str, s: float) -> str
+    time::sleep(s)
+    name
+
+let ts = [task::spawn(() => slow('c', 0.6)), task::spawn(() => slow('a', 0.0)), task::spawn(() => slow('b', 0.3))]
+print(task::first(ts))
+
+@tail
+fn show(ts: list<task::task<str>>) -> ()
+    if len(ts) == 0:
+        ()
+    else:
+        let r = task::next(ts)
+        print('done: {r[0]}')
+        show(r[1])
+
+show(ts)
+print(task::all(ts))
+print(task::done(ts[0]))

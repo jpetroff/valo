@@ -24,6 +24,9 @@ the one-line summaries below.
 | E0010 | a malformed number literal (`1__0`, `007`, `12abc`) |
 | E0011 | an invalid regex literal |
 | E0012 | a malformed format specification (`'{x:<<}'`) |
+| E0013 | an unterminated command: `$(…)` without its `)` on the same line |
+| E0014 | shell syntax in a command (`>`, `*`, `$HOME`, …), which would not work: commands run without a shell ([§1.13](01-core-syntax.md#113-commands)) |
+| E0015 | a malformed command: empty, an empty side of `\|`, or `{*xs}` glued to other text |
 
 ### Syntax (E01xx)
 
@@ -134,10 +137,10 @@ E0202 is retired: rebinding a name in the same scope is allowed.
 | R0211 | a method call on a value whose type has no such method |
 | R0301 | calls nested too deeply: more than 200 000, or more than 200 through built-ins and special methods |
 | R0302 | a top-level binding read (by a function) before its `let` has run |
-| R0401 | an index out of range, a missing dict key, or an unknown field |
+| R0401 | an index out of range, a missing dict key, or an unknown field; also an unknown task or process number, or `task::first`/`next` of an empty list |
 | R0402 | `unwrap` of `none` |
 | R0403 | `unwrap` of an `err` |
-| R0501 | reading or writing standard input/output failed, or `tty::read_key` outside of `tty::raw` |
+| R0501 | reading or writing standard input/output failed, `tty::read_key` outside of `tty::raw`, input read in a task, or a task or background command that cannot start |
 | R0601 | an `err` reached the top level ([§6.6](06-control-flow-and-errors.md#66-unhandled-errors)) |
 | R0701 | a failed `assert` |
 | R0801 | the run was stopped from outside (the debugger's Stop button) |

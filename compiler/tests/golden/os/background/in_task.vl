@@ -1,0 +1,5 @@
+# A task may start a command that the main program waits for.
+import task
+
+let p = task::wait(task::spawn(() => $&(echo from a task)))
+print(p->wait()?.stdout, end='')

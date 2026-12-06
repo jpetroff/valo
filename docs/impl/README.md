@@ -22,6 +22,7 @@ verification, history and tooling.
 | 11 | [Milestones and roadmap](11-roadmap.md) | Component map of every completed milestone, planned work, extension recipes | `.memory/plan-stage-*.md` |
 | 12 | [Editor tooling](12-editor-tooling.md) | VS Code extension, TextMate grammar, language server, position encodings, the re-indenting formatter and its routes (CLI, LSP, Prettier) | `tooling/lsp/`, `tooling/vscode/`, `compiler/src/format.rs`, `tooling/prettier-plugin-valo/` |
 | 13 | [Debugger](13-debugger.md) | In-process DAP adapter, VM debug hook and view, line starts, stepping, variables from register live ranges, stop on error | `tooling/dap/`, `vm/src/debug.rs` |
+| 14 | [Tasks and processes](14-concurrency.md) | Worker VMs on OS threads, portable copies of values and of the program, structured end, shared host, `$(…)`/`$&(…)` from lexer to `process.rs` | `vm/src/task.rs`, `portable.rs`, `process.rs` |
 
 ## Source conventions
 
@@ -41,4 +42,4 @@ verification, history and tooling.
   package the editor tools.
 - `.memory/plan-stage-1.md` … `plan-stage-7.md` — implementation plans
   (MVP decisions D1–D29, error catalogue, open questions; post-MVP stages).
-- `.memory/decisions-syntax.md` — syntax decisions S1–S36.
+- `.memory/decisions-syntax.md` — syntax decisions S1–S37.

@@ -1,4 +1,4 @@
-# Syntax decisions (S1–S36)
+# Syntax decisions (S1–S37)
 
 Source of truth for concrete syntax (was `.memory/decisions-syntax.md`; earlier names `syntax.md`). IDs `S<n>` are stable and cited in code.
 Status: **DECIDED** (user picked) · **PROV** (agent default, approved with a plan or chosen while building, not asked one by one) · **OPEN**. **U**/**D** = user / agent default.
@@ -20,6 +20,7 @@ Arrows: `->` return/function types and method calls (S30) · `=>` lambdas · `~>
 | S34 | text operators, slices, text patterns, formats | R11 12-01 | DECIDED | phase 5 |
 | S35 | extension libraries, terminal | R12 12-01 | DECIDED | phase 6 |
 | S36 | hook protocol, generic def, tree, json | R13 12-03 | DECIDED | phase 7 |
+| S37 | `$(…)` / `$&(…)` commands, tasks | R14 12-05 | DECIDED | phase 9 |
 
 ## S1 Calls and partial application — DECIDED
 - `f(a, b)`, parens mandatory, no juxtaposition, **no auto-currying**; arity mismatch = error (compile time for known callee, else runtime), hint `use add(1, _) for a partial`.
@@ -116,7 +117,7 @@ Arrows: `->` return/function types and method calls (S30) · `=>` lambdas · `~>
 ## S22 Effects — DECIDED, not implemented (→ 8.4)
 - No `io`/`pure` keyword; compiler infers an io bit per fn (transitive io natives: files, processes, network, clock, env, randomness, stdin/stdout); unknown fn values = maybe io. Not a restriction (pure code may call io); guarantees for `--dry-run/--trace/--record/--replay` come from the runtime effect handler. `valo check --effects`. PROV: results in debug info; maybe later opt-in `pure fn`.
 
-## S23 Command literals — DECIDED, not implemented (→ 8.5)
+## S23 Command literals — DECIDED, not implemented; spelling superseded by S37 (backticks → `$(…)`, `status` → `code`)
 - Backticks build a `cmd` value; argv split at compile time; `{expr}` = one element; `{*xs}` spreads; glued text one element. PROV: `'…'` groups words; no other metacharacters; escapes `` \` \{ \} ``; non-str via `str()`. `run(c, timeout: int = 30, allow_fail: bool = false, stdin: str | none = none, env: dict<str, str> = {}, cwd: str | none = none) -> out ! err`; `out` = `status stdout stderr duration`; non-zero exit → err unless `allow_fail`; `c1 | c2` pipelines (pipefail); `|` in expressions only for `cmd`.
 
 ## S24 Regex — DECIDED; IMPLEMENTED (5.1, 5.2; `=~`/`!~` superseded by S34)
@@ -204,6 +205,12 @@ Operator table, precedence, regex replacement, methods: `phase-5-text.md` (rules
 5. **U** generic `def name<T, …> as` for aliases, records, classes; **D** args required at use (`tree<int>`, else E0403), erased at runtime, methods may add type vars.
 6. **U** std `tree`: immutable rose tree (`value: T`, `kids: list<tree<T>>`); binary/search trees wait for S18.
 7. **U** `json::encode` keeps its name, no `stringify`. **D** `json::value`; `encode(…, sort_keys, ascii)`, `minify`, `indent`, `escape`, `unescape`, methods `at pointer set remove merge paths`; `json` hook for records/classes.
+
+## S37 Commands `$(…)` / `$&(…)` and tasks — DECIDED (R14, 2026-12-05); phase 9
+1. **U** `$(…)` replaces S23's backticks and **runs at once** → `proc::out ! err`. S23's argv rules stay inside: argv split at compile time on unquoted whitespace, `{expr}` = one argv element, `{*xs}` spreads `list<str>`, glued text one element, `'…'` groups words, no shell. **D** `|` between commands = pipeline (pipefail); `)` ends the command; balanced `( )` inside are literal text; escapes `\(` `\)` `\{` `\}` `\|` `\'` `\\`. **D** options (`timeout cwd env stdin allow_fail`) only through the function form `proc::run(argv, …)`; `$(…)` = `proc::run(argv)` with defaults. **D** S23 `out.status` renamed `code` (matches `$&`).
+2. **U** `$&(…)` = background spawn (`cmd &`) → `proc::proc` handle. **U** fields are read as snapshots: `p->status()` → `proc::state(pid, stdout, stderr, is_running, code: int | none)`, `p->wait()` → `proc::out ! err`, `p->kill()` → `() ! err`. **D** still running at program end → SIGTERM, 1 s, SIGKILL.
+3. **U** threads = worker VMs on OS threads; captured values deep-copied in, result copied back (Erlang-style); effects allowed.
+4. **U** task handles as std functions, no keywords, no `async fn`, no colouring: `task::spawn(f) -> task<T>`, `wait`, `all`, `first`, `next`, `done`; **D** `task::map(xs, f, limit=…)` in valo. Revises live-output decision 14 (handles yes; `future<T>`/`await`/cancel-by-drop still no). **D** the program waits for every task before it ends; a task fault re-raises at its `wait`.
 
 ## Lexer implementation notes (M1, PROV unless noted)
 - Indentation: any consistent width; dedent must return to an earlier level (E0003).

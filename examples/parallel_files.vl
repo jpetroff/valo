@@ -1,0 +1,46 @@
+# Count the words of every Markdown file in a folder, one task per file.
+#
+#   DIR=docs/lang valo run examples/parallel_files.vl
+#
+# Each task reads its file, counts, and writes `<file>.count` next to it in
+# OUT (default: a fresh folder under /tmp). Tasks run in parallel on their
+# own threads; the main program shows each result as it arrives.
+import env
+import fs
+import task
+import time
+
+let dir = or_else(env::get('DIR'), '.')
+let out = or_else(env::get('OUT'), '/tmp/valo-counts')
+$(mkdir -p {out})?
+
+let files = $(find {dir} -maxdepth 1 -name '*.md' -type f)?.stdout->lines()
+
+fn base(path: str) -> str = or_else(last(path \ '/'), path)
+
+## Count the words of one file and write the count; the file and its count.
+fn count(path: str) -> (str, int) ! err
+    let words = len(fs::read(path)?->words())
+    fs::write('{out}/{base(path)}.count', '{words}\n')?
+    ok((base(path), words))
+
+let start = time::now()
+let tasks = [task::spawn(() => count(f)) for f in files]
+print('{len(tasks)} files, counting…')
+
+@tail
+fn show(ts: list<task::task<(str, int) ! err>>, total: int) -> int
+    if len(ts) == 0:
+        total
+    else:
+        let r = task::next(ts)
+        match r[0]:
+            ok(c) ~>
+                print('{c[0]:<40} {c[1]:>8}')
+                show(r[1], total + c[1])
+            err(e) ~>
+                print('failed: {e}')
+                show(r[1], total)
+
+let total = show(tasks, 0)
+print('{total} words in {time::now() - start:.3} s; counts are in {out}')

@@ -1,0 +1,3 @@
+false 127 0
+cannot run `no-such-program`: no such program
+err('`no-such-program x` failed with exit code 127: cannot run `no-such-program`: no such program')

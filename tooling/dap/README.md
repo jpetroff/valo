@@ -203,7 +203,7 @@ Every milestone checks this table.
 | M11 bytecode files | debug info section in `.vlc`; `Source.checksums` to detect stale sources; debug `valo-vm` runs |
 | ~~O2 `match`~~ | **done**: breakpoints on arms (each arm starts a line), pattern names in Locals |
 | M13 records, unions | record fields as children; variant name as `value` |
-| M14 commands, OS layer | child-process output → Debug Console; `--dry-run` as a launch option |
+| ~~S37 tasks, `$(…)`, `$&(…)`~~ (phase 9) | **done**: `DapHost::share` gives tasks the Debug Console, commands run as in the CLI (`smoke.rs` `tasks_and_commands_run_under_the_debugger`). Only the main VM is debugged: breakpoints in code a task runs do not stop, tasks are not DAP threads. Still open: tasks as `threads` with their own stacks; `--dry-run` as a launch option |
 | ~~S26 imports~~ (I3) | **done**: one `Source` per frame, breakpoints per file, stop on entry in the main file, module globals in hover (`json::limit`). Still open: `loadedSources` |
 | ~~S35 libraries, `env`, `tty`~~ (L1) | **done**: libraries are debugged like imported files; `env::get` is the environment of `valo-dap`; no terminal (`tty::input()` is false). Still open: a terminal → D6 |
 | S25 test files | "Debug test" code lens above `test '…':` (from valo-lsp, launches valo-dap) |

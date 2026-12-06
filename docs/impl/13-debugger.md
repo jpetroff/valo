@@ -202,6 +202,10 @@ run with recorded effects (`--record`, planned) can be replayed
 deterministically to one line earlier (DAP `supportsStepBack`,
 `stepBack`, `reverseContinue`).
 
+Tasks (S37, [§14](14-concurrency.md)) run under the debugger with output in the
+Debug Console (`DapHost::share`), but only the main VM is debugged: a breakpoint in
+code that a task runs does not stop, and tasks are not listed as threads.
+
 Build and install:
 
 ```bash

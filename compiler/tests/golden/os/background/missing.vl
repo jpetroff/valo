@@ -1,0 +1,6 @@
+# A program that cannot start ends at once with code 127, as in a shell.
+let p = $&(no-such-program x)
+let s = p->status()
+print('{s.is_running} {s.code} {s.pid}')
+print(s.stderr, end='')
+print(p->wait())

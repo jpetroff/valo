@@ -1,0 +1,5 @@
+# An `err` result nobody waits for is unhandled (R0601).
+import task
+
+let _ = task::spawn(() => err('nobody looks at me'))
+print('main is done')

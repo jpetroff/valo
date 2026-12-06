@@ -171,6 +171,38 @@ string_tokens = STR_START { STR_TEXT | INTERP_START expr [ FORMAT ] INTERP_END }
 `'a {x + 1}!'` becomes
 `STR_START STR_TEXT('a ') INTERP_START IDENT(x) "+" INT(1) INTERP_END STR_TEXT('!') STR_END`.
 
+### 2.4a Commands
+
+```ebnf
+command       = ( "$(" | "$&(" ) { cmd_char | cmd_escape | quoted | interpolation
+                                 | "{*" expr_tokens "}" | "(" cmd_nested ")"
+                                 | "|" | blank } ")" ;
+quoted        = "'" { str_char | cmd_escape | interpolation } "'" ;
+cmd_char      = char - ( "(" | ")" | "{" | "}" | "'" | "\" | "|" | blank | line_break
+                       | shell_char ) ;
+shell_char    = ";" | "&" | ">" | "<" | "*" | "?" | "~" | "$" | "`" | '"' ;
+cmd_escape    = "\" ( "(" | ")" | "|" | " " | shell_char ) | escape ;
+blank         = " " | "\t" ;
+```
+
+- The lexer splits a command into arguments: `CMD_SEP` at each run of unquoted
+  blanks, `CMD_PIPE` at an unquoted `|`. Text, quoted text and interpolations with
+  no blank between them make one argument. `cmd_nested` is any command text with
+  balanced brackets; the brackets are part of the text.
+- A `shell_char` that is not quoted or escaped is an error (E0014). A command that
+  does not end with `)` on its line is an error (E0013).
+
+```ebnf
+command_tokens = CMD_START { CMD_TEXT | CMD_SEP | CMD_PIPE
+                           | INTERP_START [ "*" ] expr [ FORMAT ] INTERP_END } CMD_END ;
+```
+
+`CMD_START` remembers whether the command was `$&(`. For example,
+`$(ls -l {d}x | wc)` becomes `CMD_START CMD_TEXT('ls') CMD_SEP CMD_TEXT('-l') CMD_SEP
+INTERP_START IDENT(d) INTERP_END CMD_TEXT('x') CMD_PIPE CMD_TEXT('wc') CMD_END`.
+The parser rejects an empty command, an empty side of `|` and a `{*xs}` with text
+glued to it (E0015).
+
 ### 2.5 Operators and punctuation
 
 ```text
@@ -181,8 +213,8 @@ string_tokens = STR_START { STR_TEXT | INTERP_START expr [ FORMAT ] INTERP_END }
 \    \*   \?   \??  \-   \/
 ```
 
-Any other character outside a string or comment is an error (E0001).
-`` ` `` (command literal) is recognised but rejected as not yet supported (§8). `=~` and
+Any other character outside a string or comment is an error (E0001); a `` ` `` gets
+the hint that commands are written `$(…)` (§2.4a). `=~` and
 `!~` are errors (E0101) that name `\?`.
 
 ---
@@ -400,7 +432,7 @@ field_suffix = "." ( IDENT | KEYWORD ) ;
 method_suffix= "->" IDENT call_suffix ;
 
 primary      = INT | FLOAT | "true" | "false" | "none"
-             | string_tokens | REGEX
+             | string_tokens | command_tokens | REGEX
              | IDENT
              | "self"                          (* in a method *)
              | path
@@ -837,6 +869,15 @@ value fits a text pattern. Every hole binds a new name (E0207 if twice), `_` non
 `'t0{e1}t1…{en}tn'` evaluates `e1 … en` left to right, converts each value to
 text as `str(ei)` does, and concatenates the pieces.
 
+### 6.13 Commands
+
+`$(a1 … an)` becomes `proc$::pipe([[a1, …, an]])` and `$&(…)` becomes
+`proc$::start_pipe([…])`, one inner list per side of `|`. An argument made of text
+and interpolations becomes a string, as in §6.12; `{*xs}` becomes the list `xs`
+itself, concatenated with `+` to the arguments around it. `proc$` is the standard
+module `proc`, imported under a name no program can write, so `$(…)` needs no
+`import proc` and does not take the name `proc`.
+
 ---
 
 ## 7. Static constraints
@@ -981,6 +1022,9 @@ its type alone (its fields were checked when it was made); function types by the
 | E0010 | Malformed number literal. |
 | E0011 | Invalid regex. |
 | E0012 | Malformed format spec. |
+| E0013 | Unterminated command (§2.4a). |
+| E0014 | Shell syntax in a command: an unquoted `; & > < * ? ~ $` `` ` `` `"` (§2.4a). |
+| E0015 | Malformed command: empty, an empty side of `\|`, or `{*xs}` glued to text. |
 
 ---
 
@@ -995,7 +1039,6 @@ implementation ([§1.12](01-core-syntax.md#112-reserved-syntax)).
 | in a `def`: tagged unions (lines starting with `\|`) | parser |
 | `for (a, b) in …` (destructuring in a comprehension) | parser |
 | list, tuple and dict patterns; `\|` between patterns | parser |
-| `` `…` `` command literals | lexer |
 
 The token `|` is used today only in types and before clauses.
 
@@ -1062,7 +1105,7 @@ index_suffix = "[" expr "]" | "[" [ expr ] ":" [ expr ] "]" ;
 field_suffix = "." ( IDENT | KEYWORD ) ;
 method_suffix= "->" IDENT call_suffix ;
 primary      = INT | FLOAT | "true" | "false" | "none"
-             | string_tokens | REGEX | IDENT | "self" | path
+             | string_tokens | command_tokens | REGEX | IDENT | "self" | path
              | "(" ")" | "(" expr ")" | tuple | list | dict ;
 path         = IDENT "::" IDENT ;
 list         = "[" [ expr { "," expr } [ "," ] ] "]"
@@ -1074,6 +1117,8 @@ entry        = expr ":" expr ;
 comp_for     = "for" IDENT "in" expr ;
 comp_if      = "if" expr ;
 string_tokens= STR_START { STR_TEXT | INTERP_START expr [ FORMAT ] INTERP_END } STR_END ;
+command_tokens = CMD_START { CMD_TEXT | CMD_SEP | CMD_PIPE
+                           | INTERP_START [ "*" ] expr [ FORMAT ] INTERP_END } CMD_END ;
 open_form    = lambda | if_expr | match_expr | assert_expr ;
 
 if_expr      = "if" expr "then" expr "else" expr

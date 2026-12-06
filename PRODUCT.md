@@ -2,7 +2,7 @@
 
 Dense guide for agents and humans. It states the rules that recur across `.memory/` (plans, decisions, research) and `docs/`, so
 later work can load this instead of the whole history. Precedence when sources disagree: **code > `.memory/decisions-syntax.md`
-(S1–S36) > `.memory/plan-stage-N.md` > docs**. IDs: `S#` syntax decision · `D#`/`Q#` plan decision/open question (stage 1:
+(S1–S37) > `.memory/plan-stage-N.md` > docs**. IDs: `S#` syntax decision · `D#`/`Q#` plan decision/open question (stage 1:
 D1–D29, Q1–Q30) · milestone ids `M0–M10, I0–I4, O1–O3, C0–C4, A0–A4, F0–F4, T0–T6, L0–L6, X0–X5` · `E####` compile, `R####` runtime codes.
 
 ## 1. What valo is, and is not
@@ -16,9 +16,10 @@ D1–D29, Q1–Q30) · milestone ids `M0–M10, I0–I4, O1–O3, C0–C4, A0–
   record/replay). Keep list from it: result errors, argv-safe commands, effect handler, text+JSON built-ins, good error messages.
 - **Non-goals (v1, feasibility "Skip"):** laziness by default; type classes; full Prolog (Datalog only, if ever); macros / user syntax;
   own regex engine, async runtime, HTTP stack, YAML parser (use crates); JIT, NaN-boxing; **threads inside the VM** (`Value` is `Rc`,
-  not `Send`); Windows process semantics first; a package manager. Also not in valo: exceptions, `null`, mutation, `for`/`while`
+  not `Send`; tasks are separate worker VMs that copy values, S37); Windows process semantics first; a package manager. Also not in valo: exceptions, `null`, mutation, `for`/`while`
   statements, `return`, inheritance, auto-currying, `async fn`/futures (research recommends neither, `considerations-live-output.md` #14).
-- Not built yet (decided or planned): tagged unions (E0009), command literals `` `…` `` + `run` (S23, M14), effect handler and
+- Built in phase 9 (S37): tasks (`task::spawn/wait/all/first/next/map`, worker VMs on OS threads), commands `$(…)` / `$&(…)` + `proc`.
+- Not built yet (decided or planned): tagged unions (E0009), effect handler and
   `--dry-run/--record/--replay`, effect inference `valo check --effects` (S22; only `NativeDef.effect` exists), bytecode files `valo build`
   (M11, `postcard`, not bincode), test files `*_test.vl` (S25, M16), exhaustiveness, HM inference, `imbl` lists, `with` blocks (S33).
 
@@ -185,8 +186,8 @@ D1–D29, Q1–Q30) · milestone ids `M0–M10, I0–I4, O1–O3, C0–C4, A0–
 - Parser generators/combinators (logos, chumsky, pest, lalrpop); `bincode`.
 
 **Still open — do not present as settled:** overridable `==`, reflected operators (`2 * v`), user dict keys/hashing, lazy iterators,
-format-spec hook (S36 #4); negative indices (Q-S22); `filter_map` / auto-wrap `ok` (Q-S26, Q29 default: explicit `ok`); concurrency
-(`par_map`, Q-S24); all of S33 beyond its 7 locked lines; where `imbl` would move `map`/`filter` from Rust to a valo prelude (D7).
+format-spec hook (S36 #4); negative indices (Q-S22); `filter_map` / auto-wrap `ok` (Q-S26, Q29 default: explicit `ok`); event-fed tasks and
+`task::cancel` (phase 9 Later, Q-S24); all of S33 beyond its 7 locked lines; where `imbl` would move `map`/`filter` from Rust to a valo prelude (D7).
 
 **Checklist for any new language addition**
 1. Is the syntax decided (an `S#` entry, U or D)? Does it reuse an existing form instead of adding a second way? Ambiguity goldens for

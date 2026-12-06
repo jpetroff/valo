@@ -332,6 +332,11 @@ So `let cfg = load(path)?` at the top level is the simplest way to stop a script
 when something it needs is missing. An `err` in a `let` without `?`
 (`let r = load('x')`) is just a value and does not stop anything.
 
+A task ([§9.9](09-standard-library.md#99-task-time-and-proc)) whose result is an
+`err` that nobody waits for counts as a top-level line: when the program ends, that
+`err` stops it with R0601. A command `$(…)` that fails is an `err` like any other, so
+`$(make)?` stops a script whose build fails.
+
 ---
 
 ## 6.7 `assert`
@@ -411,6 +416,11 @@ The most common ones:
 | R0401 | an index out of range, a missing dict key or field |
 | R0601 | an `err` reached the top level |
 | R0701 | a failed `assert` |
+
+A runtime error in a task ([§9.9](09-standard-library.md#99-task-time-and-proc)) is
+raised again where the task is waited for: the trace shows the task's calls, a line
+`<task>`, and then the calls that led to `task::wait`. In a task that nobody waits
+for, it stops the program when the program ends.
 
 All codes are listed in the [appendix](appendix-a-error-codes.md#runtime-errors).
 

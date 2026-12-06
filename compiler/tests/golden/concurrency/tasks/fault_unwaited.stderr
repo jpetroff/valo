@@ -1,0 +1,11 @@
+error[R0102]: division by zero: 1 // 0
+   ╭─[ fault_unwaited.vl:4:35 ]
+   │
+ 4 │ fn ratio(a: int, b: int) -> int = a // b
+   │                                   ───┬──  
+   │                                      ╰──── divisor is zero
+───╯
+  note: the fault happened in a task that nothing waited for
+stack trace (most recent call first):
+  0: ratio at fault_unwaited.vl:4:35
+     (... 1 tail call elided ...)

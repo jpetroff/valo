@@ -1,0 +1,4 @@
+# `a | b` connects programs; the exit code is the last failing one's.
+print($(printf 'b\na\nc\n' | sort | head -n 2)?.stdout, end='')
+print($(sh -c 'exit 3' | cat))
+print($(sh -c 'echo out; exit 4' | sh -c 'cat; exit 0') )

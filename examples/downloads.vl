@@ -1,0 +1,46 @@
+# Download several files at once and show each one as it finishes.
+#
+#   URLS='https://example.com https://example.org' valo run examples/downloads.vl
+#
+# Each download is a background command `$&(curl …)`; the main program stays
+# free and looks at them every tenth of a second. Without URLS it downloads
+# nothing and runs a few `sleep`s of different lengths instead, so it also
+# works offline.
+import env
+import proc
+import time
+
+let dir = or_else(env::get('OUT'), '/tmp/valo-downloads')
+$(mkdir -p {dir})?
+
+fn start(url: str, i: int) -> proc::proc = $&(curl -sSfL -o {dir}/{i}.download {url})
+
+fn pretend(i: int) -> proc::proc = $&(sleep {0.2 * float(3 - i % 3):.1})
+
+let jobs = match env::get('URLS'):
+    none ~> [pretend(i) for i in range(5)]
+    text ~>
+        let urls = text->words()
+        [start(urls[i], i) for i in range(len(urls))]
+
+## Show the jobs that ended since the last look; the ones still running.
+fn look(running: list<proc::proc>, started: float) -> list<proc::proc>
+    let states = [(p, p->status()) for p in running]
+    each([s for s in states if not s[1].is_running], s => print(report(s[0], s[1], started)))
+    [s[0] for s in states if s[1].is_running]
+
+fn report(p: proc::proc, s: proc::state, started: float) -> str
+    let mark = if s.code == 0 then 'done' else 'FAILED ({s.code}): {s.stderr->trim()}'
+    '{time::now() - started:>5.1} s  {mark:<8}  {p.command}'
+
+@tail
+fn watch(running: list<proc::proc>, started: float) -> ()
+    if len(running) == 0:
+        ()
+    else:
+        time::sleep(0.1)
+        watch(look(running, started), started)
+
+print('{len(jobs)} downloads started')
+watch(jobs, time::now())
+print('all finished; files are in {dir}')

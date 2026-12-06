@@ -1,0 +1,19 @@
+# Tasks that only have effects: files written in parallel, a late print.
+import task
+import fs
+import time
+
+fn count(name: str) -> () ! err
+    let text = fs::read(name)?
+    fs::write('{name}.count', '{len(text->lines())} lines')
+
+let names = ['a.txt', 'b.txt', 'c.txt']
+print(task::all([task::spawn(() => count(n)) for n in names]))
+print([fs::read('{n}.count') for n in names])
+
+fn late() -> ()
+    time::sleep(0.3)
+    print('the task prints last: the program waits for it')
+
+let _ = task::spawn(late)
+print('main is done')

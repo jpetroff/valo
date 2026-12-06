@@ -1,0 +1,9 @@
+error[E0015]: malformed command
+   ╭─[ malformed.vl:2:9 ]
+   │
+ 2 │ let a = $()
+   │         ─┬  
+   │          ╰── no command in here
+   │ 
+   │ Help: write the program and its arguments: `$(ls -l)`
+───╯

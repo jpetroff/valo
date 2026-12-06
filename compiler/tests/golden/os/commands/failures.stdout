@@ -1,0 +1,5 @@
+err('`sh -c echo first >&2; echo last problem >&2; exit 2` failed with exit code 2: last problem')
+err('cannot run `no-such-program`: no such program')
+5
+err('`sleep` did not end within 1 s')
+err('`wc -l /no/such/file` failed with exit code 1: wc: /no/such/file: No such file or directory')

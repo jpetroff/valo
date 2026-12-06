@@ -1,0 +1,10 @@
+# The function form takes options: input, environment, directory.
+import proc
+
+print(proc::run(['tr', 'a-z', 'A-Z'], stdin='shout\n')?.stdout, end='')
+print(proc::run(['sh', '-c', 'echo $GREETING'], env={'GREETING': 'hello'})?.stdout, end='')
+print(proc::run(['pwd'], cwd='/')?.stdout, end='')
+print(proc::pipe([['echo', 'x y'], ['wc', '-w']])?.stdout->trim())
+let r = $(true)?
+print(r.duration >= 0.0)
+print($(cat)?.stdout == '')

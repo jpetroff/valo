@@ -110,7 +110,7 @@ use regex_syntax::ast::{Ast, GroupKind, RepetitionKind, RepetitionRange};
 use valo_vm::text::HoleType;
 
 use crate::ast::{
-    Arg, Arm, BinOp, Binding, Clause, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Hole,
+    Arg, Arm, BinOp, Binding, Clause, CmdArg, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Hole,
     INDEX_METHOD, Import, ImportName, ImportPath, ImportWhat, Item, Lambda, LambdaOrigin, LogicOp,
     Match, NodeId, Param, Path, Pattern, PatternKind, Program, SELF, StrPart, TextOp, TextPat,
     TextSource, TypeDef, TypeExpr, TypeKind, UnaryOp,
@@ -3689,6 +3689,115 @@ impl Parser<'_> {
         })
     }
 
+    /// The rest of a command after `CmdStart` (at `open`; S37):
+    ///
+    /// ```text
+    /// command := CMD_START arg ((CMD_SEP | CMD_PIPE) arg)* CMD_END
+    /// arg     := (CMD_TEXT | INTERP_START expr INTERP_END)+ | INTERP_START '*' expr INTERP_END
+    /// ```
+    fn command(&mut self, open: Span, background: bool) -> PResult<Expr> {
+        let mut commands = Vec::new();
+        let mut args: Vec<CmdArg> = Vec::new();
+        let mut parts: Vec<StrPart> = Vec::new();
+        let mut spread: Option<(Expr, Span)> = None;
+        let mut glued: Option<Span> = None;
+        let end = loop {
+            let t = self.bump();
+            match t.kind {
+                TokenKind::CmdText(text) => {
+                    glued = glued.or(spread.as_ref().map(|s| s.1));
+                    parts.push(StrPart::Text(text));
+                }
+                TokenKind::InterpStart => {
+                    let star = (self.peek().kind == TokenKind::Star).then(|| self.bump().span);
+                    let value = self.expr(0)?;
+                    let e = self.formatted(value)?;
+                    let close = self.peek().clone();
+                    if close.kind != TokenKind::InterpEnd {
+                        return Err(self.error(
+                            Diagnostic::new(
+                                "E0101",
+                                format!(
+                                    "expected `}}` after the interpolated expression, found {}",
+                                    close.kind.describe()
+                                ),
+                                close.span,
+                            )
+                            .label("expected `}` here")
+                            .with(t.span, "interpolation starts here"),
+                        ));
+                    }
+                    self.bump();
+                    let whole = t.span.to(close.span);
+                    match star {
+                        Some(_) if !parts.is_empty() || spread.is_some() => glued = Some(whole),
+                        Some(_) => spread = Some((e, whole)),
+                        None => {
+                            glued = glued.or(spread.as_ref().map(|s| s.1));
+                            parts.push(StrPart::Expr(e));
+                        }
+                    }
+                }
+                TokenKind::CmdSep | TokenKind::CmdPipe | TokenKind::CmdEnd => {
+                    if let Some(at) = glued.take() {
+                        return Err(self.error(
+                            Diagnostic::new("E0015", "malformed command", at)
+                                .label("`{*…}` must be a whole argument")
+                                .help("each element of the list becomes one argument; put spaces around it"),
+                        ));
+                    }
+                    match spread.take() {
+                        Some((x, _)) => args.push(CmdArg::Spread(x)),
+                        None if !parts.is_empty() => {
+                            args.push(CmdArg::Parts(std::mem::take(&mut parts)))
+                        }
+                        None => {}
+                    }
+                    if t.kind == TokenKind::CmdSep {
+                        continue;
+                    }
+                    if args.is_empty() {
+                        let label = match t.kind {
+                            TokenKind::CmdPipe => "no command before this `|`",
+                            _ if commands.is_empty() => "no command in here",
+                            _ => "no command after the last `|`",
+                        };
+                        let at = if t.kind == TokenKind::CmdPipe {
+                            t.span
+                        } else {
+                            open.to(t.span)
+                        };
+                        return Err(self.error(
+                            Diagnostic::new("E0015", "malformed command", at)
+                                .label(label)
+                                .help("write the program and its arguments: `$(ls -l)`"),
+                        ));
+                    }
+                    commands.push(std::mem::take(&mut args));
+                    if t.kind == TokenKind::CmdEnd {
+                        break t.span;
+                    }
+                }
+                // The lexer always closes a command; anything else is a bug.
+                other => {
+                    return Err(self.error(Diagnostic::new(
+                        "E0101",
+                        format!("unexpected {} in a command", other.describe()),
+                        t.span,
+                    )));
+                }
+            }
+        };
+        Ok(Expr {
+            id: self.id(),
+            span: open.to(end),
+            kind: ExprKind::Command {
+                background,
+                commands,
+            },
+        })
+    }
+
     /// An interpolated `value` with the format spec that follows it, if any.
     fn formatted(&mut self, value: Expr) -> PResult<Expr> {
         let t = self.peek().clone();
@@ -3792,6 +3901,7 @@ impl Parser<'_> {
             TokenKind::Kw(Keyword::If) => self.if_expr(t),
             TokenKind::Kw(Keyword::Match) => self.match_expr(t),
             TokenKind::StrStart => self.string(t.span),
+            TokenKind::CmdStart(background) => self.command(t.span, background),
             TokenKind::Regex(text) => Ok(Expr {
                 id: self.id(),
                 span: t.span,

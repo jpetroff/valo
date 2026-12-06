@@ -3,7 +3,7 @@
 Language support for [valo](https://github.com/jpetroff/valo), a functional,
 indentation-based scripting language (`.vl` files).
 
-- Syntax highlighting, including string interpolation, regex and command literals
+- Syntax highlighting, including string interpolation, regex and commands `$(…)` / `$&(…)`
 - Comment toggling (`#`), bracket matching and auto-closing
 - Indentation after `:`, `=>`, `~>`, `=`, `as` and after a `fn` header line; folding by indentation
 - Errors as you type, from the real compiler, via the `valo-lsp` language server

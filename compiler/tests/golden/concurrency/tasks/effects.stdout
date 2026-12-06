@@ -1,0 +1,4 @@
+[ok(()), ok(()), ok(())]
+[ok('1 lines'), ok('2 lines'), ok('3 lines')]
+main is done
+the task prints last: the program waits for it

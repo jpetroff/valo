@@ -1,0 +1,9 @@
+error[E0001]: unexpected character `` ` ``
+   ╭─[ backtick.vl:1:13 ]
+   │
+ 1 │ let files = `ls -l`
+   │             ┬  
+   │             ╰── commands are written `$(…)`
+   │ 
+   │ Help: write `$(ls -l)`
+───╯

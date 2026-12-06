@@ -249,7 +249,7 @@ impl fmt::Display for OpCode {
 /// RUST: a "tuple struct" with one unnamed field (`self.0`).
 /// `#[repr(transparent)]` guarantees it has exactly the memory layout of a
 /// `u32`, which will matter when bytecode is written to files (M11).
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[repr(transparent)]
 pub struct Instr(pub u32);
 

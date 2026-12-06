@@ -1,0 +1,12 @@
+error[R0501]: cannot read standard input: only the main thread reads input, not a task
+   ╭─[ input.vl:6:36 ]
+   │
+ 6 │ print(task::wait(task::spawn(() => io::read_line())))
+   │                                    ───────┬───────  
+   │                                           ╰───────── input/output failed
+───╯
+stack trace (most recent call first):
+  0: <lambda@6:30> at input.vl:6:36
+  1: <task>
+  2: task::wait    at <std>/task.vl:21:35
+  3: <main>        at input.vl:6:7

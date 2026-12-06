@@ -1,0 +1,13 @@
+# Start functions on worker threads and wait for their results (S37).
+import task
+
+fn square(n: int) -> int = n * n
+
+let t = task::spawn(() => square(7))
+print(task::wait(t))
+print(task::wait(t))
+let ts = [task::spawn(() => square(n)) for n in range(1, 6)]
+print(task::all(ts))
+print(task::map([1, 2, 3, 4], square))
+print(task::map(range(10), square, limit=3))
+print(task::map([], square, limit=2))

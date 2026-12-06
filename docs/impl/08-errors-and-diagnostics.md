@@ -39,7 +39,7 @@ Find a producer with `grep -rn '"E0101"' compiler/src`.
 
 | Range | Stage | Codes |
 |-------|-------|-------|
-| E00xx | lexer | E0001 unexpected character · E0002 int literal out of range · E0003 inconsistent dedent · E0004 unterminated string · E0005 invalid escape · E0006 tabs and spaces mixed · E0007 unterminated interpolation · E0008 empty interpolation · E0009 syntax not supported yet · E0010 malformed number · E0011 invalid regex · E0012 malformed format spec |
+| E00xx | lexer | E0001 unexpected character · E0002 int literal out of range · E0003 inconsistent dedent · E0004 unterminated string · E0005 invalid escape · E0006 tabs and spaces mixed · E0007 unterminated interpolation · E0008 empty interpolation · E0009 syntax not supported yet · E0010 malformed number · E0011 invalid regex · E0012 malformed format spec · E0013 unterminated command · E0014 shell syntax in a command · E0015 malformed command |
 | E01xx | parser | E0101 unexpected token · E0102 `if` without `else` · E0103 unclosed delimiter · E0104 block ends with `let`/`fn` · E0105 nested too deeply |
 | E02xx | resolver | E0201 undefined name (did-you-mean) · E0202 *retired* · E0203 top-level name used before its definition · E0204 local mutual recursion · E0205 wrong arity to a known fn · E0206 `_` as a value · E0207 defined twice · E0208 `?` directly inside a comprehension |
 | E03xx | codegen | E0301 limit exceeded (registers, constants, jumps, elements, captures) |
@@ -53,7 +53,7 @@ Find a producer with `grep -rn '"E0101"' compiler/src`.
 | R02xx | types | R0201 operand type mismatch · R0202 not callable · R0203 condition not a bool · R0204 value does not match annotation · R0205 values not ordered / functions compared · R0206 wrong argument type to a built-in, or invalid dict key · R0207 wrong number of arguments (unknown callee) · R0208 `?` on a non-result (incl. `none`) · R0209 no overload accepts the arguments (lists candidates) · R0210 no `match` arm / fn clause fits · R0211 no such method |
 | R03xx | resources | R0301 stack overflow (>200 000 frames, >2²⁰ slots, or >200 nested callbacks) · R0302 global read before set |
 | R04xx | data | R0401 index out of range / missing key / missing field (did-you-mean) · R0402 `unwrap` of `none` · R0403 `unwrap` of `err` |
-| R05xx | host | R0501 output/input failed, or key read outside raw mode |
+| R05xx | host | R0501 output/input failed, key read outside raw mode, input read in a task, a task or command that cannot start |
 | R06xx | results | R0601 unhandled `err` at top level |
 | R07xx | assertions | R0701 assertion failed |
 | R08xx | interruption | R0801 stopped from outside (debugger Stop, §13.5) |

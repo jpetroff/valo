@@ -1,0 +1,3 @@
+error[R0601]: unhandled err: 'nobody looks at me'
+  origin: <lambda@4:21> at err_unwaited.vl:4:27
+  note: a task returned it and nothing waited for the task

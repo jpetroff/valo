@@ -1,0 +1,5 @@
+# Commands run in tasks too, side by side.
+import task
+
+let words = task::map(['one', 'two', 'three'], w => $(echo {w})?.stdout->trim())
+print(words)

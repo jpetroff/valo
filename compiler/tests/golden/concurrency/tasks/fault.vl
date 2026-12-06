@@ -1,0 +1,8 @@
+# A fault in a task is raised again where the task is waited for.
+import task
+
+fn ratio(a: int, b: int) -> int = a // b
+
+let t = task::spawn(() => ratio(1, 0))
+print('started')
+print(task::wait(t))

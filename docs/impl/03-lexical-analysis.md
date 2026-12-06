@@ -75,7 +75,8 @@ whose guards implement maximal munch (longer spellings first:
 `'*' if two(self, "**")` before `'*'`). Brackets adjust `depth`.
 Special arms: `'` → `string`; `r'`/`r"` → raw string; `re'…'` → `Regex`
 token validated by `regex-syntax` (E0011); `"` → E0001 (strings use single
-quotes) then lexed as a string; `` ` `` (command literal) → `quoted`, E0009;
+quotes) then lexed as a string; `$(`/`$&(` → `command` (commands, §14.4); `` ` `` → E0001
+with the hint `$(…)`;
 `=~`/`!~` → E0101 with a hint to `\?` (`other_match`); anything else → E0001.
 
 ## 3.3 Layout (offside rule)
@@ -194,10 +195,12 @@ instead of a dump (exit 2).
 | E0006 | tabs and spaces mixed in indentation | `indent_chars` |
 | E0007 | unterminated interpolation | `unclosed_interps` |
 | E0008 | empty interpolation | `string_body` |
-| E0009 | syntax not supported yet (command literals) | `quoted` |
 | E0010 | malformed number literal | `number`, `bad_suffix`, `check_underscores` |
 | E0011 | invalid regex | `regex`, `regex_error` |
 | E0012 | malformed format spec | `format_spec`, `Parser::formatted` |
+| E0013 | unterminated command | `unterminated_command` |
+| E0014 | shell syntax in a command | `shell_syntax` |
+| E0015 | malformed command | `Parser::command` |
 
 ## 3.8 Change points
 

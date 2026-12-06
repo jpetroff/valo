@@ -36,6 +36,8 @@
 use std::rc::Rc;
 
 use crate::opcode::Instr;
+use serde::{Deserialize, Serialize};
+
 use crate::text::{Re, TextPattern};
 
 /// Half-open range `[start, end)` of source positions, within one file.
@@ -44,7 +46,7 @@ use crate::text::{Re, TextPattern};
 /// `compiler/src/span.rs`). Positions are byte offsets, shifted by the
 /// file's base (`FileDesc`), not line/column: line and column are
 /// computed only when an error is printed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct SrcSpan {
     /// First byte.
     pub start: u32,
@@ -65,7 +67,7 @@ impl SrcSpan {
 ///
 /// Small integers are encoded directly in the instruction (`LOADI`); values
 /// that do not fit go into the pool and are loaded with `LOADK index`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum Const {
     /// Integer too large for `LOADI`'s 16-bit immediate.
     Int(i64),
@@ -83,7 +85,7 @@ pub enum Const {
 /// RUST: `Rc<str>` is a shared, immutable string. Cloning it copies a pointer
 /// and bumps a counter instead of copying the text, which is cheap for names
 /// that are copied into every stack-trace entry.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Proto {
     /// Display name: `<main>`, a fn name, or `<lambda@l:c>`.
     pub name: Rc<str>,
@@ -146,7 +148,7 @@ pub struct Proto {
 }
 
 /// The declared types of a function (S32). What is not declared is `any`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct FnSig {
     /// Of the parameters, without accumulators.
     pub params: Vec<Type>,
@@ -171,7 +173,7 @@ impl FnSig {
 /// checks the declared signature of the function (S32, `signature.rs`).
 /// Deviation from plan §2.3 (`Program.types` + `TypeId`): each check carries
 /// its own small tree, because the VM keeps no `Program` while running.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum Type {
     /// `any`.
     Any,
@@ -370,11 +372,11 @@ impl std::fmt::Display for Type {
 }
 
 /// Index of a type in `Program::types`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TypeId(pub u32);
 
 /// A type made by `def` (C1).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct TypeDesc {
     /// Its name in messages: `disk`, `json::value`.
     pub name: Rc<str>,
@@ -386,7 +388,7 @@ pub struct TypeDesc {
 }
 
 /// What a `def` defines.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum TypeBody {
     /// Another name for a type. It may refer to itself, inside a list, dict,
     /// tuple, result, function or record (E0701).
@@ -413,7 +415,7 @@ impl TypeBody {
 }
 
 /// A record or class; every value of it (`value::Obj`) points here.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub struct RecordType {
     /// Its index: two record types are the same if their ids are.
     pub id: TypeId,
@@ -443,7 +445,7 @@ impl RecordType {
 
 /// One `CHECKTYPE` site: the type and what is checked, for the message
 /// (`parameter n of fact`, `binding x`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct TypeCheck {
     /// Required type.
     pub ty: Type,
@@ -455,7 +457,7 @@ pub struct TypeCheck {
 ///
 /// Captures are copied when the closure is created (plan D5): valo
 /// bindings are immutable, so there are no open upvalues and no `CLOSE`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct UpvalDesc {
     /// Where the enclosing function finds the value.
     pub src: UpvalSrc,
@@ -465,7 +467,7 @@ pub struct UpvalDesc {
 
 /// Where `CLOSURE` takes a captured value from, relative to the function
 /// that executes the `CLOSURE`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpvalSrc {
     /// Its register `R[i]`.
     Reg(u8),
@@ -484,7 +486,7 @@ pub enum UpvalSrc {
 /// Registers have no names at run time; without this table a debugger
 /// could only show `R0`, `R1`, … A shadowing `let x` gets its own entry;
 /// both may be live at once, and the later one is the visible one.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct LocalInfo {
     /// Source name.
     pub name: Rc<str>,
@@ -505,11 +507,11 @@ impl LocalInfo {
 }
 
 /// Index of a native function in `builtins::NATIVES`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NativeId(pub u16);
 
 /// What a global slot holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlobalKind {
     /// A top-level `let` or `fn`, set by `SETGLOBAL`.
     User,
@@ -520,7 +522,7 @@ pub enum GlobalKind {
 /// Description of one global slot (plan D4). Built-in functions, top-level
 /// `fn`s and top-level `let` bindings live in globals;
 /// `GETGLOBAL`/`SETGLOBAL` address them by index (`Bx`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct GlobalDesc {
     /// Source name (shadowed top-level names get one slot each, so names may
     /// repeat). Used in error messages and the disassembly.
@@ -530,7 +532,7 @@ pub struct GlobalDesc {
 }
 
 /// A complete compiled program.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Program {
     /// Top-level code of the imported modules (`<module json>`), in the order
     /// in which they run: each after the modules it imports, all before
@@ -555,7 +557,7 @@ pub struct Program {
 ///
 /// The files of a program share one range of positions (the compiler's
 /// `SourceMap`): a `SrcSpan` in this file is `base` + the byte offset.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct FileDesc {
     /// Name, for messages.
     pub name: Rc<str>,

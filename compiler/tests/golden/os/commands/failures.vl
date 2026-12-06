@@ -1,0 +1,13 @@
+# A failing command is an `err`: exit code, the last line of stderr.
+import proc
+
+print($(sh -c 'echo first >&2; echo last problem >&2; exit 2'))
+print($(no-such-program here))
+print(proc::run(['sh', '-c', 'exit 5'], allow_fail=true)?.code)
+print(proc::run(['sleep', '5'], timeout=1))
+
+fn lines_of(path: str) -> str ! err
+    let r = $(wc -l {path})?
+    ok(r.stdout->words()[0])
+
+print(lines_of('/no/such/file'))

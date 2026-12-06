@@ -190,6 +190,23 @@ fn runs_a_program_and_shows_its_output() {
 }
 
 #[test]
+fn tasks_and_commands_run_under_the_debugger() {
+    let file = program(
+        "dap_tasks.vl",
+        "import task\n\nlet t = task::spawn(() => 6 * 7)\nprint(task::wait(t))\n\
+         print($(echo hi)?.stdout, end='')\nprint($&(true)->wait()?.code)\n",
+    );
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.request("configurationDone", json!({}));
+    c.response("configurationDone");
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    c.event("terminated");
+    assert_eq!(c.output("stdout"), "42\nhi\n0\n");
+    c.disconnect();
+}
+
+#[test]
 fn runtime_error_goes_to_stderr_with_exit_code_1() {
     let file = program("dap_err.vl", "print(1)\nprint(1 // 0)\n");
     let mut c = Client::start();

@@ -74,6 +74,7 @@ use crate::error::{ErrorKind, RuntimeError, Site, TraceEntry};
 use crate::host::Host;
 use crate::opcode::{Format, Instr, OpCode};
 use crate::signature::{TypeEnv, fn_fits};
+use crate::task;
 use crate::text;
 use crate::value::{Closure, Dict, Key, Obj, Value};
 
@@ -253,18 +254,18 @@ pub struct Vm<'h> {
     frames: Vec<Frame>,
     /// Global slots (top-level bindings, plan D4). `None` = not yet set;
     /// this is an internal state, not a language-level nil.
-    globals: Vec<Option<Value>>,
+    pub(crate) globals: Vec<Option<Value>>,
     /// Name of each global slot, for error messages.
     global_names: Vec<Rc<str>>,
     /// Whether each global slot is a built-in (the debugger hides those).
     global_builtin: Vec<bool>,
     /// Where effects (printing) go.
     host: &'h mut dyn Host,
-    options: Options,
+    pub(crate) options: Options,
     /// An attached debugger (`valo-dap`), called at every line start.
     hook: Option<&'h mut dyn DebugHook>,
     /// The program's types (`Program::types`, C1).
-    types: Vec<TypeDesc>,
+    pub(crate) types: Vec<TypeDesc>,
     /// The types of the built-ins (`Program::natives`, S32).
     natives: Vec<FnSig>,
     /// Which instructions start a line; built by `run` when a hook is set.
@@ -274,6 +275,12 @@ pub struct Vm<'h> {
     native_marks: Vec<(NativeId, usize)>,
     /// Nested dispatch loops started by `call_value` (≤ `MAX_REENTRY`).
     reentry_depth: usize,
+    /// The program being run, kept for tasks: copied to their threads at
+    /// the first `task::spawn` (S37, `task.rs`).
+    pub(crate) program: Option<Program>,
+    /// This VM's link to the tasks of the run; set by the first spawn, or
+    /// by the worker for a task's VM.
+    pub(crate) tasks: Option<Box<task::Local>>,
 }
 
 impl<'h> Vm<'h> {
@@ -293,6 +300,8 @@ impl<'h> Vm<'h> {
             lines: None,
             native_marks: Vec::new(),
             reentry_depth: 0,
+            program: None,
+            tasks: None,
         }
     }
 
@@ -305,7 +314,29 @@ impl<'h> Vm<'h> {
 
     /// Run a program to completion: the top-level code of every imported
     /// module, then `main`, whose result is returned.
+    ///
+    /// When the program started tasks (S37), the run ends only after all of
+    /// them; a fault or `err` of a task nothing waited for is its error.
     pub fn run(&mut self, program: &Program) -> Result<Value, RuntimeError> {
+        self.prepare(program);
+        self.program = Some(program.clone());
+        let result = self.run_program(program);
+        let joined = task::join(self);
+        result.and_then(|v| joined.map(|()| v))
+    }
+
+    /// The top-level code of every module, then `main`.
+    fn run_program(&mut self, program: &Program) -> Result<Value, RuntimeError> {
+        for init in &program.inits {
+            self.run_top_level(init)?;
+        }
+        self.run_top_level(&program.main)
+    }
+
+    /// Set up globals, types and line table for `program`, without running
+    /// any of it: `run`, and the VM of a task (which then gets the globals
+    /// copied from the program that spawned it).
+    pub(crate) fn prepare(&mut self, program: &Program) {
         // Built-in slots are filled now; user slots wait for SETGLOBAL.
         self.globals = program
             .globals
@@ -326,10 +357,18 @@ impl<'h> Vm<'h> {
         if self.hook.is_some() {
             self.lines = Some(LineTable::new(program));
         }
-        for init in &program.inits {
-            self.run_top_level(init)?;
-        }
-        self.run_top_level(&program.main)
+    }
+
+    /// Run `f()` as a task (S37): the VM was prepared and has its globals.
+    pub(crate) fn run_task(&mut self, f: Value) -> Result<Value, RuntimeError> {
+        self.stack.clear();
+        self.frames.clear();
+        self.native_marks.clear();
+        self.reentry_depth = 0;
+        self.call_value(f, Vec::new()).map_err(|e| {
+            self.debug_error(&e);
+            self.unwind(e)
+        })
     }
 
     /// What type checks look up.
@@ -397,7 +436,9 @@ impl<'h> Vm<'h> {
                 native: false,
             });
         }
-        err.trace = trace;
+        // A fault raised again from a task (S37) brings the task's frames:
+        // they are innermost.
+        err.trace.extend(trace);
         self.frames.clear();
         self.native_marks.clear();
         self.reentry_depth = 0;

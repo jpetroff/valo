@@ -1,0 +1,7 @@
+# Output so far is visible while the command runs.
+import time
+
+let p = $&(sh -c 'echo one; sleep 0.5; echo two')
+time::sleep(0.25)
+print(p->status().stdout, end='')
+print(p->wait()?.stdout, end='')

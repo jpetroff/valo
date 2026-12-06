@@ -18,7 +18,7 @@ is described in the [implementation docs](../impl/README.md).
 | 6 | [Control flow and errors](06-control-flow-and-errors.md) | `if`, blocks, `match` and patterns, clauses, `ok`/`err` and `?`, unhandled errors, `assert`, runtime errors, repetition |
 | 7 | [Records, classes and methods](07-records-and-classes.md) | `def`: aliases, records, methods, classes, special methods, operator methods, generic types |
 | 8 | [Modules and libraries](08-modules-and-libraries.md) | `import`, `pub`, module paths, the library search path, writing a library |
-| 9 | [Standard functions and libraries](09-standard-library.md) | the prelude, methods of the built-in types, `io`, `fs`, `env`, `tty`, `json`, `tree`; the libraries `term`, `layout`, `prompt` |
+| 9 | [Standard functions and libraries](09-standard-library.md) | the prelude, methods of the built-in types, `io`, `fs`, `env`, `tty`, `json`, `tree`, `task`, `time`, `proc`; the libraries `term`, `layout`, `prompt` |
 | 10 | [Native libraries (future)](10-native-libraries-future.md) | the planned way to add modules written in Rust; **not implemented** |
 | A | [Error codes](appendix-a-error-codes.md) | every `E` and `R` code with its meaning |
 
@@ -78,6 +78,6 @@ mac   85% warn
 ## Not in the language yet
 
 Reserved and planned, but not implemented: tagged unions, destructuring of tuples in
-patterns and comprehensions, command literals, test files and `valo test`, bytecode
+patterns and comprehensions, test files and `valo test`, bytecode
 files (`valo build`), program arguments, a REPL, and modules written in Rust
 ([chapter 10](10-native-libraries-future.md)). Using reserved syntax gives E0009.
