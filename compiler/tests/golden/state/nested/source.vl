@@ -1,0 +1,18 @@
+# A child loop may open a source: its ticks drive frames while it is
+# mounted. The child changes its parent's state; once the parent stops
+# reaching it, the source closes and, with nothing left, the loop ends.
+import time
+
+@state
+def app as
+    running: bool = true
+
+let t0 = time::now()
+with app() as a:
+    if a.current.running:
+        with time::every(0.5) as t:
+            print('{time::now() - t0:.2}s tick {t.current.count}')
+            on t.count if t.current.count == 3:
+                a->set(running = false)
+    else: ()
+print('{time::now() - t0:.2}s done')

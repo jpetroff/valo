@@ -1,0 +1,12 @@
+error[R1003]: a `with` in deferred work, a change, `commit` or a `while` condition of a running loop: a child loop mounts only where a body runs
+    ╭─[ in_defer.vl:10:13 ]
+    │
+ 10 │ ╭─▶             with counter() as c:
+ 11 │ ├─▶                 ()
+    │ │                        
+    │ ╰──────────────────────── not allowed here
+────╯
+stack trace (most recent call first):
+  0: <loop@10:13>        at in_defer.vl:10:13
+  1: <native state::run>
+  2: <main>              at in_defer.vl:7:1

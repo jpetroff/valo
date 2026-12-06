@@ -392,6 +392,8 @@ pub struct Lambda {
 pub struct With {
     /// `value as name`, in order.
     pub heads: Vec<WithHead>,
+    /// `key=k`: a child loop (10.8) whose key changes is mounted afresh.
+    pub key: Option<Expr>,
     /// `while c`.
     pub cond: Option<Expr>,
     /// The body.
@@ -1194,6 +1196,7 @@ impl Expr {
             }
             ExprKind::With(w) => {
                 w.heads.iter().for_each(|h| f(&h.value));
+                w.key.iter().for_each(&mut *f);
                 w.cond.iter().for_each(&mut *f);
                 f(&w.body);
             }
@@ -1413,6 +1416,9 @@ impl fmt::Display for Expr {
                 f.write_str("(with")?;
                 for h in &w.heads {
                     write!(f, " ({} as {})", h.value, h.name)?;
+                }
+                if let Some(k) = &w.key {
+                    write!(f, " key={k}")?;
                 }
                 if let Some(c) = &w.cond {
                     write!(f, " while {c}")?;

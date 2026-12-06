@@ -1,0 +1,20 @@
+# A `with` reached while the body of a loop runs is a child loop (S38 §3.9):
+# its header is evaluated only when it mounts, its states live on from frame
+# to frame, and its changes apply with the parent's, at the end of the one
+# frame they share. Its value is that of its body.
+@state
+def counter as
+    n: int = 0
+
+fn fresh(tag: str) -> state<counter>
+    print('mount {tag}')
+    counter()
+
+with counter() as root while root.current.n < 3:
+    let seen = with fresh('child') as c:
+        on c.n if c.current.n < 2:
+            c->set(n = c.current.n + 1)
+        c.current.n
+    print('root={root.current.n} child={seen}')
+    on root.n:
+        root->set(n = root.current.n + 1)

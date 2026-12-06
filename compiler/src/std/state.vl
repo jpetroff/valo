@@ -26,11 +26,19 @@ pub fn set(s: any, names: list<str>, values: list<any>) -> any
 ## `s->set(**value)`: a new state whose value is `value`.
 pub fn put(s: any, value: any) -> any
 
-## `with a as x, b as y while c: body` (10.4): run a loop over the states
-## `states` until it ends: `cond` (or `none`) and `body` are called every
-## frame with the states as they are in that frame. The value of the body in
-## the last frame, or the `err` that ended the loop.
-pub fn run(states: list<any>, cond: any, body: any) -> any
+## `with a as x, b as y key=k while c: body` (10.4): run a loop over the
+## states `states` until it ends: `cond` (or `none`) and `body` are called
+## every frame with the states as they are in that frame. The value of the
+## body in the last frame, or the `err` that ended the loop. Called while the
+## body of a loop runs, one frame of a child loop (10.8): `states` is `none`
+## when it runs already (`mount`); the value of its body.
+pub fn run(states: any, cond: any, body: any, key: any) -> any
+
+## Before `run`: whether the heads of the `with` whose body is `body` must
+## be evaluated: always for a root loop; for a child loop (10.8, a `with`
+## reached while the body of a loop runs) only when it mounts, that is when
+## it was not reached in the frame before or its `key` changed.
+pub fn mount(body: any, key: any) -> bool
 
 ## `s->set(a = x)` in a loop: queue a change of the state `s`, applied at the
 ## end of the frame; `values` are functions of the state built so far (one

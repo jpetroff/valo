@@ -56,7 +56,7 @@ use crate::event::Event;
 use crate::host::Stream;
 use crate::state_loop::{self, Driver, Loop, Ready, Wake};
 use crate::task;
-use crate::value::{Obj, Value};
+use crate::value::{Obj, Value, same};
 use crate::vm::{Vm, find_mismatch};
 
 /// What `@state` says about the type of a value of a `@state` type.
@@ -323,23 +323,92 @@ pub fn every_of(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeErro
     marked("time::every", &args[0], mark)
 }
 
-/// A loop that runs: its number, its states and the record type of each.
+/// A loop that runs: a root loop and the child loops mounted in it
+/// (10.8), with one `Loop` for all their states and one stack.
 #[derive(Debug)]
 pub struct Running {
-    serial: i64,
-    lp: Loop<Value, Queued, Pulse>,
-    /// Per state: `state<T>` and `keep`.
-    types: Vec<(Rc<RecordType>, usize)>,
-    /// Per state: what changes it, if it is a source.
-    sources: Vec<Option<Source>>,
+    lp: Loop<Deferred, Queued, Pulse>,
+    /// Per state of `lp`: what it is; `None` once closed.
+    slots: Vec<Option<Slot>>,
+    /// The root loop first, then child loops, each after its parent.
+    groups: Vec<Group>,
+    /// The loops whose body runs now, innermost last; `0` while a `while`
+    /// condition of a child runs.
+    bodies: Vec<i64>,
+    /// What `state::mount` decided, for the `state::run` that follows.
+    pending: Vec<Pending>,
     /// The loop switched raw mode on (for keys) and switches it off.
     raw: bool,
+    /// The `err` that ended the loop.
+    failed: Option<Value>,
+}
+
+/// An open state of a loop.
+#[derive(Debug)]
+struct Slot {
+    /// `state<T>`.
+    ty: Rc<RecordType>,
+    keep: usize,
+    /// What changes it, if it is a source.
+    source: Option<Source>,
+    /// The loop (root or child) it belongs to: the first value of its
+    /// handle.
+    group: i64,
+}
+
+/// The root loop or a child loop (S38 §3.9).
+#[derive(Debug)]
+struct Group {
+    /// Its number, unique in the program run.
+    serial: i64,
+    /// The loop whose body mounted it; `0` for the root.
+    parent: i64,
+    /// Identity: the `with` (its body's function), how many times the
+    /// parent's body reached that `with` before in the frame, and `key=`.
+    site: usize,
+    occurrence: u32,
+    key: Value,
+    /// Its states, in the order of the header.
+    states: Vec<usize>,
+    /// 0 for the root: its deferred items run before those of children.
+    depth: u32,
+    /// Reached by its parent's body in this frame.
+    reached: bool,
+    /// Its `while` said no: closed, but kept while its parent reaches it.
+    ended: bool,
+    /// The value of its body in its last frame.
+    last: Value,
+    /// The `with`s its body reached in this frame, and how often.
+    seen: Vec<(usize, u32)>,
+}
+
+/// What `state::mount` decided.
+#[derive(Debug)]
+enum Pending {
+    /// The child loop runs already.
+    Existing(i64),
+    /// A child loop to mount with the heads that follow.
+    New {
+        parent: i64,
+        site: usize,
+        occurrence: u32,
+        key: Value,
+    },
+}
+
+/// A deferred item: the work and the loop whose states it gets.
+#[derive(Debug)]
+pub struct Deferred {
+    f: Value,
+    group: i64,
 }
 
 /// An input event: a key or a tick for the source `state`.
 #[derive(Debug)]
 pub struct Pulse {
     state: usize,
+    /// The loop of the source: the event is dropped if it has closed.
+    group: i64,
     /// The name of the key; `None` for a tick.
     key: Option<String>,
 }
@@ -357,6 +426,83 @@ fn misuse(message: impl Into<String>) -> RuntimeError {
     RuntimeError::new(ErrorKind::StateMisuse, message)
 }
 
+/// The error that unwinds to the root loop after an `err` ended it; the
+/// `err` is in `Running::failed`.
+fn ended_with_err() -> RuntimeError {
+    RuntimeError::internal("the loop ended with an err")
+}
+
+impl Running {
+    fn new() -> Running {
+        Running {
+            lp: Loop::new(),
+            slots: Vec::new(),
+            groups: Vec::new(),
+            bodies: Vec::new(),
+            pending: Vec::new(),
+            raw: false,
+            failed: None,
+        }
+    }
+
+    fn group(&self, serial: i64) -> Option<&Group> {
+        self.groups.iter().find(|g| g.serial == serial)
+    }
+
+    fn group_mut(&mut self, serial: i64) -> Option<&mut Group> {
+        self.groups.iter_mut().find(|g| g.serial == serial)
+    }
+
+    fn root(&self) -> i64 {
+        self.groups[0].serial
+    }
+
+    /// Whether state `i` is open and belongs to loop `group`.
+    fn holds(&self, i: usize, group: i64) -> bool {
+        matches!(self.slots.get(i), Some(Some(s)) if s.group == group)
+    }
+
+    /// The open state `i` as the code of the loop sees it, its value being
+    /// `current`.
+    fn record(&self, i: usize, current: Value) -> Value {
+        let Some(Some(slot)) = self.slots.get(i) else {
+            return current;
+        };
+        let previous = match slot.keep {
+            0 => Value::None,
+            _ => self.lp.previous(i).cloned().unwrap_or(Value::None),
+        };
+        let mut stack = self.lp.stack(i);
+        stack[0] = current.clone();
+        let handle = Value::Tuple(Rc::from([Value::Int(slot.group), Value::Int(i as i64)]));
+        let fields = vec![current, previous, Value::List(Rc::new(stack)), handle];
+        Value::Obj(Rc::new(Obj {
+            ty: Rc::clone(&slot.ty),
+            fields: fields.into_boxed_slice(),
+        }))
+    }
+
+    /// The states of loop `group`, as they are in this frame.
+    fn records(&self, group: i64) -> Vec<Value> {
+        let states = self
+            .group(group)
+            .map(|g| g.states.clone())
+            .unwrap_or_default();
+        states
+            .into_iter()
+            .map(|i| self.record(i, self.lp.current(i).clone()))
+            .collect()
+    }
+
+    /// Whether an open state is a source of keys.
+    fn has_keys(&self) -> bool {
+        self.slots
+            .iter()
+            .flatten()
+            .any(|s| matches!(s.source, Some(Source::Keys { .. })))
+    }
+}
+
 /// The handle `(loop, index)` of an open state.
 fn handle(native: &str, s: &Value) -> Result<(i64, usize), RuntimeError> {
     if let Value::Obj(o) = s {
@@ -372,36 +518,53 @@ fn handle(native: &str, s: &Value) -> Result<(i64, usize), RuntimeError> {
     )))
 }
 
-/// The loop with number `serial`, if it still runs.
-fn running<'v>(vm: &'v mut Vm<'_>, serial: i64) -> Result<&'v mut Running, RuntimeError> {
+/// The running loop that holds state `i` of loop `serial`.
+fn running<'v>(vm: &'v mut Vm<'_>, serial: i64, i: usize) -> Result<&'v mut Running, RuntimeError> {
     vm.loops
         .iter_mut()
-        .find(|r| r.serial == serial)
+        .find(|r| r.holds(i, serial))
         .ok_or_else(|| misuse("the loop of this state has ended: its `set` and `defer` go nowhere"))
 }
 
-/// `state::run(states, cond, body)`: `with a as x while c: body`.
-pub fn run(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
-    if !vm.loops.is_empty() {
-        return Err(misuse(
-            "a `with` inside a running loop: nested loops are not supported yet (phase 10.8)",
-        ));
+/// The innermost running loop (one that runs a body or deferred work).
+fn current<'v>(vm: &'v mut Vm<'_>) -> Result<&'v mut Running, RuntimeError> {
+    vm.loops
+        .last_mut()
+        .ok_or_else(|| RuntimeError::internal("no loop runs"))
+}
+
+/// End the running loop with the `err` `e`.
+fn fail(vm: &mut Vm<'_>, e: Value) -> RuntimeError {
+    if let Some(r) = vm.loops.last_mut() {
+        r.failed = Some(e);
     }
-    let Value::List(states) = &args[0] else {
-        return Err(RuntimeError::internal("state::run without a list"));
-    };
-    let mut lp = Loop::new();
-    let mut types = Vec::new();
-    let mut sources = Vec::new();
+    ended_with_err()
+}
+
+/// `v`, or the end of the running loop if it is an `err`.
+fn check(vm: &mut Vm<'_>, v: Value) -> Result<Value, RuntimeError> {
+    match v {
+        Value::Err(_) => Err(fail(vm, v)),
+        v => Ok(v),
+    }
+}
+
+/// Open `heads` (plain states) as the states of loop `serial` in the
+/// innermost running loop; their indexes, or the `err` of raw mode failing.
+fn open_states(
+    vm: &mut Vm<'_>,
+    heads: &[Value],
+    serial: i64,
+) -> Result<Result<Vec<usize>, Value>, RuntimeError> {
     let now = vm.host().now();
-    for s in states.iter() {
+    let mut opened = Vec::new();
+    for s in heads {
         let fields = state_fields("`with`", s)?;
         let (_, kind) = value_kind("`with`", &fields[0])?;
         let stack = match &fields[2] {
             Value::List(l) => l.to_vec(),
             _ => vec![fields[0].clone()],
         };
-        let i = lp.open_stack(stack, kind.keep);
         let source = source_of(s).map(|source| match source {
             Source::Every { period, .. } => Source::Every {
                 period,
@@ -409,44 +572,313 @@ pub fn run(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
             },
             keys => keys,
         });
-        if source.is_some() {
-            lp.make_source(i);
-        }
-        sources.push(source);
-        types.push((states_type(vm, kind.states)?, kind.keep));
+        opened.push((stack, kind.keep, source, states_type(vm, kind.states)?));
     }
-    // Keys come in raw mode, while the loop runs.
-    let keys = sources
+    // Keys come in raw mode, while a loop with keys runs.
+    let keys = opened
         .iter()
-        .any(|s| matches!(s, Some(Source::Keys { .. })));
+        .any(|(_, _, s, _)| matches!(s, Some(Source::Keys { .. })));
     let raw = keys && !vm.host().is_raw();
     if raw {
         if let Err(e) = vm.host().enter_raw() {
             let msg = format!("no raw mode: {}", io_message(&e));
-            return Ok(new_err(vm, Value::Str(msg.into())));
+            return Ok(Err(new_err(vm, Value::Str(msg.into()))));
         }
     }
+    let r = current(vm)?;
+    r.raw |= raw;
+    let mut states = Vec::new();
+    for (stack, keep, source, ty) in opened {
+        let i = r.lp.open_stack(stack, keep);
+        if source.is_some() {
+            r.lp.make_source(i);
+        }
+        let slot = Some(Slot {
+            ty,
+            keep,
+            source,
+            group: serial,
+        });
+        if i == r.slots.len() {
+            r.slots.push(slot);
+        } else {
+            r.slots[i] = slot;
+        }
+        states.push(i);
+    }
+    Ok(Ok(states))
+}
+
+/// Close loop `serial` of the innermost running loop: its children first,
+/// then its states in reverse; its deferred items go. With `keep`, it stays
+/// (ended) while its parent reaches it.
+fn close_group(vm: &mut Vm<'_>, serial: i64, keep: bool) {
+    let Some(r) = vm.loops.last_mut() else {
+        return;
+    };
+    let children: Vec<i64> = r
+        .groups
+        .iter()
+        .filter(|g| g.parent == serial)
+        .map(|g| g.serial)
+        .collect();
+    for c in children {
+        close_group(vm, c, false);
+    }
+    let Some(r) = vm.loops.last_mut() else {
+        return;
+    };
+    let states = match r.group_mut(serial) {
+        Some(g) => std::mem::take(&mut g.states),
+        None => return,
+    };
+    let mut keys = false;
+    for &i in states.iter().rev() {
+        if let Some(Some(slot)) = r.slots.get(i) {
+            keys |= matches!(slot.source, Some(Source::Keys { .. }));
+        }
+        r.lp.close_state(i);
+        r.slots[i] = None;
+    }
+    r.lp.drop_items(|d| d.group == serial);
+    match keep {
+        true => {
+            if let Some(g) = r.group_mut(serial) {
+                g.ended = true;
+            }
+        }
+        false => r.groups.retain(|g| g.serial != serial),
+    }
+    if keys && r.raw && !r.has_keys() {
+        r.raw = false;
+        let _ = vm.host().leave_raw();
+    }
+}
+
+/// `state::mount(body, key)`: whether the heads of this `with` must be
+/// evaluated. Outside of loops it is a root loop: yes. Reached while the
+/// body of a loop runs, it is a child loop (S38 §3.9): no if it was reached
+/// in the frame before: the same `with` with an equal `key`, or without a
+/// key at the same place (the n-th time the parent's body reaches that
+/// `with`). A new key at a place closes the child there first.
+pub fn mount(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let Some(r) = vm.loops.last_mut() else {
+        return Ok(Value::Bool(true));
+    };
+    let parent = match r.bodies.last() {
+        Some(&p) if p != 0 => p,
+        _ => {
+            return Err(misuse(
+                "a `with` in deferred work, a change, `commit` or a `while` condition of a running loop: a child loop mounts only where a body runs",
+            ));
+        }
+    };
+    let site = match &args[0] {
+        Value::Closure(c) => Rc::as_ptr(&c.proto) as usize,
+        _ => 0,
+    };
+    let key = args[1].clone();
+    let Some(p) = r.group_mut(parent) else {
+        return Err(RuntimeError::internal("the loop of a body is gone"));
+    };
+    let occurrence = match p.seen.iter_mut().find(|(s, _)| *s == site) {
+        Some((_, n)) => {
+            *n += 1;
+            *n - 1
+        }
+        None => {
+            p.seen.push((site, 1));
+            0
+        }
+    };
+    // With a key, the child with that key, wherever it was reached before
+    // (a list whose items move); without, the one reached at that place.
+    let keyed = !matches!(key, Value::None);
+    let found = r.groups.iter_mut().find(|g| {
+        g.parent == parent
+            && g.site == site
+            && !g.reached
+            && match keyed {
+                true => same(&g.key, &key),
+                false => g.occurrence == occurrence,
+            }
+    });
+    if let Some(g) = found {
+        g.reached = true;
+        g.occurrence = occurrence;
+        r.pending.push(Pending::Existing(g.serial));
+        return Ok(Value::Bool(false));
+    }
+    // A new key at a place: the child there closes before the new one
+    // mounts (`with net::listen(p) as l key=p`).
+    let replaced = r
+        .groups
+        .iter()
+        .find(|g| g.parent == parent && g.site == site && !g.reached && g.occurrence == occurrence)
+        .map(|g| g.serial);
+    if let Some(serial) = replaced {
+        close_group(vm, serial, false);
+    }
+    current(vm)?.pending.push(Pending::New {
+        parent,
+        site,
+        occurrence,
+        key,
+    });
+    Ok(Value::Bool(true))
+}
+
+/// `state::run(states, cond, body, key)`: `with a as x key=k while c: body`.
+/// Outside of loops a root loop, which runs until it ends; inside the body
+/// of a loop one frame of a child loop (10.8).
+pub fn run(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    if vm.loops.is_empty() {
+        return run_root(vm, args);
+    }
+    let pending = current(vm)?
+        .pending
+        .pop()
+        .ok_or_else(|| RuntimeError::internal("state::run without state::mount"))?;
+    let serial = match pending {
+        Pending::Existing(serial) => serial,
+        Pending::New {
+            parent,
+            site,
+            occurrence,
+            key,
+        } => {
+            let Value::List(heads) = &args[0] else {
+                return Err(RuntimeError::internal("state::run without heads"));
+            };
+            vm.loop_serial += 1;
+            let serial = vm.loop_serial;
+            let r = current(vm)?;
+            let depth = r.group(parent).map_or(0, |g| g.depth + 1);
+            r.groups.push(Group {
+                serial,
+                parent,
+                site,
+                occurrence,
+                key,
+                states: Vec::new(),
+                depth,
+                reached: true,
+                ended: false,
+                last: Value::Unit,
+                seen: Vec::new(),
+            });
+            match open_states(vm, heads, serial)? {
+                Ok(states) => {
+                    if let Some(g) = current(vm)?.group_mut(serial) {
+                        g.states = states;
+                    }
+                }
+                Err(e) => return Err(fail(vm, e)),
+            }
+            serial
+        }
+    };
+    child_frame(vm, serial, &args[1], &args[2])
+}
+
+/// One frame of child loop `serial`: its `while`, then its body; the value
+/// of the body (of its last frame once it ended).
+fn child_frame(
+    vm: &mut Vm<'_>,
+    serial: i64,
+    cond: &Value,
+    body: &Value,
+) -> Result<Value, RuntimeError> {
+    let r = current(vm)?;
+    match r.group(serial) {
+        Some(g) if g.ended => return Ok(g.last.clone()),
+        Some(_) => {}
+        None => return Err(RuntimeError::internal("a child loop is gone")),
+    }
+    let states = r.records(serial);
+    if !matches!(cond, Value::None) {
+        r.bodies.push(0);
+        let c = vm.call_value(cond.clone(), states.clone());
+        current(vm)?.bodies.pop();
+        match check(vm, c?)? {
+            Value::Bool(true) => {}
+            Value::Bool(false) => {
+                close_group(vm, serial, true);
+                let r = current(vm)?;
+                return Ok(r.group(serial).map_or(Value::Unit, |g| g.last.clone()));
+            }
+            other => return Err(RuntimeError::condition_not_bool(Some("while"), &other)),
+        }
+    }
+    let r = current(vm)?;
+    if let Some(g) = r.group_mut(serial) {
+        g.seen.clear();
+    }
+    r.bodies.push(serial);
+    let pending = r.pending.len();
+    let v = vm.call_value(body.clone(), states);
+    let r = current(vm)?;
+    r.bodies.pop();
+    r.pending.truncate(pending);
+    let v = check(vm, v?)?;
+    if let Some(g) = current(vm)?.group_mut(serial) {
+        g.last = v.clone();
+    }
+    Ok(v)
+}
+
+/// A root loop: it runs until it ends.
+fn run_root(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let Value::List(heads) = &args[0] else {
+        return Err(RuntimeError::internal("state::run without a list"));
+    };
     vm.loop_serial += 1;
     let serial = vm.loop_serial;
-    vm.loops.push(Running {
+    let mut r = Running::new();
+    r.groups.push(Group {
         serial,
-        lp,
-        types,
-        sources,
-        raw,
+        parent: 0,
+        site: 0,
+        occurrence: 0,
+        key: Value::None,
+        states: Vec::new(),
+        depth: 0,
+        reached: true,
+        ended: false,
+        last: Value::Unit,
+        seen: Vec::new(),
     });
+    vm.loops.push(r);
+    let states = match open_states(vm, heads, serial) {
+        Ok(Ok(states)) => states,
+        Ok(Err(e)) => {
+            vm.loops.pop();
+            return Ok(e);
+        }
+        Err(e) => {
+            vm.loops.pop();
+            return Err(e);
+        }
+    };
+    let at = vm.loops.len() - 1;
+    vm.loops[at].groups[0].states = states;
+    let depth = vm.depth();
     let mut d = VmLoop {
         at: vm.loops.len() - 1,
         vm,
         cond: args[1].clone(),
         body: args[2].clone(),
-        failed: None,
+        closed: false,
     };
     let result = state_loop::run(&mut d);
-    let failed = d.failed.take();
+    let failed = d.running().failed.take();
     vm.loops.pop();
     match failed {
-        Some(e) => Ok(e),
+        Some(e) => {
+            // The err may have ended calls deep in the body (child loops).
+            vm.back_to(depth);
+            Ok(e)
+        }
         None => result,
     }
 }
@@ -465,7 +897,7 @@ pub fn changed(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError>
             _ => None,
         })
         .collect();
-    let lp = &running(vm, serial)?.lp;
+    let lp = &running(vm, serial, i)?.lp;
     Ok(Value::Bool(lp.changed_path(i, &path)))
 }
 
@@ -480,8 +912,8 @@ pub fn queue(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
         names,
         values: args[2].clone(),
     };
-    let r = running(vm, serial)?;
-    if r.sources.get(i).is_some_and(Option::is_some) {
+    let r = running(vm, serial, i)?;
+    if matches!(&r.slots[i], Some(slot) if slot.source.is_some()) {
         return Err(misuse(
             "a source changes only by its host: `set` cannot change it",
         ));
@@ -496,9 +928,10 @@ pub fn queue(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
 }
 
 /// `state::later(s, work, after, key, when)`: `defer(after=t, key=k) work`,
-/// or `defer(when=t) work` for a task `t`.
+/// or `defer(when=t) work` for a task `t`. The work belongs to the loop of
+/// `s`; a key is matched within that loop.
 pub fn later(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
-    let (serial, _) = handle("`defer`", &args[0])?;
+    let (serial, i) = handle("`defer`", &args[0])?;
     let when = args.pop().unwrap_or(Value::None);
     let ready = match &args[2] {
         _ if !matches!(when, Value::None) => Ready::Task(task_id(&when)?),
@@ -514,10 +947,13 @@ pub fn later(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeErro
     };
     let key = match args.pop() {
         Some(Value::None) | None => None,
-        Some(k) => Some(k),
+        Some(k) => Some(Value::Tuple(Rc::from([Value::Int(serial), k]))),
     };
-    let work = args.swap_remove(1);
-    running(vm, serial)?.lp.defer(work, ready, key)?;
+    let f = args.swap_remove(1);
+    let r = running(vm, serial, i)?;
+    let rank = r.group(serial).map_or(0, |g| g.depth);
+    let work = Deferred { f, group: serial };
+    r.lp.defer_ranked(work, ready, key, rank)?;
     Ok(Value::Unit)
 }
 
@@ -536,49 +972,20 @@ fn task_id(t: &Value) -> Result<i64, RuntimeError> {
     ))
 }
 
-/// The driver of a loop in the VM: calls closures.
+/// The driver of a root loop in the VM: calls closures.
 struct VmLoop<'a, 'h> {
     vm: &'a mut Vm<'h>,
     /// The index of the loop in `vm.loops`.
     at: usize,
     cond: Value,
     body: Value,
-    /// The `err` that ended the loop.
-    failed: Option<Value>,
+    /// The child loops were closed at the end.
+    closed: bool,
 }
 
 impl VmLoop<'_, '_> {
     fn running(&mut self) -> &mut Running {
         &mut self.vm.loops[self.at]
-    }
-
-    /// The open state `i` as the code of the loop sees it, its value being
-    /// `current`.
-    fn record(&mut self, i: usize, current: Value) -> Value {
-        let r = &self.vm.loops[self.at];
-        let (ty, keep) = &r.types[i];
-        let previous = match keep {
-            0 => Value::None,
-            _ => r.lp.previous(i).cloned().unwrap_or(Value::None),
-        };
-        let mut stack = r.lp.stack(i);
-        stack[0] = current.clone();
-        let handle = Value::Tuple(Rc::from([Value::Int(r.serial), Value::Int(i as i64)]));
-        let fields = vec![current, previous, Value::List(Rc::new(stack)), handle];
-        Value::Obj(Rc::new(Obj {
-            ty: Rc::clone(ty),
-            fields: fields.into_boxed_slice(),
-        }))
-    }
-
-    /// Every open state, as it is in this frame.
-    fn records(&mut self) -> Vec<Value> {
-        (0..self.running().lp.len())
-            .map(|i| {
-                let v = self.running().lp.current(i).clone();
-                self.record(i, v)
-            })
-            .collect()
     }
 
     /// Call `f`; an `err` it returns ends the loop.
@@ -589,11 +996,22 @@ impl VmLoop<'_, '_> {
 
     /// `v`, or the end of the loop if it is an `err`.
     fn check(&mut self, v: Value) -> Result<Value, RuntimeError> {
-        if matches!(v, Value::Err(_)) {
-            self.failed = Some(v);
-            return Err(RuntimeError::internal("the loop ended with an err"));
+        check(self.vm, v)
+    }
+
+    /// Close the child loops that the body did not reach in this frame.
+    fn sweep(&mut self) {
+        let gone: Vec<i64> = self
+            .running()
+            .groups
+            .iter()
+            .skip(1)
+            .filter(|g| !g.reached)
+            .map(|g| g.serial)
+            .collect();
+        for serial in gone {
+            close_group(self.vm, serial, false);
         }
-        Ok(v)
     }
 
     /// No key comes any more: raw mode goes off at once, so that waiting
@@ -601,8 +1019,8 @@ impl VmLoop<'_, '_> {
     fn keys_ended(&mut self) {
         let r = self.running();
         let mut any = false;
-        for s in &mut r.sources {
-            if let Some(Source::Keys { ended }) = s {
+        for slot in r.slots.iter_mut().flatten() {
+            if let Some(Source::Keys { ended }) = &mut slot.source {
                 *ended = true;
                 any = true;
             }
@@ -625,12 +1043,14 @@ impl VmLoop<'_, '_> {
     /// A tick due at `now`, taken; else the time of the next tick.
     fn tick(&mut self, now: f64) -> Result<Pulse, Option<f64>> {
         let mut first: Option<f64> = None;
-        for (i, s) in self.running().sources.iter_mut().enumerate() {
-            if let Some(Source::Every { period, next }) = s {
+        for (i, slot) in self.running().slots.iter_mut().enumerate() {
+            let Some(slot) = slot else { continue };
+            if let Some(Source::Every { period, next }) = &mut slot.source {
                 if *next <= now {
                     *next += *period;
                     return Ok(Pulse {
                         state: i,
+                        group: slot.group,
                         key: None,
                     });
                 }
@@ -642,11 +1062,11 @@ impl VmLoop<'_, '_> {
 }
 
 impl Driver for VmLoop<'_, '_> {
-    type Work = Value;
+    type Work = Deferred;
     type Change = Queued;
     type Input = Pulse;
 
-    fn lp(&mut self) -> &mut Loop<Value, Queued, Pulse> {
+    fn lp(&mut self) -> &mut Loop<Deferred, Queued, Pulse> {
         &mut self.running().lp
     }
 
@@ -654,21 +1074,40 @@ impl Driver for VmLoop<'_, '_> {
         if matches!(self.cond, Value::None) {
             return Ok(true);
         }
-        let states = self.records();
+        let r = self.running();
+        let states = r.records(r.root());
         match self.call(self.cond.clone(), states)? {
             Value::Bool(b) => Ok(b),
             other => Err(RuntimeError::condition_not_bool(Some("while"), &other)),
         }
     }
 
+    /// The root's body, with the child loops it reaches; those it does not
+    /// reach close (S38 §3.9).
     fn body(&mut self) -> Result<Value, RuntimeError> {
-        let states = self.records();
-        self.call(self.body.clone(), states)
+        let r = self.running();
+        for g in r.groups.iter_mut().skip(1) {
+            g.reached = false;
+        }
+        r.groups[0].seen.clear();
+        let root = r.root();
+        r.bodies.push(root);
+        let states = r.records(root);
+        let v = self.vm.call_value(self.body.clone(), states);
+        let r = self.running();
+        r.bodies.pop();
+        r.pending.clear();
+        let v = self.check(v?)?;
+        self.sweep();
+        Ok(v)
     }
 
-    fn work(&mut self, work: Value, result: Option<Value>) -> Result<(), RuntimeError> {
-        let states = self.records();
-        let f = self.call(work, states)?;
+    fn work(&mut self, work: Deferred, result: Option<Value>) -> Result<(), RuntimeError> {
+        if self.running().group(work.group).is_none() {
+            return Ok(());
+        }
+        let states = self.running().records(work.group);
+        let f = self.call(work.f, states)?;
         // `defer(when=t) r => …`: the work is a function of the result.
         if let Some(r) = result {
             self.call(f, vec![r])?;
@@ -682,7 +1121,7 @@ impl Driver for VmLoop<'_, '_> {
         change: Queued,
         current: &Value,
     ) -> Result<Value, RuntimeError> {
-        let s = self.record(state, current.clone());
+        let s = self.running().record(state, current.clone());
         match &change.names {
             None => {
                 let v = self.call(change.values, vec![s])?;
@@ -721,7 +1160,12 @@ impl Driver for VmLoop<'_, '_> {
     }
 
     fn input(&mut self, p: Pulse) -> Result<Option<(usize, Value)>, RuntimeError> {
-        let Value::Obj(o) = self.running().lp.current(p.state).clone() else {
+        let r = self.running();
+        if !r.holds(p.state, p.group) {
+            // Its source closed with its child loop.
+            return Ok(None);
+        }
+        let Value::Obj(o) = r.lp.current(p.state).clone() else {
             return Err(RuntimeError::internal("a source that is no record"));
         };
         let mut fields = o.fields.to_vec();
@@ -767,10 +1211,12 @@ impl Driver for VmLoop<'_, '_> {
             };
             let limit = until.map(|u| (u - now).max(0.0));
             let r = self.running();
-            let keys = r
-                .sources
-                .iter()
-                .position(|s| matches!(s, Some(Source::Keys { ended: false })));
+            let keys = r.slots.iter().enumerate().find_map(|(i, s)| match s {
+                Some(slot) if slot.source == Some(Source::Keys { ended: false }) => {
+                    Some((i, slot.group))
+                }
+                _ => None,
+            });
             if keys.is_none() && r.lp.pending_tasks().is_empty() {
                 match limit {
                     Some(l) if l > 0.0 => self.vm.host().sleep(l),
@@ -781,9 +1227,9 @@ impl Driver for VmLoop<'_, '_> {
             }
             match self.vm.host().next_event(limit) {
                 Ok(Event::Key(key)) => {
-                    if let Some(state) = keys {
+                    if let Some((state, group)) = keys {
                         let key = Some(key);
-                        return Ok(Wake::Input(Pulse { state, key }));
+                        return Ok(Wake::Input(Pulse { state, group, key }));
                     }
                 }
                 Ok(Event::InputEnd | Event::End) => self.keys_ended(),
@@ -797,9 +1243,31 @@ impl Driver for VmLoop<'_, '_> {
         }
     }
 
+    /// The loop ends: its child loops close first (S38 §3.10, 6), then the
+    /// root's states, in reverse.
     fn close(&mut self, state: usize) {
+        if !std::mem::replace(&mut self.closed, true) {
+            let r = self.running();
+            let root = r.root();
+            let children: Vec<i64> = r
+                .groups
+                .iter()
+                .filter(|g| g.parent == root)
+                .map(|g| g.serial)
+                .collect();
+            for c in children {
+                close_group(self.vm, c, false);
+            }
+        }
         let r = self.running();
-        if matches!(r.sources[state], Some(Source::Keys { .. })) && std::mem::take(&mut r.raw) {
+        let keys = matches!(
+            r.slots.get(state),
+            Some(Some(Slot {
+                source: Some(Source::Keys { .. }),
+                ..
+            }))
+        );
+        if keys && std::mem::take(&mut r.raw) {
             let _ = self.vm.host().leave_raw();
         }
     }

@@ -742,3 +742,46 @@ proptest! {
         }
     }
 }
+
+// ---- 10.8: child loops ----
+
+/// Ready items run by rank (a parent's before its children's), and in
+/// `defer` order within a rank.
+#[test]
+fn ranks_order_ready_items() {
+    let mut lp: Loop<&str, Ch, Tick> = Loop::new();
+    lp.open(Value::Int(0), 0);
+    lp.defer_ranked("child 1", Ready::Now, None, 1).unwrap();
+    lp.defer_ranked("root 1", Ready::Now, None, 0).unwrap();
+    lp.defer_ranked("child 2", Ready::Now, None, 1).unwrap();
+    lp.defer("root 2", Ready::Now, None).unwrap();
+    let order: Vec<&str> = lp.take_ready(0.0).into_iter().map(|i| i.work).collect();
+    assert_eq!(order, ["root 1", "root 2", "child 1", "child 2"]);
+}
+
+/// A closed state loses its queued changes and its place, which the next
+/// state opened takes again, fresh; the driver drops its items.
+#[test]
+fn close_state_frees_its_place() {
+    let mut lp: Loop<usize, Ch, Tick> = Loop::new();
+    let root = lp.open(Value::Int(1), 1);
+    let child = lp.open(Value::Int(2), 1);
+    lp.set(root, Ch::Add(1)).unwrap();
+    lp.set(child, Ch::Add(1)).unwrap();
+    lp.immediate_set(child, Ch::Put(9)).unwrap();
+    lp.defer(child, Ready::Now, None).unwrap();
+    lp.defer(root, Ready::Now, None).unwrap();
+    lp.close_state(child);
+    lp.drop_items(|&owner| owner == child);
+    assert!(lp.changes.iter().all(|c| c.state == root));
+    assert!(lp.immediate.is_empty());
+    assert!(!lp.changed(child, &[]));
+    let items: Vec<usize> = lp.stack.iter().map(|i| i.work).collect();
+    assert_eq!(items, [root]);
+    let again = lp.open(Value::Int(7), 0);
+    assert_eq!(again, child);
+    assert_eq!(int(lp.current(again)), 7);
+    assert!(lp.previous(again).is_none());
+    assert!(lp.changed(again, &[]));
+    assert_eq!(lp.open(Value::Int(8), 0), 2);
+}

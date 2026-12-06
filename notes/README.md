@@ -75,7 +75,7 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 10.5 | on | S38 8 | done | `state/on` | phase-10-state |
 | 10.6 | immediate | S38 7 | done | `state/immediate` | phase-10-state |
 | 10.7 | sources-tasks | S38 10, 12 | done | `state/sources` | phase-10-state |
-| 10.8 | nested | S38 11 | planned | `state/nested` | phase-10-state |
+| 10.8 | nested | S38 11 | done | `state/nested` | phase-10-state |
 | 10.9 | docs-tooling | S38 | planned | – | phase-10-state |
 Order of phase 8 is not decided. Suggested by the research: 8.7 V1–V4 first (no language change), union-member check and `try_each` (8.12 holes) any time.
 

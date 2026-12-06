@@ -1,0 +1,24 @@
+# `key=`: a child loop whose key changes closes and mounts afresh, with its
+# header evaluated again; an equal key keeps it.
+@state
+def server as
+    port: int = 8080
+    step: int = 0
+
+@state
+def listener as
+    port: int = 0
+    frames: int = 0
+
+fn listen(port: int) -> state<listener>
+    print('listen on {port}')
+    listener(port = port)
+
+with server() as s while s.current.step < 4:
+    with listen(s.current.port) as l key=s.current.port:
+        on s.step:
+            l->set(frames = l.current.frames + 1)
+        print('step {s.current.step}: port {l.current.port}, frame {l.current.frames}')
+    on s.step:
+        if s.current.step == 1: s->set(port = 8081, step = 2)
+        else: s->set(step = s.current.step + 1)

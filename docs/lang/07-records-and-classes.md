@@ -416,8 +416,36 @@ body or by deferred work (also by `?`), by the value of a change, or by
 without a timer is stopped (R1002). The states of a loop exist only while it
 runs: a `set` kept in a lambda and called later is R1003.
 
-`defer` stands in a `with` (E0907), not in a fn written inside one. A
-`with` in a running loop (a nested loop) is not supported yet (R1003).
+`defer` stands in a `with` (E0907), not in a fn written inside one.
+
+**Child loops.** A `with` reached while the body of a loop runs, also in a
+fn the body calls, is a **child loop** (S38 §3.9). It shares the frames of
+the loop around it: each frame, its `while` and body run where the parent's
+body reaches it, and its changes apply with the parent's, at the end of the
+frame. Its value is that of its body in this frame.
+
+```valo
+with server() as s:
+    if s.current.port != none:
+        with listen(s.current.port) as l key=s.current.port:   # mounts once the port is known
+            on l.conn:
+                s->set(log = s.current.log + ['client'])
+    else: ()
+```
+
+| | |
+|-|-|
+| mount | the first time it is reached: its header is evaluated then, and only then. Every field counts as changed |
+| identity | the `with` and how many times the parent's body reached it before in the frame; with `key=k`, the `with` and the key |
+| `key=k` | a new key at the same place closes the child and mounts a fresh one, with its header evaluated again. Items of a list keep their child loops when others come or go |
+| not reached | in a frame where the parent's body does not reach it, it closes: its states, timers, deferred work and sources go. Reached again later, it mounts afresh |
+| `while` false | it closes, and is not mounted again while its parent reaches it; its value stays that of its last frame |
+| order | bodies outer first; at the end of the frame the parent's deferred work runs before its children's |
+| errors | an `err` in a child (also `?` in its header) ends the whole loop: the outermost `with` evaluates to it |
+| end | the outermost loop ends as before; its children close first, then its states, in reverse |
+
+A `with` in deferred work, in a change, in `commit` or in a `while`
+condition of a running loop is R1003.
 
 **`on`.** An `on` line runs its block when fields of the states changed in
 the last frame (S38 §3.6):

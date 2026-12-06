@@ -1,0 +1,10 @@
+step 0
+mount panel
+  panel n=0
+step 1
+step 2
+mount panel
+  panel n=0
+step 3
+step 4
+ended after 0.0s
