@@ -64,6 +64,12 @@ pub enum Keyword {
     Overload,
     /// `self` (C2): the receiver inside a method.
     SelfValue,
+    /// `with` (S38): opens a loop over states.
+    With,
+    /// `on` (S38): a clause of a loop that runs when fields changed.
+    On,
+    /// `defer` (S38): work for the end of a frame.
+    Defer,
 }
 
 impl Keyword {
@@ -95,6 +101,9 @@ impl Keyword {
             "mock" => Keyword::Mock,
             "overload" => Keyword::Overload,
             "self" => Keyword::SelfValue,
+            "with" => Keyword::With,
+            "on" => Keyword::On,
+            "defer" => Keyword::Defer,
             _ => return None,
         })
     }
@@ -127,6 +136,9 @@ impl Keyword {
             Keyword::Mock => "mock",
             Keyword::Overload => "overload",
             Keyword::SelfValue => "self",
+            Keyword::With => "with",
+            Keyword::On => "on",
+            Keyword::Defer => "defer",
         }
     }
 }

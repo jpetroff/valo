@@ -1,0 +1,13 @@
+# `s->set(**v)` replaces the whole value; a state can be a parameter.
+@state(keep=1)
+def point as
+    x: int = 0
+    y: int = 0
+
+fn moved(s: state<point>, dx: int) -> state<point> = s->set(x = s.current.x + dx)
+
+let p = point()
+let q = moved(moved(p, 3), 4)
+print(q.current)
+let r = q->set(**point(x=1, y=1).current)
+print([r.current, r.previous])

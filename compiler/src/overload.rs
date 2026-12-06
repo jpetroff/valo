@@ -220,6 +220,7 @@ mod tests {
                 fields: Vec::new(),
                 wraps: false,
                 methods: Vec::new(),
+                state: None,
             })),
         };
         let named = |id| Type::Named(TypeId(id), "".into());

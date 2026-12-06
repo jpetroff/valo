@@ -800,6 +800,25 @@ pub static NATIVES: &[NativeDef] = &[
         effect: true,
         f: native_tty_wait_key,
     },
+    // ---- 10.2: states (S38, `state.rs`) ----
+    NativeDef {
+        name: "state::new",
+        params: &[req("value")],
+        effect: true,
+        f: crate::state::new,
+    },
+    NativeDef {
+        name: "state::set",
+        params: &[req("s"), req("names"), req("values")],
+        effect: true,
+        f: crate::state::set,
+    },
+    NativeDef {
+        name: "state::put",
+        params: &[req("s"), req("value")],
+        effect: true,
+        f: crate::state::put,
+    },
 ];
 
 /// The result of a type test `int::is(x)`.

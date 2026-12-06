@@ -112,8 +112,8 @@ use valo_vm::text::HoleType;
 use crate::ast::{
     Arg, Arm, BinOp, Binding, Clause, CmdArg, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Hole,
     INDEX_METHOD, Import, ImportName, ImportPath, ImportWhat, Item, Lambda, LambdaOrigin, LogicOp,
-    Match, NodeId, Param, Path, Pattern, PatternKind, Program, SELF, StrPart, TextOp, TextPat,
-    TextSource, TypeDef, TypeExpr, TypeKind, UnaryOp,
+    Match, NodeId, Param, Path, Pattern, PatternKind, Program, SELF, StateDecl, StrPart, TextOp,
+    TextPat, TextSource, TypeDef, TypeExpr, TypeKind, UnaryOp,
 };
 use crate::diagnostic::Diagnostic;
 use crate::lexer::bad_format;
@@ -289,10 +289,16 @@ struct Decorators {
     tail: Option<Span>,
     /// `@acc` and its accumulators.
     acc: Option<(Span, Vec<Param>)>,
+    /// `@state(keep=n)` (S38).
+    state: Option<StateDecl>,
 }
 
 /// Help of E0803.
-const DECORATORS: &str = "the decorators are `@acc(name = start)` and `@tail`";
+const DECORATORS: &str =
+    "the decorators are `@acc(name = start)` and `@tail` above a fn, `@state(keep=n)` above a def";
+
+/// The largest `keep` of `@state` (S38).
+pub const MAX_KEEP: i64 = 1024;
 
 /// What every arm of a `match`, or every clause of a fn, must look like.
 struct ArmShape<'n> {
@@ -726,14 +732,16 @@ impl Parser<'_> {
             match name.as_str() {
                 "tail" => self.tail_decorator(&mut out, span),
                 "acc" => self.acc_decorator(&mut out, span)?,
+                "state" => self.state_decorator(&mut out, span)?,
                 _ => {
                     let d =
                         Diagnostic::new("E0803", format!("there is no decorator `@{name}`"), span)
                             .label("unknown");
-                    self.diags.push(match suggest(&name, &["acc", "tail"]) {
-                        Some(s) => d.help(format!("did you mean `@{s}`?")),
-                        None => d.help(DECORATORS),
-                    });
+                    self.diags
+                        .push(match suggest(&name, &["acc", "state", "tail"]) {
+                            Some(s) => d.help(format!("did you mean `@{s}`?")),
+                            None => d.help(DECORATORS),
+                        });
                     self.skip_args();
                 }
             }
@@ -838,6 +846,63 @@ impl Parser<'_> {
         Ok(())
     }
 
+    /// `@state`, after its name: `('(' 'keep' '=' INT ','? ')')?` (S38,
+    /// 10.2). E0901 for anything else.
+    fn state_decorator(&mut self, out: &mut Decorators, span: Span) -> PResult<()> {
+        let mut keep = 0;
+        if self.peek().kind == TokenKind::LParen {
+            self.bump();
+            let mut seen = false;
+            while self.peek().kind != TokenKind::RParen {
+                let t = self.peek().clone();
+                let bad = |what: String| {
+                    Diagnostic::new("E0901", what, t.span)
+                        .help("write `@state` or `@state(keep=n)`, n from 0 to 1024")
+                };
+                match &t.kind {
+                    TokenKind::Ident(n) if n == "keep" && !seen => {}
+                    TokenKind::Ident(n) if n == "keep" => {
+                        return Err(self.error(bad("`keep` is given twice".into()).label("again")));
+                    }
+                    k => {
+                        let what = format!("`@state` takes `keep = n`, found {}", k.describe());
+                        return Err(self.error(bad(what).label("not `keep`")));
+                    }
+                }
+                seen = true;
+                self.bump();
+                self.expect(&TokenKind::Eq, "`=`")?;
+                let v = self.peek().clone();
+                let span = v.span;
+                let bad = |what: &str| {
+                    Diagnostic::new("E0901", what.to_string(), span)
+                        .help("`keep` is how many older values a state keeps: 0 to 1024")
+                };
+                match v.kind {
+                    TokenKind::Int(n) if (0..=MAX_KEEP).contains(&n) => keep = n as u16,
+                    TokenKind::Int(_) => {
+                        self.diags
+                            .push(bad("`keep` must be from 0 to 1024").label("out of range"));
+                    }
+                    _ => {
+                        let d = bad("`keep` must be a whole number written out");
+                        return Err(self.error(d.label("not a number")));
+                    }
+                }
+                self.bump();
+                if self.peek().kind != TokenKind::RParen {
+                    self.expect(&TokenKind::Comma, "`)`")?;
+                }
+            }
+            self.bump();
+        }
+        match out.state {
+            Some(first) => self.repeated("state", span, first.span),
+            None => out.state = Some(StateDecl { keep, span }),
+        }
+        Ok(())
+    }
+
     /// One accumulator of `@acc`; not added if it is malformed.
     fn acc(&mut self, accs: &mut Vec<Param>) -> PResult<()> {
         let t = self.peek().clone();
@@ -923,17 +988,80 @@ impl Parser<'_> {
         }
     }
 
-    /// Give decorators to the item below them; E0803 unless that is a fn.
+    /// Give decorators to the item below them; E0803 unless that is a fn
+    /// (`@tail`, `@acc`) or a def (`@state`).
     fn decorate(&mut self, decorators: Decorators, item: &mut Item) {
         match item {
             Item::Fn(d) => self.decorate_fn(decorators, d),
             Item::Let(b) => self.misplaced(&decorators, b.name_span, "this is a `let`"),
-            Item::Def(d) => self.misplaced(&decorators, d.name_span, "this is a type"),
+            Item::Def(d) => self.decorate_def(decorators, d),
             Item::Expr(e) => self.misplaced(&decorators, e.span, "this is an expression"),
         }
     }
 
+    /// `@state` above a def (S38); the others are misplaced there.
+    fn decorate_def(&mut self, decorators: Decorators, d: &mut TypeDef) {
+        let Some(state) = decorators.state else {
+            return self.misplaced(&decorators, d.name_span, "this is a type");
+        };
+        for (name, span) in [
+            ("tail", decorators.tail),
+            ("acc", decorators.acc.map(|a| a.0)),
+        ] {
+            if let Some(span) = span {
+                self.diags.push(
+                    Diagnostic::new(
+                        "E0803",
+                        format!("`@{name}` does not stand above a fn"),
+                        span,
+                    )
+                    .label("only a `fn` can have this decorator")
+                    .with(d.name_span, "this is a type"),
+                );
+            }
+        }
+        if let DefBody::Alias(_) = d.body {
+            self.diags.push(
+                Diagnostic::new(
+                    "E0901",
+                    format!(
+                        "`@state` needs a record or class, but `{}` is another name for a type",
+                        d.name
+                    ),
+                    state.span,
+                )
+                .with(d.name_span, "an alias")
+                .help("give the type fields: `def name as` with `field: type` lines below"),
+            );
+            return;
+        }
+        if let DefBody::Record(fields) = &d.body {
+            for f in fields {
+                if matches!(f.name.as_str(), "current" | "previous" | "stack") {
+                    self.diags.push(
+                        Diagnostic::new(
+                            "E0901",
+                            format!("a `@state` type cannot have a field `{}`", f.name),
+                            f.span,
+                        )
+                        .label("a state has this name itself")
+                        .with(state.span, "a state type")
+                        .help("`s.current`, `s.previous` and `s.stack` read the state: rename the field"),
+                    );
+                }
+            }
+        }
+        d.state = Some(state);
+    }
+
     fn decorate_fn(&mut self, decorators: Decorators, d: &mut FnDef) {
+        if let Some(state) = decorators.state {
+            self.diags.push(
+                Diagnostic::new("E0803", "`@state` does not stand above a def", state.span)
+                    .label("only a `def` can have this decorator")
+                    .with(d.name_span, "this is a fn"),
+            );
+        }
         if d.native {
             return self.misplaced(&decorators, d.name_span, "this fn is written in Rust");
         }
@@ -947,13 +1075,17 @@ impl Parser<'_> {
     /// E0803: decorators above something else than a fn.
     fn misplaced(&mut self, decorators: &Decorators, at: Span, what: &str) {
         if let Some((name, span)) = &decorators.first {
+            let (target, kw) = match name.as_str() {
+                "state" => ("a def", "def"),
+                _ => ("a fn", "fn"),
+            };
             self.diags.push(
                 Diagnostic::new(
                     "E0803",
-                    format!("`@{name}` does not stand above a fn"),
+                    format!("`@{name}` does not stand above {target}"),
                     *span,
                 )
-                .label("only a `fn` can have this decorator")
+                .label(format!("only a `{kw}` can have this decorator"))
                 .with(at, what),
             );
         }
@@ -1154,6 +1286,7 @@ impl Parser<'_> {
             methods,
             span: kw.span.to(end),
             public: false,
+            state: None,
         })
     }
 
@@ -1175,6 +1308,7 @@ impl Parser<'_> {
             methods,
             span: kw.to(name_span),
             public: false,
+            state: None,
         })
     }
 

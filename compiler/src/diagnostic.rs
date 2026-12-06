@@ -137,6 +137,12 @@ pub const E_CODES: &[(&str, &str)] = &[
     ),
     ("E0803", "unknown, repeated or misplaced decorator"),
     ("E0804", "malformed `@acc`"),
+    // states (S38)
+    ("E0901", "malformed or misplaced `@state`"),
+    ("E0902", "`previous` of a state that keeps no older value"),
+    ("E0903", "wrong use of `set` or `immediate_set` on a state"),
+    ("E0904", "a new state made outside of a loop is dropped"),
+    ("E0905", "`state<X>` of a type without `@state`"),
 ];
 
 /// Codes in `E_CODES` that are no longer produced.

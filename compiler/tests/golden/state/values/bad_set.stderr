@@ -1,0 +1,70 @@
+error[E0705]: method `commit` of counter must take one argument and return a result
+   ╭─[ bad_set.vl:6:8 ]
+   │
+ 6 │     fn commit() -> int = 1
+   │        ───┬──  
+   │           ╰──── every new value of a state goes through this method
+   │ 
+   │ Help: write `fn commit(prev: counter | none) -> counter ! err`
+───╯
+error[E0903]: `counter` has no field `m`
+    ╭─[ bad_set.vl:12:16 ]
+    │
+ 12 │ let b = a->set(m = 2)
+    │                ┬  
+    │                ╰── unknown field
+    │ 
+    │ Help: did you mean `n`?
+────╯
+error[E0903]: `set` takes fields by name
+    ╭─[ bad_set.vl:13:16 ]
+    │
+ 13 │ let c = a->set(3)
+    │                ┬  
+    │                ╰── no field name
+    │ 
+    │ Help: write `s->set(field = value)`, or `s->set(**v)` for a whole value
+────╯
+error[E0903]: `set` without fields
+    ╭─[ bad_set.vl:14:12 ]
+    │
+ 14 │ let d = a->set()
+    │            ─┬─  
+    │             ╰─── nothing changes
+    │ 
+    │ Help: write `s->set(field = value)`
+────╯
+error[E0903]: field `n` is set twice
+    ╭─[ bad_set.vl:15:23 ]
+    │
+ 15 │ let e = a->set(n = 1, n = 2)
+    │                ┬      ┬  
+    │                ╰───────── first time
+    │                       │  
+    │                       ╰── second time
+────╯
+error[E0903]: a state of `counter` cannot hold a `other`
+    ╭─[ bad_set.vl:16:16 ]
+    │
+ 16 │ let f = a->set(**other())
+    │                ────┬────  
+    │                    ╰────── this is a `other`
+────╯
+error[E0903]: `**` and fields by name in one `set`
+    ╭─[ bad_set.vl:17:16 ]
+    │
+ 17 │ let g = a->set(**counter().current, n = 1)
+    │                ─────────┬─────────  
+    │                         ╰─────────── the whole value
+    │ 
+    │ Help: set the fields of the value first: `s->set(**t(**v, a = x))`
+────╯
+error[E0903]: `immediate_set` outside of a `with` loop
+    ╭─[ bad_set.vl:18:12 ]
+    │
+ 18 │ let h = a->immediate_set(n = 1)
+    │            ──────┬──────  
+    │                  ╰──────── there is no frame to start again here
+    │ 
+    │ Help: outside of a loop, `set` makes a new state at once: `s->set(…)`
+────╯

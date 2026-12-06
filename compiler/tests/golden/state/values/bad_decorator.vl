@@ -1,0 +1,12 @@
+# `@state` takes only `keep`, from 0 to 1024, and stands above a record or
+# class whose fields are not called like the parts of a state.
+@state(keep=2000)
+def a as
+    current: int = 0
+
+@state
+def b as list<int>
+
+@state(size=1)
+def c as
+    x: int = 0

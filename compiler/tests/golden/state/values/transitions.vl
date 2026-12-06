@@ -1,0 +1,15 @@
+# Named transitions are methods that return a new value (S38, S33 2): inside
+# the methods of a `@state` type its constructor makes a plain value, which
+# `set(**…)` puts into a state.
+@state(keep=1)
+def counter as
+    n: int = 0
+    fn add(k: int) -> counter = counter(n = self.n + k)
+    fn reset() -> counter = counter()
+
+let a = counter()
+let b = a->set(**a.current->add(5))
+let c = b->set(**b.current->add(2)->add(3))
+print([b.current.n, c.current.n, c.previous.n])
+print(c.current->reset())
+print(c->set(**c.current->reset()))

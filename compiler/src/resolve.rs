@@ -120,7 +120,9 @@ use std::rc::Rc;
 
 use valo_vm::builtins::{NATIVES, native_id, native_method, native_methods};
 pub use valo_vm::chunk::TypeId;
-use valo_vm::chunk::{FnSig, NativeId, RecordType, Type, TypeBody, TypeDesc};
+use valo_vm::chunk::{
+    FnSig, NativeId, RecordType, STATE_FIELDS, StateType, Type, TypeBody, TypeDesc,
+};
 use valo_vm::signature::fn_fits;
 use valo_vm::suggest::suggest;
 use valo_vm::text::HoleType;
@@ -128,8 +130,8 @@ use valo_vm::value::Value;
 
 use crate::ast::{
     Arg, Arm, BinOp, Binding, DefBody, Expr, ExprKind, FnDef, Import, ImportName, ImportWhat, Item,
-    Lambda, LambdaOrigin, Match, NodeId, Param, Path, Pattern, PatternKind, SELF, StrPart, TypeDef,
-    TypeExpr, TypeKind,
+    Lambda, LambdaOrigin, Match, NodeId, Param, Path, Pattern, PatternKind, SELF, StateDecl,
+    StrPart, TypeDef, TypeExpr, TypeKind,
 };
 use crate::desugar::SLICE;
 use crate::diagnostic::Diagnostic;
@@ -313,6 +315,19 @@ pub struct Resolved {
     /// the language server: the span of the callee (for `x in v`, the text
     /// between `x` and `v`) → the method.
     pub hooks: HashMap<Span, GlobalId>,
+    /// `s->set(…)` of a state (S38, 10.2), by the `MethodCall` node.
+    pub state_sets: HashMap<NodeId, StateSet>,
+    /// The second constructor of each `@state` type, which makes a plain
+    /// value: its methods call it (S38). By the `TypeDef` node.
+    pub plain_constructors: HashMap<NodeId, GlobalId>,
+}
+
+/// A change of a state: `s->set(a = x, b = y)` or `s->set(**v)` (S38).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StateSet {
+    /// The fields set by name, in the order of the arguments; empty for
+    /// `**v`, which replaces the whole value.
+    pub names: Vec<String>,
 }
 
 /// The types of a lambda (S32), besides its own annotations.
@@ -507,6 +522,9 @@ pub struct Sig {
     pub record: Option<TypeId>,
     /// For every constructor, also of a class (C2): the type it makes.
     pub makes: Option<TypeId>,
+    /// The constructor of a `@state` type, outside of its methods: it makes
+    /// a state of that value (S38).
+    pub state: bool,
     /// The type of the result (`ret` without a type).
     pub ret_ann: Option<TypeExpr>,
     /// The accumulators of the fn (S31), which only its own calls may name.
@@ -550,6 +568,7 @@ impl Sig {
             overloads: Vec::new(),
             record: None,
             makes: None,
+            state: false,
             ret_ann: None,
             accs: Vec::new(),
         }
@@ -695,6 +714,7 @@ pub fn resolve_all(modules: &[Module]) -> (Resolved, Vec<Diagnostic>) {
         literals: HashMap::new(),
         pos: Pos::Used(Used::new("")),
         fields: HashMap::new(),
+        methods_of: None,
         expr_types: HashMap::new(),
         local_types: HashMap::new(),
         expected: HashMap::new(),
@@ -866,6 +886,8 @@ struct Resolver {
     pos: Pos,
     /// The fields of each record, with their types.
     fields: HashMap<TypeId, Vec<(String, Type)>>,
+    /// The `@state` type whose methods are being resolved (S38).
+    methods_of: Option<TypeId>,
     /// What expressions and bindings are known to be (C2). Never `any` or a
     /// type variable: those are not listed.
     expr_types: HashMap<NodeId, Type>,
@@ -896,13 +918,18 @@ impl Resolver {
                 (None, name) => self.prelude.push((name.to_string(), g)),
                 (Some(namespace), name) => {
                     let members = match self.types.iter_mut().find(|t| t.name == namespace) {
-                        Some(t) => &mut t.members,
-                        None => {
-                            let module = self.natives.iter_mut().find(|m| m.name == namespace);
-                            &mut module.expect("`native_modules` lists it").public
-                        }
+                        Some(t) => Some(&mut t.members),
+                        // `None`: internal (`state::new`), called only by
+                        // the code the compiler makes.
+                        None => self
+                            .natives
+                            .iter_mut()
+                            .find(|m| m.name == namespace)
+                            .map(|m| &mut m.public),
                     };
-                    members.push((name.to_string(), g));
+                    if let Some(members) = members {
+                        members.push((name.to_string(), g));
+                    }
                 }
             }
             self.add_sig(SigKey::Global(g), Sig::of_native(i));
@@ -1007,6 +1034,7 @@ impl Resolver {
                 fields: fields.iter().map(|p| p.name.as_str().into()).collect(),
                 wraps: false,
                 methods: self.declare_methods(d, &path),
+                state: None,
             })),
             DefBody::Class(_) => TypeBody::Class {
                 ty: Rc::new(RecordType {
@@ -1015,6 +1043,7 @@ impl Resolver {
                     fields: Vec::new(),
                     wraps: true,
                     methods: self.declare_methods(d, &path),
+                    state: None,
                 }),
                 base: Type::Any,
             },
@@ -1034,8 +1063,104 @@ impl Resolver {
         });
         self.own_types.push((name.to_string(), id));
         if let Some(params) = d.body.params() {
-            self.declare_fn(d.id, &path, Sig::of_constructor(d, params, id));
+            let sig = Sig::of_constructor(d, params, id);
+            let state = d.state.is_some();
+            self.declare_fn(
+                d.id,
+                &path,
+                Sig {
+                    state,
+                    ..sig.clone()
+                },
+            );
+            if let Some(st) = d.state {
+                // Inside the methods of the type, its values are plain: the
+                // `commit` hook and transitions build them (S38).
+                let plain = self.new_global(&path, d.name_span, GlobalSlot::Fn);
+                self.add_sig(SigKey::Global(plain), sig);
+                self.out.plain_constructors.insert(d.id, plain);
+                self.declare_states(d, id, st, &path);
+            }
         }
+    }
+
+    /// The record type `state<T>` of a `@state` type `T` (S38, 10.2), and
+    /// what `T` keeps: `state.rs` makes the states.
+    fn declare_states(&mut self, d: &TypeDef, of: TypeId, st: StateDecl, path: &str) {
+        let Some(Some(Res::Global(ctor))) = self.out.lets.get(&d.id).copied() else {
+            return; // defined twice: an error already
+        };
+        let states = TypeId(self.out.types.len() as u32);
+        let name: Rc<str> = format!("state<{path}>").into();
+        let ty = RecordType {
+            id: states,
+            name: Rc::clone(&name),
+            fields: STATE_FIELDS.iter().map(|&f| f.into()).collect(),
+            wraps: false,
+            methods: Vec::new(),
+            state: Some(StateType::States { of }),
+        };
+        self.out.types.push(TypeDesc {
+            name,
+            params: Vec::new(),
+            body: TypeBody::Record(Rc::new(ty)),
+        });
+        self.out.type_defs.push(TypeInfo {
+            span: d.name_span,
+            def: d.span,
+        });
+        let ctor = self
+            .out
+            .plain_constructors
+            .get(&d.id)
+            .copied()
+            .unwrap_or(ctor);
+        let value = StateType::Value {
+            keep: st.keep,
+            ctor: ctor.0,
+            states,
+        };
+        match &mut self.out.types[of.0 as usize].body {
+            TypeBody::Record(r) | TypeBody::Class { ty: r, .. } => {
+                if let Some(r) = Rc::get_mut(r) {
+                    r.state = Some(value);
+                }
+            }
+            TypeBody::Alias(_) => {}
+        }
+    }
+
+    /// `state<T>` of a `@state` type `T`.
+    fn states_of(&self, of: TypeId) -> Option<TypeId> {
+        match self.out.types.get(of.0 as usize)?.body.own()?.state? {
+            StateType::Value { states, .. } => Some(states),
+            StateType::States { .. } => None,
+        }
+    }
+
+    /// For a type `state<T>`: `T` and how much it keeps.
+    fn state_value(&self, t: &Type) -> Option<(TypeId, u16)> {
+        let Type::Named(id, _) = head(t, &self.out.types) else {
+            return None;
+        };
+        let StateType::States { of } = self.out.types[id.0 as usize].body.own()?.state? else {
+            return None;
+        };
+        match self.out.types[of.0 as usize].body.own()?.state? {
+            StateType::Value { keep, .. } => Some((of, keep)),
+            StateType::States { .. } => None,
+        }
+    }
+
+    /// `state<X>` for the `X` written: the type of the states of `X`, if `X`
+    /// is a `@state` type.
+    fn states_named(&self, x: &TypeExpr) -> Option<TypeId> {
+        let id = match &x.kind {
+            TypeKind::Name(n) if !self.is_type_var(n) => self.lookup_type(n)?,
+            TypeKind::Path(p) => self.lookup_path_type(p)?,
+            _ => return None,
+        };
+        self.states_of(id)
     }
 
     /// Number the slots of the methods of a type. `path`: the type in
@@ -1139,6 +1264,16 @@ impl Resolver {
                     self.fields.insert(id, fields);
                 }
             }
+            if let Some(states) = self.states_of(id) {
+                let t = self.out.types().named(id);
+                let [current, previous, stack] = STATE_FIELDS.map(String::from);
+                let fields = vec![
+                    (current, t.clone()),
+                    (previous, Type::Union(vec![t.clone(), Type::None])),
+                    (stack, Type::List(Box::new(t))),
+                ];
+                self.fields.insert(states, fields);
+            }
         }
         // A fn may use a `let` below it: its annotation is all that is known.
         for item in &m.program.items {
@@ -1200,6 +1335,14 @@ impl Resolver {
                 if let Some(id) = self.lookup_path_type(p) {
                     self.out.type_names.insert(t.span, id);
                 }
+            }
+            TypeKind::Generic(n, ts) if n == "state" && self.lookup_type(n).is_none() => {
+                if let [x] = &ts[..] {
+                    if let Some(id) = self.states_named(x) {
+                        self.out.type_names.insert(t.span, id);
+                    }
+                }
+                ts.iter().for_each(|t| self.bind_type(t, type_params));
             }
             TypeKind::Generic(n, ts) => {
                 let builtin = GENERIC_TYPES.iter().any(|(g, _)| g == n);
@@ -1840,7 +1983,10 @@ impl Resolver {
     fn item(&mut self, item: &Item, top_level: bool) {
         match item {
             Item::Expr(e) => {
-                self.used(e, Used::new("its result is dropped, and more lines follow"))
+                self.used(e, Used::new("its result is dropped, and more lines follow"));
+                if self.out.state_sets.contains_key(&e.id) {
+                    self.dropped_state(e);
+                }
             }
             Item::Let(b) => self.binding(b, top_level),
             Item::Fn(d) if top_level => self.fn_def(d, None),
@@ -2026,10 +2172,47 @@ impl Resolver {
         self.params(params, what, &d.name);
         self.funcs.pop();
         self.fn_ctx = saved_ctx;
+        let own = self
+            .own_types
+            .iter()
+            .find(|(n, _)| *n == d.name)
+            .map(|(_, id)| *id);
+        let saved = std::mem::replace(&mut self.methods_of, own.filter(|_| d.state.is_some()));
         for m in &d.methods {
             self.fn_def(m, None);
             self.hook_shape(&d.name, m);
+            if d.state.is_some() && m.name == "commit" {
+                self.commit_shape(&d.name, m);
+            }
         }
+        self.methods_of = saved;
+    }
+
+    /// E0705: the method `commit` of a `@state` type (S38) takes the value
+    /// before and returns a result.
+    fn commit_shape(&mut self, ty: &str, m: &FnDef) {
+        let own = &m.params[1..];
+        let required = own.iter().filter(|p| p.default.is_none()).count();
+        let result = m.ret.as_ref().map(|t| self.out.types().lower(t));
+        let result_fits = result.is_none_or(|t| may_be(&t, |t| matches!(t, Type::Result(..))));
+        if required == 1 && own.len() == 1 && result_fits {
+            return;
+        }
+        let span = match (required == 1, &m.ret) {
+            (true, Some(ann)) => ann.span,
+            _ => m.name_span,
+        };
+        self.diags.push(
+            Diagnostic::new(
+                "E0705",
+                format!("method `commit` of {ty} must take one argument and return a result"),
+                span,
+            )
+            .label("every new value of a state goes through this method")
+            .help(format!(
+                "write `fn commit(prev: {ty} | none) -> {ty} ! err`"
+            )),
+        );
     }
 
     /// E0705: a method named like a special method (S36), which a built-in
@@ -2134,6 +2317,11 @@ impl Resolver {
     /// The type of the result of a call.
     fn result_type(&self, sig: &Sig) -> Option<Type> {
         if let Some(id) = sig.makes {
+            // The constructor of a `@state` type makes a state (S38).
+            let id = match sig.state {
+                true => self.states_of(id).unwrap_or(id),
+                false => id,
+            };
             return Some(self.out.types().named(id));
         }
         if !sig.overloads.is_empty() {
@@ -2379,6 +2567,12 @@ impl Resolver {
     /// is found when the call runs, and takes no keyword arguments.
     fn method_call(&mut self, e: &Expr, recv: &Expr, name: &str, name_span: Span, args: &[Arg]) {
         self.used(recv, Used::by(name_span, "by this method call"));
+        if matches!(name, "set" | "immediate_set") {
+            let state = self.type_of(recv).and_then(|t| self.state_value(t));
+            if let Some((of, _)) = state {
+                return self.state_set(e, of, name, name_span, args);
+            }
+        }
         let found = match self.type_of(recv) {
             Some(t) => self.method_of(t, name),
             None => Member::Unknown,
@@ -2440,6 +2634,185 @@ impl Resolver {
     }
 
     /// Resolve the arguments of a call.
+    /// `s->set(a = x, b = y)` or `s->set(**v)` of a state of type `of` (S38,
+    /// 10.2). Outside of a loop it makes a new state; `immediate_set` is only
+    /// for loops (E0903).
+    fn state_set(&mut self, e: &Expr, of: TypeId, name: &str, name_span: Span, args: &[Arg]) {
+        self.args(args, name_span);
+        let ty = self.out.types[of.0 as usize].name.to_string();
+        let bad = |msg: String, span: Span| Diagnostic::new("E0903", msg, span);
+        if name == "immediate_set" {
+            self.diags.push(
+                bad("`immediate_set` outside of a `with` loop".into(), name_span)
+                    .label("there is no frame to start again here")
+                    .help("outside of a loop, `set` makes a new state at once: `s->set(…)`"),
+            );
+            return;
+        }
+        let fields: Option<Vec<String>> = self
+            .fields
+            .get(&of)
+            .map(|fs| fs.iter().map(|(n, _)| n.clone()).collect());
+        let mut names: Vec<(String, Span)> = Vec::new();
+        let mut spread = None;
+        let mut ok = true;
+        for a in args {
+            match a {
+                Arg::Keyword {
+                    name: field,
+                    name_span: at,
+                    ..
+                } => {
+                    if let Some((_, first)) = names.iter().find(|(n, _)| n == field) {
+                        self.diags.push(
+                            bad(format!("field `{field}` is set twice"), *at)
+                                .label("second time")
+                                .with(*first, "first time"),
+                        );
+                        ok = false;
+                    } else if !fields.as_ref().is_some_and(|fs| fs.contains(field)) {
+                        let d = bad(format!("`{ty}` has no field `{field}`"), *at)
+                            .label("unknown field");
+                        let known: Vec<&str> =
+                            fields.iter().flatten().map(String::as_str).collect();
+                        self.diags
+                            .push(match (suggest(field, &known), known.is_empty()) {
+                                (Some(s), _) => d.help(format!("did you mean `{s}`?")),
+                                (None, true) => d.help(format!(
+                                    "`{ty}` has no fields: replace its value with `s->set(**v)`"
+                                )),
+                                (None, false) => {
+                                    d.help(format!("the fields are: {}", known.join(", ")))
+                                }
+                            });
+                        ok = false;
+                    }
+                    names.push((field.clone(), *at));
+                }
+                Arg::Spread { span, value } => {
+                    if let Some(t) = self.type_of(value) {
+                        let fits =
+                            matches!(head(t, &self.out.types), Type::Named(id, _) if *id == of);
+                        if !fits && !t.accepts_all() {
+                            let shown = t.to_string();
+                            self.diags.push(
+                                bad(format!("a state of `{ty}` cannot hold a `{shown}`"), *span)
+                                    .label(format!("this is a `{shown}`")),
+                            );
+                            ok = false;
+                        }
+                    }
+                    spread = Some(*span);
+                }
+                Arg::Positional(x) => {
+                    self.diags.push(
+                        bad("`set` takes fields by name".into(), x.span)
+                            .label("no field name")
+                            .help(
+                                "write `s->set(field = value)`, or `s->set(**v)` for a whole value",
+                            ),
+                    );
+                    ok = false;
+                }
+                Arg::Placeholder(_) => {}
+            }
+        }
+        match (spread, names.first()) {
+            (Some(span), Some(_)) => {
+                self.diags.push(
+                    bad("`**` and fields by name in one `set`".into(), span)
+                        .label("the whole value")
+                        .help("set the fields of the value first: `s->set(**t(**v, a = x))`"),
+                );
+                ok = false;
+            }
+            (None, None) if args.is_empty() => {
+                self.diags.push(
+                    bad("`set` without fields".into(), name_span)
+                        .label("nothing changes")
+                        .help("write `s->set(field = value)`"),
+                );
+                ok = false;
+            }
+            _ => {}
+        }
+        if args
+            .iter()
+            .filter(|a| matches!(a, Arg::Spread { .. }))
+            .count()
+            > 1
+        {
+            ok = false;
+        }
+        if let Some(states) = self.states_of(of) {
+            let t = self.out.types().named(states);
+            self.expr_types.insert(e.id, t);
+        }
+        if ok {
+            let names = names.into_iter().map(|(n, _)| n).collect();
+            self.out.state_sets.insert(e.id, StateSet { names });
+        }
+    }
+
+    /// In a method of a `@state` type, its constructor makes a plain value
+    /// (S38): the call goes to the second constructor.
+    fn plain_inside(&mut self, callee: &Expr) {
+        let Some(Res::Global(g)) = self.out.names.get(&callee.id).copied() else {
+            return;
+        };
+        let Some(of) = self
+            .out
+            .sig(Res::Global(g))
+            .filter(|s| s.state)
+            .and_then(|s| s.makes)
+        else {
+            return;
+        };
+        if self.methods_of != Some(of) {
+            return;
+        }
+        let def = self
+            .out
+            .lets
+            .iter()
+            .find(|(_, r)| **r == Some(Res::Global(g)));
+        let plain = def.and_then(|(id, _)| self.out.plain_constructors.get(id).copied());
+        if let Some(plain) = plain {
+            self.out.names.insert(callee.id, Res::Global(plain));
+            for u in self.out.uses.iter_mut().rev().take(1) {
+                if u.res == Res::Global(g) {
+                    u.res = Res::Global(plain);
+                }
+            }
+        }
+    }
+
+    /// E0902: `s.previous` of a state that keeps nothing (S38).
+    fn no_previous(&mut self, of: TypeId, span: Span) {
+        let ty = self.out.types[of.0 as usize].name.to_string();
+        let mut d = Diagnostic::new(
+            "E0902",
+            format!("states of `{ty}` keep no older value"),
+            span,
+        )
+        .label("this is always `none`")
+        .help(format!("keep one: `@state(keep=1)` above `def {ty}`"));
+        if let Some(info) = self.out.type_defs.get(of.0 as usize) {
+            d = d.with(info.span, "defined here");
+        }
+        self.diags.push(d);
+    }
+
+    /// E0904: a new state that nobody uses (S38): outside of a loop, `set`
+    /// changes nothing by itself.
+    fn dropped_state(&mut self, e: &Expr) {
+        self.diags.push(
+            Diagnostic::new("E0904", "the new state is dropped", e.span)
+                .label("`set` makes a new state here, and nothing uses it")
+                .help("outside of a `with` loop states do not change: `let s = s->set(…)`"),
+        );
+    }
+
     fn args(&mut self, args: &[Arg], callee: Span) {
         for a in args {
             match a {
@@ -2683,6 +3056,9 @@ impl Resolver {
                     if self.field_of(&t, name) == Member::Missing {
                         self.no_member(&t, name, *name_span, false);
                     }
+                    if let Some((of, 0)) = self.state_value(&t).filter(|_| name == "previous") {
+                        self.no_previous(of, *name_span);
+                    }
                 }
             }
             ExprKind::Index { base, index } => {
@@ -2840,6 +3216,7 @@ impl Resolver {
             ExprKind::Path(p) => self.path(callee, p),
             _ => self.expr(callee),
         }
+        self.plain_inside(callee);
         let sig = self.known_sig(callee);
         // What a value must be called with (S32); also that of a lambda
         // bound with a type.
@@ -4199,6 +4576,12 @@ impl Resolver {
                 };
                 self.diags.push(d);
             }
+            TypeKind::Generic(n, args) if n == "state" && self.lookup_type(n).is_none() => {
+                for a in args {
+                    self.check_type(a);
+                }
+                self.state_type(t, args);
+            }
             TypeKind::Generic(n, args) => {
                 match GENERIC_TYPES.iter().find(|(g, _)| g == n) {
                     Some((_, Some(want))) if *want != args.len() => {
@@ -4271,6 +4654,44 @@ impl Resolver {
                 }
                 self.check_type(ret);
             }
+        }
+    }
+
+    /// `state<X>` (S38): `X` must be a `@state` type (E0905), a type
+    /// variable or `any`; those two are not checked.
+    fn state_type(&mut self, t: &TypeExpr, args: &[TypeExpr]) {
+        let [x] = args else {
+            self.diags.push(
+                Diagnostic::new(
+                    "E0403",
+                    format!("`state` takes 1 type argument, found {}", args.len()),
+                    t.span,
+                )
+                .label("wrong number of type arguments"),
+            );
+            return;
+        };
+        if let Some(id) = self.states_named(x) {
+            self.out.type_names.insert(t.span, id);
+            return;
+        }
+        let unchecked = match &x.kind {
+            TypeKind::Name(n) => n == "any" || self.is_type_var(n),
+            _ => false,
+        };
+        let known = match &x.kind {
+            TypeKind::Name(n) => {
+                SCALAR_TYPES.contains(&n.as_str()) || self.lookup_type(n).is_some()
+            }
+            TypeKind::Path(p) => self.lookup_path_type(p).is_some(),
+            _ => true,
+        };
+        if !unchecked && known {
+            self.diags.push(
+                Diagnostic::new("E0905", format!("`{x}` is not a `@state` type"), x.span)
+                    .label("states hold values of `@state` types")
+                    .help("write `@state` above the `def` of the type"),
+            );
         }
     }
 

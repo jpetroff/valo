@@ -99,6 +99,8 @@ pub enum ErrorKind {
     HostIo,
     /// R0901 malformed bytecode or an opcode this build does not implement.
     Internal,
+    /// R1001 the `commit` method of a `@state` type rejected a value (S38).
+    StateRejected,
 }
 
 impl ErrorKind {
@@ -130,6 +132,7 @@ impl ErrorKind {
         ErrorKind::AssertionFailed,
         ErrorKind::Interrupted,
         ErrorKind::Internal,
+        ErrorKind::StateRejected,
     ];
 
     /// Short text under the source snippet of the failing instruction.
@@ -159,6 +162,7 @@ impl ErrorKind {
             ErrorKind::HostIo => "input/output failed",
             ErrorKind::UnhandledErr => "err not handled",
             ErrorKind::AssertionFailed => "this is false",
+            ErrorKind::StateRejected => "rejected by `commit`",
             ErrorKind::Interrupted => "stopped here",
             ErrorKind::Internal => "internal error",
         }
@@ -190,6 +194,7 @@ impl ErrorKind {
             ErrorKind::StackOverflow => "R0301",
             ErrorKind::GlobalUninit => "R0302",
             ErrorKind::AssertionFailed => "R0701",
+            ErrorKind::StateRejected => "R1001",
             ErrorKind::Interrupted => "R0801",
             ErrorKind::HostIo => "R0501",
             ErrorKind::Internal => "R0901",

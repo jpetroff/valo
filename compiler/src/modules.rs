@@ -238,13 +238,17 @@ pub fn import_path(from: &Path, rel: &str) -> PathBuf {
     out
 }
 
+/// Namespaces of natives that only the compiler calls (`state::new`, S38):
+/// they cannot be imported.
+const INTERNAL: &[&str] = &["state"];
+
 /// The standard modules, with valo code or without: the namespaces of built-in functions that are not
 /// built-in types.
 pub fn native_modules() -> Vec<&'static str> {
     let mut out: Vec<&str> = Vec::new();
     for n in NATIVES {
         if let (Some(ns), _) = n.path() {
-            if !resolve::is_builtin_type(ns) && !out.contains(&ns) {
+            if !resolve::is_builtin_type(ns) && !INTERNAL.contains(&ns) && !out.contains(&ns) {
                 out.push(ns);
             }
         }

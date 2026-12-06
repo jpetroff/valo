@@ -70,6 +70,7 @@ const FILES: &[(&str, &str)] = &[
     ("task", include_str!("std/task.vl")),
     ("time", include_str!("std/time.vl")),
     ("proc", include_str!("std/proc.vl")),
+    ("state", include_str!("std/state.vl")),
 ];
 
 /// Those that also hold valo code: they are modules of a program that imports

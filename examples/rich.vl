@@ -21,9 +21,9 @@ def disk as
   ## How full it is, in ten steps.
   fn bar() -> str
     let full = self.used // 10
-    let on = if term::out.unicode then '█' else '#'
+    let filled = if term::out.unicode then '█' else '#'
     let off = if term::out.unicode then '░' else '.'
-    self->style()->paint(on * full) + term::gray(off * (10 - full))
+    self->style()->paint(filled * full) + term::gray(off * (10 - full))
 
   fn str() -> str = '{self.host}:{self.mount}'
 

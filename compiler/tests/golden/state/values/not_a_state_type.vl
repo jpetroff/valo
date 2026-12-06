@@ -1,0 +1,7 @@
+# `state<X>` needs a `@state` type `X` (a type variable or `any` is not checked).
+def plain as
+    x: int = 0
+
+fn f(s: state<plain>) -> int = 1
+fn g(s: state<int>) -> int = 2
+fn h<T>(s: state<T>, t: state<any>) -> int = 3

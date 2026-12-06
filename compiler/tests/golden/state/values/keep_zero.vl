@@ -1,0 +1,10 @@
+# Without `keep`, a state holds only its current value.
+@state
+def counter as
+    n: int = 0
+
+let a = counter(n=1)
+let b = a->set(n = a.current.n + 1)->set(n = 10)
+print(b)
+print(b.stack)
+print([a.current.n, b.current.n])

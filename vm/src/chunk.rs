@@ -427,7 +427,34 @@ pub struct RecordType {
     pub wraps: bool,
     /// Its methods, and the global slots that hold them (C2).
     pub methods: Vec<(Rc<str>, u32)>,
+    /// A `@state` type, or the type of its states (S38).
+    pub state: Option<StateType>,
 }
+
+/// The part of a record type in states (S38, 10.2).
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StateType {
+    /// A type with `@state(keep=n)`.
+    Value {
+        /// Older values a state keeps.
+        keep: u16,
+        /// The global slot of the constructor, whose parameters have the
+        /// types of the fields: `s->set(f=v)` checks `v` against them.
+        ctor: u32,
+        /// The type of its states, `state<T>`.
+        states: TypeId,
+    },
+    /// `state<T>` of such a type `T`: the record with the fields `current`,
+    /// `previous` and `stack` that the compiler makes for each `@state`
+    /// type. It shows as `state(…)` with the current value.
+    States {
+        /// `T`.
+        of: TypeId,
+    },
+}
+
+/// The fields of every `state<T>`, in order (S38).
+pub const STATE_FIELDS: [&str; 3] = ["current", "previous", "stack"];
 
 impl RecordType {
     /// The global slot of a method.

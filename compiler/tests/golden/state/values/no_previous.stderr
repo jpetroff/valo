@@ -1,0 +1,15 @@
+error[E0902]: states of `counter` keep no older value
+   ╭─[ no_previous.vl:7:9 ]
+   │
+ 7 │ print(a.previous)
+   │         ────┬───  
+   │             ╰───── this is always `none`
+   │
+   ├─[ no_previous.vl:7:9 ]
+   │
+ 3 │ def counter as
+   │     ───┬───  
+   │        ╰───── defined here
+   │ 
+   │ Help: keep one: `@state(keep=1)` above `def counter`
+───╯

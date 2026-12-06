@@ -1,0 +1,15 @@
+# The method `commit` sees every new value with the one before it: it may
+# change the value (here: clamp), or reject it with an err (R1001).
+@state(keep=1)
+def volume as
+    level: int = 5
+    fn commit(prev: volume | none) -> volume ! err
+        print('commit {self.level} after {prev}')
+        if self.level < 0: err('below zero')
+        else: ok(volume(level=min([self.level, 10])))
+
+let v = volume()
+let w = v->set(level=42)
+print(w.current.level)
+print(w.previous.level)
+print(w->set(level=-1))

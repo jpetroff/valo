@@ -92,10 +92,10 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use valo_vm::builtins::NATIVES;
+use valo_vm::builtins::{NATIVES, native_id};
 use valo_vm::chunk::{
     Const, FileDesc, FnSig, GlobalDesc, GlobalKind, LocalInfo, NativeId, Program, Proto, SrcSpan,
-    Type, TypeCheck, TypeId, UpvalDesc, UpvalSrc,
+    StateType, Type, TypeCheck, TypeId, UpvalDesc, UpvalSrc,
 };
 use valo_vm::opcode::{Instr, MAX_SJ, MIN_SJ, OpCode};
 use valo_vm::text::Re;
@@ -112,6 +112,7 @@ use crate::modules::Module;
 use crate::pattern::{always_taken, is_irrefutable};
 use crate::resolve::{
     BindingId, CaptureFrom, Family, GlobalId, GlobalSlot, LambdaTypes, Res, Resolved, Slot,
+    StateSet,
 };
 use crate::span::{SourceMap, Span};
 use crate::types::{Types, literal_mismatch, literal_value};
@@ -538,7 +539,7 @@ fn compile_constructor(
     name: &str,
     d: &TypeDef,
     fields: &[Param],
-    id: TypeId,
+    (id, plain): (TypeId, bool),
     resolved: &Resolved,
     sm: &SourceMap,
 ) -> Result<Proto, Vec<Diagnostic>> {
@@ -556,9 +557,18 @@ fn compile_constructor(
         _ => "parameter",
     };
     fs.prologue(fields, 0, what, name, &[]);
+    // The constructor of a `@state` type makes a state (S38).
+    let states = match resolved.types[id.0 as usize]
+        .body
+        .own()
+        .and_then(|t| t.state)
+    {
+        Some(StateType::Value { states, .. }) if !plain => Some(states),
+        _ => None,
+    };
     fs.proto.sigs = vec![FnSig {
         params: declared_params(fields, resolved.types()),
-        ret: resolved.types().named(id),
+        ret: resolved.types().named(states.unwrap_or(id)),
         declared: true,
     }];
     let Ok(bx) = u16::try_from(id.0) else {
@@ -570,6 +580,15 @@ fn compile_constructor(
     };
     let dst = fs.alloc(d.name_span);
     fs.emit(Instr::abx(OpCode::NEWOBJ, dst, bx), d.name_span);
+    if states.is_some() {
+        let f = fs.alloc(d.name_span);
+        let value = fs.alloc(d.name_span);
+        fs.native(f, "state::new", d.name_span);
+        fs.emit(Instr::abc(OpCode::MOVE, value, dst, 0), d.name_span);
+        fs.emit(Instr::abc(OpCode::CALL, f, 1, 0), d.name_span);
+        fs.emit(Instr::abc(OpCode::RETURN, f, 0, 0), d.name_span);
+        return fs.finish();
+    }
     fs.emit(Instr::abc(OpCode::RETURN, dst, 0, 0), d.name_span);
     fs.finish()
 }
@@ -1172,6 +1191,65 @@ impl<'r> FuncState<'r> {
         self.free_to(base);
     }
 
+    /// `R[dst]` = the built-in `name`, whose global slot is its number.
+    fn native(&mut self, dst: u8, name: &str, span: Span) {
+        let id = native_id(name).unwrap_or_else(|| panic!("built-in `{name}` is missing"));
+        let bx = self.global_index(GlobalId(u32::from(id.0)), span);
+        self.emit(Instr::abx(OpCode::GETGLOBAL, dst, bx), span);
+    }
+
+    /// `s->set(a = x, b = y)` → `state::set(s, ['a', 'b'], [x, y])`, and
+    /// `s->set(**v)` → `state::put(s, v)` (S38, 10.2).
+    fn state_set(&mut self, e: &Expr, recv: &Expr, args: &[Arg], set: &StateSet, dst: u8) {
+        let span = e.span;
+        let base = if u16::from(dst) + 1 == self.free_reg {
+            dst
+        } else {
+            self.alloc(span)
+        };
+        let state = self.alloc(recv.span);
+        if set.names.is_empty() {
+            let value = self.alloc(span);
+            self.native(base, "state::put", span);
+            self.expr(recv, state);
+            if let Some(x) = args.iter().find_map(|a| match a {
+                Arg::Spread { value, .. } => Some(value),
+                _ => None,
+            }) {
+                self.expr(x, value);
+            }
+            self.emit(Instr::abc(OpCode::CALL, base, 2, 0), span);
+        } else {
+            let names = self.alloc(span);
+            let values = self.alloc(span);
+            self.native(base, "state::set", span);
+            self.expr(recv, state);
+            let first = self.free_reg as u8;
+            for n in &set.names {
+                let r = self.alloc(span);
+                self.load_str(n, r, span);
+            }
+            let count = set.names.len().min(255) as u8;
+            self.emit(Instr::abc(OpCode::NEWLIST, names, first, count), span);
+            self.free_to(first);
+            for a in args {
+                if let Arg::Keyword { value, .. } = a {
+                    let r = self.alloc(value.span);
+                    self.expr(value, r);
+                }
+            }
+            self.emit(Instr::abc(OpCode::NEWLIST, values, first, count), span);
+            self.free_to(first);
+            self.emit(Instr::abc(OpCode::CALL, base, 3, 0), span);
+        }
+        if base != dst {
+            self.emit(Instr::abc(OpCode::MOVE, dst, base, 0), span);
+            self.free_to(base);
+        } else {
+            self.free_to(base + 1);
+        }
+    }
+
     /// `LOADK dst k` for a string constant.
     fn load_str(&mut self, text: &str, dst: u8, span: Span) {
         let k = self.constant(Const::Str(text.into()), span);
@@ -1334,6 +1412,11 @@ impl<'r> FuncState<'r> {
         dst: u8,
         tail: bool,
     ) {
+        if let Callee::Method(recv, _) = callee {
+            if let Some(set) = self.resolved.state_sets.get(&e.id) {
+                return self.state_set(e, recv, args, set, dst);
+            }
+        }
         let callee_span = match callee {
             Callee::Value(x) | Callee::Method(x, _) => x.span,
         };
@@ -1640,8 +1723,13 @@ impl<'r> FuncState<'r> {
             return Ok(());
         };
         let name = self.resolved.globals[g.0 as usize].name.as_str();
-        let proto = compile_constructor(name, d, params, id, self.resolved, self.sm)?;
+        let proto = compile_constructor(name, d, params, (id, false), self.resolved, self.sm)?;
         self.global_fn(proto, g, d.name_span);
+        // The plain one of a `@state` type (S38).
+        if let Some(&plain) = self.resolved.plain_constructors.get(&d.id) {
+            let proto = compile_constructor(name, d, params, (id, true), self.resolved, self.sm)?;
+            self.global_fn(proto, plain, d.name_span);
+        }
         Ok(())
     }
 

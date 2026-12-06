@@ -1,0 +1,18 @@
+# `set` takes fields by name, or one whole value; `immediate_set` is only for
+# loops; the method `commit` takes the value before and returns a result.
+@state
+def counter as
+    n: int = 0
+    fn commit() -> int = 1
+
+def other as
+    x: int = 0
+
+let a = counter()
+let b = a->set(m = 2)
+let c = a->set(3)
+let d = a->set()
+let e = a->set(n = 1, n = 2)
+let f = a->set(**other())
+let g = a->set(**counter().current, n = 1)
+let h = a->immediate_set(n = 1)

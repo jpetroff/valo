@@ -17,6 +17,7 @@ take **type variables**. There is no inheritance and no mutation: methods that
 6. [Operator methods](#76-operator-methods)
 7. [Generic types](#77-generic-types)
 8. [Types in patterns and overloads](#78-types-in-patterns-and-overloads)
+9. [State values: `@state`](#79-state-values-state)
 
 A `def` stands at the top level of a file (E0101 inside a block) and is visible in
 the whole file. Types are exported from a module with `pub def`
@@ -317,3 +318,64 @@ print(map([circle(r=1.0), rect(w=1.0, h=2.0)], area))   # → [3.0, 2.0]
 `def shape as circle | rect` is an alias for a union of two record types. Tagged
 unions with variants declared inside one `def` are planned
 ([§1.12](01-core-syntax.md#112-reserved-syntax)).
+
+## 7.9 State values: `@state`
+
+`@state(keep=N)` above a `def` of a record (or a class) makes its constructor
+return a *state*: the value together with up to `N` values it had before
+(S38). `N` is an int from 0 to 1024; without `keep`, `N` is 0.
+
+```valo
+@state(keep=2)
+def config as
+    port: int = 8080
+    host: str = 'localhost'
+
+let a = config()
+print(a)                    # → state(config(port=8080, host='localhost'))
+print(a.current.port)       # → 8080
+print(a.previous)           # → none
+let b = a->set(port=81)
+let c = b->set(host='nas')->set(port=83)
+print(a.current.port)       # → 8080: a state does not change
+print(c.stack)              # newest first, at most keep + 1 values
+```
+
+The type of a state is written `state<config>`. It has three fields:
+
+| Field | Type | |
+|-------|------|-|
+| `current` | `config` | the value now |
+| `previous` | `config \| none` | the value before (E0902 when `keep` is 0) |
+| `stack` | `list<config>` | the current value, then older ones: at most `keep + 1` |
+
+`s->set(field=value, …)` makes a new state whose current value has the named
+fields changed; the field values are checked like constructor arguments
+(E0903, R0204). `s->set(**v)` replaces the whole value with `v`. Outside of a
+loop the new state is the result of the call: one that is dropped is an error
+(E0904). (Inside of `with` loops, `set` and `immediate_set` change the loop's
+state; see the phase-10 plan.)
+
+**Transitions.** Inside the methods of a `@state` type, its constructor makes a
+plain value, so a method that returns the type is a named transition:
+
+```valo
+@state(keep=1)
+def counter as
+    n: int = 0
+    fn add(k: int) -> counter = counter(n = self.n + k)
+
+let a = counter()
+let b = a->set(**a.current->add(5))
+print([b.current.n, b.previous.n])  # → [5, 0]
+```
+
+**`commit`.** A method `fn commit(prev: T | none) -> T ! err` sees every new
+value, with the current one before it (`none` for the first). It may return a
+changed value, or reject the new one with an `err`: outside of a loop that is
+runtime error R1001.
+
+`@state` stands only above a `def` (E0803 above a `fn`); it is not allowed on
+an alias, nor on a type with a field named `current`, `previous` or `stack`
+(E0901).
+
