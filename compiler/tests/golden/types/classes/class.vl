@@ -4,14 +4,14 @@ def json as dict<str, value>
     fn size() -> int = len(self)
     fn name() -> str = or_else(get(self, 'name'), '?')
     fn limits() -> any = self.limits
-    fn with(key: str, v: value) -> json = json({k: (if k == key then v else self[k]) for k in self->keys()})
+    fn replace(key: str, v: value) -> json = json({k: (if k == key then v else self[k]) for k in self->keys()})
 let data = json({'name': 'nas', 'limits': {'cpu': 4}})
 print(data)
 print((data->size(), data->name(), data->limits()))
 # Index, `.key`, `in`, and the list and dict built-ins go to the wrapped value.
 print((data['name'], data.limits.cpu, 'name' in data, len(data), get(data, 'x')))
 print((data->keys(), data->values()))
-print(data->with('name', 'pi').name)
+print(data->replace('name', 'pi').name)
 print(data == json({'limits': {'cpu': 4}, 'name': 'nas'}))
 fn kind(x: any) -> str
     match x:

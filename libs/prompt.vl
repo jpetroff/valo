@@ -123,11 +123,11 @@ fn placed(s: state) -> state
 
 fn rows(s: state, t: term) -> list<str>
     let mark = if t.unicode then '❯' else '>'
-    let on = if t.unicode then '◉' else '[x]'
+    let marked = if t.unicode then '◉' else '[x]'
     let off = if t.unicode then '◯' else '[ ]'
     fn row(i: int) -> str
         let here = i == s.cursor
-        let box = if s.multi then (if s.marked[i] then on else off) + ' ' else ''
+        let box = if s.multi then (if s.marked[i] then marked else off) + ' ' else ''
         let text = box + clean(s.labels[i], t)
         if here then t->cyan('{mark} {text}') else '  {text}'
     [row(i) for i in range(s.top, s.top + s.page) if i < len(s.labels)]
