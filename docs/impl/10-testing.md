@@ -72,6 +72,7 @@ written files stay contained). Folders are grouped by language area (`basics`, `
 | `.stdin` | input |
 | `.env` | `KEY=VALUE` sets, bare `KEY` removes a variable |
 | `.files/` | fixtures copied next to the program (data files, imported modules) |
+| `.events` | timed keys and window sizes on a virtual clock (`<ms> key <name>`, `<ms> resize <c> <r>`), passed as `valo run --events` (10.1) |
 
 Environment normalisation (`compiler/tests/common/mod.rs`, `set_env`):
 `NO_COLOR=1`; terminal-describing variables (`TERM`, `LANG`, `COLUMNS`, …)

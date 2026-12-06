@@ -19,6 +19,7 @@
 //! | add a new effect (processes, clock…)    | add a method to `trait Host`, implement it for `StdHost`, `TestHost` and `DapHost` (`tooling/dap/src/host.rs`) |
 //! | capture output differently in tests     | `TestHost`                                       |
 //! | change keys, raw mode, reading stdin    | `tty.rs`                                         |
+//! | change waiting for keys, tasks, time    | `next_event` here, `event.rs` (10.1)             |
 //!
 //! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
@@ -29,8 +30,9 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, BufWriter, IsTerminal, Write};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::event::{Event, Notifier, SCRIPT_EPOCH, Script};
 use crate::{process, tty};
 
 /// Side effects the VM may perform.
@@ -99,6 +101,35 @@ pub trait Host {
         }
     }
 
+    /// Wait up to `timeout` seconds (`None`: no limit) for something to
+    /// happen outside the program (10.1): a key (only in raw mode), a new
+    /// window size, a task that ended. Output written so far goes out first.
+    /// This default knows only tasks and time.
+    fn next_event(&mut self, timeout: Option<f64>) -> io::Result<Event> {
+        let _ = self.flush();
+        let timeout = timeout.map(seconds);
+        match self.notifier() {
+            Some(n) => Ok(match n.wait(timeout) {
+                Some(id) => Event::TaskDone(id),
+                None if timeout.is_some() => Event::Timeout,
+                None => Event::End,
+            }),
+            None => Ok(match timeout {
+                Some(t) => {
+                    std::thread::sleep(t);
+                    Event::Timeout
+                }
+                None => Event::End,
+            }),
+        }
+    }
+
+    /// Where the task runtime reports tasks that end, so that `next_event`
+    /// wakes for them (10.1). `None`: this host does not wait for tasks.
+    fn notifier(&mut self) -> Option<Notifier> {
+        None
+    }
+
     /// Run a pipeline of programs to its end (`$(…)`, S37).
     fn run_command(
         &mut self,
@@ -134,6 +165,16 @@ pub trait Host {
     /// cannot be shared: then there are no tasks.
     fn share(&mut self) -> Option<Box<dyn Host + Send>> {
         None
+    }
+}
+
+/// A wait of `s` seconds; negative and NaN are none, very long ones are
+/// cut to 30 years.
+pub fn seconds(s: f64) -> Duration {
+    if s > 0.0 {
+        Duration::from_secs_f64(s.min(1e9))
+    } else {
+        Duration::ZERO
     }
 }
 
@@ -186,7 +227,17 @@ pub struct StdHost {
     /// Programs started in the background (`$&(…)`), shared by all handles;
     /// the main handle ends those still running when it is dropped.
     procs: process::Shared,
+    /// Tasks that ended, for `next_event` (10.1).
+    tasks: Notifier,
+    /// The window size `next_event` saw last; `None` before its first call.
+    seen_size: Option<Option<(u16, u16)>>,
+    /// The input ended while reading keys.
+    input_ended: bool,
 }
+
+/// How long `StdHost::next_event` waits before it looks at the window size
+/// again (there is no signal handler for SIGWINCH).
+const SIZE_CHECK: Duration = Duration::from_millis(100);
 
 impl StdHost {
     /// A host writing to this process's stdout/stderr.
@@ -196,6 +247,64 @@ impl StdHost {
             input: None,
             worker: false,
             procs: process::Shared::default(),
+            tasks: Notifier::default(),
+            seen_size: None,
+            input_ended: false,
+        }
+    }
+
+    /// The new window size, if it changed since the last call.
+    fn size_changed(&mut self) -> Option<(u16, u16)> {
+        let now = self.size();
+        let before = self.seen_size.replace(now);
+        match (before, now) {
+            (Some(before), Some(now)) if before != Some(now) => Some(now),
+            _ => None,
+        }
+    }
+
+    /// Wait at most `slice` for a key or a task; `None` if neither came.
+    #[cfg(unix)]
+    fn poll_slice(&mut self, slice: Duration, keys: bool) -> io::Result<Option<Event>> {
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+        let timeout = Timespec::try_from(slice).unwrap_or_default();
+        let (key_ready, task_ready) = {
+            let wake = self.tasks.wake_fd()?;
+            let mut fds = vec![PollFd::new(&wake, PollFlags::IN)];
+            let input = self.input.as_ref().filter(|_| keys);
+            if let Some(input) = input {
+                fds.push(PollFd::from_borrowed_fd(input.fd(), PollFlags::IN));
+            }
+            match poll(&mut fds, Some(&timeout)) {
+                Ok(_) => {}
+                Err(rustix::io::Errno::INTR) => return Ok(None),
+                Err(e) => return Err(e.into()),
+            }
+            let ready = |fd: &PollFd<'_>| !fd.revents().is_empty();
+            (fds.get(1).is_some_and(ready), ready(&fds[0]))
+        };
+        if task_ready {
+            self.tasks.drain();
+        }
+        if key_ready {
+            return self.next_key().map(Some);
+        }
+        Ok(None)
+    }
+
+    #[cfg(not(unix))]
+    fn poll_slice(&mut self, slice: Duration, _keys: bool) -> io::Result<Option<Event>> {
+        Ok(self.tasks.wait(Some(slice)).map(Event::TaskDone))
+    }
+
+    /// The next key as an event; the end of input is remembered.
+    fn next_key(&mut self) -> io::Result<Event> {
+        match self.input()?.read_key()? {
+            Some(key) => Ok(Event::Key(key)),
+            None => {
+                self.input_ended = true;
+                Ok(Event::InputEnd)
+            }
         }
     }
 
@@ -320,6 +429,43 @@ impl Host for StdHost {
         self.input()?.read_key()
     }
 
+    fn next_event(&mut self, timeout: Option<f64>) -> io::Result<Event> {
+        self.out().flush()?;
+        let deadline = timeout.map(|t| Instant::now() + seconds(t));
+        let keys = !self.worker && self.is_raw();
+        if self.seen_size.is_none() {
+            self.seen_size = Some(self.size());
+        }
+        loop {
+            if let Some(id) = self.tasks.take() {
+                return Ok(Event::TaskDone(id));
+            }
+            if keys && self.input_ended {
+                return Ok(Event::InputEnd);
+            }
+            if let Some((columns, rows)) = self.size_changed() {
+                return Ok(Event::Resize(columns, rows));
+            }
+            if keys && self.input.as_ref().is_some_and(tty::Input::buffered) {
+                return self.next_key();
+            }
+            let left = deadline.map(|d| d.saturating_duration_since(Instant::now()));
+            match left {
+                Some(left) if left.is_zero() => return Ok(Event::Timeout),
+                None if !keys && self.tasks.running() == 0 => return Ok(Event::End),
+                _ => {}
+            }
+            let slice = left.map_or(SIZE_CHECK, |l| l.min(SIZE_CHECK));
+            if let Some(event) = self.poll_slice(slice, keys)? {
+                return Ok(event);
+            }
+        }
+    }
+
+    fn notifier(&mut self) -> Option<Notifier> {
+        Some(self.tasks.clone())
+    }
+
     fn run_command(
         &mut self,
         cmds: &[Vec<String>],
@@ -353,6 +499,9 @@ impl Host for StdHost {
             input: None,
             worker: true,
             procs: Arc::clone(&self.procs),
+            tasks: Notifier::default(),
+            seen_size: None,
+            input_ended: false,
         }))
     }
 }
@@ -390,6 +539,12 @@ pub struct TestHost {
     pub raw: bool,
     /// How often raw mode was switched on.
     pub entered: usize,
+    /// Timed events and the virtual clock (10.1): `now`, `sleep` and
+    /// `next_event` use it; `read_key` takes its keys after `keys`.
+    pub script: Script,
+    /// Tasks that ended (no task runs on a `TestHost` itself; see
+    /// `ScriptHost`).
+    pub tasks: Notifier,
 }
 
 impl TestHost {
@@ -470,6 +625,137 @@ impl Host for TestHost {
     }
 
     fn read_key(&mut self) -> io::Result<Option<String>> {
-        Ok(self.keys.pop_front())
+        Ok(self.keys.pop_front().or_else(|| self.script.read_key()))
+    }
+
+    fn now(&self) -> f64 {
+        SCRIPT_EPOCH + self.script.clock
+    }
+
+    fn sleep(&mut self, seconds: f64) {
+        self.script.sleep(seconds);
+    }
+
+    fn next_event(&mut self, timeout: Option<f64>) -> io::Result<Event> {
+        if self.raw {
+            if let Some(key) = self.keys.pop_front() {
+                return Ok(Event::Key(key));
+            }
+        }
+        let event = self.script.next_event(timeout, self.raw, &self.tasks);
+        if let Event::Resize(columns, rows) = event {
+            self.size = Some((columns, rows));
+        }
+        Ok(event)
+    }
+
+    fn notifier(&mut self) -> Option<Notifier> {
+        Some(self.tasks.clone())
+    }
+}
+
+/// The real output with scripted keys, window size and time
+/// (`valo run --events FILE`, 10.1): for golden tests of programs that wait.
+/// Writing, files, the environment, commands and tasks go to a `StdHost`;
+/// the terminal (80 × 24 until a `resize`), keys, `time::now`,
+/// `time::sleep` and `next_event` to a `TestHost` with the script. Tasks run
+/// in real time, but take no virtual time (`event.rs`).
+#[derive(Debug)]
+pub struct ScriptHost {
+    out: StdHost,
+    input: TestHost,
+}
+
+impl ScriptHost {
+    /// A host playing `script`.
+    pub fn new(script: Script) -> ScriptHost {
+        let input = TestHost {
+            size: Some((80, 24)),
+            script,
+            ..TestHost::default()
+        };
+        ScriptHost {
+            out: StdHost::new(),
+            input,
+        }
+    }
+}
+
+impl Host for ScriptHost {
+    fn write_stdout(&mut self, s: &str) -> io::Result<()> {
+        self.out.write_stdout(s)
+    }
+    fn write_stderr(&mut self, s: &str) -> io::Result<()> {
+        self.out.write_stderr(s)
+    }
+    fn read_line(&mut self) -> io::Result<Option<String>> {
+        self.out.read_line()
+    }
+    fn read_file(&mut self, path: &str) -> io::Result<String> {
+        self.out.read_file(path)
+    }
+    fn write_file(&mut self, path: &str, content: &str) -> io::Result<()> {
+        self.out.write_file(path, content)
+    }
+    fn env(&self, name: &str) -> Option<String> {
+        self.out.env(name)
+    }
+    fn is_terminal(&self, stream: Stream) -> bool {
+        self.input.is_terminal(stream)
+    }
+    fn size(&self) -> Option<(u16, u16)> {
+        self.input.size()
+    }
+    fn is_raw(&self) -> bool {
+        self.input.is_raw()
+    }
+    fn enter_raw(&mut self) -> io::Result<()> {
+        self.input.enter_raw()
+    }
+    fn leave_raw(&mut self) -> io::Result<()> {
+        self.input.leave_raw()
+    }
+    fn read_key(&mut self) -> io::Result<Option<String>> {
+        self.out.flush()?;
+        self.input.read_key()
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.out.flush()
+    }
+    fn now(&self) -> f64 {
+        self.input.now()
+    }
+    fn sleep(&mut self, seconds: f64) {
+        let _ = self.out.flush();
+        self.input.sleep(seconds);
+    }
+    fn next_event(&mut self, timeout: Option<f64>) -> io::Result<Event> {
+        self.out.flush()?;
+        self.input.next_event(timeout)
+    }
+    fn notifier(&mut self) -> Option<Notifier> {
+        self.input.notifier()
+    }
+    fn run_command(
+        &mut self,
+        cmds: &[Vec<String>],
+        opts: &process::Options<'_>,
+    ) -> io::Result<process::Output> {
+        self.out.run_command(cmds, opts)
+    }
+    fn start_command(&mut self, cmds: &[Vec<String>]) -> io::Result<i64> {
+        self.out.start_command(cmds)
+    }
+    fn poll_command(&mut self, id: i64) -> io::Result<process::Snapshot> {
+        self.out.poll_command(id)
+    }
+    fn wait_command(&mut self, id: i64) -> io::Result<process::Output> {
+        self.out.wait_command(id)
+    }
+    fn end_command(&mut self, id: i64) -> io::Result<()> {
+        self.out.end_command(id)
+    }
+    fn share(&mut self) -> Option<Box<dyn Host + Send>> {
+        self.out.share()
     }
 }

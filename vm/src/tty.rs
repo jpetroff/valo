@@ -291,6 +291,18 @@ impl Input {
         self.saved.is_some()
     }
 
+    /// Whether bytes were read ahead and wait in the buffer: then `poll`
+    /// on the file descriptor would not see them (10.1).
+    pub fn buffered(&self) -> bool {
+        !self.pending.is_empty() || !self.source.buffer().is_empty()
+    }
+
+    /// The file descriptor read, for `poll` (10.1).
+    pub fn fd(&self) -> std::os::fd::BorrowedFd<'_> {
+        use std::os::fd::AsFd;
+        self.source.get_ref().as_fd()
+    }
+
     /// Switch raw mode on.
     pub fn enter_raw(&mut self) -> io::Result<()> {
         use rustix::termios::{InputModes, LocalModes, tcgetattr};
@@ -418,6 +430,10 @@ pub fn size() -> Option<(u16, u16)> {
 #[cfg(not(unix))]
 impl Input {
     pub fn is_raw(&self) -> bool {
+        false
+    }
+
+    pub fn buffered(&self) -> bool {
         false
     }
 

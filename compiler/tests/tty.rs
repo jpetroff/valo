@@ -337,6 +337,54 @@ print(is_ok(tty::raw(both)))
     assert_eq!(t.wait(), Some(0));
 }
 
+/// `tty::wait_key` (10.1): a key, `none` after the time limit; a task that
+/// ends and a new window size do not end the wait; typed-ahead keys come at
+/// once.
+#[test]
+fn wait_for_keys() {
+    let mut t = Pty::open(80, 24);
+    let program = "\
+import tty
+import task
+import time
+
+@tail
+fn keys() -> str ! err
+    match tty::wait_key(150)?:
+        none ~>
+            print('tick')
+            keys()
+        'q' ~> ok('done')
+        k ~>
+            print('key {k}')
+            keys()
+
+fn all() -> str ! err
+    let t = task::spawn(() => time::sleep(0.2))
+    print('ready')
+    let first = tty::wait_key(-1)?
+    print('first {first} {task::done(t)}')
+    keys()
+
+print(tty::raw(all))
+";
+    t.valo("wait_for_keys", program);
+    t.expect("ready\r\n");
+    std::thread::sleep(Duration::from_millis(400));
+    t.resize(40, 10);
+    std::thread::sleep(Duration::from_millis(200));
+    t.send("a");
+    assert_eq!(t.expect("first a true\r\n"), "");
+    let start = Instant::now();
+    t.expect("tick\r\n");
+    assert!(start.elapsed() >= Duration::from_millis(100));
+    t.send("bc");
+    t.expect("key b\r\nkey c\r\n");
+    t.send("q");
+    t.expect("ok('done')\r\n");
+    assert_eq!(t.wait(), Some(0));
+}
+
 /// Only one of the streams is the terminal.
 #[test]
 fn redirected() {

@@ -1,0 +1,7 @@
+# `time::sleep` moves the virtual clock: the test takes no time.
+import time
+
+let start = time::now()
+time::sleep(2.5)
+print(time::now() - start)
+print(time::now() > 1767225600.0)

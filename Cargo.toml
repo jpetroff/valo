@@ -31,7 +31,7 @@ regex = "1.13.2" # regex literals and values (S24): linear-time search
 regex-syntax = "0.8.12" # where a regex literal is wrong (compiler)
 serde = { version = "1.0.229", features = ["derive", "rc"] } # serde_json (std `json`); `Program` bytes for worker VMs (9.1)
 postcard = { version = "1.1", default-features = false, features = ["alloc"] } # `Program` as bytes for worker VMs (9.1), later `.vlc` files (8.1)
-rustix = { version = "1.1.6", features = ["termios", "process"] } # raw mode and size of the terminal (S35); SIGTERM to commands (S37)
+rustix = { version = "1.1.6", features = ["termios", "process", "event", "pipe"] } # raw mode and size of the terminal (S35); SIGTERM to commands (S37); poll + wake pipe (10.1)
 thiserror = "2.0.21"
 unicode-width = { version = "0.2.3", default-features = false } # columns a text takes (S35)
 ariadne = "0.6.0"

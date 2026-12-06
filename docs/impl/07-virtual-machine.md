@@ -294,6 +294,10 @@ pub trait Host {
     fn leave_raw(&mut self) -> io::Result<()>;
     fn read_key(&mut self) -> io::Result<Option<String>>;
     fn flush(&mut self) -> io::Result<()>;
+    // 10.1: wait for a key (raw mode), a resize, a task's end, or time
+    fn next_event(&mut self, timeout: Option<f64>) -> io::Result<Event>;
+    fn notifier(&mut self) -> Option<Notifier>;                     // tasks report here
+    // … time, commands, share (S37)
 }
 ```
 
@@ -301,7 +305,18 @@ pub trait Host {
 |----------------|-----------|
 | `StdHost` | process streams; stdout buffered, flushed before any stderr write, before reading a line or key, on leaving raw mode, and by the CLI at exit; `Drop` restores the terminal |
 | `TestHost` | in-memory stdout/stderr, scripted stdin lines and keys, variables, window size, in-memory file system |
-| `DapHost` (`tooling/dap/src/host.rs`) | output → DAP `output` events; stdin at EOF; no terminal; adapter's environment |
+| `DapHost` (`tooling/dap/src/host.rs`) | output → DAP `output` events; stdin at EOF; no terminal; adapter's environment; `next_event` sees tasks and time, no keys |
+| `ScriptHost` (`valo run --events FILE`) | `StdHost` output with `TestHost` keys, size and virtual clock: golden tests of programs that wait |
+
+**Events** (10.1, `event.rs`). `next_event(timeout)` returns `Key`,
+`Resize`, `TaskDone(id)`, `Timeout`, `InputEnd` (raw mode, input ended) or
+`End` (no limit and nothing can happen). `StdHost` polls stdin (in raw mode)
+and a wake pipe that the task runtime writes when a task ends
+(`Notifier`), in slices of 0.1 s so that it notices a new window size
+(no SIGWINCH handler). `TestHost` plays a `Script` of timed events on a
+**virtual clock**: waits, `time::sleep` and `time::now` move or read the
+clock, so goldens with `<name>.events` are fast and exact; a running task
+stops the clock until it ends (tasks take no virtual time).
 
 **Terminal** (S35, `tty.rs`). Raw mode via `tcsetattr` (`rustix`):
 `enter_raw` saves the settings, `leave_raw` restores them; the native

@@ -1001,11 +1001,11 @@ impl RuntimeError {
         )
     }
 
-    /// R0501 `tty::read_key` outside of `tty::raw`.
-    pub fn not_raw() -> RuntimeError {
+    /// R0501 a key read (`native`) outside of `tty::raw`.
+    pub fn not_raw(native: &str) -> RuntimeError {
         RuntimeError::new(
             ErrorKind::HostIo,
-            "`tty::read_key` reads keys only inside of `tty::raw`",
+            format!("`{native}` reads keys only inside of `tty::raw`"),
         )
         .help("call it in a function `f`, and write `tty::raw(f)`")
     }

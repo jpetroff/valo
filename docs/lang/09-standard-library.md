@@ -438,6 +438,7 @@ A program that reads standard input to its end is in
 | `tty::width(s: str) -> int` | the terminal columns `s` takes: `日` and most emoji 2, escape sequences and control characters 0 |
 | `tty::raw<T>(f: () -> T ! err) -> T ! err` | the result of `f()`, called in raw mode: keys arrive at once and are not shown. The terminal is always restored. An err without a terminal |
 | `tty::read_key() -> str ! err` | the name of the next key (`a`, `enter`, `up`, `ctrl-c`, …), only inside `tty::raw` (R0501 outside) |
+| `tty::wait_key(ms: int) -> str \| none ! err` | like `read_key`, but waits at most `ms` milliseconds (negative: no limit): `ok(none)` if no key came. A task that ends or a new window size does not end the wait |
 
 ```valo EDITOR=vi
 import env

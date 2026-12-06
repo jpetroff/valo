@@ -1,0 +1,4 @@
+# Keys only in raw mode.
+import tty
+
+tty::wait_key(10)

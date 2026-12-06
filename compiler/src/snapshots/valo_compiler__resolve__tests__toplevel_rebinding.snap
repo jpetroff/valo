@@ -2,15 +2,15 @@
 source: compiler/src/resolve.rs
 expression: "resolve_src(\"let x = 1\\nlet x = x + 1\\nlet y = x * x\\ny + x\").unwrap()"
 ---
-natives: global#0..#97 (print int float str str->len str->trim ok err context is_ok is_err unwrap or_else int::parse float::parse io::read_line fs::read fs::write len get range map filter reduce flat_map each list->contains list->append list->reverse str->lines str->split list->join int::is float::is bool::is str::is list::is dict dict->keys dict->values dict::is tuple::is str->contains list->len list->get tuple->len tuple->get tuple->contains dict->len dict->get dict->contains json::parse json::encode str->matches str->find_all list->matches list->find_all str->remove str->rewrite str->replace str->words str->upper str->lower str->starts_with str->ends_with regex::is regex::new str->captures list->slice str->slice str::format env::get tty::input tty::output tty::size tty::width tty::raw tty::read_key head last sort min max json::minify json::indent json::escape json::unescape task::start task::result task::finished task::ready time::sleep time::now proc::exec proc::launch proc::poll proc::finish proc::terminate)
+natives: global#0..#98 (print int float str str->len str->trim ok err context is_ok is_err unwrap or_else int::parse float::parse io::read_line fs::read fs::write len get range map filter reduce flat_map each list->contains list->append list->reverse str->lines str->split list->join int::is float::is bool::is str::is list::is dict dict->keys dict->values dict::is tuple::is str->contains list->len list->get tuple->len tuple->get tuple->contains dict->len dict->get dict->contains json::parse json::encode str->matches str->find_all list->matches list->find_all str->remove str->rewrite str->replace str->words str->upper str->lower str->starts_with str->ends_with regex::is regex::new str->captures list->slice str->slice str::format env::get tty::input tty::output tty::size tty::width tty::raw tty::read_key head last sort min max json::minify json::indent json::escape json::unescape task::start task::result task::finished task::ready time::sleep time::now proc::exec proc::launch proc::poll proc::finish proc::terminate tty::wait_key)
 globals:
-  global#98  x            1:5
-  global#99  x            2:5
-  global#100 y            3:5
+  global#99  x            1:5
+  global#100 x            2:5
+  global#101 y            3:5
 locals: (none)
 uses:
-  2:9     x -> global#98
-  3:9     x -> global#99
-  3:13    x -> global#99
-  4:1     y -> global#100
-  4:5     x -> global#99
+  2:9     x -> global#99
+  3:9     x -> global#100
+  3:13    x -> global#100
+  4:1     y -> global#101
+  4:5     x -> global#100
