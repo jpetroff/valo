@@ -412,6 +412,26 @@ impl<'h> Vm<'h> {
         })
     }
 
+    /// How deep the VM is now: to come back here after an error that is
+    /// handled (a loop that ended with an `err` deep in a child loop, 10.8).
+    pub(crate) fn depth(&self) -> (usize, usize, usize, usize) {
+        (
+            self.stack.len(),
+            self.frames.len(),
+            self.native_marks.len(),
+            self.reentry_depth,
+        )
+    }
+
+    /// Drop what calls left above `depth` when an error ended them.
+    pub(crate) fn back_to(&mut self, depth: (usize, usize, usize, usize)) {
+        let (stack, frames, marks, reentry) = depth;
+        self.stack.truncate(stack);
+        self.frames.truncate(frames);
+        self.native_marks.truncate(marks);
+        self.reentry_depth = reentry;
+    }
+
     /// Attach a stack trace (innermost first) to an error.
     ///
     /// For each frame, newest first: function name + the span of the

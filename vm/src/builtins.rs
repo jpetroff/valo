@@ -821,7 +821,7 @@ pub static NATIVES: &[NativeDef] = &[
     },
     NativeDef {
         name: "state::run",
-        params: &[req("states"), req("cond"), req("body")],
+        params: &[req("states"), req("cond"), req("body"), req("key")],
         effect: true,
         f: crate::state::run,
     },
@@ -855,6 +855,13 @@ pub static NATIVES: &[NativeDef] = &[
         params: &[req("s"), req("seconds")],
         effect: false,
         f: crate::state::every_of,
+    },
+    // ---- 10.8: child loops (S38 §3.9, `state.rs`) ----
+    NativeDef {
+        name: "state::mount",
+        params: &[req("body"), req("key")],
+        effect: true,
+        f: crate::state::mount,
     },
 ];
 

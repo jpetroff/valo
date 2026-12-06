@@ -760,6 +760,9 @@ impl Desugar {
         for h in &mut w.heads {
             self.expr(&mut h.value);
         }
+        if let Some(k) = &mut w.key {
+            self.expr(k);
+        }
         let names: Vec<(String, Span)> = w
             .heads
             .iter()

@@ -1,0 +1,25 @@
+# A child loop the parent's body does not reach in a frame closes, with its
+# timers: the 10 s timer of the panel never fires and the loop ends without
+# waiting for it. Reached again later, the panel mounts afresh.
+import time
+
+@state
+def counter as
+    n: int = 0
+
+fn fresh(tag: str) -> state<counter>
+    print('mount {tag}')
+    counter()
+
+let t0 = time::now()
+with counter() as p:
+    if p.current.n == 1 or p.current.n == 3:
+        with fresh('panel') as c:
+            on c.n:
+                defer(after=10.0) print('never: the panel closed')
+            print('  panel n={c.current.n}')
+    else: ()
+    print('step {p.current.n}')
+    on p.n if p.current.n < 4:
+        p->set(n = p.current.n + 1)
+print('ended after {time::now() - t0}s')

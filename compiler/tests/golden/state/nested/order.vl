@@ -1,0 +1,16 @@
+# Bodies run outer first, a child's where its parent reaches it; deferred
+# work of the parent runs before that of its children, whatever the order
+# of the `defer`s.
+@state
+def counter as
+    n: int = 0
+
+with counter() as root:
+    print('root body, before')
+    with counter() as c:
+        print('  child body')
+        on c.n:
+            defer print('  child deferred')
+    print('root body, after')
+    on root.n:
+        defer print('root deferred')

@@ -393,6 +393,25 @@ the time limit cut at the next tick. A key or tick becomes a `Pulse`, which
 (`Ready::Task(t.id)`); when the task has ended, `Driver::work` calls the
 work with the states and then the function it returns with the result.
 
+**Child loops** (10.8). Code generation evaluates the heads of a `with`
+only if `state::mount(body, key)` says so (`with_loop`: a `TEST` and two
+jumps), then calls `state::run(heads | none, cond, body, key)`. With no loop
+running, that is a root loop as before. Called while a body runs (`Running::
+bodies`), it is one frame of a child loop: `Running` holds one `Loop` for the
+root and all its children, with a `Slot` per state (type, keep, source, and
+the `Group` it belongs to) and a `Group` per loop (identity: the body's
+function as the site, the occurrence in the parent's body, `key`). `mount`
+finds the group or leaves a `Pending::New`; `run` opens its states
+(`open_states`) and runs `child_frame` inline. After the root's body,
+`VmLoop::sweep` closes the groups not reached (`close_group`: children
+first, then states in reverse via `Loop::close_state`, whose places are
+reused; `Loop::drop_items` takes their deferred items). Handles are `(group,
+index)`, so a stale handle to a reused place is R1003. Deferred items carry
+their group (`Deferred`) and its depth as rank: `take_ready` runs lower
+ranks first. An `err` deep in a child unwinds as an internal error to the
+root, which keeps the `err` in `Running::failed` and resets the VM's frames
+(`Vm::depth`, `Vm::back_to`).
+
 ## 7.11 Change points
 
 | Change | Location |

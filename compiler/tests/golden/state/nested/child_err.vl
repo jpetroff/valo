@@ -1,0 +1,18 @@
+# A child loop that fails ends the whole loop: `?` in its header leaves the
+# parent's body with the err, and the root `with` evaluates to it; so does
+# an err from a child's body.
+@state
+def counter as
+    n: int = 0
+
+fn closed() -> state<counter> ! err = err('port in use')
+
+let a = with counter() as root:
+    with closed()? as c:
+        print('never')
+print(a)
+
+let b = with counter() as root:
+    with counter() as c:
+        if c.current.n == 0: err('child failed') else: ()
+print(b)

@@ -1,0 +1,19 @@
+# A child loop whose `while` says no ends: its states close, and while its
+# parent still reaches it, it is not mounted again and its value is that of
+# its last frame.
+@state
+def counter as
+    n: int = 0
+
+fn fresh(tag: str) -> state<counter>
+    print('mount {tag}')
+    counter()
+
+with counter() as root while root.current.n < 4:
+    let seen = with fresh('child') as c while c.current.n < 2:
+        on c.n:
+            c->set(n = c.current.n + 1)
+        c.current.n
+    print('root={root.current.n} child={seen}')
+    on root.n:
+        root->set(n = root.current.n + 1)

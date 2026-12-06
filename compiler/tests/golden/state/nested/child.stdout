@@ -1,0 +1,4 @@
+mount child
+root=0 child=0
+root=1 child=1
+root=2 child=2

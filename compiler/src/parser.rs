@@ -3148,6 +3148,19 @@ impl Parser<'_> {
             }
             self.bump();
         }
+        // `key=k` (10.8): `key` is no keyword.
+        let is_key = matches!(&self.peek().kind, TokenKind::Ident(w) if w == "key")
+            && self
+                .tokens
+                .get(self.pos + 1)
+                .is_some_and(|t| t.kind == TokenKind::Eq);
+        let key = if is_key {
+            self.bump();
+            self.bump();
+            Some(self.expr(0)?)
+        } else {
+            None
+        };
         let cond = match &self.peek().kind {
             TokenKind::Ident(w) if w == "while" => {
                 self.bump();
@@ -3160,7 +3173,12 @@ impl Parser<'_> {
         Ok(Expr {
             id: self.id(),
             span: kw.span.to(body.span),
-            kind: ExprKind::With(Box::new(With { heads, cond, body })),
+            kind: ExprKind::With(Box::new(With {
+                heads,
+                key,
+                cond,
+                body,
+            })),
         })
     }
 

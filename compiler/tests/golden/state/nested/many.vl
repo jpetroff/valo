@@ -1,0 +1,23 @@
+# One `with` reached several times in a frame (here in a function called
+# for each name) makes one child loop per time it is reached, each with its
+# own state; with `key=` a child keeps its state when the ones before it go.
+@state
+def page as
+    names: list<str> = ['a', 'b', 'c']
+
+@state
+def counter as
+    n: int = 0
+
+fn panel(name: str) -> any
+    with counter() as c key=name:
+        on c.n if c.current.n < 2:
+            c->set(n = c.current.n + 1)
+        '{name}={c.current.n}'
+
+with page() as p while len(p.current.names) > 0:
+    print([panel(x) for x in p.current.names])
+    on p.names if len(p.current.names) == 3:
+        defer p->set(names = ['b', 'c'])
+    on p.names if len(p.current.names) == 2:
+        defer p->set(names = [])

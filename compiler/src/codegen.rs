@@ -104,7 +104,7 @@ use valo_vm::value::Value;
 use crate::ast::{
     Arg, BinOp, Binding, CmpLink, CmpOp, DefBody, Expr, ExprKind, FnDef, Item, Lambda,
     LambdaOrigin, LogicOp, Match, NodeId, Param, Pattern, PatternKind, SELF, StrPart, TextPat,
-    TypeDef, TypeExpr, UnaryOp,
+    TypeDef, TypeExpr, UnaryOp, With,
 };
 use crate::diagnostic::Diagnostic;
 use crate::headers;
@@ -1095,12 +1095,7 @@ impl<'r> FuncState<'r> {
             ExprKind::None => self.emit(Instr::abc(OpCode::LOADNONE, dst, 0, 0), e.span),
             // `with a as x while c: body` → `state::run([a], (x) => c, (x) => body)`
             // (S38, 10.4; the lambdas are made by `desugar.rs`).
-            ExprKind::With(w) => {
-                let heads = w.heads.iter().map(|h| &h.value).collect();
-                let cond = w.cond.as_ref().map_or(NArg::None, NArg::Expr);
-                let args = [NArg::Exprs(heads), cond, NArg::Expr(&w.body)];
-                self.native_call(dst, "state::run", e.span, &args);
-            }
+            ExprKind::With(w) => self.with_loop(e, w, dst),
             // `on s.a.b` → `state::changed(s, [i, j])` (10.5).
             ExprKind::Changed { state, .. } => {
                 let path = self
@@ -1318,6 +1313,7 @@ impl<'r> FuncState<'r> {
             match a {
                 NArg::Expr(x) => self.expr(x, r),
                 NArg::None => self.emit(Instr::abc(OpCode::LOADNONE, r, 0, 0), span),
+                NArg::Reg(from) => self.emit(Instr::abc(OpCode::MOVE, r, *from, 0), span),
                 NArg::Bool(b) => self.emit(Instr::abc(OpCode::LOADBOOL, r, u8::from(*b), 0), span),
                 NArg::Strs(names) => {
                     let first = self.free_reg as u8;
@@ -1359,6 +1355,57 @@ impl<'r> FuncState<'r> {
         } else {
             self.free_to(base + 1);
         }
+    }
+
+    /// `with a as x key=k while c: body` (S38). `state::mount` says whether
+    /// the heads are needed: for a root loop, or a child loop (10.8) that
+    /// mounts now. Only then are they evaluated, in place, so that `?` in a
+    /// head leaves the function around.
+    ///
+    /// ```text
+    /// r_key   = k                       (or none)
+    /// r_body  = (x) => body
+    /// r_heads = state::mount(r_body, r_key)
+    /// TEST r_heads 0; JMP else
+    /// r_heads = [a]; JMP end
+    /// else: r_heads = none
+    /// end:  dst = state::run(r_heads, (x) => c, r_body, r_key)
+    /// ```
+    fn with_loop(&mut self, e: &Expr, w: &With, dst: u8) {
+        let span = e.span;
+        let r_key = self.alloc(span);
+        match &w.key {
+            Some(k) => self.expr(k, r_key),
+            None => self.emit(Instr::abc(OpCode::LOADNONE, r_key, 0, 0), span),
+        }
+        let r_body = self.alloc(span);
+        self.expr(&w.body, r_body);
+        let r_heads = self.alloc(span);
+        let args = [NArg::Reg(r_body), NArg::Reg(r_key)];
+        self.native_call(r_heads, "state::mount", span, &args);
+        self.emit(Instr::abc(OpCode::TEST, r_heads, 0, 0), span);
+        let to_else = self.emit_jmp(span);
+        let first = self.free_reg as u8;
+        for h in &w.heads {
+            let reg = self.alloc(h.value.span);
+            self.expr(&h.value, reg);
+        }
+        let count = w.heads.len().min(255) as u8;
+        self.emit(Instr::abc(OpCode::NEWLIST, r_heads, first, count), span);
+        self.free_to(first);
+        let to_end = self.emit_jmp(span);
+        self.patch_here(to_else);
+        self.emit(Instr::abc(OpCode::LOADNONE, r_heads, 0, 0), span);
+        self.patch_here(to_end);
+        let cond = w.cond.as_ref().map_or(NArg::None, NArg::Expr);
+        let args = [
+            NArg::Reg(r_heads),
+            cond,
+            NArg::Reg(r_body),
+            NArg::Reg(r_key),
+        ];
+        self.native_call(dst, "state::run", span, &args);
+        self.free_to(r_key);
     }
 
     /// `LOADK dst k` for a string constant.
@@ -2249,6 +2296,8 @@ enum NArg<'a> {
     Exprs(Vec<&'a Expr>),
     /// A list of ints.
     Ints(Vec<i64>),
+    /// A register that holds the value already.
+    Reg(u8),
 }
 
 #[cfg(test)]

@@ -1,0 +1,11 @@
+# A child loop mounts only where a body runs: a `with` in deferred work of
+# a running loop is R1003.
+@state
+def counter as
+    n: int = 0
+
+with counter() as root:
+    on root.n:
+        defer
+            with counter() as c:
+                ()

@@ -1,0 +1,5 @@
+root body, before
+  child body
+root body, after
+root deferred
+  child deferred

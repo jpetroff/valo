@@ -67,6 +67,9 @@ struct Item<W> {
     work: W,
     /// The result of its task, once the task finished.
     result: Option<Value>,
+    /// Ready items run by rank, then in `defer` order: a child loop's
+    /// items (10.8) after its parent's.
+    rank: u32,
 }
 
 impl<W> Item<W> {
@@ -129,6 +132,8 @@ pub struct Loop<W, C, I> {
     settle: u32,
     /// The host said no more input will come.
     ended: bool,
+    /// States that were closed: their places are taken again (10.8).
+    free: Vec<usize>,
 }
 
 /// What wakes a loop that waits.
@@ -197,6 +202,7 @@ impl<W, C, I> Default for Loop<W, C, I> {
             now: 0.0,
             settle: 0,
             ended: false,
+            free: Vec::new(),
         }
     }
 }
@@ -276,15 +282,42 @@ impl<W, C, I> Loop<W, C, I> {
 
     fn open_state(&mut self, value: Value, keep: usize, source: bool) -> usize {
         let changed = vec![true; fields(&value)];
-        self.states.push(Open {
+        let open = Open {
             value,
             history: VecDeque::new(),
             keep,
             changed,
             source,
             before: None,
-        });
+        };
+        if let Some(i) = self.free.pop() {
+            self.states[i] = open;
+            return i;
+        }
+        self.states.push(open);
         self.states.len() - 1
+    }
+
+    /// Close state `state` while the loop goes on (a child loop, 10.8): its
+    /// queued changes go and its place is free for a state opened later.
+    /// The driver drops the items and inputs that belong to it.
+    pub fn close_state(&mut self, state: usize) {
+        self.changes.retain(|c| c.state != state);
+        self.immediate.retain(|c| c.state != state);
+        self.states[state] = Open {
+            value: Value::Unit,
+            history: VecDeque::new(),
+            keep: 0,
+            changed: Vec::new(),
+            source: false,
+            before: None,
+        };
+        self.free.push(state);
+    }
+
+    /// Drop the items of the stack for which `gone` holds.
+    pub fn drop_items(&mut self, gone: impl Fn(&W) -> bool) {
+        self.stack.retain(|i| !gone(&i.work));
     }
 
     /// The number of open states.
@@ -390,6 +423,17 @@ impl<W, C, I> Loop<W, C, I> {
     /// `defer(after=…, key=…, when=…) work`. `after` counts from the start
     /// of the frame. An item with an equal key that has not run is replaced.
     pub fn defer(&mut self, work: W, ready: Ready, key: Option<Value>) -> Result<(), RuntimeError> {
+        self.defer_ranked(work, ready, key, 0)
+    }
+
+    /// `defer` with a rank: ready items of lower rank run first.
+    pub fn defer_ranked(
+        &mut self,
+        work: W,
+        ready: Ready,
+        key: Option<Value>,
+        rank: u32,
+    ) -> Result<(), RuntimeError> {
         if self.applying {
             return Err(misuse("`defer`"));
         }
@@ -406,6 +450,7 @@ impl<W, C, I> Loop<W, C, I> {
             key,
             work,
             result: None,
+            rank,
         });
         Ok(())
     }
@@ -444,10 +489,11 @@ impl<W, C, I> Loop<W, C, I> {
 
     /// Take the items ready at `now`, in `defer` order.
     fn take_ready(&mut self, now: f64) -> Vec<Item<W>> {
-        let (ready, rest) = mem::take(&mut self.stack)
+        let (mut ready, rest): (Vec<_>, Vec<_>) = mem::take(&mut self.stack)
             .into_iter()
             .partition(|i| i.is_ready(now));
         self.stack = rest;
+        ready.sort_by_key(|i| i.rank);
         ready
     }
 

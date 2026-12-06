@@ -2867,6 +2867,9 @@ impl Resolver {
             };
             types.push(t);
         }
+        if let Some(k) = &w.key {
+            self.expr(k);
+        }
         self.loop_types.push(types.clone());
         if let Some(c) = &w.cond {
             let t = Type::Fn(types.clone(), Box::new(Type::Bool));
