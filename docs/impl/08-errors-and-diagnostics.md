@@ -59,7 +59,7 @@ Find a producer with `grep -rn '"E0101"' compiler/src`.
 | R07xx | assertions | R0701 assertion failed |
 | R08xx | interruption | R0801 stopped from outside (debugger Stop, §13.5) |
 | R09xx | internal | R0901 bad bytecode / internal error |
-| R10xx | state | R1001 `commit` rejected a new value |
+| R10xx | state | R1001 `commit` rejected a new value · R1002 a loop changed for more than 100 frames with no outside cause · R1003 `set`/`defer` in `commit`, open state used after its loop |
 
 ## 8.3 Compile-time diagnostics
 

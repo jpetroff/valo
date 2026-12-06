@@ -63,7 +63,7 @@ Open design questions with defaults: `.memory/plan-stage-1.md` §7.
 | token | `token.rs` + `Lexer::token` (§3.8) |
 | syntax | `ExprKind`/`Item` variant + `Parser::prefix`/`expr`/`item`; exhaustive `match`es list every site to update (§4.8) |
 | rewrite | `desugar.rs` (§4.5) |
-| instruction | `opcodes!` + `Vm::execute` + `FuncState` (§5.5, §6.15, §7.10) |
+| instruction | `opcodes!` + `Vm::execute` + `FuncState` (§5.5, §6.15, §7.11) |
 | value type | `Value` variant + `type_name` + `Display` + `arith`/`values_equal` + `find_mismatch` |
 | error | code, constructor/message, golden test (§8.7, §10.6) |
 | feature | golden test with hand-written expected output *before* implementation |

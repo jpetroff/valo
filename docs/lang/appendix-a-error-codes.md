@@ -156,3 +156,5 @@ E0202 is retired: rebinding a name in the same scope is allowed.
 | R0801 | the run was stopped from outside (the debugger's Stop button) |
 | R0901 | an internal error of the virtual machine; please report it |
 | R1001 | the `commit` method of a `@state` type rejected a new value ([§7.9](07-records-and-classes.md#79-state-values-state)) |
+| R1002 | a loop (`with`) changed its states for more than 100 frames in a row with no input, timer or task |
+| R1003 | `set`, `immediate_set` or `defer` inside a `commit` hook, or an open state used after its loop ended |
