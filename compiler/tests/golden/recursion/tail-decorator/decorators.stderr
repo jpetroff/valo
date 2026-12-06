@@ -66,7 +66,7 @@ error[E0803]: expected a decorator after `@`, found keyword `fn`
     │ ┬  
     │ ╰── no name here
     │ 
-    │ Help: the decorators are `@acc(name = start)` and `@tail`
+    │ Help: the decorators are `@acc(name = start)` and `@tail` above a fn, `@state(keep=n)` above a def
 ────╯
 error[E0803]: `@tail` needs a line of its own
     ╭─[ decorators.vl:22:7 ]
@@ -84,7 +84,7 @@ error[E0803]: there is no decorator `@memo`
     │ ──┬──  
     │   ╰──── unknown
     │ 
-    │ Help: the decorators are `@acc(name = start)` and `@tail`
+    │ Help: the decorators are `@acc(name = start)` and `@tail` above a fn, `@state(keep=n)` above a def
 ────╯
 error[E0803]: `@tail` is indented less than the line below it
     ╭─[ decorators.vl:27:1 ]

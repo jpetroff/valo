@@ -1,0 +1,8 @@
+# A field set by name is checked like an argument of the constructor.
+@state
+def counter as
+    n: int = 0
+
+let a = counter()
+let v: any = 'many'
+print(a->set(n = v))

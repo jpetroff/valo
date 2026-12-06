@@ -1,0 +1,18 @@
+error[E0905]: `plain` is not a `@state` type
+   ╭─[ not_a_state_type.vl:5:15 ]
+   │
+ 5 │ fn f(s: state<plain>) -> int = 1
+   │               ──┬──  
+   │                 ╰──── states hold values of `@state` types
+   │ 
+   │ Help: write `@state` above the `def` of the type
+───╯
+error[E0905]: `int` is not a `@state` type
+   ╭─[ not_a_state_type.vl:6:15 ]
+   │
+ 6 │ fn g(s: state<int>) -> int = 2
+   │               ─┬─  
+   │                ╰─── states hold values of `@state` types
+   │ 
+   │ Help: write `@state` above the `def` of the type
+───╯

@@ -1,0 +1,7 @@
+# A state that keeps nothing has no `previous`.
+@state
+def counter as
+    n: int = 0
+
+let a = counter()
+print(a.previous)

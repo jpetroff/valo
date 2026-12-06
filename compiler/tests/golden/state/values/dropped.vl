@@ -1,0 +1,8 @@
+# Outside of a loop a state does not change: the new one must be used.
+@state
+def counter as
+    n: int = 0
+
+let a = counter()
+a->set(n = 1)
+print(a.current.n)

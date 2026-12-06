@@ -58,7 +58,7 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 
 use crate::builtins::NATIVES;
-use crate::chunk::{NativeId, Proto, RecordType};
+use crate::chunk::{NativeId, Proto, RecordType, StateType};
 use crate::error::Site;
 use crate::text::Re;
 
@@ -379,6 +379,15 @@ impl Value {
             Value::Obj(o) => {
                 if let Some(text) = hook(self)? {
                     out.push_str(&text);
+                    return Ok(());
+                }
+                // A state shows its current value (S38).
+                if let Some(StateType::States { .. }) = o.ty.state {
+                    out.push_str("state(");
+                    if let Some(current) = o.fields.first() {
+                        current.show_inside(out, hook)?;
+                    }
+                    out.push(')');
                     return Ok(());
                 }
                 out.push_str(&o.ty.name);

@@ -95,6 +95,7 @@ Constraints enforced during parsing:
 | `INDENT` not opened by `:`, `=>`, `=` or a `fn` header | E0101 |
 | decorator not followed by `fn`; repeated/unknown decorator | E0803 |
 | malformed `@acc` | E0804 |
+| malformed `@state`, or above an alias / a type with a field `current`, `previous` or `stack` | E0901 |
 
 Trailing commas are permitted in parameter and argument lists. Blank lines
 and comments between decorator lines produce no tokens; an `INDENT`/

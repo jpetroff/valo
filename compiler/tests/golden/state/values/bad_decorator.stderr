@@ -1,0 +1,45 @@
+error[E0901]: `keep` must be from 0 to 1024
+   ╭─[ bad_decorator.vl:3:13 ]
+   │
+ 3 │ @state(keep=2000)
+   │             ──┬─  
+   │               ╰─── out of range
+   │ 
+   │ Help: `keep` is how many older values a state keeps: 0 to 1024
+───╯
+error[E0901]: a `@state` type cannot have a field `current`
+   ╭─[ bad_decorator.vl:5:5 ]
+   │
+ 5 │     current: int = 0
+   │     ───┬───  
+   │        ╰───── a state has this name itself
+   │
+   ├─[ bad_decorator.vl:5:5 ]
+   │
+ 3 │ @state(keep=2000)
+   │ ───┬──  
+   │    ╰──── a state type
+   │ 
+   │ Help: `s.current`, `s.previous` and `s.stack` read the state: rename the field
+───╯
+error[E0901]: `@state` needs a record or class, but `b` is another name for a type
+   ╭─[ bad_decorator.vl:7:1 ]
+   │
+ 7 │ @state
+   │ ───┬──  
+   │    ╰──── here
+ 8 │ def b as list<int>
+   │     ┬  
+   │     ╰── an alias
+   │ 
+   │ Help: give the type fields: `def name as` with `field: type` lines below
+───╯
+error[E0901]: `@state` takes `keep = n`, found name `size`
+    ╭─[ bad_decorator.vl:10:8 ]
+    │
+ 10 │ @state(size=1)
+    │        ──┬─  
+    │          ╰─── not `keep`
+    │ 
+    │ Help: write `@state` or `@state(keep=n)`, n from 0 to 1024
+────╯

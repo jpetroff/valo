@@ -1,0 +1,8 @@
+state(config(port=8080, host='localhost'))
+8080
+none
+[config(port=8080, host='localhost')]
+[8080, 81, 83]
+config(port=82, host='nas')
+[config(port=83, host='nas'), config(port=82, host='nas'), config(port=81, host='localhost')]
+3

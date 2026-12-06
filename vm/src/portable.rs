@@ -356,6 +356,7 @@ mod tests {
             fields: vec!["x".into(), "y".into()],
             wraps: false,
             methods: vec![],
+            state: None,
         };
         Program {
             inits: vec![],

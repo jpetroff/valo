@@ -1,0 +1,9 @@
+error[R0204]: field `n` of counter: expected int, got str ('many')
+   ╭─[ field_type.vl:8:7 ]
+   │
+ 8 │ print(a->set(n = v))
+   │       ──────┬──────  
+   │             ╰──────── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: <main> at field_type.vl:8:7

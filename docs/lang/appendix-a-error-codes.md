@@ -115,6 +115,16 @@ E0202 is retired: rebinding a name in the same scope is allowed.
 | E0803 | an unknown, repeated or misplaced decorator, also one on a version of an overload |
 | E0804 | a malformed `@acc`: no accumulators, one without a start value, or one named `_` |
 
+### State (E09xx)
+
+| Code | Meaning |
+|------|---------|
+| E0901 | a malformed or misplaced `@state`: `keep` not an int from 0 to 1024, an unknown argument, on an alias, or on a type with a field named `current`, `previous` or `stack` ([§7.9](07-records-and-classes.md#79-state-values-state)) |
+| E0902 | `.previous` of a state whose type keeps no older value (`keep=0`) |
+| E0903 | a wrong `set`/`immediate_set`: an unknown field, a positional argument, a field given twice, `**` of a value of another type, or `immediate_set` outside of a loop |
+| E0904 | a new state made by `set` outside of a loop and dropped |
+| E0905 | `state<X>` where `X` is not a type with `@state` |
+
 ## Runtime errors
 
 | Code | Meaning |
@@ -145,3 +155,4 @@ E0202 is retired: rebinding a name in the same scope is allowed.
 | R0701 | a failed `assert` |
 | R0801 | the run was stopped from outside (the debugger's Stop button) |
 | R0901 | an internal error of the virtual machine; please report it |
+| R1001 | the `commit` method of a `@state` type rejected a new value ([§7.9](07-records-and-classes.md#79-state-values-state)) |

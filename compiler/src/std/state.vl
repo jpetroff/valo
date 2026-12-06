@@ -1,0 +1,27 @@
+# States (S38): what the compiler calls for `@state` types. Programs do not
+# call these themselves: a `@state` type `T` gets a record type `state<T>`
+# with the fields `current: T`, `previous: T | none` and `stack: list<T>`
+# (newest first, at most `keep + 1` values), and
+#
+#     @state(keep=1)
+#     def counter as
+#         n: int = 0
+#
+#     let a = counter()                    # state::new(counter(n=0))
+#     let b = a->set(n = a.current.n + 1)  # state::set(a, ['n'], [1])
+#     print([b.current.n, b.previous.n])   # → [1, 0]
+#
+# Outside of a `with` loop, changing a state makes a new one; the old one stays
+# as it was. A type may check or change every new value with a method
+# `fn commit(prev: T | none) -> T ! err`: an err stops the program (R1001).
+
+## The state that the constructor of a `@state` type makes of `value`; its
+## `commit` method sees it first, with `none` before it.
+pub fn new(value: any) -> any
+
+## `s->set(a = x, b = y)`: a new state whose value has the fields `names` set
+## to `values`, each checked against the type of its field.
+pub fn set(s: any, names: list<str>, values: list<any>) -> any
+
+## `s->set(**value)`: a new state whose value is `value`.
+pub fn put(s: any, value: any) -> any

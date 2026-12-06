@@ -1,6 +1,6 @@
 # Phase 10 — Stateful execution: `@state`, loops, frames, `defer`, `on`
 
-Status: **in progress** (10.0, 10.1 done 2026-12-06). Rules: `decisions.md` **S38** (Round 15; supersedes S33 2 and 5, §4). Code comments
+Status: **in progress** (10.0–10.2 done 2026-12-06). Rules: `decisions.md` **S38** (Round 15; supersedes S33 2 and 5, §4). Code comments
 cite `(S38)` or the step (`(10.2)`). Was `considerations/stateful-execution.md`; the step log is §5.5, the design §1–§4 and §6–§8 below.
 Marks: **U** user (all 13 questions answered 2026-12-06, §8), **D** agent default. Each step: goldens first, then code, `make ci`.
 Input: the user's brief of 2026-12-06 (`@state(keep=X)`, `state.current/previous/stack`, frames with a deferred stack, flush, timed
@@ -253,6 +253,7 @@ Budgets: hot loop and hello-world start-up unchanged (invariant 8); empty frame 
 |---|---|---|
 | 10.0 decisions | **done** 2026-12-06 | S38 in `decisions.md`; S33 rows 2 and 5 marked superseded; `README.md` rows; backlog 8.8 → here |
 | 10.1 host-events | **done** 2026-12-06 | `vm/src/event.rs` (`Event`, `Notifier`, `Script`); `Host::next_event`/`notifier`; `StdHost` polls stdin + a wake pipe written by the task runtime, 0.1 s slices for resizes; `TestHost` virtual clock (`now`/`sleep`/waits); `ScriptHost` + hidden `valo run --events FILE`; golden `.events`; native `tty::wait_key(ms)`; `DapHost` tasks + time. Goldens `state/host` (6), pty test `wait_for_keys`. **Deviations:** no key reader thread (poll on fd 0 keeps one reader and nothing read ahead after the program); `Source(id, payload)` waits for 10.7; extra events `InputEnd`, `End`; new natives go at the end of `NATIVES` (snapshots shift global slots) |
+| 10.2 state-values | **done** 2026-12-06 | Hard keywords `with`, `on`, `defer` (renames in `libs/prompt.vl`, `examples/rich.vl`, golden `class.vl`); `@state(keep=N)` (`StateDecl`, `MAX_KEEP` 1024) above a `def`; `state<T>` with `current`/`previous`/`stack`; `s->set(f=v, …)` / `s->set(**v)` outside loops make a new state (E0904 when dropped); `commit` hook (E0705 shape, R1001 on `err`); E0901–E0905. Natives `state::new`/`set`/`put` (internal: not importable). Goldens `state/values` (11). **Deviations:** (a) `state<T>` is not one generic std record: record type args are erased, so the compiler makes one record type `state<T>` per `@state` type (`StateType::States`), and `T` carries `StateType::Value { keep, ctor, states }`; (b) inside the methods of a `@state` type its constructor makes a plain `T` (a hidden plain constructor), else `commit` building a `T` would recurse and transitions (§4) could not return `T`; (c) a `commit` rejection outside loops is the runtime error R1001 (in loops: §2 rules, 10.4); (d) on a class only `set(**v)`; (e) `immediate_set` outside a loop is a lexical compile-time check (E0903); (f) `state<X>` where `X` is a type variable or `any` is not checked (lowers to `any`) |
 
 ---
 

@@ -133,6 +133,17 @@ pub struct TypeDef {
     pub methods: Vec<FnDef>,
     /// Exported from its module (`pub def`, S26).
     pub public: bool,
+    /// `@state(keep=n)` above it (S38): its constructor makes a state.
+    pub state: Option<StateDecl>,
+}
+
+/// The decorator `@state(keep=n)` of a type (S38, 10.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StateDecl {
+    /// How many older values a state keeps (0…1024).
+    pub keep: u16,
+    /// The decorator.
+    pub span: Span,
 }
 
 /// What a `def` defines.
@@ -1474,6 +1485,9 @@ impl fmt::Display for FnDef {
 impl fmt::Display for TypeDef {
     /// `(def ids (list int))`, `(def disk (record (host : str)))`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(s) = self.state {
+            write!(f, "(@state keep={} ", s.keep)?;
+        }
         write!(f, "(def {} ", self.name)?;
         if !self.type_params.is_empty() {
             let vars: Vec<&str> = self.type_params.iter().map(|(v, _)| v.as_str()).collect();
@@ -1496,7 +1510,11 @@ impl fmt::Display for TypeDef {
         for m in &self.methods {
             write!(f, " {m}")?;
         }
-        f.write_str(")")
+        f.write_str(")")?;
+        if self.state.is_some() {
+            f.write_str(")")?;
+        }
+        Ok(())
     }
 }
 

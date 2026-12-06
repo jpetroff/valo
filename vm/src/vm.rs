@@ -372,7 +372,7 @@ impl<'h> Vm<'h> {
     }
 
     /// What type checks look up.
-    fn env(&self) -> TypeEnv<'_> {
+    pub(crate) fn env(&self) -> TypeEnv<'_> {
         TypeEnv {
             types: &self.types,
             natives: &self.natives,

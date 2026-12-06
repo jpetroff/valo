@@ -69,7 +69,7 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 9.5 | docs-tooling | S37 | done | – | phase-9-concurrency |
 | 10.0 | decisions | S38 | done | – | phase-10-state |
 | 10.1 | host-events | live-output V2 | done | `state/host` | phase-10-state |
-| 10.2 | state-values | S38 1–4, 13 | planned | `state/values` | phase-10-state |
+| 10.2 | state-values | S38 1–4, 13 | done | `state/values` | phase-10-state |
 | 10.3 | loop-runtime | S38 5 | planned | Rust tests | phase-10-state |
 | 10.4 | with-defer | S38 5, 6, 9 | planned | `state/with`, `state/defer`, `state/errors` | phase-10-state |
 | 10.5 | on | S38 8 | planned | `state/on` | phase-10-state |

@@ -1,0 +1,5 @@
+commit 5 after none
+commit 42 after volume(level=5)
+10
+5
+commit -1 after volume(level=10)

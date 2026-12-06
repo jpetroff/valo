@@ -1,0 +1,20 @@
+# A state (S38): the value of a `@state` type and, with `keep`, the values it
+# had before. Outside of a loop, `set` makes a new state; the old one stays.
+@state(keep=2)
+def config as
+    port: int = 8080
+    host: str = 'localhost'
+
+let a = config()
+print(a)
+print(a.current.port)
+print(a.previous)
+print(a.stack)
+
+let b = a->set(port=81)
+let c = b->set(host='nas', port=82)->set(port=83)
+print([a.current.port, b.current.port, c.current.port])
+print(c.previous)
+# Newest first, at most keep + 1 values.
+print(c.stack)
+print(len(c.stack))

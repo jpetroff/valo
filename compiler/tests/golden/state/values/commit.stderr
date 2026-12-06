@@ -1,0 +1,9 @@
+error[R1001]: `commit` of volume rejected volume(level=-1): below zero
+    ╭─[ commit.vl:15:7 ]
+    │
+ 15 │ print(w->set(level=-1))
+    │       ────────┬───────  
+    │               ╰───────── rejected by `commit`
+────╯
+stack trace (most recent call first):
+  0: <main> at commit.vl:15:7

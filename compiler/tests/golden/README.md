@@ -78,6 +78,7 @@ Each program runs alone in a fresh directory (`name.vl:1:1` in messages), with `
 | `os/commands` | `$(…)`: argv splitting, `{*xs}`, quoting, escapes, pipes and pipefail, failures, `proc::run` options, in a task, E0001 backtick, E0013–E0015 | 9.3 |
 | `os/background` | `$&(…)`: `status` snapshots, partial output, `kill`, missing program (127), gathering, commands left running at the end, in a task | 9.4 |
 | `state/host` | `tty::wait_key` on a virtual clock (`.events` scripts): keys, time limits, end of input, tasks and resizes during a wait, `time::sleep`/`now` virtual, R0501 outside raw mode | 10.1 |
+| `state/values` | `@state(keep=N)` types: `state<T>` with `current`/`previous`/`stack`, `set` making new states, whole-value `set(**v)`, transitions, `commit` (R1001), E0901–E0905 | 10.2 |
 | `libs/term` | `libs/term.vl`: colour support rules, styles, `ask` | 6.2 |
 | `libs/layout` | `libs/layout.vl`: boxes, tables, columns, wrap/cut | 6.2 |
 | `libs/prompt` | `libs/prompt.vl`: `step`/`view` with key lists, non-interactive fallback | 6.2 |

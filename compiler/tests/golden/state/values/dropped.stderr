@@ -1,0 +1,9 @@
+error[E0904]: the new state is dropped
+   ╭─[ dropped.vl:7:1 ]
+   │
+ 7 │ a->set(n = 1)
+   │ ──────┬──────  
+   │       ╰──────── `set` makes a new state here, and nothing uses it
+   │ 
+   │ Help: outside of a `with` loop states do not change: `let s = s->set(…)`
+───╯
