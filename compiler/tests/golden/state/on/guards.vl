@@ -1,0 +1,18 @@
+# Guards run only for lines whose fields changed, top to bottom, until one
+# fires.
+@state
+def counter as
+    n: int = 0
+    other: int = 0
+
+fn noisy(name: str, v: bool) -> bool
+    print('  guard {name}')
+    v
+
+with counter() as c while c.current.n < 2:
+    print('frame {c.current.n}')
+    on c.n if noisy('a', false):
+    on c.other if noisy('b', true):
+    on c.n if noisy('c', true):
+        print('  fired')
+    c->set(n = c.current.n + 1)

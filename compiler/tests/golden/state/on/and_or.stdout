@@ -1,0 +1,10 @@
+frame 0: x=0 y=0
+  x and y changed
+  x or y changed (once)
+frame 1: x=1 y=0
+  x or y changed (once)
+frame 2: x=1 y=1
+  x or y changed (once)
+frame 3: x=2 y=2
+  x and y changed
+  x or y changed (once)

@@ -451,7 +451,7 @@ entry        = expr ":" expr ;
 comp_for     = "for" IDENT "in" expr ;
 comp_if      = "if" expr ;
 
-open_form    = lambda | if_expr | match_expr | assert_expr | with_expr | defer_expr ;
+open_form    = lambda | if_expr | match_expr | assert_expr | with_expr | defer_expr | on_expr ;
 ```
 
 Line breaks inside `[ … ]` and `{ … }` are ignored, like inside `( … )`. The loop
@@ -512,8 +512,13 @@ pattern      = IDENT                                     (* "_" matches anything
 with_expr    = "with" with_head { "," with_head } [ "while" expr ] ":" body ;
 with_head    = expr "as" IDENT ;
 defer_expr   = "defer" [ "(" arg_list ")" ] ( NEWLINE INDENT block | expr ) ;
+on_expr      = on_line { NEWLINE on_line } body ;
+on_line      = "on" expr { "," expr } [ "if" expr ] ":" ;
 ```
 
+- `on` lines are stacked when a line's `:` ends the line and the next line,
+  at the same indentation, is another `on` line; their paths are `s`, `s.f`,
+  `s.f.g`. An `on_expr` stands only directly in a `with` body (E0909).
 - `while` is not a keyword: it starts the condition only after a `with_head`.
 - The options of `defer` are `after = expr` and `key = expr` (E0908).
 - A loop over states (S38, [§7.10](07-records-and-classes.md#710-loops-with-and-defer)).
@@ -1129,7 +1134,7 @@ comp_if      = "if" expr ;
 string_tokens= STR_START { STR_TEXT | INTERP_START expr [ FORMAT ] INTERP_END } STR_END ;
 command_tokens = CMD_START { CMD_TEXT | CMD_SEP | CMD_PIPE
                            | INTERP_START [ "*" ] expr [ FORMAT ] INTERP_END } CMD_END ;
-open_form    = lambda | if_expr | match_expr | assert_expr | with_expr | defer_expr ;
+open_form    = lambda | if_expr | match_expr | assert_expr | with_expr | defer_expr | on_expr ;
 
 if_expr      = "if" expr "then" expr "else" expr
              | "if" expr ":" body if_chain ;
@@ -1140,6 +1145,8 @@ match_expr   = "match" expr ":" NEWLINE INDENT arm { arm } DEDENT ;
 with_expr    = "with" with_head { "," with_head } [ "while" expr ] ":" body ;
 with_head    = expr "as" IDENT ;
 defer_expr   = "defer" [ "(" arg_list ")" ] ( NEWLINE INDENT block | expr ) ;
+on_expr      = on_line { NEWLINE on_line } body ;
+on_line      = "on" expr { "," expr } [ "if" expr ] ":" ;
 arm          = pattern [ "if" expr ] "~>" body item_end ;
 pattern      = IDENT | IDENT ":" type
              | ( "ok" | "err" ) "(" pattern ")"

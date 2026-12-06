@@ -81,6 +81,7 @@ Each program runs alone in a fresh directory (`name.vl:1:1` in messages), with `
 | `state/values` | `@state(keep=N)` types: `state<T>` with `current`/`previous`/`stack`, `set` making new states, whole-value `set(**v)`, transitions, `commit` (R1001), E0901–E0905 | 10.2 |
 | `state/with` | `with … as … while …:` loops: frames, queued `set` applied at the end of the frame (arguments at apply), quiescence, several states, `commit` once per frame, plain states in a loop | 10.4 |
 | `state/defer` | `defer` order and frame-start reads, `key=` replacement, `after=` timers on the virtual clock | 10.4 |
+| `state/on` | `on` lines: comma = AND in one frame, stacked = OR once per frame, guards only for changed lines, frame 0, `on s:` and nested paths, several states; E0909–E0911 | 10.5 |
 | `state/errors` | an `err` from body, deferred work, change or `commit` ends the `with`; R1002 settle, R1003 ended loop; E0906–E0908 | 10.4 |
 | `libs/term` | `libs/term.vl`: colour support rules, styles, `ask` | 6.2 |
 | `libs/layout` | `libs/layout.vl`: boxes, tables, columns, wrap/cut | 6.2 |

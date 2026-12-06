@@ -10,8 +10,7 @@ def ticker as
 let t0 = time::now()
 with ticker() as t while t.current.n < 3:
     print('n = {t.current.n} armed = {t.current.armed} at {time::now() - t0}s')
-    if not t.current.armed:
+    on t.armed if not t.current.armed:
         t->set(armed = true)
         defer(after=0.5) t->set(n = t.current.n + 1, armed = false)
-    else: ()
 print('done at {time::now() - t0}s')

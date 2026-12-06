@@ -1,0 +1,20 @@
+# `on s:` fires when any field changed; `on s.pos.x` looks into a field
+# that is a record.
+def point as
+    x: int = 0
+    y: int = 0
+
+@state
+def player as
+    pos: point = point()
+    hp: int = 3
+
+with player() as p while p.current.hp > 0:
+    print('hp {p.current.hp} at {p.current.pos}')
+    on p:
+        print('  something changed')
+    on p.pos.x:
+        print('  moved along x')
+    on p.pos:
+        let x = if p.current.hp == 2 then 5 else p.current.pos.x
+        p->set(hp = p.current.hp - 1, pos = point(x = x, y = p.current.pos.y + 1))

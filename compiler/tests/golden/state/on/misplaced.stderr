@@ -1,0 +1,54 @@
+error[E0909]: `on` outside of the body of a `with`
+   ╭─[ misplaced.vl:7:1 ]
+   │
+ 7 │ on counter().n: print('outside')
+   │ ─┬  
+   │  ╰── not directly in a loop body
+   │ 
+   │ Help: `on` lines stand directly in the body of a `with`, not in an `if`, `match`, fn or other `on`
+───╯
+error[E0909]: `on` outside of the body of a `with`
+    ╭─[ misplaced.vl:10:9 ]
+    │
+ 10 │         on c.n: print('in an if')
+    │         ─┬  
+    │          ╰── not directly in a loop body
+    │ 
+    │ Help: `on` lines stand directly in the body of a `with`, not in an `if`, `match`, fn or other `on`
+────╯
+error[E0910]: `defer` directly in the body of a loop
+    ╭─[ misplaced.vl:12:5 ]
+    │
+ 12 │     defer print('every frame')
+    │     ──┬──  
+    │       ╰──── this would defer the work again in every frame
+    │ 
+    │ Help: put it in an `on` block: `on s.field: defer …`
+────╯
+error[E0911]: `counter` has no field `count`
+    ╭─[ misplaced.vl:13:10 ]
+    │
+ 13 │     on c.count: print('unknown field')
+    │          ──┬──  
+    │            ╰──── unknown field
+    │ 
+    │ Help: the fields are: n
+────╯
+error[E0911]: `n` is not a record
+    ╭─[ misplaced.vl:14:10 ]
+    │
+ 14 │     on c.n.x: print('not a record')
+    │          ┬  
+    │          ╰── of type `int`: it has no fields
+    │ 
+    │ Help: `on` goes into fields of records only
+────╯
+error[E0911]: `on` of something that is not a state of the `with`
+    ╭─[ misplaced.vl:16:8 ]
+    │
+ 16 │     on d.n: print('not of the loop')
+    │        ┬  
+    │        ╰── not a state of this loop
+    │ 
+    │ Help: name a field of a state bound by `with … as s`: `on s.field:`
+────╯

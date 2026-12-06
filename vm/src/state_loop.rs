@@ -94,6 +94,9 @@ pub struct Open {
     /// Whether the host changes it (a source, 10.7): it keeps the loop
     /// awake while open.
     source: bool,
+    /// Its value before its last change (`None` before the first): nested
+    /// `on` paths compare with it.
+    before: Option<Value>,
 }
 
 /// A change queued by `set` or `immediate_set`.
@@ -216,6 +219,14 @@ fn diff(old: &Value, new: &Value) -> Vec<bool> {
     }
 }
 
+/// The value at `path` (field indexes) inside `v`.
+fn at<'v>(v: &'v Value, path: &[usize]) -> Option<&'v Value> {
+    path.iter().try_fold(v, |v, &i| match v {
+        Value::Obj(o) => o.fields.get(i),
+        _ => None,
+    })
+}
+
 /// The number of change flags of a value: its fields, or one.
 fn fields(v: &Value) -> usize {
     match v {
@@ -266,6 +277,7 @@ impl<W, C, I> Loop<W, C, I> {
             keep,
             changed,
             source,
+            before: None,
         });
         self.states.len() - 1
     }
@@ -309,6 +321,28 @@ impl<W, C, I> Loop<W, C, I> {
             fields
                 .iter()
                 .all(|&f| changed.get(f).copied().unwrap_or(false))
+        }
+    }
+
+    /// Whether the field at `path` (indexes of fields, outermost first) of
+    /// `state` changed in the last apply: its outermost field changed, and
+    /// the value at `path` differs from the one before (S38 §3.6). Any field
+    /// for an empty path.
+    pub fn changed_path(&self, state: usize, path: &[usize]) -> bool {
+        let Some((&top, rest)) = path.split_first() else {
+            return self.changed(state, &[]);
+        };
+        if !self.changed(state, &[top]) {
+            return false;
+        }
+        let s = &self.states[state];
+        match (&s.before, rest.is_empty()) {
+            (Some(before), false) => match (at(&s.value, path), at(before, path)) {
+                (Some(a), Some(b)) => !same(a, b),
+                (a, b) => a.is_some() != b.is_some(),
+            },
+            // Frame 0, or the outermost field itself.
+            _ => true,
         }
     }
 
@@ -633,6 +667,7 @@ fn store(s: &mut Open, new: Value, pulse: bool) {
     };
     if changed.iter().any(|&c| c) {
         let old = mem::replace(&mut s.value, new);
+        s.before = Some(old.clone());
         if s.keep > 0 {
             s.history.push_front(old);
             s.history.truncate(s.keep);

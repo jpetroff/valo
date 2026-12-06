@@ -146,6 +146,12 @@ pub const E_CODES: &[(&str, &str)] = &[
     ("E0906", "`with` of a value that is not a state"),
     ("E0907", "`defer` outside of a `with` loop"),
     ("E0908", "malformed `defer`"),
+    ("E0909", "`on` outside of the body of a `with`"),
+    ("E0910", "`defer` directly in the body of a loop"),
+    (
+        "E0911",
+        "`on` of something that is not a field of a state of the loop",
+    ),
 ];
 
 /// Codes in `E_CODES` that are no longer produced.

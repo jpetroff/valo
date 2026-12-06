@@ -1,0 +1,17 @@
+# One `on` line may name fields of several states: all must change in the
+# same frame. Deferred work goes in `on` blocks.
+@state
+def a as
+    n: int = 0
+
+@state
+def b as
+    n: int = 0
+
+with a() as x, b() as y while x.current.n < 3:
+    print('x {x.current.n} y {y.current.n}')
+    on x.n, y.n:
+        print('  both changed')
+    on x.n:
+        defer x->set(n = x.current.n + 1)
+        if x.current.n == 1: y->set(n = 1) else: ()

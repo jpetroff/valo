@@ -1,0 +1,16 @@
+# `on` stands directly in a `with` body (E0909) and names fields of its states
+# (E0911); `defer` directly in a body would run every frame (E0910).
+@state
+def counter as
+    n: int = 0
+
+on counter().n: print('outside')
+with counter() as c:
+    if true:
+        on c.n: print('in an if')
+    else: ()
+    defer print('every frame')
+    on c.count: print('unknown field')
+    on c.n.x: print('not a record')
+    let d = counter()
+    on d.n: print('not of the loop')

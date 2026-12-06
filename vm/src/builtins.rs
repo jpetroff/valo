@@ -837,6 +837,12 @@ pub static NATIVES: &[NativeDef] = &[
         effect: true,
         f: crate::state::later,
     },
+    NativeDef {
+        name: "state::changed",
+        params: &[req("s"), req("path")],
+        effect: false,
+        f: crate::state::changed,
+    },
 ];
 
 /// The result of a type test `int::is(x)`.

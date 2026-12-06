@@ -299,6 +299,7 @@ fn fields_of_a_record_change_one_by_one() {
         keep: 1,
         changed: vec![false, false],
         source: false,
+        before: None,
     };
     store(&mut s, pos(5, 2), false);
     assert_eq!(s.changed, [true, false]);
@@ -307,6 +308,47 @@ fn fields_of_a_record_change_one_by_one() {
     lp.states[i].changed = vec![true, false];
     assert!(lp.changed(i, &[0]) && !lp.changed(i, &[1]) && !lp.changed(i, &[0, 1]));
     assert!(lp.changed(i, &[]));
+}
+
+#[test]
+fn nested_paths_compare_with_the_value_before() {
+    let inner = Rc::new(RecordType {
+        id: TypeId(8),
+        name: "pt".into(),
+        fields: vec!["x".into(), "y".into()],
+        wraps: false,
+        methods: Vec::new(),
+        state: None,
+    });
+    let outer = Rc::new(RecordType {
+        id: TypeId(9),
+        name: "p".into(),
+        fields: vec!["pos".into(), "hp".into()],
+        wraps: false,
+        methods: Vec::new(),
+        state: None,
+    });
+    let v = |x, y, hp| {
+        let pos = Value::Obj(Rc::new(Obj {
+            ty: Rc::clone(&inner),
+            fields: vec![Value::Int(x), Value::Int(y)].into_boxed_slice(),
+        }));
+        Value::Obj(Rc::new(Obj {
+            ty: Rc::clone(&outer),
+            fields: vec![pos, Value::Int(hp)].into_boxed_slice(),
+        }))
+    };
+    let mut lp: Loop<(), (), ()> = Loop::new();
+    let s = lp.open(v(0, 0, 3), 0);
+    // Frame 0: everything.
+    assert!(lp.changed_path(s, &[0, 0]) && lp.changed_path(s, &[1]));
+    for st in &mut lp.states {
+        st.changed.iter_mut().for_each(|c| *c = false);
+    }
+    store(&mut lp.states[s], v(0, 1, 3), false);
+    assert!(lp.changed_path(s, &[0]) && lp.changed_path(s, &[0, 1]));
+    assert!(!lp.changed_path(s, &[0, 0]) && !lp.changed_path(s, &[1]));
+    assert!(lp.changed_path(s, &[]));
 }
 
 #[test]

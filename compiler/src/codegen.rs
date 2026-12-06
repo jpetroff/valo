@@ -1101,6 +1101,20 @@ impl<'r> FuncState<'r> {
                 let args = [NArg::Exprs(heads), cond, NArg::Expr(&w.body)];
                 self.native_call(dst, "state::run", e.span, &args);
             }
+            // `on s.a.b` → `state::changed(s, [i, j])` (10.5).
+            ExprKind::Changed { state, .. } => {
+                let path = self
+                    .resolved
+                    .on_paths
+                    .get(&e.id)
+                    .cloned()
+                    .unwrap_or_default();
+                let path = path.into_iter().map(i64::from).collect();
+                let args = [NArg::Expr(state), NArg::Ints(path)];
+                self.native_call(dst, "state::changed", e.span, &args);
+            }
+            // E0909 was reported.
+            ExprKind::On(_) => self.emit(Instr::abc(OpCode::LOADUNIT, dst, 0, 0), e.span),
             // `defer(after=t, key=k) e` → `state::later(x, (x) => e, t, k)`.
             ExprKind::Defer(d) => match &d.state {
                 Some(state) => {
@@ -1311,6 +1325,16 @@ impl<'r> FuncState<'r> {
                         self.load_str(n, x, span);
                     }
                     let count = names.len().min(255) as u8;
+                    self.emit(Instr::abc(OpCode::NEWLIST, r, first, count), span);
+                    self.free_to(first);
+                }
+                NArg::Ints(ns) => {
+                    let first = self.free_reg as u8;
+                    for &n in ns {
+                        let x = self.alloc(span);
+                        self.load_int(n, x, span);
+                    }
+                    let count = ns.len().min(255) as u8;
                     self.emit(Instr::abc(OpCode::NEWLIST, r, first, count), span);
                     self.free_to(first);
                 }
@@ -2222,6 +2246,8 @@ enum NArg<'a> {
     Strs(&'a [String]),
     /// A list of expressions.
     Exprs(Vec<&'a Expr>),
+    /// A list of ints.
+    Ints(Vec<i64>),
 }
 
 #[cfg(test)]
