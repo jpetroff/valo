@@ -1,0 +1,17 @@
+# `immediate_set` in deferred work: that function finishes, the rest of the
+# stack is dropped, and so are the `set`s of the frame.
+@state
+def counter as
+    n: int = 0
+    log: list<str> = []
+
+with counter() as c:
+    print('frame {c.current.n}: {c.current.log}')
+    on c.n if c.current.n == 0:
+        c->set(log = c.current.log + ['set in on: dropped'])
+        defer print('first deferred')
+        defer
+            c->immediate_set(n = 1, log = c.current.log + ['immediate'])
+            print('second deferred finishes')
+        defer print('third deferred: dropped')
+print('done')
