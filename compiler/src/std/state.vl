@@ -25,3 +25,19 @@ pub fn set(s: any, names: list<str>, values: list<any>) -> any
 
 ## `s->set(**value)`: a new state whose value is `value`.
 pub fn put(s: any, value: any) -> any
+
+## `with a as x, b as y while c: body` (10.4): run a loop over the states
+## `states` until it ends: `cond` (or `none`) and `body` are called every
+## frame with the states as they are in that frame. The value of the body in
+## the last frame, or the `err` that ended the loop.
+pub fn run(states: list<any>, cond: any, body: any) -> any
+
+## `s->set(a = x)` in a loop: queue a change of the state `s`, applied at the
+## end of the frame; `values` are functions of the state built so far (one
+## per name, or one for the whole value when `names` is `none`).
+pub fn queue(s: any, names: any, values: any, immediate: bool) -> ()
+
+## `defer(after=t, key=k) work` in the loop of the state `s`: `work` runs at
+## the end of the frame (or of the first frame `after` seconds later), with
+## the states as they are then; a pending item with the same `key` goes.
+pub fn later(s: any, work: any, after: any, key: any) -> ()

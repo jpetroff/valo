@@ -1,0 +1,13 @@
+# An `err` returned by a deferred function ends the loop with it; the
+# changes of that frame are not applied.
+@state
+def counter as
+    n: int = 0
+
+let r = with counter() as c:
+    print('frame {c.current.n}')
+    c->set(n = c.current.n + 1)
+    if c.current.n == 1:
+        defer err('stopped at {c.current.n}')
+    else: ()
+print(r)

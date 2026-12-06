@@ -113,7 +113,7 @@
 //! - recursion over a stack of scopes with `&mut self` (`lookup_in`), adding
 //!   capture entries on the way back out (*Ownership and borrowing*).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::ops::Range;
 use std::rc::Rc;
@@ -129,9 +129,9 @@ use valo_vm::text::HoleType;
 use valo_vm::value::Value;
 
 use crate::ast::{
-    Arg, Arm, BinOp, Binding, DefBody, Expr, ExprKind, FnDef, Import, ImportName, ImportWhat, Item,
-    Lambda, LambdaOrigin, Match, NodeId, Param, Path, Pattern, PatternKind, SELF, StateDecl,
-    StrPart, TypeDef, TypeExpr, TypeKind,
+    Arg, Arm, BinOp, Binding, DefBody, Defer, Expr, ExprKind, FnDef, Import, ImportName,
+    ImportWhat, Item, Lambda, LambdaOrigin, Match, NodeId, Param, Path, Pattern, PatternKind, SELF,
+    StateDecl, StrPart, TypeDef, TypeExpr, TypeKind, With,
 };
 use crate::desugar::SLICE;
 use crate::diagnostic::Diagnostic;
@@ -328,6 +328,11 @@ pub struct StateSet {
     /// The fields set by name, in the order of the arguments; empty for
     /// `**v`, which replaces the whole value.
     pub names: Vec<String>,
+    /// On an open state, inside its loop: the change is queued and its
+    /// values are lambdas of the state (10.4).
+    pub queued: bool,
+    /// `immediate_set` (queued only).
+    pub immediate: bool,
 }
 
 /// The types of a lambda (S32), besides its own annotations.
@@ -714,6 +719,8 @@ pub fn resolve_all(modules: &[Module]) -> (Resolved, Vec<Diagnostic>) {
         literals: HashMap::new(),
         pos: Pos::Used(Used::new("")),
         fields: HashMap::new(),
+        open: HashSet::new(),
+        loop_types: Vec::new(),
         methods_of: None,
         expr_types: HashMap::new(),
         local_types: HashMap::new(),
@@ -888,6 +895,10 @@ struct Resolver {
     fields: HashMap<TypeId, Vec<(String, Type)>>,
     /// The `@state` type whose methods are being resolved (S38).
     methods_of: Option<TypeId>,
+    /// The parameters of loop lambdas: open states (S38, 10.4).
+    open: HashSet<BindingId>,
+    /// The types of the states of every `with` around, innermost last.
+    loop_types: Vec<Vec<Type>>,
     /// What expressions and bindings are known to be (C2). Never `any` or a
     /// type variable: those are not listed.
     expr_types: HashMap<NodeId, Type>,
@@ -1984,7 +1995,7 @@ impl Resolver {
         match item {
             Item::Expr(e) => {
                 self.used(e, Used::new("its result is dropped, and more lines follow"));
-                if self.out.state_sets.contains_key(&e.id) {
+                if self.out.state_sets.get(&e.id).is_some_and(|s| !s.queued) {
                     self.dropped_state(e);
                 }
             }
@@ -2362,7 +2373,7 @@ impl Resolver {
             ExprKind::Str(_) | ExprKind::Interp(_) => Type::Str,
             ExprKind::Regex(_) => Type::Regex,
             ExprKind::None => Type::None,
-            ExprKind::Unit | ExprKind::Assert(_) => Type::Unit,
+            ExprKind::Unit | ExprKind::Assert(_) | ExprKind::Defer(_) => Type::Unit,
             ExprKind::List(items) => Type::List(or_any(same(&mut items.iter()))),
             ExprKind::Tuple(items) => {
                 let item = |x| self.type_of(x).cloned().unwrap_or(Type::Any);
@@ -2570,7 +2581,7 @@ impl Resolver {
         if matches!(name, "set" | "immediate_set") {
             let state = self.type_of(recv).and_then(|t| self.state_value(t));
             if let Some((of, _)) = state {
-                return self.state_set(e, of, name, name_span, args);
+                return self.state_set(e, recv, of, name, name_span, args);
             }
         }
         let found = match self.type_of(recv) {
@@ -2637,11 +2648,44 @@ impl Resolver {
     /// `s->set(a = x, b = y)` or `s->set(**v)` of a state of type `of` (S38,
     /// 10.2). Outside of a loop it makes a new state; `immediate_set` is only
     /// for loops (E0903).
-    fn state_set(&mut self, e: &Expr, of: TypeId, name: &str, name_span: Span, args: &[Arg]) {
-        self.args(args, name_span);
+    fn state_set(
+        &mut self,
+        e: &Expr,
+        recv: &Expr,
+        of: TypeId,
+        name: &str,
+        name_span: Span,
+        args: &[Arg],
+    ) {
         let ty = self.out.types[of.0 as usize].name.to_string();
         let bad = |msg: String, span: Span| Diagnostic::new("E0903", msg, span);
-        if name == "immediate_set" {
+        let queued = self.is_open(recv);
+        let thunks = args.iter().any(|a| match a {
+            Arg::Keyword { value, .. } | Arg::Spread { value, .. } => {
+                matches!(&value.kind, ExprKind::Lambda(l) if l.origin == LambdaOrigin::Change)
+            }
+            _ => false,
+        });
+        if queued {
+            self.expect_changes(of, args);
+        }
+        self.args(args, name_span);
+        if thunks && !queued {
+            // `desugar.rs` goes by names: a `let` in the loop hid the state.
+            self.diags.push(
+                bad(
+                    match &recv.kind {
+                        ExprKind::Name(n) => format!("`{n}` is not the state of the `with` here"),
+                        _ => "not the state of the `with` here".to_string(),
+                    },
+                    recv.span,
+                )
+                .label("a binding in the loop hides the state of the same name")
+                .help("give the other binding another name"),
+            );
+            return;
+        }
+        if name == "immediate_set" && !queued {
             self.diags.push(
                 bad("`immediate_set` outside of a `with` loop".into(), name_span)
                     .label("there is no frame to start again here")
@@ -2744,14 +2788,111 @@ impl Resolver {
         {
             ok = false;
         }
-        if let Some(states) = self.states_of(of) {
+        if queued {
+            self.expr_types.insert(e.id, Type::Unit);
+        } else if let Some(states) = self.states_of(of) {
             let t = self.out.types().named(states);
             self.expr_types.insert(e.id, t);
         }
         if ok {
             let names = names.into_iter().map(|(n, _)| n).collect();
-            self.out.state_sets.insert(e.id, StateSet { names });
+            self.out.state_sets.insert(
+                e.id,
+                StateSet {
+                    names,
+                    queued,
+                    immediate: name == "immediate_set",
+                },
+            );
         }
+    }
+
+    /// Whether `e` names an open state: a state of a running loop (10.4).
+    fn is_open(&self, e: &Expr) -> bool {
+        match self.out.names.get(&e.id) {
+            Some(Res::Local(b) | Res::Upvalue { binding: b, .. }) => self.open.contains(b),
+            _ => false,
+        }
+    }
+
+    /// The values of a queued `set` are lambdas of the state, evaluated when
+    /// the change is applied: they take the state and return a field (or,
+    /// for `**`, the whole value).
+    fn expect_changes(&mut self, of: TypeId, args: &[Arg]) {
+        let Some(states) = self.states_of(of) else {
+            return;
+        };
+        let state = self.out.types().named(states);
+        let fields = self.fields.get(&of).cloned().unwrap_or_default();
+        for a in args {
+            let (value, ret) = match a {
+                Arg::Keyword { name, value, .. } => {
+                    let t = fields
+                        .iter()
+                        .find(|(n, _)| n == name)
+                        .map(|(_, t)| t.clone());
+                    (value, t.unwrap_or(Type::Any))
+                }
+                Arg::Spread { value, .. } => (value, self.out.types().named(of)),
+                _ => continue,
+            };
+            let t = Type::Fn(vec![state.clone()], Box::new(ret));
+            self.expected.insert(value.id, t);
+        }
+    }
+
+    /// `with a as x, b as y while c: body` (S38, 10.4): the heads must be
+    /// states (E0906); the condition and the body are lambdas of them.
+    fn with(&mut self, w: &With) {
+        let mut types = Vec::new();
+        for h in &w.heads {
+            self.expr(&h.value);
+            let t = match self.type_of(&h.value).cloned() {
+                Some(t) if self.state_value(&t).is_some() || t.accepts_all() => t,
+                Some(t) => {
+                    self.diags.push(
+                        Diagnostic::new("E0906", format!("`with` needs a state, found `{t}`"), h.value.span)
+                            .label("not a state")
+                            .help("a loop runs over states: values of a type with `@state`, like `counter()`"),
+                    );
+                    Type::Any
+                }
+                None => Type::Any,
+            };
+            types.push(t);
+        }
+        self.loop_types.push(types.clone());
+        if let Some(c) = &w.cond {
+            let t = Type::Fn(types.clone(), Box::new(Type::Bool));
+            self.expected.insert(c.id, t);
+            self.expr(c);
+        }
+        self.expected
+            .insert(w.body.id, Type::Fn(types, Box::new(Type::Any)));
+        self.expr(&w.body);
+        self.loop_types.pop();
+    }
+
+    /// `defer(after=t, key=k) e` (S38, 10.4): only in a loop (E0907); `e` is
+    /// a lambda of the states of the innermost `with`.
+    fn defer(&mut self, d: &Defer) {
+        for x in d.after.iter().chain(&d.key) {
+            self.expr(x);
+        }
+        match &d.state {
+            Some(s) => {
+                self.expr(s);
+                let types = self.loop_types.last().cloned().unwrap_or_default();
+                self.expected
+                    .insert(d.body.id, Type::Fn(types, Box::new(Type::Any)));
+            }
+            None => self.diags.push(
+                Diagnostic::new("E0907", "`defer` outside of a `with` loop", d.kw)
+                    .label("no loop runs this")
+                    .help("`defer` puts work on the stack of the `with` around it; a fn written in a loop is not part of it"),
+            ),
+        }
+        self.expr(&d.body);
     }
 
     /// In a method of a `@state` type, its constructor makes a plain value
@@ -2845,11 +2986,20 @@ impl Resolver {
                 LambdaOrigin::Source => "lambda",
                 LambdaOrigin::Partial(_) => "partial",
                 LambdaOrigin::Comprehension => "comprehension",
+                LambdaOrigin::Loop => "loop",
+                LambdaOrigin::Change => "change",
             },
             ..FnScope::default()
         });
         self.func().scopes.push(Scope::default());
         self.params(&l.params, "parameter", "lambda");
+        if matches!(l.origin, LambdaOrigin::Loop | LambdaOrigin::Change) {
+            for p in &l.params {
+                if let Some(Some(Res::Local(id))) = self.out.lets.get(&p.id) {
+                    self.open.insert(*id);
+                }
+            }
+        }
         // Types from where the lambda is written (S32).
         let n = l.params.len();
         let expected = self
@@ -2876,10 +3026,13 @@ impl Resolver {
             LambdaOrigin::Partial(_) => self.partial_types(l),
             _ => None,
         };
+        // The loop passes the states itself and checks what a change makes;
+        // an `err` from `?` ends the loop (S38 §3.7): nothing to check here.
+        let checked = !matches!(l.origin, LambdaOrigin::Loop | LambdaOrigin::Change);
         let types = of_callee.or(inherited.map(|(params, ret)| LambdaTypes {
             params,
             ret,
-            checked: true,
+            checked,
         }));
         if let Some(t) = types {
             self.out.lambda_types.insert(e.id, t);
@@ -2940,6 +3093,8 @@ impl Resolver {
             ExprKind::Unary { operand, .. }
             | ExprKind::Not(operand)
             | ExprKind::Assert(operand) => self.expr(operand),
+            ExprKind::With(w) => self.with(w),
+            ExprKind::Defer(d) => self.defer(d),
             ExprKind::Binary {
                 op,
                 op_span,

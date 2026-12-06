@@ -1,0 +1,8 @@
+# A loop that changes its state every frame with nothing outside causing it
+# never ends: after 100 such frames it stops (R1002).
+@state
+def counter as
+    n: int = 0
+
+with counter() as c:
+    c->set(n = c.current.n + 1)

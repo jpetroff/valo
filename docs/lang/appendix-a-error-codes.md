@@ -121,9 +121,12 @@ E0202 is retired: rebinding a name in the same scope is allowed.
 |------|---------|
 | E0901 | a malformed or misplaced `@state`: `keep` not an int from 0 to 1024, an unknown argument, on an alias, or on a type with a field named `current`, `previous` or `stack` ([§7.9](07-records-and-classes.md#79-state-values-state)) |
 | E0902 | `.previous` of a state whose type keeps no older value (`keep=0`) |
-| E0903 | a wrong `set`/`immediate_set`: an unknown field, a positional argument, a field given twice, `**` of a value of another type, or `immediate_set` outside of a loop |
+| E0903 | a wrong `set`/`immediate_set`: an unknown field, a positional argument, a field given twice, `**` of a value of another type, `immediate_set` outside of a loop, or a binding in a loop that hides its state |
 | E0904 | a new state made by `set` outside of a loop and dropped |
 | E0905 | `state<X>` where `X` is not a type with `@state` |
+| E0906 | `with` of a value that is not a state ([§7.10](07-records-and-classes.md#710-loops-with-and-defer)) |
+| E0907 | `defer` outside of a `with` loop, or in a fn written inside one |
+| E0908 | a malformed `defer`: an option other than `after=` and `key=`, an option given twice or without a name |
 
 ## Runtime errors
 
@@ -157,4 +160,4 @@ E0202 is retired: rebinding a name in the same scope is allowed.
 | R0901 | an internal error of the virtual machine; please report it |
 | R1001 | the `commit` method of a `@state` type rejected a new value ([§7.9](07-records-and-classes.md#79-state-values-state)) |
 | R1002 | a loop (`with`) changed its states for more than 100 frames in a row with no input, timer or task |
-| R1003 | `set`, `immediate_set` or `defer` inside a `commit` hook, or an open state used after its loop ended |
+| R1003 | `set`, `immediate_set` or `defer` inside a `commit` hook or on a state whose loop has ended; a state of a loop changed outside of it; a `with` inside a running loop |

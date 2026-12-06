@@ -1,0 +1,18 @@
+error[E0907]: `defer` outside of a `with` loop
+   ╭─[ defer_outside.vl:7:1 ]
+   │
+ 7 │ defer print('never')
+   │ ──┬──  
+   │   ╰──── no loop runs this
+   │ 
+   │ Help: `defer` puts work on the stack of the `with` around it; a fn written in a loop is not part of it
+───╯
+error[E0907]: `defer` outside of a `with` loop
+   ╭─[ defer_outside.vl:9:24 ]
+   │
+ 9 │     fn later() -> () = defer print('never either')
+   │                        ──┬──  
+   │                          ╰──── no loop runs this
+   │ 
+   │ Help: `defer` puts work on the stack of the `with` around it; a fn written in a loop is not part of it
+───╯

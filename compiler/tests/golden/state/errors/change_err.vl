@@ -1,0 +1,12 @@
+# A `?` in the arguments of a `set` fails when the change is applied: the
+# loop ends with that `err`.
+@state
+def counter as
+    n: int = 0
+
+fn check(n: int) -> int ! err = if n < 2 then ok(n) else err('too far: {n}')
+
+let r = with counter() as c:
+    print('frame {c.current.n}')
+    c->set(n = check(c.current.n + 1)?)
+print(r)

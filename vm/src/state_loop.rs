@@ -243,6 +243,16 @@ impl<W, C, I> Loop<W, C, I> {
         self.open_state(value, keep, false)
     }
 
+    /// Open a state whose `stack` is `stack` (the value first, then older
+    /// ones), keeping `keep` older values.
+    pub fn open_stack(&mut self, stack: Vec<Value>, keep: usize) -> usize {
+        let mut values = stack.into_iter();
+        let value = values.next().unwrap_or(Value::None);
+        let i = self.open_state(value, keep, false);
+        self.states[i].history = values.take(keep).collect();
+        i
+    }
+
     /// Open a source: a state the host changes (10.7).
     pub fn open_source(&mut self, value: Value) -> usize {
         self.open_state(value, 0, true)

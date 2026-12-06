@@ -1,0 +1,12 @@
+# The arguments of a `set` in a loop are evaluated when the change is
+# applied, each on the value built so far: two `+ 1` add two (S38 §3.2).
+@state
+def counter as
+    n: int = 0
+    log: list<str> = []
+
+with counter() as c while c.current.n < 5:
+    print(c.current.n)
+    c->set(n = c.current.n + 1)
+    c->set(n = c.current.n + 1, log = c.current.log + ['{c.current.n}'])
+    if c.current.n == 4: print(c.current.log) else: ()

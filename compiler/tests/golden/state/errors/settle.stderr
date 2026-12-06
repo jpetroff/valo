@@ -1,0 +1,10 @@
+error[R1002]: a loop ran 100 frames in a row with no input, timer or task: states kept changing: counter(n=101)
+   ╭─[ settle.vl:7:1 ]
+   │
+ 7 │ ╭─▶ with counter() as c:
+ 8 │ ├─▶     c->set(n = c.current.n + 1)
+   │ │                                     
+   │ ╰───────────────────────────────────── changes without end
+───╯
+stack trace (most recent call first):
+  0: <main> at settle.vl:7:1

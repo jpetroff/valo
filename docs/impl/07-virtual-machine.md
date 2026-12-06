@@ -358,6 +358,18 @@ they were at the start of the frame; the states close in reverse order on
 every end (`Driver::close`). `set`, `immediate_set` and `defer` while
 changes are applied (from `commit`) are R1003.
 
+**In the VM** (10.4, `state.rs`). `desugar.rs` turns the body and `while`
+condition of a `with`, every `defer`, and the values of a `set` on a state
+of the loop into lambdas (`LambdaOrigin::Loop`, `Change`); code generation
+calls `state::run([a, b], cond, body)`, `state::later(x, work, after, key)`
+and `state::queue(x, names, values, immediate)`. `state::run` pushes a
+`Running` loop on `vm.loops` and drives it with `VmLoop`, which calls the
+lambdas through `call_value` with one `state<T>` record per open state,
+made for the call: `current`, `previous`, `stack`, and a hidden fourth value,
+the handle `(loop number, index)` that `queue` and `later` look up (R1003
+when the loop has ended). An `err` returned by any of them (or a `commit`
+that rejects) is kept and ends the loop; `state::run` returns it.
+
 ## 7.11 Change points
 
 | Change | Location |

@@ -1,0 +1,7 @@
+# `with` binds states: values of `@state` types (E0906).
+@state
+def counter as
+    n: int = 0
+
+with 5 as x: print(x)
+with counter().current as y: print(y)

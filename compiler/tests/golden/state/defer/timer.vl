@@ -1,0 +1,17 @@
+# `defer(after=s)`: ready at the end of the first frame at least `s`
+# seconds later; the loop sleeps until then (virtual time in tests).
+import time
+
+@state
+def ticker as
+    n: int = 0
+    armed: bool = false
+
+let t0 = time::now()
+with ticker() as t while t.current.n < 3:
+    print('n = {t.current.n} armed = {t.current.armed} at {time::now() - t0}s')
+    if not t.current.armed:
+        t->set(armed = true)
+        defer(after=0.5) t->set(n = t.current.n + 1, armed = false)
+    else: ()
+print('done at {time::now() - t0}s')

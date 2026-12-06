@@ -1,0 +1,17 @@
+# Several states in one loop; `stack` and `previous` as outside of loops.
+# A change of one state may read the other: both are fixed for the frame.
+@state(keep=2)
+def counter as
+    n: int = 0
+
+@state
+def total as
+    sum: int = 0
+
+let start = counter(n = 1)->set(n = 2)
+with start as c, total() as t while c.current.n <= 4:
+    print('{c.current.n} {t.current.sum} {c.stack}')
+    c->set(n = c.current.n + 1)
+    t->set(sum = t.current.sum + c.current.n)
+# The state outside the loop did not change.
+print(start.current.n)

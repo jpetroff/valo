@@ -79,6 +79,9 @@ Each program runs alone in a fresh directory (`name.vl:1:1` in messages), with `
 | `os/background` | `$&(…)`: `status` snapshots, partial output, `kill`, missing program (127), gathering, commands left running at the end, in a task | 9.4 |
 | `state/host` | `tty::wait_key` on a virtual clock (`.events` scripts): keys, time limits, end of input, tasks and resizes during a wait, `time::sleep`/`now` virtual, R0501 outside raw mode | 10.1 |
 | `state/values` | `@state(keep=N)` types: `state<T>` with `current`/`previous`/`stack`, `set` making new states, whole-value `set(**v)`, transitions, `commit` (R1001), E0901–E0905 | 10.2 |
+| `state/with` | `with … as … while …:` loops: frames, queued `set` applied at the end of the frame (arguments at apply), quiescence, several states, `commit` once per frame, plain states in a loop | 10.4 |
+| `state/defer` | `defer` order and frame-start reads, `key=` replacement, `after=` timers on the virtual clock | 10.4 |
+| `state/errors` | an `err` from body, deferred work, change or `commit` ends the `with`; R1002 settle, R1003 ended loop; E0906–E0908 | 10.4 |
 | `libs/term` | `libs/term.vl`: colour support rules, styles, `ask` | 6.2 |
 | `libs/layout` | `libs/layout.vl`: boxes, tables, columns, wrap/cut | 6.2 |
 | `libs/prompt` | `libs/prompt.vl`: `step`/`view` with key lists, non-interactive fallback | 6.2 |

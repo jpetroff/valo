@@ -385,6 +385,47 @@ pub struct Lambda {
     pub origin: LambdaOrigin,
 }
 
+/// `with a as x, b as y while c: body` (S38, 10.4). `desugar.rs` turns
+/// `cond` and `body` into lambdas (`LambdaOrigin::Loop`) whose parameters
+/// are the names of the states: the loop calls them every frame.
+#[derive(Debug, Clone, PartialEq)]
+pub struct With {
+    /// `value as name`, in order.
+    pub heads: Vec<WithHead>,
+    /// `while c`.
+    pub cond: Option<Expr>,
+    /// The body.
+    pub body: Expr,
+}
+
+/// `value as name` in a `with` header.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WithHead {
+    /// The state.
+    pub value: Expr,
+    /// The name it has in the loop.
+    pub name: String,
+    /// Span of the name.
+    pub name_span: Span,
+}
+
+/// `defer(after=t, key=k) e` (S38, 10.4). `desugar.rs` turns `body` into a
+/// lambda of the states of the `with` around (`LambdaOrigin::Loop`), and
+/// sets `state` to the first of them, which names the loop.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Defer {
+    /// The keyword.
+    pub kw: Span,
+    /// `after=`: seconds.
+    pub after: Option<Expr>,
+    /// `key=`: replaces a pending item with an equal key.
+    pub key: Option<Expr>,
+    /// What runs.
+    pub body: Expr,
+    /// The first state of the `with` around; `None` outside of one (E0907).
+    pub state: Option<Expr>,
+}
+
 /// Where a lambda comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LambdaOrigin {
@@ -395,6 +436,12 @@ pub enum LambdaOrigin {
     /// A step of a list comprehension (M8): `<comprehension@l:c>`. A `?`
     /// directly inside one is E0208.
     Comprehension,
+    /// The body, `while` condition or deferred work of a loop (S38): its
+    /// parameters are the open states of the `with`.
+    Loop,
+    /// The value of a field in a `set` inside a loop (S38): evaluated when
+    /// the change is applied, its parameter the state built so far.
+    Change,
 }
 
 /// One clause of a list comprehension (S15).
@@ -773,6 +820,10 @@ pub enum ExprKind {
     },
     /// A lambda `x => e`, `(a, b: int) => e`, `() => e` (syntax.md S3; M6).
     Lambda(Box<Lambda>),
+    /// `with a as x, b as y while c: body`: a loop over states (S38, 10.4).
+    With(Box<With>),
+    /// `defer(after=t, key=k) e`: work for the end of the frame (S38, 10.4).
+    Defer(Box<Defer>),
     /// `re'…'` (S24): a valid regex.
     Regex(String),
     /// A string literal without interpolation (escapes decoded; M7).
@@ -1102,6 +1153,17 @@ impl Expr {
                     f(&arm.body);
                 }
             }
+            ExprKind::With(w) => {
+                w.heads.iter().for_each(|h| f(&h.value));
+                w.cond.iter().for_each(&mut *f);
+                f(&w.body);
+            }
+            ExprKind::Defer(d) => {
+                d.state.iter().for_each(&mut *f);
+                d.after.iter().for_each(&mut *f);
+                d.key.iter().for_each(&mut *f);
+                f(&d.body);
+            }
             ExprKind::Block(items) => {
                 for item in items {
                     match item {
@@ -1253,6 +1315,8 @@ impl fmt::Display for Expr {
                     LambdaOrigin::Source => {}
                     LambdaOrigin::Partial(n) => write!(f, "partial:{n} ")?,
                     LambdaOrigin::Comprehension => f.write_str("comp ")?,
+                    LambdaOrigin::Loop => f.write_str("loop ")?,
+                    LambdaOrigin::Change => f.write_str("change ")?,
                 }
                 f.write_str("(")?;
                 for (i, p) in l.params.iter().enumerate() {
@@ -1297,6 +1361,26 @@ impl fmt::Display for Expr {
                 f.write_str(")")
             }
             ExprKind::Assert(e) => write!(f, "(assert {e})"),
+            ExprKind::With(w) => {
+                f.write_str("(with")?;
+                for h in &w.heads {
+                    write!(f, " ({} as {})", h.value, h.name)?;
+                }
+                if let Some(c) = &w.cond {
+                    write!(f, " while {c}")?;
+                }
+                write!(f, " {})", w.body)
+            }
+            ExprKind::Defer(d) => {
+                f.write_str("(defer")?;
+                if let Some(a) = &d.after {
+                    write!(f, " after={a}")?;
+                }
+                if let Some(k) = &d.key {
+                    write!(f, " key={k}")?;
+                }
+                write!(f, " {})", d.body)
+            }
             ExprKind::Unary {
                 op: UnaryOp::Neg,
                 operand,

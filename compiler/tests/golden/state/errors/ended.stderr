@@ -1,0 +1,10 @@
+error[R1003]: the loop of this state has ended: its `set` and `defer` go nowhere
+   ╭─[ ended.vl:7:11 ]
+   │
+ 7 │     () => c->set(n = 1)
+   │           ──────┬──────  
+   │                 ╰──────── not allowed here
+───╯
+stack trace (most recent call first):
+  0: <lambda@7:5> at ended.vl:7:11
+  1: <main>       at ended.vl:8:1

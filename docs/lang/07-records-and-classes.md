@@ -18,6 +18,7 @@ take **type variables**. There is no inheritance and no mutation: methods that
 7. [Generic types](#77-generic-types)
 8. [Types in patterns and overloads](#78-types-in-patterns-and-overloads)
 9. [State values: `@state`](#79-state-values-state)
+10. [Loops: `with` and `defer`](#710-loops-with-and-defer)
 
 A `def` stands at the top level of a file (E0101 inside a block) and is visible in
 the whole file. Types are exported from a module with `pub def`
@@ -353,8 +354,8 @@ The type of a state is written `state<config>`. It has three fields:
 fields changed; the field values are checked like constructor arguments
 (E0903, R0204). `s->set(**v)` replaces the whole value with `v`. Outside of a
 loop the new state is the result of the call: one that is dropped is an error
-(E0904). (Inside of `with` loops, `set` and `immediate_set` change the loop's
-state; see the phase-10 plan.)
+(E0904). Inside of a `with` loop, `set` changes the loop's state instead
+([§7.10](#710-loops-with-and-defer)).
 
 **Transitions.** Inside the methods of a `@state` type, its constructor makes a
 plain value, so a method that returns the type is a named transition:
@@ -378,4 +379,42 @@ runtime error R1001.
 `@state` stands only above a `def` (E0803 above a `fn`); it is not allowed on
 an alias, nor on a type with a field named `current`, `previous` or `stack`
 (E0901).
+
+## 7.10 Loops: `with` and `defer`
+
+`with a as x, b as y while c: body` runs a **loop** over the states `a` and
+`b` (S38). It runs in **frames**: in each, the body runs once and sees `x`
+and `y` as they are at the start of the frame; `x->set(…)` does not change
+`x` at once but **queues** a change, applied at the end of the frame. The
+next frame sees the changes.
+
+```valo
+@state(keep=1)
+def counter as
+    n: int = 0
+
+let last = with counter() as c while c.current.n < 3:
+    print('n = {c.current.n}')
+    c->set(n = c.current.n + 1)     # applied at the end of the frame
+    c.current.n                     # still the same in this frame
+print(last)                         # → 2
+```
+
+| | |
+|-|-|
+| frame | `while` is tested; false → the loop ends. The body runs; then the deferred work; then the queued changes are applied, and `commit` runs once per changed state |
+| `x->set(f = e)` | queues a change and returns `()`. `e` is evaluated when the change is applied, with `x.current` the value built so far: two `x->set(n = x.current.n + 1)` in one frame add 2 |
+| `defer e` | `e` runs at the end of the frame, after the body; it sees the states of the frame start. What it defers runs in the next frame |
+| `defer(after=t) e` | at the end of the first frame at least `t` seconds later; the loop sleeps until then |
+| `defer(key=k) e` | replaces a pending `defer` with an equal key that has not run (debounce) |
+| end | after a frame that changed nothing, when nothing is deferred: the value of the `with` is that of the body in the last frame |
+
+An `err` ends the loop, and the `with` evaluates to it: one returned by the
+body or by deferred work (also by `?`), by the value of a change, or by
+`commit`. A loop that changes its states for more than 100 frames in a row
+without a timer is stopped (R1002). The states of a loop exist only while it
+runs: a `set` kept in a lambda and called later is R1003.
+
+`defer` stands in a `with` (E0907), not in a fn written inside one. A
+`with` in a running loop (a nested loop) is not supported yet (R1003).
 

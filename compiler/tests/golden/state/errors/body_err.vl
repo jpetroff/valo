@@ -1,0 +1,14 @@
+# An `err` from the body (here by `?`) ends the loop: the `with` evaluates
+# to it (S38 §3.7).
+@state
+def counter as
+    n: int = 0
+
+fn check(n: int) -> int ! err = if n < 2 then ok(n) else err('too far: {n}')
+
+let r = with counter() as c:
+    let k = check(c.current.n)?
+    print('frame {k}')
+    c->set(n = k + 1)
+    k
+print(r)

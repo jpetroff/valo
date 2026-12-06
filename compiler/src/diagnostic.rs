@@ -143,6 +143,9 @@ pub const E_CODES: &[(&str, &str)] = &[
     ("E0903", "wrong use of `set` or `immediate_set` on a state"),
     ("E0904", "a new state made outside of a loop is dropped"),
     ("E0905", "`state<X>` of a type without `@state`"),
+    ("E0906", "`with` of a value that is not a state"),
+    ("E0907", "`defer` outside of a `with` loop"),
+    ("E0908", "malformed `defer`"),
 ];
 
 /// Codes in `E_CODES` that are no longer produced.

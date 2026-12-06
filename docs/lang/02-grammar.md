@@ -80,10 +80,10 @@ Exception: the identifiers `r` and `re` immediately followed by `'` are not
 identifiers but the start of a raw string and of a regex literal (§2.4).
 
 ```ebnf
-keyword      = "and" | "as" | "assert" | "def" | "elif" | "else" | "false"
-             | "fn" | "for" | "from" | "if" | "import" | "in" | "let"
-             | "match" | "mock" | "none" | "not" | "or" | "overload" | "pub"
-             | "self" | "test" | "then" | "true" ;
+keyword      = "and" | "as" | "assert" | "def" | "defer" | "elif" | "else"
+             | "false" | "fn" | "for" | "from" | "if" | "import" | "in" | "let"
+             | "match" | "mock" | "none" | "not" | "on" | "or" | "overload"
+             | "pub" | "self" | "test" | "then" | "true" | "with" ;
 ```
 
 `_` is lexed as an ordinary `IDENT`; its special roles are syntactic (§4.6)
@@ -451,7 +451,7 @@ entry        = expr ":" expr ;
 comp_for     = "for" IDENT "in" expr ;
 comp_if      = "if" expr ;
 
-open_form    = lambda | if_expr | match_expr | assert_expr ;
+open_form    = lambda | if_expr | match_expr | assert_expr | with_expr | defer_expr ;
 ```
 
 Line breaks inside `[ … ]` and `{ … }` are ignored, like inside `( … )`. The loop
@@ -507,6 +507,16 @@ pattern      = IDENT                                     (* "_" matches anything
 - A string pattern (`text_pattern`, Appendix A) has holes `{name}`, `{_}` or `{name: T}`, not interpolated expressions (§6.11).
 - An `IDENT` followed by `(` is only `ok` or `err`.
 - Because layout needs line breaks, a `match_expr` cannot stand inside brackets.
+
+```ebnf
+with_expr    = "with" with_head { "," with_head } [ "while" expr ] ":" body ;
+with_head    = expr "as" IDENT ;
+defer_expr   = "defer" [ "(" arg_list ")" ] ( NEWLINE INDENT block | expr ) ;
+```
+
+- `while` is not a keyword: it starts the condition only after a `with_head`.
+- The options of `defer` are `after = expr` and `key = expr` (E0908).
+- A loop over states (S38, [§7.10](07-records-and-classes.md#710-loops-with-and-defer)).
 
 ### 4.6 Calls and arguments
 
@@ -1119,7 +1129,7 @@ comp_if      = "if" expr ;
 string_tokens= STR_START { STR_TEXT | INTERP_START expr [ FORMAT ] INTERP_END } STR_END ;
 command_tokens = CMD_START { CMD_TEXT | CMD_SEP | CMD_PIPE
                            | INTERP_START [ "*" ] expr [ FORMAT ] INTERP_END } CMD_END ;
-open_form    = lambda | if_expr | match_expr | assert_expr ;
+open_form    = lambda | if_expr | match_expr | assert_expr | with_expr | defer_expr ;
 
 if_expr      = "if" expr "then" expr "else" expr
              | "if" expr ":" body if_chain ;
@@ -1127,6 +1137,9 @@ if_chain     = if_rest | [ NEWLINE ] INDENT if_rest [ NEWLINE ] DEDENT ;
 if_rest      = [ NEWLINE ] "elif" expr ":" body if_rest
              | [ NEWLINE ] "else" ":" body ;
 match_expr   = "match" expr ":" NEWLINE INDENT arm { arm } DEDENT ;
+with_expr    = "with" with_head { "," with_head } [ "while" expr ] ":" body ;
+with_head    = expr "as" IDENT ;
+defer_expr   = "defer" [ "(" arg_list ")" ] ( NEWLINE INDENT block | expr ) ;
 arm          = pattern [ "if" expr ] "~>" body item_end ;
 pattern      = IDENT | IDENT ":" type
              | ( "ok" | "err" ) "(" pattern ")"

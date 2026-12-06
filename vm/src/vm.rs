@@ -281,6 +281,11 @@ pub struct Vm<'h> {
     /// This VM's link to the tasks of the run; set by the first spawn, or
     /// by the worker for a task's VM.
     pub(crate) tasks: Option<Box<task::Local>>,
+    /// The loops (`with`, S38) running now, innermost last.
+    pub(crate) loops: Vec<crate::state::Running>,
+    /// The number of the last loop started: open states name their loop
+    /// by it.
+    pub(crate) loop_serial: i64,
 }
 
 impl<'h> Vm<'h> {
@@ -302,6 +307,8 @@ impl<'h> Vm<'h> {
             reentry_depth: 0,
             program: None,
             tasks: None,
+            loops: Vec::new(),
+            loop_serial: 0,
         }
     }
 

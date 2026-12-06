@@ -1,0 +1,7 @@
+frame: n = 0, previous = none
+  still 0 in this frame
+frame: n = 1, previous = counter(n=0)
+  still 1 in this frame
+frame: n = 2, previous = counter(n=1)
+  still 2 in this frame
+2

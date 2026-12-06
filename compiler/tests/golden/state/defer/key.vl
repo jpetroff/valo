@@ -1,0 +1,14 @@
+# `defer(key=k)` replaces a pending item with an equal key: the last one
+# runs, in the place of the newest (debounce).
+@state
+def counter as
+    n: int = 0
+
+with counter() as c:
+    print('frame n = {c.current.n}')
+    if c.current.n == 0:
+        defer(key='k') print('first')
+        defer(key='k') print('second')
+        defer print('no key')
+        defer(key='k') c->set(n = 1)
+    else: ()

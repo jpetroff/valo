@@ -1,0 +1,18 @@
+error[E0906]: `with` needs a state, found `int`
+   ╭─[ not_states.vl:6:6 ]
+   │
+ 6 │ with 5 as x: print(x)
+   │      ┬  
+   │      ╰── not a state
+   │ 
+   │ Help: a loop runs over states: values of a type with `@state`, like `counter()`
+───╯
+error[E0906]: `with` needs a state, found `counter`
+   ╭─[ not_states.vl:7:6 ]
+   │
+ 7 │ with counter().current as y: print(y)
+   │      ────────┬────────  
+   │              ╰────────── not a state
+   │ 
+   │ Help: a loop runs over states: values of a type with `@state`, like `counter()`
+───╯
