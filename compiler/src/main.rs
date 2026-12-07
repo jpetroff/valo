@@ -52,6 +52,8 @@
 //! - `Result<SourceMap, ExitCode>` — using the error side to carry "stop with
 //!   this exit code" (*Option and Result*).
 //! - `eprint!` / `eprintln!` write to stderr, `print!` to stdout (*Macros*).
+//! - `#[cfg(target_family = "wasm")]` — two versions of `on_vm_stack`, one
+//!   compiled for WebAssembly and one for everything else.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -205,8 +207,14 @@ fn main() -> ExitCode {
             };
         }
     };
-    // The VM nests its dispatch loop when built-ins call back into valo
-    // (`map`, …), so it gets a big stack of its own (M8).
+    on_vm_stack(cli)
+}
+
+/// Run `cli` on a thread with the stack the VM needs: it nests its dispatch
+/// loop when built-ins call back into valo (`map`, …), so it gets a big stack
+/// of its own (M8).
+#[cfg(not(target_family = "wasm"))]
+fn on_vm_stack(cli: Cli) -> ExitCode {
     let worker = std::thread::Builder::new()
         .stack_size(valo_vm::vm::VM_STACK_BYTES)
         .spawn(move || command(cli));
@@ -219,6 +227,14 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// WebAssembly has no threads (WASI preview 1 and 2 refuse to start one):
+/// run on the main thread, whose stack is set when linking
+/// (`.cargo/config.toml`, `-zstack-size`).
+#[cfg(target_family = "wasm")]
+fn on_vm_stack(cli: Cli) -> ExitCode {
+    command(cli)
 }
 
 /// Run one CLI command.
