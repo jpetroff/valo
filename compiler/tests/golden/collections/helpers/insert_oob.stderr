@@ -1,0 +1,9 @@
+error[R0401]: index 3 out of range (len 2)
+   ╭─[ insert_oob.vl:1:7 ]
+   │
+ 1 │ print([1, 2]->insert(3, 0))
+   │       ──────────┬─────────  
+   │                 ╰─────────── out of range
+───╯
+stack trace (most recent call first):
+  0: <main> at insert_oob.vl:1:7

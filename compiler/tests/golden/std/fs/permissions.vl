@@ -1,0 +1,9 @@
+import fs
+fs::write('run.sh', 'echo hi\n')?
+fs::chmod('run.sh', 0o750)?
+print(fs::stat('run.sh')?.mode == 0o750)
+fs::chmod('run.sh', 0o444)?
+print(fs::stat('run.sh')?.readonly)
+print(fs::write('run.sh', 'changed'))
+fs::chmod('run.sh', 0o644)?
+print(fs::write('run.sh', 'changed'))

@@ -1,0 +1,22 @@
+import fs
+fs::mkdir('out/logs')?
+fs::write('out/a.txt', 'one\n')?
+fs::append('out/a.txt', 'two\n')?
+fs::append('out/new.txt', 'created\n')?
+print(fs::lines('out/a.txt')?)
+print(fs::read('out/new.txt')?->trim())
+fs::copy('out/a.txt', 'out/logs/b.txt')?
+fs::rename('out/logs/b.txt', 'out/c.txt')?
+fs::touch('out/empty')?
+print(fs::list('out', recursive=true)?)
+let i = fs::stat('out/a.txt')?
+print([i.kind, str(i.size), str(i.readonly)])
+print(fs::stat('out/logs')?.kind)
+print(fs::stat('out/empty')?.size)
+print(fs::stat('out')?.modified > 0.0)
+print(fs::remove('out'))
+fs::remove('out/empty')?
+fs::remove('out/logs')?
+print(fs::list('out')?)
+fs::remove('out', recursive=true)?
+print(fs::exists('out'))

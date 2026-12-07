@@ -1,0 +1,9 @@
+error[R0206]: set_in() expects dicts and lists along the path, got str ('text')
+   ╭─[ set_in_str.vl:2:7 ]
+   │
+ 2 │ print(set_in({'a': 'text'}, ['a', 0], 'T'))
+   │       ──────────────────┬─────────────────  
+   │                         ╰─────────────────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at set_in_str.vl:2:7

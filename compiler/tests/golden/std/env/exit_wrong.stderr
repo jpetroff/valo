@@ -1,0 +1,9 @@
+error[R0206]: env::exit() expects an exit code from 0 to 255, got int (256)
+   ╭─[ exit_wrong.vl:2:1 ]
+   │
+ 2 │ env::exit(256)
+   │ ───────┬──────  
+   │        ╰──────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at exit_wrong.vl:2:1

@@ -44,14 +44,17 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 
 use crate::chunk::NativeId;
+use crate::collect;
 use crate::error::RuntimeError;
 use crate::event::Event;
+use crate::files::{FsOp, FsOut, Mode};
 use crate::format;
-use crate::host::Stream;
+use crate::host::{JsOp, Stream};
 use crate::json;
+use crate::net::{NetEvent, NetOp, NetOut, Response};
 use crate::text;
 use crate::tty;
-use crate::value::{Dict, ErrVal, Value, quote};
+use crate::value::{Dict, ErrVal, Key, Value, quote};
 use crate::vm::{MAX_REENTRY, Vm, dict_key, values_equal};
 
 /// One parameter of a built-in function.
@@ -307,7 +310,7 @@ pub static NATIVES: &[NativeDef] = &[
     },
     NativeDef {
         name: "range",
-        params: &[req("a"), pos_opt("b")],
+        params: &[req("a"), pos_opt("b"), opt("step")],
         effect: false,
         f: native_range,
     },
@@ -863,6 +866,596 @@ pub static NATIVES: &[NativeDef] = &[
         effect: true,
         f: crate::state::mount,
     },
+    // ---- 11.1: the program and its environment (`env`) ----
+    NativeDef {
+        name: "env::args",
+        params: &[],
+        effect: true,
+        f: native_env_args,
+    },
+    NativeDef {
+        name: "env::script",
+        params: &[],
+        effect: true,
+        f: native_env_script,
+    },
+    NativeDef {
+        name: "env::pid",
+        params: &[],
+        effect: true,
+        f: native_env_pid,
+    },
+    NativeDef {
+        name: "env::cwd",
+        params: &[],
+        effect: true,
+        f: native_env_cwd,
+    },
+    NativeDef {
+        name: "env::vars",
+        params: &[],
+        effect: true,
+        f: native_env_vars,
+    },
+    NativeDef {
+        name: "env::set",
+        params: &[req("name"), req("value")],
+        effect: true,
+        f: native_env_set,
+    },
+    NativeDef {
+        name: "env::platform",
+        params: &[],
+        effect: true,
+        f: native_env_platform,
+    },
+    NativeDef {
+        name: "env::exit",
+        // `env::exit(3)`: positional, like `range(n)` (Q26).
+        params: &[pos_opt("code")],
+        effect: true,
+        f: native_env_exit,
+    },
+    // ---- 11.2: files and folders (`fs`, `files.rs`) ----
+    NativeDef {
+        name: "fs::exists",
+        params: &[req("path")],
+        effect: true,
+        f: native_fs_exists,
+    },
+    NativeDef {
+        name: "fs::stat_of",
+        params: &[req("path")],
+        effect: true,
+        f: native_fs_stat_of,
+    },
+    NativeDef {
+        name: "fs::list",
+        params: &[req("dir"), opt("recursive")],
+        effect: true,
+        f: native_fs_list,
+    },
+    NativeDef {
+        name: "fs::append",
+        params: &[req("path"), req("text")],
+        effect: true,
+        f: native_fs_append,
+    },
+    NativeDef {
+        name: "fs::mkdir",
+        params: &[req("path"), opt("parents")],
+        effect: true,
+        f: native_fs_mkdir,
+    },
+    NativeDef {
+        name: "fs::remove",
+        params: &[req("path"), opt("recursive")],
+        effect: true,
+        f: native_fs_remove,
+    },
+    NativeDef {
+        name: "fs::rename",
+        params: &[req("src"), req("dest")],
+        effect: true,
+        f: native_fs_rename,
+    },
+    NativeDef {
+        name: "fs::copy",
+        params: &[req("src"), req("dest")],
+        effect: true,
+        f: native_fs_copy,
+    },
+    NativeDef {
+        name: "fs::chmod",
+        params: &[req("path"), req("mode")],
+        effect: true,
+        f: native_fs_chmod,
+    },
+    NativeDef {
+        name: "fs::touch",
+        params: &[req("path")],
+        effect: true,
+        f: native_fs_touch,
+    },
+    NativeDef {
+        name: "fs::absolute",
+        params: &[req("path")],
+        effect: true,
+        f: native_fs_absolute,
+    },
+    NativeDef {
+        name: "fs::temp_dir",
+        params: &[],
+        effect: true,
+        f: native_fs_temp_dir,
+    },
+    NativeDef {
+        name: "fs::open_id",
+        params: &[req("path"), req("mode")],
+        effect: true,
+        f: native_fs_open_id,
+    },
+    NativeDef {
+        name: "fs::read_line_of",
+        params: &[req("id")],
+        effect: true,
+        f: native_fs_read_line_of,
+    },
+    NativeDef {
+        name: "fs::write_to",
+        params: &[req("id"), req("text")],
+        effect: true,
+        f: native_fs_write_to,
+    },
+    NativeDef {
+        name: "fs::close_id",
+        params: &[req("id")],
+        effect: true,
+        f: native_fs_close_id,
+    },
+    NativeDef {
+        name: "fs::join",
+        params: &[req("parts")],
+        effect: false,
+        f: native_fs_join,
+    },
+    NativeDef {
+        name: "fs::name",
+        params: &[req("path")],
+        effect: false,
+        f: native_fs_name,
+    },
+    NativeDef {
+        name: "fs::stem",
+        params: &[req("path")],
+        effect: false,
+        f: native_fs_stem,
+    },
+    NativeDef {
+        name: "fs::ext",
+        params: &[req("path")],
+        effect: false,
+        f: native_fs_ext,
+    },
+    NativeDef {
+        name: "fs::parent",
+        params: &[req("path")],
+        effect: false,
+        f: native_fs_parent,
+    },
+    // ---- collections (11.3, `collect.rs`) ----
+    NativeDef {
+        name: "zip",
+        params: &[req("a"), req("b")],
+        effect: false,
+        f: collect::zip,
+    },
+    NativeDef {
+        name: "enumerate",
+        params: &[req("xs")],
+        effect: false,
+        f: collect::enumerate,
+    },
+    NativeDef {
+        name: "find",
+        params: &[req("xs"), req("p")],
+        effect: false,
+        f: collect::find,
+    },
+    NativeDef {
+        name: "find_index",
+        params: &[req("xs"), req("p")],
+        effect: false,
+        f: collect::find_index,
+    },
+    NativeDef {
+        name: "any",
+        params: &[req("xs"), req("p")],
+        effect: false,
+        f: collect::any,
+    },
+    NativeDef {
+        name: "all",
+        params: &[req("xs"), req("p")],
+        effect: false,
+        f: collect::all,
+    },
+    NativeDef {
+        name: "count",
+        params: &[req("xs"), req("p")],
+        effect: false,
+        f: collect::count,
+    },
+    NativeDef {
+        name: "sum",
+        params: &[req("xs"), opt("key")],
+        effect: false,
+        f: collect::sum,
+    },
+    NativeDef {
+        name: "uniq",
+        params: &[req("xs"), opt("key")],
+        effect: false,
+        f: collect::uniq,
+    },
+    NativeDef {
+        name: "group_by",
+        params: &[req("xs"), req("key")],
+        effect: false,
+        f: collect::group_by,
+    },
+    NativeDef {
+        name: "count_by",
+        params: &[req("xs"), req("key")],
+        effect: false,
+        f: collect::count_by,
+    },
+    NativeDef {
+        name: "index_by",
+        params: &[req("xs"), req("key")],
+        effect: false,
+        f: collect::index_by,
+    },
+    NativeDef {
+        name: "partition",
+        params: &[req("xs"), req("p")],
+        effect: false,
+        f: collect::partition,
+    },
+    NativeDef {
+        name: "chunk",
+        params: &[req("xs"), req("n")],
+        effect: false,
+        f: collect::chunk,
+    },
+    NativeDef {
+        name: "take",
+        params: &[req("xs"), req("n")],
+        effect: false,
+        f: collect::take,
+    },
+    NativeDef {
+        name: "drop",
+        params: &[req("xs"), req("n")],
+        effect: false,
+        f: collect::drop,
+    },
+    NativeDef {
+        name: "take_while",
+        params: &[req("xs"), req("p")],
+        effect: false,
+        f: collect::take_while,
+    },
+    NativeDef {
+        name: "drop_while",
+        params: &[req("xs"), req("p")],
+        effect: false,
+        f: collect::drop_while,
+    },
+    NativeDef {
+        name: "flatten",
+        params: &[req("xs")],
+        effect: false,
+        f: collect::flatten,
+    },
+    NativeDef {
+        name: "compact",
+        params: &[req("xs")],
+        effect: false,
+        f: collect::compact,
+    },
+    NativeDef {
+        name: "get_in",
+        params: &[req("x"), req("path"), opt("default")],
+        effect: false,
+        f: collect::get_in,
+    },
+    NativeDef {
+        name: "set_in",
+        params: &[req("x"), req("path"), req("value")],
+        effect: false,
+        f: collect::set_in,
+    },
+    NativeDef {
+        name: "update_in",
+        params: &[req("x"), req("path"), req("f")],
+        effect: false,
+        f: collect::update_in,
+    },
+    NativeDef {
+        name: "dict->items",
+        params: &[req("self")],
+        effect: false,
+        f: collect::items,
+    },
+    NativeDef {
+        name: "dict->merge",
+        params: &[req("self"), req("other"), opt("deep")],
+        effect: false,
+        f: collect::merge,
+    },
+    NativeDef {
+        name: "dict->pick",
+        params: &[req("self"), req("keys")],
+        effect: false,
+        f: collect::pick,
+    },
+    NativeDef {
+        name: "dict->omit",
+        params: &[req("self"), req("keys")],
+        effect: false,
+        f: collect::omit,
+    },
+    NativeDef {
+        name: "dict->map_values",
+        params: &[req("self"), req("f")],
+        effect: false,
+        f: collect::map_values,
+    },
+    NativeDef {
+        name: "dict->filter",
+        params: &[req("self"), req("p")],
+        effect: false,
+        f: collect::filter,
+    },
+    NativeDef {
+        name: "dict->invert",
+        params: &[req("self")],
+        effect: false,
+        f: collect::invert,
+    },
+    NativeDef {
+        name: "dict->set",
+        params: &[req("self"), req("key"), req("value")],
+        effect: false,
+        f: collect::dict_set,
+    },
+    NativeDef {
+        name: "dict->remove",
+        params: &[req("self"), req("key")],
+        effect: false,
+        f: collect::dict_remove,
+    },
+    NativeDef {
+        name: "list->index_of",
+        params: &[req("self"), req("x")],
+        effect: false,
+        f: collect::index_of,
+    },
+    NativeDef {
+        name: "list->union",
+        params: &[req("self"), req("ys")],
+        effect: false,
+        f: collect::union,
+    },
+    NativeDef {
+        name: "list->intersect",
+        params: &[req("self"), req("ys")],
+        effect: false,
+        f: collect::intersect,
+    },
+    NativeDef {
+        name: "list->difference",
+        params: &[req("self"), req("ys")],
+        effect: false,
+        f: collect::difference,
+    },
+    NativeDef {
+        name: "list->set",
+        params: &[req("self"), req("i"), req("x")],
+        effect: false,
+        f: collect::list_set,
+    },
+    NativeDef {
+        name: "list->insert",
+        params: &[req("self"), req("i"), req("x")],
+        effect: false,
+        f: collect::insert,
+    },
+    NativeDef {
+        name: "list->remove_at",
+        params: &[req("self"), req("i")],
+        effect: false,
+        f: collect::remove_at,
+    },
+    // ---- http (11.4, `net.rs`) and stderr ----
+    NativeDef {
+        name: "io::eprint",
+        params: &[req("x"), opt("end")],
+        effect: true,
+        f: native_eprint,
+    },
+    NativeDef {
+        name: "http::listen_of",
+        params: &[req("host"), req("port")],
+        effect: true,
+        f: native_http_listen_of,
+    },
+    NativeDef {
+        name: "http::next_of",
+        params: &[req("server"), req("timeout")],
+        effect: true,
+        f: native_http_next_of,
+    },
+    NativeDef {
+        name: "http::reply_to",
+        params: &[
+            req("server"),
+            req("request"),
+            req("status"),
+            req("headers"),
+            req("body"),
+        ],
+        effect: true,
+        f: native_http_reply_to,
+    },
+    NativeDef {
+        name: "http::upgrade_of",
+        params: &[req("server"), req("request")],
+        effect: true,
+        f: native_http_upgrade_of,
+    },
+    NativeDef {
+        name: "http::send_to",
+        params: &[req("server"), req("socket"), req("text")],
+        effect: true,
+        f: native_http_send_to,
+    },
+    NativeDef {
+        name: "http::close_socket",
+        params: &[req("server"), req("socket")],
+        effect: true,
+        f: native_http_close_socket,
+    },
+    NativeDef {
+        name: "http::close_of",
+        params: &[req("server")],
+        effect: true,
+        f: native_http_close_of,
+    },
+    NativeDef {
+        name: "http::decode_form",
+        params: &[req("text")],
+        effect: false,
+        f: native_http_decode_form,
+    },
+    // ---- 11.5: a server as the source of a `with` loop ----
+    NativeDef {
+        name: "http::listener_of",
+        params: &[req("s"), req("server"), req("convert")],
+        effect: false,
+        f: crate::state::listener_of,
+    },
+    // ---- js: JavaScript in a browser (11.6, `Host::js`) ----
+    NativeDef {
+        name: "js::available",
+        params: &[],
+        effect: true,
+        f: native_js_available,
+    },
+    NativeDef {
+        name: "js::get",
+        params: &[req("path")],
+        effect: true,
+        f: native_js_get,
+    },
+    NativeDef {
+        name: "js::set",
+        params: &[req("path"), req("value")],
+        effect: true,
+        f: native_js_set,
+    },
+    NativeDef {
+        name: "js::call",
+        params: &[req("path"), req("args")],
+        effect: true,
+        f: native_js_call,
+    },
+    NativeDef {
+        name: "js::eval",
+        params: &[req("code")],
+        effect: true,
+        f: native_js_eval,
+    },
+    // ---- 11.7: random numbers, ISO times, text codecs (`codec.rs`) ----
+    NativeDef {
+        name: "random::seed",
+        params: &[req("n")],
+        effect: true,
+        f: native_random_seed,
+    },
+    NativeDef {
+        name: "random::int",
+        params: &[req("a"), req("b")],
+        effect: true,
+        f: native_random_int,
+    },
+    NativeDef {
+        name: "random::float",
+        params: &[],
+        effect: true,
+        f: native_random_float,
+    },
+    NativeDef {
+        name: "random::choice",
+        params: &[req("xs")],
+        effect: true,
+        f: native_random_choice,
+    },
+    NativeDef {
+        name: "random::shuffle",
+        params: &[req("xs")],
+        effect: true,
+        f: native_random_shuffle,
+    },
+    NativeDef {
+        name: "time::iso",
+        params: &[req("t")],
+        effect: false,
+        f: native_time_iso,
+    },
+    NativeDef {
+        name: "time::parse_iso",
+        params: &[req("text")],
+        effect: false,
+        f: native_time_parse_iso,
+    },
+    NativeDef {
+        name: "str->to_base64",
+        params: &[req("self")],
+        effect: false,
+        f: native_to_base64,
+    },
+    NativeDef {
+        name: "str->from_base64",
+        params: &[req("self")],
+        effect: false,
+        f: native_from_base64,
+    },
+    NativeDef {
+        name: "str->to_hex",
+        params: &[req("self")],
+        effect: false,
+        f: native_to_hex,
+    },
+    NativeDef {
+        name: "str->from_hex",
+        params: &[req("self")],
+        effect: false,
+        f: native_from_hex,
+    },
+    NativeDef {
+        name: "str->url_encode",
+        params: &[req("self")],
+        effect: false,
+        f: native_url_encode,
+    },
+    NativeDef {
+        name: "str->url_decode",
+        params: &[req("self")],
+        effect: false,
+        f: native_url_decode,
+    },
 ];
 
 /// The result of a type test `int::is(x)`.
@@ -871,11 +1464,13 @@ fn is(yes: bool) -> Result<Value, RuntimeError> {
 }
 
 /// R0206 for a native that got an argument of the wrong type.
-fn arg_type_error(native: &str, expected: &str, got: &Value) -> RuntimeError {
+pub(crate) fn arg_type_error(native: &str, expected: &str, got: &Value) -> RuntimeError {
     RuntimeError::native_arg(native, expected, got)
 }
 
-/// R0206 unless `v` is a string.
+/// R0206 unless `v` is a string. Not inlined: called by most natives,
+/// whose code would each hold the error path (the binary's size, 11.2).
+#[inline(never)]
 fn str_arg<'v>(native: &str, v: &'v Value) -> Result<&'v str, RuntimeError> {
     match v.unwrapped() {
         Value::Str(s) => Ok(s),
@@ -1081,6 +1676,11 @@ pub(crate) fn io_message(e: &std::io::Error) -> String {
         K::PermissionDenied => "permission denied".into(),
         K::IsADirectory => "is a directory".into(),
         K::InvalidData => "not valid UTF-8 text".into(),
+        K::AlreadyExists => "it exists already".into(),
+        K::DirectoryNotEmpty => "the folder is not empty".into(),
+        K::NotADirectory => "not a folder".into(),
+        K::AddrInUse => "the address is in use".into(),
+        K::AddrNotAvailable => "no such address on this machine".into(),
         _ => {
             // Drop the OS-specific suffix " (os error 21)".
             let text = e.to_string();
@@ -1096,7 +1696,11 @@ pub(crate) fn io_message(e: &std::io::Error) -> String {
 
 /// R0206 unless `v` is a list, or has a special method `iter` (S36) that
 /// returns one.
-fn list_arg(vm: &mut Vm<'_>, native: &str, v: Value) -> Result<Rc<Vec<Value>>, RuntimeError> {
+pub(crate) fn list_arg(
+    vm: &mut Vm<'_>,
+    native: &str,
+    v: Value,
+) -> Result<Rc<Vec<Value>>, RuntimeError> {
     if let Some(xs) = vm.checked_hook(&v, "iter", Vec::new(), "a list", is_list)? {
         let Value::List(xs) = xs else {
             unreachable!("checked by is_list")
@@ -1126,7 +1730,7 @@ fn is_list(v: &Value) -> bool {
 }
 
 /// R0206 unless `v` is a dict.
-fn dict_arg<'v>(native: &str, v: &'v Value) -> Result<&'v Dict, RuntimeError> {
+pub(crate) fn dict_arg<'v>(native: &str, v: &'v Value) -> Result<&'v Dict, RuntimeError> {
     match v.unwrapped() {
         Value::Dict(d) => Ok(d),
         _ => Err(arg_type_error(native, "a dict", v)),
@@ -1134,7 +1738,8 @@ fn dict_arg<'v>(native: &str, v: &'v Value) -> Result<&'v Dict, RuntimeError> {
 }
 
 /// R0206 unless `v` is an int.
-fn int_arg(native: &str, v: &Value) -> Result<i64, RuntimeError> {
+#[inline(never)]
+pub(crate) fn int_arg(native: &str, v: &Value) -> Result<i64, RuntimeError> {
     match v {
         Value::Int(n) => Ok(*n),
         other => Err(arg_type_error(native, "an int", other)),
@@ -1161,7 +1766,7 @@ fn for_each_item(
 }
 
 /// The two-argument split of `args` (no allocation).
-fn two(mut args: Vec<Value>) -> (Value, Value) {
+pub(crate) fn two(mut args: Vec<Value>) -> (Value, Value) {
     let b = args.pop().expect("two arguments");
     let a = args.pop().expect("two arguments");
     (a, b)
@@ -1215,15 +1820,27 @@ fn native_get(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> 
 }
 
 /// `range(n)` = `0, 1, …, n-1`; `range(a, b)` = `a, …, b-1` (end-exclusive,
-/// S14); empty when the end is not above the start.
+/// S14); empty when the end is not above the start. `step=` (11.3): every
+/// `step`-th number from `a`; a negative step counts down to above `b`.
 fn native_range(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     let (lo, hi) = match &args[1] {
         Value::Missing => (0, int_arg("range", &args[0])?),
         b => (int_arg("range", &args[0])?, int_arg("range", b)?),
     };
-    Ok(Value::List(Rc::new(
-        (lo..hi.max(lo)).map(Value::Int).collect(),
-    )))
+    let step = match &args[2] {
+        Value::Missing => 1,
+        Value::Int(0) => return Err(arg_type_error("range", "a step other than 0", &args[2])),
+        s => int_arg("range", s)?,
+    };
+    let by = usize::try_from(step.unsigned_abs()).unwrap_or(usize::MAX);
+    let out: Vec<Value> = if step > 0 {
+        (lo..hi.max(lo)).step_by(by).map(Value::Int).collect()
+    } else if hi < lo {
+        (hi + 1..=lo).rev().step_by(by).map(Value::Int).collect()
+    } else {
+        Vec::new()
+    };
+    Ok(Value::List(Rc::new(out)))
 }
 
 /// `map(xs, f)`: `[f(x) for each x]`.
@@ -1567,6 +2184,396 @@ fn native_env_get(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeErr
     Ok(value.map_or(Value::None, |v| Value::Str(v.into())))
 }
 
+// ---- 11.1: the program and its environment ---------------------------------
+
+/// A list of strs.
+fn str_list(items: Vec<String>) -> Value {
+    Value::List(Rc::new(
+        items.into_iter().map(|s| Value::Str(s.into())).collect(),
+    ))
+}
+
+/// `env::args()`: the arguments after the program's file.
+fn native_env_args(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
+    Ok(str_list(vm.host().args()))
+}
+
+/// `env::script()`: the program's file as it was named, or `''`.
+fn native_env_script(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
+    Ok(Value::Str(vm.host().main_file().unwrap_or_default().into()))
+}
+
+/// `env::pid()`: the process id, 0 where there is none.
+fn native_env_pid(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
+    Ok(Value::Int(vm.host().pid()))
+}
+
+/// `env::cwd()`: `ok(directory)` or an err.
+fn native_env_cwd(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
+    match vm.host().cwd() {
+        Ok(dir) => Ok(Value::Ok(Rc::new(Value::Str(dir.into())))),
+        Err(e) => {
+            let msg = format!("no working directory: {}", io_message(&e));
+            Ok(new_err(vm, Value::Str(msg.into())))
+        }
+    }
+}
+
+/// `env::vars()`: every variable, sorted by name.
+fn native_env_vars(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let mut vars = vm.host().vars();
+    vars.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
+    let d: Dict = vars
+        .into_iter()
+        .map(|(k, v)| (Key::str(&k), Value::Str(v.into())))
+        .collect();
+    Ok(Value::Dict(Rc::new(d)))
+}
+
+/// `env::set(name, value)`: set a variable, or remove it with `none`, for
+/// the program and the commands it runs.
+fn native_env_set(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let name = str_arg("env::set", &args[0])?;
+    let value = match args[1].unwrapped() {
+        Value::None => None,
+        v => Some(match v {
+            Value::Str(s) => &**s,
+            _ => return Err(arg_type_error("env::set", "a str or none", &args[1])),
+        }),
+    };
+    let why = if name.is_empty() || name.contains(['=', '\0']) {
+        Some("a name must not be empty or hold `=` or a NUL character".to_string())
+    } else if value.is_some_and(|v| v.contains('\0')) {
+        Some("a value must not hold a NUL character".to_string())
+    } else {
+        vm.host().set_env(name, value).err().map(|e| io_message(&e))
+    };
+    match why {
+        None => Ok(Value::Ok(Rc::new(Value::Unit))),
+        Some(why) => {
+            let msg = format!("cannot set {}: {why}", quote(name));
+            Ok(new_err(vm, Value::Str(msg.into())))
+        }
+    }
+}
+
+/// `env::platform()`: the operating system (`linux`, `macos`, …).
+fn native_env_platform(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
+    Ok(Value::Str(vm.host().platform().into()))
+}
+
+/// `env::exit(code=0)`: end the program with `code` (R0802, never shown).
+fn native_env_exit(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let code = match &args[0] {
+        Value::Missing => 0,
+        v => int_arg("env::exit", v)?,
+    };
+    match u8::try_from(code) {
+        Ok(code) => Err(RuntimeError::exit(code)),
+        Err(_) => Err(arg_type_error(
+            "env::exit",
+            "an exit code from 0 to 255",
+            &args[0],
+        )),
+    }
+}
+
+// ---- 11.2: files and folders ------------------------------------------------
+
+/// `ok(())`.
+fn ok_unit() -> Value {
+    Value::Ok(Rc::new(Value::Unit))
+}
+
+/// Run `op` on the host: its result, or an err value `'{what}: reason'`.
+/// Not inlined: twenty natives share it (the size of the binary, 11.2).
+#[inline(never)]
+fn fs_do(vm: &mut Vm<'_>, op: FsOp<'_>, what: impl FnOnce() -> String) -> Result<FsOut, Value> {
+    vm.host().fs(op).map_err(|e| {
+        let msg = format!("{}: {}", what(), io_message(&e));
+        new_err(vm, Value::Str(msg.into()))
+    })
+}
+
+/// `ok(())` when `op` worked, else the err `cannot {verb} 'path': reason`.
+#[inline(never)]
+fn fs_unit(vm: &mut Vm<'_>, op: FsOp<'_>, verb: &str, path: &str) -> Result<Value, RuntimeError> {
+    Ok(
+        match fs_do(vm, op, || format!("cannot {verb} {}", quote(path))) {
+            Ok(_) => ok_unit(),
+            Err(e) => e,
+        },
+    )
+}
+
+/// Like `fs_unit`, for an operation from `src` to `dest`.
+fn fs_two(
+    vm: &mut Vm<'_>,
+    args: &[Value],
+    native: &str,
+    verb: &str,
+) -> Result<Value, RuntimeError> {
+    let src = str_arg(native, &args[0])?;
+    let dest = str_arg(native, &args[1])?;
+    let op = match verb {
+        "rename" => FsOp::Rename {
+            from: src,
+            to: dest,
+        },
+        _ => FsOp::Copy {
+            from: src,
+            to: dest,
+        },
+    };
+    let what = || format!("cannot {verb} {} to {}", quote(src), quote(dest));
+    Ok(match fs_do(vm, op, what) {
+        Ok(_) => ok_unit(),
+        Err(e) => e,
+    })
+}
+
+/// A bool keyword argument with its default.
+pub(crate) fn flag_or(native: &str, v: &Value, default: bool) -> Result<bool, RuntimeError> {
+    match v {
+        Value::Missing => Ok(default),
+        other => flag_arg(native, other),
+    }
+}
+
+/// `fs::exists(path)`.
+fn native_fs_exists(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let path = str_arg("fs::exists", &args[0])?;
+    Ok(Value::Bool(matches!(
+        vm.host().fs(FsOp::Exists(path)),
+        Ok(FsOut::Bool(true))
+    )))
+}
+
+/// `fs::stat_of(path)`: `ok((kind, size, modified, mode, readonly))`; the
+/// record `fs::info` is made in `fs.vl`.
+fn native_fs_stat_of(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let path = str_arg("fs::stat", &args[0])?;
+    Ok(
+        match fs_do(vm, FsOp::Stat(path), || {
+            format!("cannot stat {}", quote(path))
+        }) {
+            Ok(FsOut::Info(i)) => {
+                let fields = [
+                    Value::Str(i.kind.into()),
+                    Value::Int(i.size),
+                    Value::Float(i.modified),
+                    Value::Int(i.mode),
+                    Value::Bool(i.readonly),
+                ];
+                Value::Ok(Rc::new(Value::Tuple(Rc::new(fields))))
+            }
+            Ok(_) => return Err(RuntimeError::internal("fs::stat: not an info")),
+            Err(e) => e,
+        },
+    )
+}
+
+/// `fs::list(dir, recursive=false)`: the sorted names in a folder.
+fn native_fs_list(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let dir = str_arg("fs::list", &args[0])?;
+    let recursive = flag_or("fs::list", &args[1], false)?;
+    let op = FsOp::List { dir, recursive };
+    Ok(
+        match fs_do(vm, op, || format!("cannot list {}", quote(dir))) {
+            Ok(FsOut::Names(names)) => Value::Ok(Rc::new(str_list(names))),
+            Ok(_) => return Err(RuntimeError::internal("fs::list: no names")),
+            Err(e) => e,
+        },
+    )
+}
+
+/// `fs::append(path, text)`.
+fn native_fs_append(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let path = str_arg("fs::append", &args[0])?;
+    let text = str_arg("fs::append", &args[1])?;
+    fs_unit(vm, FsOp::Append { path, text }, "append to", path)
+}
+
+/// `fs::mkdir(path, parents=true)`.
+fn native_fs_mkdir(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let path = str_arg("fs::mkdir", &args[0])?;
+    let parents = flag_or("fs::mkdir", &args[1], true)?;
+    fs_unit(vm, FsOp::Mkdir { path, parents }, "create the folder", path)
+}
+
+/// `fs::remove(path, recursive=false)`.
+fn native_fs_remove(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let path = str_arg("fs::remove", &args[0])?;
+    let recursive = flag_or("fs::remove", &args[1], false)?;
+    fs_unit(vm, FsOp::Remove { path, recursive }, "remove", path)
+}
+
+/// `fs::rename(src, dest)`.
+fn native_fs_rename(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    fs_two(vm, &args, "fs::rename", "rename")
+}
+
+/// `fs::copy(src, dest)`.
+fn native_fs_copy(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    fs_two(vm, &args, "fs::copy", "copy")
+}
+
+/// `fs::chmod(path, mode)`: `mode` from 0 to `0o7777`.
+fn native_fs_chmod(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let path = str_arg("fs::chmod", &args[0])?;
+    let mode = int_arg("fs::chmod", &args[1])?;
+    let Some(mode) = u32::try_from(mode).ok().filter(|m| *m <= 0o7777) else {
+        return Err(arg_type_error(
+            "fs::chmod",
+            "permission bits from 0 to 0o7777",
+            &args[1],
+        ));
+    };
+    fs_unit(
+        vm,
+        FsOp::Chmod { path, mode },
+        "change the permissions of",
+        path,
+    )
+}
+
+/// `fs::touch(path)`.
+fn native_fs_touch(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let path = str_arg("fs::touch", &args[0])?;
+    fs_unit(vm, FsOp::Touch(path), "touch", path)
+}
+
+/// A path the host returns as `ok(path)`, or the err.
+#[inline(never)]
+fn fs_path(
+    vm: &mut Vm<'_>,
+    op: FsOp<'_>,
+    what: impl FnOnce() -> String,
+) -> Result<Value, RuntimeError> {
+    Ok(match fs_do(vm, op, what) {
+        Ok(FsOut::Path(p)) => Value::Ok(Rc::new(Value::Str(p.into()))),
+        Ok(_) => return Err(RuntimeError::internal("fs: no path")),
+        Err(e) => e,
+    })
+}
+
+/// `fs::absolute(path)`.
+fn native_fs_absolute(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let path = str_arg("fs::absolute", &args[0])?;
+    fs_path(vm, FsOp::Absolute(path), || {
+        format!("cannot resolve {}", quote(path))
+    })
+}
+
+/// `fs::temp_dir()`: the folder, or `''` where there is none.
+fn native_fs_temp_dir(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let dir = match vm.host().fs(FsOp::TempDir) {
+        Ok(FsOut::Path(p)) => p,
+        _ => String::new(),
+    };
+    Ok(Value::Str(dir.into()))
+}
+
+/// `fs::open_id(path, mode)`: `ok(number)` of the open file.
+fn native_fs_open_id(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let path = str_arg("fs::open", &args[0])?;
+    let Some(mode) = Mode::parse(str_arg("fs::open", &args[1])?) else {
+        return Err(arg_type_error(
+            "fs::open",
+            "the mode 'r', 'w' or 'a'",
+            &args[1],
+        ));
+    };
+    let op = FsOp::Open { path, mode };
+    Ok(
+        match fs_do(vm, op, || format!("cannot open {}", quote(path))) {
+            Ok(FsOut::Handle(id)) => Value::Ok(Rc::new(Value::Int(id))),
+            Ok(_) => return Err(RuntimeError::internal("fs::open: no handle")),
+            Err(e) => e,
+        },
+    )
+}
+
+/// `fs::read_line_of(id)`: `ok(line)`, `ok(none)` at the end, or an err.
+fn native_fs_read_line_of(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let id = int_arg("fs::read_line_of", &args[0])?;
+    Ok(
+        match fs_do(vm, FsOp::ReadLine(id), || "cannot read a line".into()) {
+            Ok(FsOut::Line(line)) => {
+                Value::Ok(Rc::new(line.map_or(Value::None, |l| Value::Str(l.into()))))
+            }
+            Ok(_) => return Err(RuntimeError::internal("fs::read_line: no line")),
+            Err(e) => e,
+        },
+    )
+}
+
+/// `fs::write_to(id, text)`.
+fn native_fs_write_to(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let id = int_arg("fs::write_to", &args[0])?;
+    let text = str_arg("fs::write_to", &args[1])?;
+    Ok(
+        match fs_do(vm, FsOp::Write { id, text }, || "cannot write".into()) {
+            Ok(_) => ok_unit(),
+            Err(e) => e,
+        },
+    )
+}
+
+/// `fs::close_id(id)`.
+fn native_fs_close_id(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let id = int_arg("fs::close_id", &args[0])?;
+    Ok(match fs_do(vm, FsOp::Close(id), || "cannot close".into()) {
+        Ok(_) => ok_unit(),
+        Err(e) => e,
+    })
+}
+
+/// `fs::join(parts)`: the parts with the separator between them; an
+/// absolute part starts over (`join(['a', '/b'])` is `/b`).
+fn native_fs_join(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let parts = list_arg(vm, "fs::join", args.remove(0))?;
+    let mut path = std::path::PathBuf::new();
+    for part in parts.iter() {
+        path.push(str_arg("fs::join", part)?);
+    }
+    Ok(Value::Str(path.to_string_lossy().into()))
+}
+
+/// A part of a path (`fs::name`, `stem`, `ext`, `parent`), or `''`.
+#[inline(never)]
+fn path_part(
+    args: &[Value],
+    native: &str,
+    part: fn(&std::path::Path) -> Option<&std::ffi::OsStr>,
+) -> Result<Value, RuntimeError> {
+    let path = std::path::Path::new(str_arg(native, &args[0])?);
+    let text = part(path).map_or(String::new(), |p| p.to_string_lossy().into_owned());
+    Ok(Value::Str(text.into()))
+}
+
+/// `fs::name(path)`: the last part, `'b.txt'` of `'a/b.txt'`.
+fn native_fs_name(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    path_part(&args, "fs::name", std::path::Path::file_name)
+}
+
+/// `fs::stem(path)`: the last part without its extension, `'b'`.
+fn native_fs_stem(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    path_part(&args, "fs::stem", std::path::Path::file_stem)
+}
+
+/// `fs::ext(path)`: the extension without its dot, `'txt'`.
+fn native_fs_ext(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    path_part(&args, "fs::ext", std::path::Path::extension)
+}
+
+/// `fs::parent(path)`: the path without its last part, `'a'`.
+fn native_fs_parent(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    path_part(&args, "fs::parent", |p| {
+        p.parent().map(std::path::Path::as_os_str)
+    })
+}
+
 /// `tty::size()`: (columns, rows), or `none`.
 fn native_tty_size(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
     Ok(vm.host().size().map_or(Value::None, |(columns, rows)| {
@@ -1651,7 +2658,11 @@ fn native_tty_wait_key(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, Runti
 
 /// The elements of a list, tuple or str (its characters), or what the
 /// method `iter` of a value returns (S36). R0206 for anything else.
-fn sequence(vm: &mut Vm<'_>, native: &str, v: Value) -> Result<Rc<Vec<Value>>, RuntimeError> {
+pub(crate) fn sequence(
+    vm: &mut Vm<'_>,
+    native: &str,
+    v: Value,
+) -> Result<Rc<Vec<Value>>, RuntimeError> {
     if let Some(Value::List(xs)) = vm.checked_hook(&v, "iter", Vec::new(), "a list", is_list)? {
         return Ok(xs);
     }
@@ -1901,6 +2912,7 @@ fn native_proc_exec(vm: &mut Vm<'_>, mut args: Vec<Value>) -> Result<Value, Runt
         timeout: (timeout > 0).then(|| std::time::Duration::from_secs(timeout.unsigned_abs())),
         stdin,
         env,
+        remove: Vec::new(),
         cwd,
     };
     let result = vm.host().run_command(&cmds, &opts);
@@ -1946,4 +2958,409 @@ fn native_proc_terminate(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, Run
         Ok(()) => Ok(Value::Ok(Rc::new(Value::Unit))),
         Err(e) => Ok(new_err(vm, Value::Str(io_message(&e).into()))),
     }
+}
+
+// ---- http (11.4) ------------------------------------------------------------
+
+/// `io::eprint(x, end='\n')`: `print` to standard error.
+fn native_eprint(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let end = match &args[1] {
+        Value::Missing => "\n",
+        other => str_arg("io::eprint", other)?,
+    };
+    let mut line = vm.display(&args[0])?;
+    line.push_str(end);
+    vm.write_stderr(&line)?;
+    Ok(Value::Unit)
+}
+
+/// Run `op` on the host: its result, or the err `'{what}: reason'`.
+#[inline(never)]
+fn net_do(vm: &mut Vm<'_>, op: NetOp<'_>, what: &str) -> Result<NetOut, Value> {
+    vm.host().net(op).map_err(|e| {
+        let msg = format!("{what}: {}", io_message(&e));
+        new_err(vm, Value::Str(msg.into()))
+    })
+}
+
+/// `ok(())` when `op` worked, else the err `{what}: reason`.
+#[inline(never)]
+fn net_unit(vm: &mut Vm<'_>, op: NetOp<'_>, what: &str) -> Value {
+    match net_do(vm, op, what) {
+        Ok(_) => ok_unit(),
+        Err(e) => e,
+    }
+}
+
+/// A str-to-str dict, as pairs in its order.
+fn str_dict(native: &str, v: &Value) -> Result<Vec<(String, String)>, RuntimeError> {
+    let d = dict_arg(native, v)?;
+    let mut out = Vec::with_capacity(d.len());
+    for (k, v) in d {
+        match (k.value(), v) {
+            (Value::Str(k), Value::Str(v)) => out.push((k.to_string(), v.to_string())),
+            _ => return Err(arg_type_error(native, "a dict<str, str>", v)),
+        }
+    }
+    Ok(out)
+}
+
+/// Pairs as a str-to-str dict (a later equal name wins).
+fn pairs_dict(pairs: Vec<(String, String)>) -> Value {
+    let mut d = Dict::with_capacity(pairs.len());
+    for (k, v) in pairs {
+        d.insert(Key::str(&k), Value::Str(v.into()));
+    }
+    Value::Dict(Rc::new(d))
+}
+
+/// `http::listen_of(host, port)`: `(server number, port)`.
+fn native_http_listen_of(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let host = str_arg("http::listen", &args[0])?;
+    let port = int_arg("http::listen", &args[1])?;
+    let Ok(port) = u16::try_from(port) else {
+        return Err(arg_type_error(
+            "http::listen",
+            "a port in 0..65535",
+            &args[1],
+        ));
+    };
+    let what = format!("cannot listen on {host}:{port}");
+    Ok(match net_do(vm, NetOp::Listen { host, port }, &what) {
+        Ok(NetOut::Server { id, port }) => Value::Ok(Rc::new(Value::Tuple(Rc::new([
+            Value::Int(id),
+            Value::Int(i64::from(port)),
+        ])))),
+        Ok(_) => return Err(RuntimeError::internal("http::listen: no server")),
+        Err(e) => e,
+    })
+}
+
+/// `http::next_of(server, timeout)`: the next event as a tuple, `none` after
+/// `timeout` seconds (below 0: no limit). `('request', id, method, path,
+/// query, headers, body, peer)`, `('message', socket, text)`, `('close',
+/// socket)`.
+fn native_http_next_of(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let server = int_arg("http::next", &args[0])?;
+    let timeout = match &args[1] {
+        Value::Int(n) => *n as f64,
+        Value::Float(f) => *f,
+        other => return Err(arg_type_error("http::next", "a number of seconds", other)),
+    };
+    let op = NetOp::Next {
+        server,
+        timeout: (timeout >= 0.0).then_some(timeout),
+    };
+    let event = match net_do(vm, op, "cannot wait for a request") {
+        Ok(NetOut::Event(None)) => Value::None,
+        Ok(NetOut::Event(Some(e))) => event_tuple(e),
+        Ok(NetOut::Ended) => {
+            let msg = "no more requests: the events script has ended";
+            return Ok(new_err(vm, Value::Str(msg.into())));
+        }
+        Ok(_) => return Err(RuntimeError::internal("http::next: no event")),
+        Err(e) => return Ok(e),
+    };
+    Ok(Value::Ok(Rc::new(event)))
+}
+
+/// A server's event as `http::next_of` gives it: `('request', id, method,
+/// path, query, headers, body, peer)`, `('message', socket, text)`,
+/// `('close', socket)`.
+pub(crate) fn event_tuple(e: NetEvent) -> Value {
+    let s = |t: String| Value::Str(t.into());
+    match e {
+        NetEvent::Request(r) => Value::Tuple(Rc::new([
+            Value::Str("request".into()),
+            Value::Int(r.id),
+            s(r.method),
+            s(r.path),
+            pairs_dict(r.query),
+            pairs_dict(r.headers),
+            s(r.body),
+            s(r.peer),
+        ])),
+        NetEvent::Message { socket, text } => Value::Tuple(Rc::new([
+            Value::Str("message".into()),
+            Value::Int(socket),
+            s(text),
+        ])),
+        NetEvent::Closed { socket } => {
+            Value::Tuple(Rc::new([Value::Str("close".into()), Value::Int(socket)]))
+        }
+    }
+}
+
+/// `http::reply_to(server, request, status, headers, body)`.
+fn native_http_reply_to(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let server = int_arg("http::reply", &args[0])?;
+    let request = int_arg("http::reply", &args[1])?;
+    let status = int_arg("http::reply", &args[2])?;
+    let Some(status) = u16::try_from(status)
+        .ok()
+        .filter(|s| (100..=999).contains(s))
+    else {
+        return Err(arg_type_error(
+            "http::reply",
+            "a status in 100..999",
+            &args[2],
+        ));
+    };
+    let headers = str_dict("http::reply", &args[3])?;
+    let body = str_arg("http::reply", &args[4])?.to_owned();
+    let response = Response {
+        status,
+        headers,
+        body,
+    };
+    let op = NetOp::Reply {
+        server,
+        request,
+        response,
+    };
+    Ok(net_unit(vm, op, "cannot reply"))
+}
+
+/// `http::upgrade_of(server, request)`: the request becomes WebSocket number
+/// `request`.
+fn native_http_upgrade_of(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let server = int_arg("http::upgrade", &args[0])?;
+    let request = int_arg("http::upgrade", &args[1])?;
+    let op = NetOp::Upgrade { server, request };
+    Ok(net_unit(vm, op, "cannot open a WebSocket"))
+}
+
+/// `http::send_to(server, socket, text)`.
+fn native_http_send_to(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let server = int_arg("socket->send", &args[0])?;
+    let socket = int_arg("socket->send", &args[1])?;
+    let text = str_arg("socket->send", &args[2])?;
+    let op = NetOp::Send {
+        server,
+        socket,
+        text,
+    };
+    Ok(net_unit(vm, op, "cannot send"))
+}
+
+/// `http::close_socket(server, socket)`.
+fn native_http_close_socket(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let server = int_arg("socket->close", &args[0])?;
+    let socket = int_arg("socket->close", &args[1])?;
+    let op = NetOp::CloseSocket { server, socket };
+    Ok(net_unit(vm, op, "cannot close the socket"))
+}
+
+/// `http::close_of(server)`.
+fn native_http_close_of(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let server = int_arg("server->close", &args[0])?;
+    Ok(net_unit(
+        vm,
+        NetOp::Close(server),
+        "cannot close the server",
+    ))
+}
+
+// ---- 11.7: random numbers, ISO times, text codecs ----
+
+/// The generator of `random`, seeded by the host at first use.
+fn rng<'a>(vm: &'a mut Vm<'_>) -> &'a mut u64 {
+    if vm.rng.is_none() {
+        vm.rng = Some(vm.host().seed());
+    }
+    vm.rng.get_or_insert(0)
+}
+
+/// `random::seed(n)`: the same numbers after the same seed.
+fn native_random_seed(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let n = int_arg("random::seed", &args[0])?;
+    vm.rng = Some(n as u64);
+    Ok(Value::Unit)
+}
+
+/// `random::int(a, b)`: `a <= n <= b`.
+fn native_random_int(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let a = int_arg("random::int", &args[0])?;
+    let b = int_arg("random::int", &args[1])?;
+    if a > b {
+        return Err(arg_type_error("random::int", "b at least a", &args[1]));
+    }
+    let span = (i128::from(b) - i128::from(a) + 1) as u128;
+    let n = crate::codec::below(rng(vm), span);
+    Ok(Value::Int((i128::from(a) + n as i128) as i64))
+}
+
+/// `random::float()`: `0 <= x < 1`.
+fn native_random_float(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let bits = crate::codec::wyrand(rng(vm)) >> 11;
+    Ok(Value::Float(bits as f64 / (1u64 << 53) as f64))
+}
+
+/// `random::choice(xs)`: an element, `none` for an empty list.
+fn native_random_choice(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let Value::List(xs) = &args[0] else {
+        return Err(arg_type_error("random::choice", "a list", &args[0]));
+    };
+    if xs.is_empty() {
+        return Ok(Value::None);
+    }
+    let i = crate::codec::below(rng(vm), xs.len() as u128) as usize;
+    Ok(xs[i].clone())
+}
+
+/// `random::shuffle(xs)`: the elements in a random order (Fisher–Yates).
+fn native_random_shuffle(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let Value::List(xs) = &args[0] else {
+        return Err(arg_type_error("random::shuffle", "a list", &args[0]));
+    };
+    let mut out = xs.to_vec();
+    let state = rng(vm);
+    for i in (1..out.len()).rev() {
+        let j = crate::codec::below(state, i as u128 + 1) as usize;
+        out.swap(i, j);
+    }
+    Ok(Value::List(Rc::new(out)))
+}
+
+/// `time::iso(t)`: seconds since 1970 as `2026-12-07T10:20:30Z`.
+fn native_time_iso(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let t = match args[0] {
+        Value::Int(n) => n as f64,
+        Value::Float(x) if x.is_finite() && x.abs() < 1e14 => x,
+        _ => {
+            return Err(arg_type_error(
+                "time::iso",
+                "seconds since 1970 (int or finite float)",
+                &args[0],
+            ));
+        }
+    };
+    Ok(Value::Str(crate::codec::iso(t).into()))
+}
+
+/// `time::parse_iso(text)`: seconds since 1970, or an err.
+fn native_time_parse_iso(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let text = str_arg("time::parse_iso", &args[0])?;
+    Ok(match crate::codec::parse_iso(text) {
+        Ok(t) => Value::Ok(Rc::new(Value::Float(t))),
+        Err(e) => new_err(vm, Value::Str(e.into())),
+    })
+}
+
+/// The text of a decoder's bytes as `ok`, or its problem as an err.
+fn decoded(vm: &mut Vm<'_>, what: &str, bytes: Result<Vec<u8>, String>) -> Value {
+    match bytes.and_then(crate::codec::decoded) {
+        Ok(s) => Value::Ok(Rc::new(Value::Str(s.into()))),
+        Err(e) => new_err(vm, Value::Str(format!("not {what}: {e}").into())),
+    }
+}
+
+fn native_to_base64(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let s = str_arg("str->to_base64", &args[0])?;
+    Ok(Value::Str(crate::codec::base64(s.as_bytes()).into()))
+}
+
+fn native_from_base64(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let s = str_arg("str->from_base64", &args[0])?;
+    let bytes = crate::codec::from_base64(s);
+    Ok(decoded(vm, "base64", bytes))
+}
+
+fn native_to_hex(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let s = str_arg("str->to_hex", &args[0])?;
+    Ok(Value::Str(crate::codec::hex(s.as_bytes()).into()))
+}
+
+fn native_from_hex(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let s = str_arg("str->from_hex", &args[0])?;
+    let bytes = crate::codec::from_hex(s);
+    Ok(decoded(vm, "hex", bytes))
+}
+
+fn native_url_encode(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let s = str_arg("str->url_encode", &args[0])?;
+    Ok(Value::Str(crate::codec::url_encode(s).into()))
+}
+
+fn native_url_decode(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let s = str_arg("str->url_decode", &args[0])?;
+    Ok(Value::Str(crate::codec::percent_decode(s, false).into()))
+}
+
+/// `js::available()`: whether the host runs JavaScript.
+fn native_js_available(vm: &mut Vm<'_>, _args: Vec<Value>) -> Result<Value, RuntimeError> {
+    Ok(Value::Bool(vm.host().js(JsOp::Eval("0")).is_ok()))
+}
+
+/// `ok(value)` of what `op` gave (JSON text), or the err `{what}: reason`.
+#[inline(never)]
+fn js_do(vm: &mut Vm<'_>, op: JsOp<'_>, what: &str) -> Value {
+    let text = match vm.host().js(op) {
+        Ok(text) => text,
+        Err(e) => {
+            let msg = format!("{what}: {}", io_message(&e));
+            return new_err(vm, Value::Str(msg.into()));
+        }
+    };
+    match json::parse(&text) {
+        Ok(v) => Value::Ok(Rc::new(v)),
+        Err(e) => new_err(vm, Value::Str(format!("{what}: {e}").into())),
+    }
+}
+
+/// `v` as JSON text for JavaScript, or the err that it has no JSON form.
+fn js_json(vm: &mut Vm<'_>, v: &Value, what: &str) -> Result<String, Value> {
+    let style = json::Style {
+        indent: 0,
+        sort_keys: false,
+        ascii: false,
+    };
+    json::encode(v, style).map_err(|e| new_err(vm, Value::Str(format!("{what}: {e}").into())))
+}
+
+/// `js::get(path)`.
+fn native_js_get(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let path = str_arg("js::get", &args[0])?;
+    let what = format!("cannot read `{path}`");
+    Ok(js_do(vm, JsOp::Get(path), &what))
+}
+
+/// `js::set(path, value)`.
+fn native_js_set(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let path = str_arg("js::set", &args[0])?;
+    let what = format!("cannot set `{path}`");
+    let value = match js_json(vm, &args[1], &what) {
+        Ok(text) => text,
+        Err(e) => return Ok(e),
+    };
+    Ok(match js_do(vm, JsOp::Set(path, &value), &what) {
+        Value::Ok(_) => ok_unit(),
+        e => e,
+    })
+}
+
+/// `js::call(path, args)`.
+fn native_js_call(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let path = str_arg("js::call", &args[0])?;
+    if !matches!(args[1], Value::List(_)) {
+        return Err(arg_type_error("js::call", "a list of arguments", &args[1]));
+    }
+    let what = format!("cannot call `{path}`");
+    let list = match js_json(vm, &args[1], &what) {
+        Ok(text) => text,
+        Err(e) => return Ok(e),
+    };
+    Ok(js_do(vm, JsOp::Call(path, &list), &what))
+}
+
+/// `js::eval(code)`.
+fn native_js_eval(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let code = str_arg("js::eval", &args[0])?;
+    Ok(js_do(vm, JsOp::Eval(code), "the code failed"))
+}
+
+/// `http::decode_form(text)`: `a=1&b=x+y` as a dict.
+fn native_http_decode_form(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let text = str_arg("http::decode_form", &args[0])?;
+    Ok(pairs_dict(crate::net::decode_form(text)))
 }

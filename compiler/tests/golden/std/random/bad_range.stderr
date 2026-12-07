@@ -1,0 +1,9 @@
+error[R0206]: random::int() expects b at least a, got int (1)
+   ╭─[ bad_range.vl:3:7 ]
+   │
+ 3 │ print(random::int(6, 1))
+   │       ────────┬────────  
+   │               ╰────────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at bad_range.vl:3:7

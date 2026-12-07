@@ -1,0 +1,7 @@
+100 request GET /hello/ann%20lee?x=1&y=a+b
+150 request POST /items {"name": "pen", "tags": [1, 2]}
+200 request POST /form a=1&b=two+words
+250 socket /ws
+300 message 4 hi
+350 message 4 hi
+400 message 4 bye

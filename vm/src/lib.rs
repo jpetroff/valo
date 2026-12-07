@@ -39,13 +39,17 @@
 // makes it visible to other crates (the compiler uses `valo_vm::chunk`, ...).
 pub mod builtins;
 pub mod chunk;
+pub mod codec;
+pub mod collect;
 pub mod debug;
 pub mod disasm;
 pub mod error;
 pub mod event;
+pub mod files;
 pub mod format;
 pub mod host;
 pub mod json;
+pub mod net;
 pub mod opcode;
 pub mod portable;
 pub mod process;

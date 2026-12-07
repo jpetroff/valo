@@ -1,0 +1,14 @@
+# `uniq` and the set methods: equal values of the same type are the same;
+# values of different types never are. Lists, floats and records work too.
+def point as
+    x: int
+    y: int
+print(uniq([1, '1', 1, true, '1', 1.5, 1.5]))
+print(uniq([[1, 2], [1, 2], [2, 1]]))
+print(uniq([point(x=1, y=2), point(x=1, y=2), point(x=2, y=1)]))
+print(uniq([(1, 'a'), (1, 'a'), none, none]))
+print([1, 2, 'a']->union([2, 'b', 1.0]))
+print([[1], [2], [2], [3]]->intersect([[2], [3]]))
+print([1, 2, 1, 3]->difference([2]))
+print([1.5, 2.5]->index_of(2.5))
+print([1, 2]->index_of('1'))

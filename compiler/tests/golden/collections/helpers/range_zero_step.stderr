@@ -1,0 +1,9 @@
+error[R0206]: range() expects a step other than 0, got int (0)
+   ╭─[ range_zero_step.vl:1:7 ]
+   │
+ 1 │ print(range(0, 3, step=0))
+   │       ─────────┬─────────  
+   │                ╰─────────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at range_zero_step.vl:1:7

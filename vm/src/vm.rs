@@ -287,6 +287,9 @@ pub struct Vm<'h> {
     /// The number of the last loop started: open states name their loop
     /// by it.
     pub(crate) loop_serial: i64,
+    /// The state of the std module `random` (11.7); seeded by the host at
+    /// first use.
+    pub(crate) rng: Option<u64>,
 }
 
 impl<'h> Vm<'h> {
@@ -310,6 +313,7 @@ impl<'h> Vm<'h> {
             tasks: None,
             loops: Vec::new(),
             loop_serial: 0,
+            rng: None,
         }
     }
 
@@ -991,9 +995,10 @@ impl<'h> Vm<'h> {
 
     /// Show a runtime error to an attached debugger while every frame and
     /// register is still intact: `unwind` runs only after the hook returns.
-    /// An `Interrupted` error came from the debugger itself and is not shown.
+    /// An `Interrupted` error came from the debugger itself and is not shown;
+    /// `Exit` (`env::exit`, 11.1) is a normal end.
     fn debug_error(&mut self, err: &RuntimeError) {
-        if err.kind == ErrorKind::Interrupted {
+        if matches!(err.kind, ErrorKind::Interrupted | ErrorKind::Exit(_)) {
             return;
         }
         let Some(hook) = self.hook.as_mut() else {
@@ -1383,6 +1388,11 @@ impl<'h> Vm<'h> {
     /// Write program output (used by natives such as `print`).
     pub fn write_stdout(&mut self, s: &str) -> Result<(), RuntimeError> {
         self.host.write_stdout(s).map_err(host_io)
+    }
+
+    /// Write to standard error (`io::eprint`, 11.4).
+    pub fn write_stderr(&mut self, s: &str) -> Result<(), RuntimeError> {
+        self.host.write_stderr(s).map_err(host_io)
     }
 
     /// The host, for natives that perform effects (`read_line`,

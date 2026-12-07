@@ -2,26 +2,26 @@
 source: compiler/src/resolve.rs
 expression: "resolve_src(\"let a = twice(2)\\nfn twice(x: int) -> int = x * 2\\n\\\n                 fn scaled(x: int) -> int = x * limit\\nlet limit = 10\\n\\\n                 fn inc(x: int) -> int = x + 1\\nlet inc2 = inc\\nlet inc = 5\\nprint(inc2(inc))\").unwrap()"
 ---
-natives: global#0..#108 (print int float str str->len str->trim ok err context is_ok is_err unwrap or_else int::parse float::parse io::read_line fs::read fs::write len get range map filter reduce flat_map each list->contains list->append list->reverse str->lines str->split list->join int::is float::is bool::is str::is list::is dict dict->keys dict->values dict::is tuple::is str->contains list->len list->get tuple->len tuple->get tuple->contains dict->len dict->get dict->contains json::parse json::encode str->matches str->find_all list->matches list->find_all str->remove str->rewrite str->replace str->words str->upper str->lower str->starts_with str->ends_with regex::is regex::new str->captures list->slice str->slice str::format env::get tty::input tty::output tty::size tty::width tty::raw tty::read_key head last sort min max json::minify json::indent json::escape json::unescape task::start task::result task::finished task::ready time::sleep time::now proc::exec proc::launch proc::poll proc::finish proc::terminate tty::wait_key state::new state::set state::put state::run state::queue state::later state::changed tty::keys_of time::every_of state::mount)
+natives: global#0..#204 (print int float str str->len str->trim ok err context is_ok is_err unwrap or_else int::parse float::parse io::read_line fs::read fs::write len get range map filter reduce flat_map each list->contains list->append list->reverse str->lines str->split list->join int::is float::is bool::is str::is list::is dict dict->keys dict->values dict::is tuple::is str->contains list->len list->get tuple->len tuple->get tuple->contains dict->len dict->get dict->contains json::parse json::encode str->matches str->find_all list->matches list->find_all str->remove str->rewrite str->replace str->words str->upper str->lower str->starts_with str->ends_with regex::is regex::new str->captures list->slice str->slice str::format env::get tty::input tty::output tty::size tty::width tty::raw tty::read_key head last sort min max json::minify json::indent json::escape json::unescape task::start task::result task::finished task::ready time::sleep time::now proc::exec proc::launch proc::poll proc::finish proc::terminate tty::wait_key state::new state::set state::put state::run state::queue state::later state::changed tty::keys_of time::every_of state::mount env::args env::script env::pid env::cwd env::vars env::set env::platform env::exit fs::exists fs::stat_of fs::list fs::append fs::mkdir fs::remove fs::rename fs::copy fs::chmod fs::touch fs::absolute fs::temp_dir fs::open_id fs::read_line_of fs::write_to fs::close_id fs::join fs::name fs::stem fs::ext fs::parent zip enumerate find find_index any all count sum uniq group_by count_by index_by partition chunk take drop take_while drop_while flatten compact get_in set_in update_in dict->items dict->merge dict->pick dict->omit dict->map_values dict->filter dict->invert dict->set dict->remove list->index_of list->union list->intersect list->difference list->set list->insert list->remove_at io::eprint http::listen_of http::next_of http::reply_to http::upgrade_of http::send_to http::close_socket http::close_of http::decode_form http::listener_of js::available js::get js::set js::call js::eval random::seed random::int random::float random::choice random::shuffle time::iso time::parse_iso str->to_base64 str->from_base64 str->to_hex str->from_hex str->url_encode str->url_decode)
 globals:
-  global#109 a            1:5
-  global#110 twice        2:4     fn
-  global#111 scaled       3:4     fn
-  global#112 limit        4:5
-  global#113 inc          5:4     fn
-  global#114 inc2         6:5
-  global#115 inc          7:5
+  global#205 a            1:5
+  global#206 twice        2:4     fn
+  global#207 scaled       3:4     fn
+  global#208 limit        4:5
+  global#209 inc          5:4     fn
+  global#210 inc2         6:5
+  global#211 inc          7:5
 locals:
   local#0   x            2:10
   local#1   x            3:11
   local#2   x            5:8
 uses:
-  1:9     twice -> global#110
+  1:9     twice -> global#206
   2:27    x -> local#0
   3:28    x -> local#1
-  3:32    limit -> global#112
+  3:32    limit -> global#208
   5:25    x -> local#2
-  6:12    inc -> global#113
+  6:12    inc -> global#209
   8:1     print -> global#0
-  8:7     inc2 -> global#114
-  8:12    inc -> global#115
+  8:7     inc2 -> global#210
+  8:12    inc -> global#211

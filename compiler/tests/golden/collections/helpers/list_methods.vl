@@ -1,0 +1,12 @@
+# The list methods of 11.3: each returns a new list.
+let ys = [1, 2, 2, 3]
+print(ys->index_of(2))
+print(ys->index_of(9))
+print(ys->union([3, 4, 1]))
+print(ys->intersect([2, 3, 5]))
+print(ys->difference([3]))
+print(ys->set(0, 10))
+print(ys->insert(4, 5))
+print(ys->insert(0, 0))
+print(ys->remove_at(1))
+print(ys)

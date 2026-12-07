@@ -1,0 +1,8 @@
+ok(none)
+0.20s request /first
+[http] GET /first → 200 [1,2]
+ok(())
+message 9 not upgraded
+err('no more requests: the events script has ended')
+ok(())
+err('cannot wait for a request: the server is closed')

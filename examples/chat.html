@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>valo chat</title>
+<style>
+  body { font: 16px/1.4 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+  #log { border: 1px solid #ccc; border-radius: 6px; height: 20rem; overflow-y: auto; padding: .5rem; }
+  #log p { margin: .2rem 0; }
+  form { display: flex; gap: .5rem; margin-top: .5rem; }
+  input { flex: 1; font: inherit; padding: .3rem; }
+</style>
+</head>
+<body>
+<h1>valo chat</h1>
+<div id="log"></div>
+<form id="say"><input id="text" autocomplete="off" autofocus><button>Send</button></form>
+<script>
+  const log = document.getElementById('log');
+  const text = document.getElementById('text');
+  const show = (line) => {
+    const p = document.createElement('p');
+    p.textContent = line;
+    log.append(p);
+    log.scrollTop = log.scrollHeight;
+  };
+  const ws = new WebSocket(`ws://${location.host}/chat`);
+  ws.onmessage = (e) => show(e.data);
+  ws.onclose = () => show('(disconnected)');
+  document.getElementById('say').onsubmit = (e) => {
+    e.preventDefault();
+    if (text.value) ws.send(text.value);
+    text.value = '';
+  };
+</script>
+</body>
+</html>

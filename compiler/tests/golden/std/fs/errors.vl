@@ -1,0 +1,12 @@
+import fs
+print(fs::stat('missing'))
+print(fs::remove('missing'))
+print(fs::rename('missing', 'x'))
+print(fs::copy('missing', 'x'))
+print(fs::chmod('missing', 0o644))
+print(fs::mkdir('a/b', parents=false))
+fs::mkdir('a')?
+print(fs::mkdir('a', parents=false))
+print(fs::mkdir('a'))
+print(fs::append('a', 'x'))
+print(fs::lines('missing'))

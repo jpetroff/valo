@@ -1,0 +1,2 @@
+# A predicate must return a bool.
+print(find([1, 2], x => x))

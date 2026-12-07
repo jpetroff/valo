@@ -1,0 +1,8 @@
+false
+err('cannot read `document.title`: there is no JavaScript here: `js` works in a browser')
+err('cannot set `document.title`: there is no JavaScript here: `js` works in a browser')
+err('cannot call `Math.max`: there is no JavaScript here: `js` works in a browser')
+err('the code failed: there is no JavaScript here: `js` works in a browser')
+err('the code failed: there is no JavaScript here: `js` works in a browser')
+err('the code failed: there is no JavaScript here: `js` works in a browser')
+not in a browser

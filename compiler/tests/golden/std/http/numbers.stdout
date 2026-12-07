@@ -1,0 +1,7 @@
+err('cannot reply: the server is closed')
+err('cannot open a WebSocket: the server is closed')
+err('cannot send: the server is closed')
+err('cannot reply: the request is not waiting for an answer')
+err('cannot open a WebSocket: the request is not waiting for an answer')
+err('cannot send: the socket is closed')
+ok(())

@@ -1,0 +1,6 @@
+import env
+let vs = env::vars()
+print(vs['GREETING'])
+print('GONE' in vs)
+let names = vs->keys()
+print(names == sort(names))

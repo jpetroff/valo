@@ -1,0 +1,25 @@
+import fs
+import task
+
+@acc(lines: list<str> = [])
+fn read_all(f: fs::file) -> list<str> ! err
+    let line = f->read_line()?
+    if line == none: ok(lines)
+    else: read_all(f, lines=lines->append(line))
+
+let w = fs::open('log.txt', mode='w')?
+w->write('first\n')?
+w->write('second\r\n')?
+w->close()?
+let a = fs::open('log.txt', mode='a')?
+let t = task::spawn(() => a->write('from a task\n'))
+task::wait(t)?
+a->close()?
+let r = fs::open('log.txt')?
+print('{r.path} {r.mode}')
+print(read_all(r)?)
+print(r->read_line())
+print(r->write('no'))
+r->close()?
+print(r->close())
+print(fs::open('missing.txt'))

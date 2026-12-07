@@ -1,7 +1,133 @@
-# Files: `import fs`.
+# Files and folders: `import fs`.
+#
+# Paths are relative to the working directory. Files are UTF-8 text. Every
+# operation that can fail returns an err that says what and why:
+# `err('cannot remove \'x\': file not found')`.
 
 ## The text of a file, or an err that says why it cannot be read.
 pub fn read(path: str) -> str ! err
 
 ## Writes a file, replacing what it held.
 pub fn write(path: str, content: str) -> () ! err
+
+## The lines of a file, without their line endings.
+pub fn lines(path: str) -> list<str> ! err = ok(read(path)?->lines())
+
+# ---- what is there (11.2) ----
+
+## What `stat` says about a path.
+pub def info as
+    ## `file`, `dir`, `link` (not followed) or `other`.
+    kind: str
+    ## The size in bytes.
+    size: int
+    ## The last change, in seconds since 1970-01-01 UTC (`time::now`).
+    modified: float
+    ## The permission bits, such as `0o644`.
+    mode: int
+    ## Whether it cannot be written.
+    readonly: bool
+
+## Whether a file or folder exists at `path`.
+pub fn exists(path: str) -> bool
+
+## What is at `path`; a link is not followed.
+pub fn stat(path: str) -> info ! err
+    let s = stat_of(path)?
+    ok(info(kind=s[0], size=s[1], modified=s[2], mode=s[3], readonly=s[4]))
+
+## The names in the folder `dir`, sorted; with `recursive` also the paths
+## below its folders, relative to `dir` (`'sub/a.txt'`).
+pub fn list(dir: str, recursive: bool = false) -> list<str> ! err
+
+# ---- changing (11.2) ----
+
+## Adds `text` at the end of a file, which is created if it is not there.
+pub fn append(path: str, text: str) -> () ! err
+
+## Creates a folder, and with `parents` the folders above it; with `parents`
+## a folder that exists already is no error.
+pub fn mkdir(path: str, parents: bool = true) -> () ! err
+
+## Removes a file or an empty folder; with `recursive` a folder and all it
+## holds.
+pub fn remove(path: str, recursive: bool = false) -> () ! err
+
+## Moves or renames a file or folder.
+pub fn rename(src: str, dest: str) -> () ! err
+
+## Copies a file.
+pub fn copy(src: str, dest: str) -> () ! err
+
+## Sets the permission bits, such as `0o755`. Without Unix only whether the
+## file can be written changes.
+pub fn chmod(path: str, mode: int) -> () ! err
+
+## Creates an empty file, or sets the time of the last change of one to now.
+pub fn touch(path: str) -> () ! err
+
+# ---- open files (11.2) ----
+
+## A file opened by `open`, read or written a line at a time. What is written
+## goes out at `close`, at the latest when the program ends.
+pub def file as
+    id: int
+    path: str
+    mode: str
+
+    ## The next line without its line ending, or `none` at the end.
+    fn read_line() -> str | none ! err = read_line_of(self.id)
+
+    ## Writes `text` (add `'\n'` for a line).
+    fn write(text: str) -> () ! err = write_to(self.id, text)
+
+    ## Closes the file; what was written goes out.
+    fn close() -> () ! err = close_id(self.id)
+
+## Opens a file: `mode` `'r'` reads, `'w'` writes (replacing what it held),
+## `'a'` writes at its end.
+pub fn open(path: str, mode: str = 'r') -> file ! err =
+    ok(file(id=open_id(path, mode)?, path=path, mode=mode))
+
+# ---- paths (11.2): text only, nothing is read ----
+
+## The parts with the separator between them: `join(['a', 'b.txt'])` is
+## `'a/b.txt'`; a part that starts at the root starts over.
+pub fn join(parts: list<str>) -> str
+
+## The last part: `'b.txt'` of `'a/b.txt'`.
+pub fn name(path: str) -> str
+
+## The last part without its extension: `'b'` of `'a/b.txt'`.
+pub fn stem(path: str) -> str
+
+## The extension without its dot: `'txt'` of `'a/b.txt'`; `''` if there is
+## none.
+pub fn ext(path: str) -> str
+
+## The path without its last part: `'a'` of `'a/b.txt'`; `''` if there is
+## none.
+pub fn parent(path: str) -> str
+
+## The path from the root of the file system.
+pub fn absolute(path: str) -> str ! err
+
+## The folder for temporary files.
+pub fn temp_dir() -> str
+
+# ---- built-ins behind the functions above ----
+
+## `(kind, size, modified, mode, readonly)` of a path. Called by `stat`.
+pub fn stat_of(path: str) -> tuple ! err
+
+## Opens a file; its number. Called by `open`.
+pub fn open_id(path: str, mode: str) -> int ! err
+
+## The next line of open file number `id`. Called by `file->read_line`.
+pub fn read_line_of(id: int) -> str | none ! err
+
+## Writes to open file number `id`. Called by `file->write`.
+pub fn write_to(id: int, text: str) -> () ! err
+
+## Closes open file number `id`. Called by `file->close`.
+pub fn close_id(id: int) -> () ! err

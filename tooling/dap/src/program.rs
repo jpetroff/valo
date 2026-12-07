@@ -244,6 +244,7 @@ pub fn run_program(
     match result {
         Ok(_) => 0,
         Err(err) if err.kind == ErrorKind::Interrupted => EXIT_INTERRUPTED,
+        Err(err) if err.exit_code().is_some() => err.exit_code().map_or(0, i32::from),
         Err(err) => {
             let _ = host.write_stderr(&diagnostic::render_runtime(&sm, &err, false));
             EXIT_RUNTIME

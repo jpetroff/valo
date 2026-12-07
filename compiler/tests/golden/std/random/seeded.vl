@@ -1,0 +1,30 @@
+# Random numbers after `random::seed(n)`: the same seed gives the same
+# numbers (11.7). Ranges include both ends; `choice` of an empty list is
+# `none`; `shuffle` makes a new list with the same elements.
+import random
+
+random::seed(7)
+let a = [random::int(1, 6) for _ in range(12)]
+random::seed(7)
+let b = [random::int(1, 6) for _ in range(12)]
+print(a)
+print(a == b)
+
+random::seed(1)
+let rolls = [random::int(1, 6) for _ in range(6000)]
+print(sort(uniq(rolls)))
+print(all(count_by(rolls, x => x)->values(), n => n > 900 and n < 1100))
+print(random::int(-3, -3))
+let lo = -9223372036854775807 - 1
+print(random::int(lo, 9223372036854775807) != random::int(lo, 9223372036854775807))
+
+let fs = [random::float() for _ in range(1000)]
+print(all(fs, x => x >= 0.0 and x < 1.0))
+print(sum(fs) / 1000.0 > 0.45 and sum(fs) / 1000.0 < 0.55)
+
+print(random::choice(['a', 'b', 'c']))
+print(random::choice([]))
+let xs = range(20)
+let ys = random::shuffle(xs)
+print(ys != xs and sort(ys) == xs)
+print(xs)

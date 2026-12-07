@@ -5,5 +5,5 @@ error[E0703]: json has no method `nope`
     │          ──┬─  
     │            ╰─── unknown method
     │ 
-    │ Help: the methods are: size, sub, keys, values, len, get, contains
+    │ Help: the methods are: size, sub, keys, values, len, get, contains, items, merge, pick, omit, map_values, filter, invert, set, remove
 ────╯

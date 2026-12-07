@@ -13,6 +13,7 @@ Language and tooling docs for users live in `docs/`; this folder is the *why* an
 | `phase-8-backlog.md` | planned work 8.1–8.12 (nothing implemented) |
 | `phase-9-concurrency.md` | tasks on worker VMs, `$(…)` commands, `$&(…)` background processes (S37) |
 | `phase-10-state.md` | `@state`, loops, frames, `defer`, `on`, `immediate_set` (S38): model, invariants, plan 10.0–10.9, step log |
+| `phase-11-system.md` | system std: env, fs, collections, http/ws, browser bridge: audit, decisions, plan 11.0–11.8, step log |
 | `considerations/functions-modules.md` | overloads, clauses, imports, Rust native modules (options, rejected alternatives) |
 | `considerations/live-output.md` | spinners/progress/frames: minimal path V1–V5, full path F0–F7, 14 decisions |
 | `considerations/reactive-state.md` | S33 `with` blocks: locked L1–L7, model, 20 decisions, VM mechanism (archived on branch `isolate-consideration-docs`; superseded in part by S38) |
@@ -77,6 +78,15 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 10.7 | sources-tasks | S38 10, 12 | done | `state/sources` | phase-10-state |
 | 10.8 | nested | S38 11 | done | `state/nested` | phase-10-state |
 | 10.9 | docs-tooling | S38 | done | fmt stability, `examples/` | phase-10-state |
+| 11.0 | decisions | 8.12 | done | – | phase-11-system |
+| 11.1 | env | 8.12 `os::args` | done | `std/env` | phase-11-system |
+| 11.2 | fs | – | done | `std/fs` | phase-11-system |
+| 11.3 | collections | 8.12 `items(d)`, dict merge | done | `collections/helpers` | phase-11-system |
+| 11.4 | http-core | S38 10 `net::listen` | done | `std/http`, `tests/net.rs` | phase-11-system |
+| 11.5 | http-source | S38 10 | done | `std/http` (`listener*`, `scripted_next`), `tests/guide.rs` chat | phase-11-system |
+| 11.6 | browser | modular-linking §3.4 | done | `tooling/web/test.mjs`, `std/js` | phase-11-system |
+| 11.7 | small | – | done | `text/codecs`, `std/random`, `std/time`, `codec.rs` unit tests | phase-11-system |
+| 11.8 | docs-tooling | – | done | `tooling/lsp/tests/smoke.rs` `system_modules`, `examples/`, showcase | phase-11-system |
 Order of phase 8 is not decided. Suggested by the research: 8.7 V1–V4 first (no language change), union-member check and `try_each` (8.12 holes) any time.
 
 ## Conventions

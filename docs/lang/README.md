@@ -82,5 +82,5 @@ mac   85% warn
 
 Reserved and planned, but not implemented: tagged unions, destructuring of tuples in
 patterns and comprehensions, test files and `valo test`, bytecode
-files (`valo build`), program arguments, a REPL, and modules written in Rust
+files (`valo build`), a REPL, and modules written in Rust
 ([chapter 10](10-native-libraries-future.md)). Using reserved syntax gives E0009.

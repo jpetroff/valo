@@ -1,0 +1,18 @@
+# Answers that cannot be given, on a scripted network: a second reply, a
+# WebSocket for a request that asks for none, a message on a closed socket.
+# Each is an err the program can handle.
+import http
+
+with http::incoming(8080)? as srv:
+    on srv.request:
+        let req = srv.current.request
+        if http::wants_socket(req):
+            let s = http::upgrade(req)?
+            print(s->close())
+            print(s->send('late'))
+        else:
+            print(http::upgrade(req))
+            print(http::reply(req, 'once'))
+            print(http::reply(req, 'twice'))
+    on srv.closed:
+        print('closed {srv.current.closed.id}')

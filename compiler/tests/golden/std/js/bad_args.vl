@@ -1,0 +1,3 @@
+# The arguments of `js::call` are a list: a compile error (E0401).
+import js
+print(js::call('Math.max', 3))

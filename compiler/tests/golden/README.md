@@ -12,7 +12,8 @@ Steps (`1.3`, `2.4`, …) refer to `notes/` (`notes/README.md`); old milestone f
 | `<name>.stdout` | expected stdout (required, may be empty) |
 | `<name>.stderr` | expected stderr (absent = must be empty) |
 | `<name>.exit` | expected exit code (absent = 0) |
-| `<name>.args` | extra `run` flags, e.g. `--echo` |
+| `<name>.args` | extra `run` flags, e.g. `--echo` (before the file) |
+| `<name>.argv` | arguments for the program, after the file (`env::args()`) |
 | `<name>.stdin` | stdin to feed |
 | `<name>.env` | environment, one `KEY=VALUE` per line; `KEY` alone removes it |
 | `<name>.files/` | fixtures copied next to the program (other modules, input files); not collected as tests |
@@ -50,10 +51,12 @@ Each program runs alone in a fresh directory (`name.vl:1:1` in messages), with `
 | `text/slices` | `s[i]`, `x[a:b]` on str and list | 5.2 |
 | `text/patterns` | text and regex patterns in `match`, E0606 | 5.2 |
 | `text/formats` | format specs `'{x:>8.2}'`, E0012 | 5.2 |
+| `text/codecs` | `to_base64`/`from_base64` (both alphabets, padding optional, whitespace), `to_hex`/`from_hex`, `url_encode`/`url_decode`; errs: bad characters, cut short, bytes that are not UTF-8 | 11.7 |
 | `results/core` | `none`, `ok/err`, `?`, `context`, `unwrap`, `or_else`, R0601 trails | 1.5 |
 | `results/lowercase-names` | `ok`/`err` names, help for old `Ok`/`Err`/`error` | 2.1 |
 | `collections/lists` | lists, indexing, `range`, `map/filter/reduce/…`, comprehensions, `in`, re-entry limits | 1.6 |
 | `collections/tuples-dicts` | tuples, dicts, `.key`, dict comprehensions, `dict<…>`/`tuple<…>` annotations | 2.3 |
+| `collections/helpers` | prelude helpers (`zip … compact`, `sum`, `uniq`, `group_by`), `get_in`/`set_in`/`update_in`, `range(step=)`, the 11.3 dict and list methods, their R0206/R0401 errors | 11.3 |
 | `match/expressions` | core `match`: literals, type tests `n: T`, `ok(p)/err(p)`, guards, E0604 | 2.2 |
 | `match/clauses` | `\| pat ~> expr` clauses under a fn header, E0605 | 2.2 |
 | `types/annotations` | runtime checks of annotations, R0204, E0401 | 1.7 |
@@ -70,8 +73,14 @@ Each program runs alone in a fresh directory (`name.vl:1:1` in messages), with `
 | `modules/imports` | `import`, `from … import`, short form, privacy, cycles, E0501–E0506 | 2.1 |
 | `modules/std-headers` | std headers, `int::is` …, literal arguments (E0401), body-less `fn` | 2.1 |
 | `modules/library-path` | library search: `--lib`, `VALO_PATH`, `libs/` in parents, std wins | 6.1 |
-| `std/fs-io` | `fs::read/write`, `io::read_line`, stdin, fixtures | 1.5 |
+| `std/fs-io` | `fs::read/write`, `io::read_line`, `io::eprint`, stdin, fixtures | 1.5 |
 | `std/env-tty` | `env::get`, `tty::*` without a terminal | 6.1 |
+| `std/fs` | `fs::exists/stat/list/append/mkdir/remove/rename/copy/chmod/touch`, open files (`fs::open`, `file->read_line/write/close`, in a task), paths, err messages | 11.2 |
+| `std/env` | `env::args/script/pid/cwd/vars/set/platform/exit`, exit codes, the overlay reaching commands | 11.1 |
+| `std/http` | `http::listen` on port 0 / a taken port / closed, wrong server and request numbers, `route`, responses, `req->data()`, a request as JSON (real sockets: `tests/net.rs`); on the scripted network (`.events`): `http::incoming` as a `with` source (one field per event, pulses, nothing in frame 0), errors of answers, with ticks, in a child loop opened and closed by keys, `srv->next()` until the script ends | 11.4, 11.5 |
+| `std/js` | `js` and `dom` outside a browser: `available()` false, every other function an err; a wrong `args` is E0401 (in a browser: `tooling/web/test.mjs`) | 11.6 |
+| `std/random` | `random::seed` repeats the numbers; ranges of `int` (both ends, one value, the whole int range), `float` in [0, 1), `choice` (empty: `none`), `shuffle`; R0206 `b < a` | 11.7 |
+| `std/time` | `time::iso` and `parse_iso`: dates, times, fractions, `Z` and offsets, before 1970, leap days; errs for days and times that do not exist and other text; R0206 for a time that is not finite | 11.7 |
 | `std/json` | std `json`: parse, encode, class `json`, `prune` (2.5); encode options, `json` hook, minify/indent/escape, paths (7.3) | 2.5, 7.3 |
 | `std/tree` | std `tree` rose tree: walks, transforms, edits, deep trees | 7.3 |
 | `concurrency/tasks` | `task::spawn/wait/all/first/next/map`, context copied in, effects, nested spawns, faults re-raised at `wait` and at the end, unwaited `err` (R0601), input in a task (R0501) | 9.2 |
@@ -89,5 +98,5 @@ Each program runs alone in a fresh directory (`name.vl:1:1` in messages), with `
 | `libs/term` | `libs/term.vl`: colour support rules, styles, `ask` | 6.2 |
 | `libs/layout` | `libs/layout.vl`: boxes, tables, columns, wrap/cut | 6.2 |
 | `libs/prompt` | `libs/prompt.vl`: `step`/`view` with key lists, non-interactive fallback | 6.2 |
-| `libs/examples` | examples of the language docs; `rich.stdout` = expected output of `examples/rich.vl` (`tests/guide.rs`) | 6.3 |
+| `libs/examples` | examples of the language docs; `rich.stdout` = expected output of `examples/rich.vl`, `chat.stdout` of `examples/chat.vl` with `examples/chat.events` (`tests/guide.rs`) | 6.3, 11.5 |
 | `diagnostics/codes` | error codes no feature folder covers, recovery (several errors), did-you-mean | 1.7 |

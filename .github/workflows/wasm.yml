@@ -57,3 +57,38 @@ jobs:
           ' target/wasm32-wasip1/debug/valo.wasm "$dir")
           echo "$out"
           test "$out" = "$(printf 'hello from wasm\n199')"
+
+  # The browser build (tooling/web, 11.6): wasm32-unknown-unknown with
+  # wasm-bindgen glue for Node, and the programs of tooling/web/test.mjs
+  # (output, js::, dom:: on a stand-in document, files, errors, time).
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+
+      - name: Clippy
+        run: cargo clippy --locked -p valo-web --target wasm32-unknown-unknown -- -D warnings
+
+      - name: Build
+        run: cargo build --locked --profile web -p valo-web --target wasm32-unknown-unknown
+
+      # The CLI's version must be the `wasm-bindgen` version in Cargo.lock.
+      - name: wasm-bindgen
+        run: |
+          version=$(cargo metadata --locked --format-version 1 |
+            jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')
+          cargo install wasm-bindgen-cli --version "$version" --locked
+          wasm-bindgen --target nodejs --out-dir tooling/web/pkg-node \
+            target/wasm32-unknown-unknown/web/valo_web.wasm
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Run under Node
+        run: node tooling/web/test.mjs tooling/web/pkg-node

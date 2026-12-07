@@ -1,0 +1,18 @@
+# base64, hex and URL encoding of text (11.7): the UTF-8 bytes, both ways.
+fn show(w: str) -> ()
+    let b = w->to_base64()
+    let h = w->to_hex()
+    let u = w->url_encode()
+    print('[{w}]: {b} {h} {u}')
+    assert b->from_base64() == ok(w)
+    assert h->from_hex() == ok(w)
+    assert u->url_decode() == w
+
+each(['', 'f', 'fo', 'foo', 'héllo wörld', 'a b&c=d/é~'], show)
+# Both base64 alphabets, padding optional, whitespace skipped; hex in any case.
+print('aGk'->from_base64())
+print('YSBiJmM9ZC_DqX4'->from_base64())
+print('aGVs\nbG8='->from_base64())
+print(('6869'->from_hex(), '6A6B'->from_hex()))
+# A `+` stays a `+`; bad escapes stay as they are.
+print('a+b%2Bc%zz%'->url_decode())

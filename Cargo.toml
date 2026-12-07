@@ -3,11 +3,12 @@
 #   vm/           valo-vm        bytecode format + interpreter (no compiler dependency)
 #   tooling/lsp/  valo-lsp       language server for editors (uses the compiler)
 #   tooling/dap/  valo-dap       debug adapter for editors (uses the compiler and the VM)
+#   tooling/web/  valo-web       valo in a browser: WebAssembly + JavaScript glue (11.6)
 # Build everything: `cargo build --workspace`; test: `cargo test --workspace`.
 # Explained in docs/impl/01-rust-primer.md ("Cargo, crates and workspaces").
 
 [workspace]
-members = ["compiler", "vm", "tooling/lsp", "tooling/dap"]
+members = ["compiler", "vm", "tooling/lsp", "tooling/dap", "tooling/web"]
 resolver = "3"
 
 # Fields shared by both crates (`version.workspace = true` in their manifests).
@@ -22,7 +23,7 @@ license = "GPL-3.0-or-later"
 # To add a library: put it here, then reference it from compiler/ or vm/.
 [workspace.dependencies]
 # Internal crates
-valo-vm = { path = "vm", version = "0.1.0" }
+valo-vm = { path = "vm", version = "0.1.0", default-features = false } # members turn on `net` (11.4)
 valo-compiler = { path = "compiler", version = "0.1.0" }
 
 # Runtime / library dependencies
@@ -33,6 +34,12 @@ serde = { version = "1.0.229", features = ["derive", "rc"] } # serde_json (std `
 postcard = { version = "1.1", default-features = false, features = ["alloc"] } # `Program` as bytes for worker VMs (9.1), later `.vlc` files (8.1)
 rustix = { version = "1.1.6", features = ["termios", "process", "event", "pipe"] } # raw mode and size of the terminal (S35); SIGTERM to commands (S37); poll + wake pipe (10.1)
 thiserror = "2.0.21"
+# HTTP server and WebSockets (std `http`, 11.4), behind the vm feature `net`:
+# request heads, WebSocket frames (no handshake feature: it pulls in `http`),
+# and the SHA-1 of the handshake.
+httparse = "1.10.1"
+tungstenite = { version = "0.30.0", default-features = false }
+sha1_smol = "1.0.1"
 unicode-width = { version = "0.2.3", default-features = false } # columns a text takes (S35)
 ariadne = "0.6.0"
 clap = { version = "4.6.10", features = ["derive"] }
@@ -43,6 +50,12 @@ clap = { version = "4.6.10", features = ["derive"] }
 lsp-server = "0.10.0"
 lsp-types = "0.97.0"
 serde_json = "1.0.154"
+
+# The browser crate (tooling/web, wasm32-unknown-unknown, 11.6): exports to
+# JavaScript, and its built-in objects (`Reflect`, `JSON`, `Function`).
+# `wasm-bindgen` must match the `wasm-bindgen` CLI that makes the glue.
+wasm-bindgen = "0.2.130"
+js-sys = "0.3.107"
 
 # Dev / test dependencies
 insta = "1.49.0"
@@ -62,3 +75,11 @@ all = { level = "warn", priority = -1 }
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# The browser build (tooling/web, 11.6): `cargo build --profile web -p
+# valo-web --target wasm32-unknown-unknown`. Release, but not stripped: the
+# `wasm-bindgen` CLI reads the section that lists the WebAssembly features
+# the code uses, and drops the rest itself.
+[profile.web]
+inherits = "release"
+strip = false

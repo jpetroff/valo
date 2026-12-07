@@ -1,0 +1,20 @@
+# Answers, request bodies by Content-Type, a request as JSON.
+import http
+import json
+fn req(headers: dict<str, str>, body: str) -> http::request =
+    http::request(id=1, server=1, method='POST', path='/', query={'q': 'a b'}, headers=headers, body=body, peer='127.0.0.1:5000')
+print(http::text('hi'))
+print(http::json({'a': [1, 2]}, status=201))
+print(http::html('<p>', status=404))
+print(http::file('missing.css'))
+print(http::file('page.css'))
+let j = req({'content-type': 'application/json'}, '\{"n": 1\}')
+print(j->data())
+print(j->header('Content-Type'))
+print(j->header('accept'))
+print(req({'content-type': 'application/x-www-form-urlencoded'}, 'a=1&b=x+y&c=%2F')->data())
+print(req({}, 'plain')->data())
+print(req({'content-type': 'application/json'}, '\{oops')->data())
+print(json::encode(req({}, '')))
+print(http::decode_form('k&=v&a=1&a=2'))
+print([http::wants_socket(req({'upgrade': 'WebSocket'}, '')), http::wants_socket(req({}, ''))])

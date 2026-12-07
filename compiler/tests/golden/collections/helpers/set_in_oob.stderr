@@ -1,0 +1,9 @@
+error[R0401]: index 2 out of range (len 2)
+   ╭─[ set_in_oob.vl:1:7 ]
+   │
+ 1 │ print(set_in({'a': [1, 2]}, ['a', 2], 0))
+   │       ─────────────────┬────────────────  
+   │                        ╰────────────────── out of range
+───╯
+stack trace (most recent call first):
+  0: <main> at set_in_oob.vl:1:7

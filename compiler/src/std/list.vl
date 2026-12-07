@@ -32,3 +32,24 @@ pub def list<T>
     ## The elements from index `a` up to `b` (exclusive); `none` is an open end:
     ## `xs[a:b]`.
     fn slice(a: int | none, b: int | none) -> list<T>
+
+    ## The index of the first element equal to `x`, or `none`.
+    fn index_of(x: T) -> int | none
+
+    ## The elements of both lists without repeats, in order.
+    fn union(ys: list<T>) -> list<T>
+
+    ## The elements also in `ys`, without repeats, in order.
+    fn intersect(ys: list<T>) -> list<T>
+
+    ## The elements not in `ys`, in order (repeats kept).
+    fn difference(ys: list<T>) -> list<T>
+
+    ## The list with element `i` replaced by `x` (R0401 out of range).
+    fn set(i: int, x: T) -> list<T>
+
+    ## The list with `x` before element `i`; `i` may be the length (at the end).
+    fn insert(i: int, x: T) -> list<T>
+
+    ## The list without element `i`.
+    fn remove_at(i: int) -> list<T>

@@ -1,0 +1,10 @@
+# A server on a free port (0), a port that is taken, a closed server.
+import http
+let srv = http::listen(0)?
+print(srv.port > 0)
+let again = http::listen(srv.port)
+print(str(again)->replace(str(srv.port), 'PORT'))
+print(srv->next(timeout=0.01))
+print(srv->close())
+print(srv->close())
+print(srv->next())

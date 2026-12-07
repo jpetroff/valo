@@ -286,7 +286,7 @@ A bodiless `fn` in a `.vl` file stays **E0101** (that shape is reserved for decl
 | 1 | ~~fix `overload.rs`; inline-VM fallback in `main.rs` for wasm; wasm stack flags in `.cargo/config.toml`~~ (done 2026-12-07); still: CI job `cargo build -p valo-compiler --target wasm32-wasip1` | S |
 | 2 | `.vla`: rename std files, LSP/`fmt` header mode by extension, VS Code extension list, `valo-std:` documents | S–M |
 | 3 | Design A: features + stub table + E05xx/R05xx + inline task executor | M |
-| 4 | browser crate: `BrowserHost`, `wasm-bindgen` `run(src) -> {stdout, diagnostics}`; run-to-completion first, Worker + `Atomics.wait` second | M |
+| 4 | browser crate: `BrowserHost`, `wasm-bindgen` `run(src) -> {stdout, diagnostics}`; run-to-completion first (**done** 2026-12-07, phase 11.6: `tooling/web`), Worker + `Atomics.wait` second | M |
 | 5 | Design B: registry, link by name, `valo_cli::Builder`, `Value::Foreign`, `valo lsp`/`valo headers` | L (needs 8.1 `.vlc` header) |
 | 6 | pluggable event sources (HTTP server as a `with` source) | L |
 

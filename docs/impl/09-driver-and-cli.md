@@ -12,7 +12,7 @@ File: [`compiler/src/main.rs`](../../compiler/src/main.rs).
 ## 9.1 Synopsis
 
 ```text
-valo run   <file> [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode]
+valo run   [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode] <file> [args]…
 valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
 valo fmt   <file|dir>… [--check] [--indent 2|4|tab]     rewrite in place; dir = every .vl below it
 valo fmt   --stdin [--check] [--indent 2|4|tab]         stdin → stdout
@@ -59,6 +59,7 @@ flowchart TD
     FL -->|Ok| X0["exit 0"]
     FL -->|flush failed| X1a["error[R0501]; exit 1"]
     VM -->|"Err(e)"| X1["render_runtime → stderr; exit 1"]
+    VM -->|"Err(R0802)"| XC["env::exit(code): flush; exit code"]
 ```
 
 - `Cli::try_parse()` replaces `Cli::parse()` because clap's default usage
@@ -66,6 +67,13 @@ flowchart TD
 - `clap` derives the parser and `--help` text from `///` comments;
   `trace_exec` becomes `--trace-exec`; a `Vec` field makes `--lib`
   repeatable; `--color` is `global = true`.
+- `args` (11.1) is `trailing_var_arg` + `allow_hyphen_values`: everything
+  after the file goes to the program (`StdHost::with_program`, read by
+  `env::args`/`env::script`); a flag of `valo run` right after the file is
+  still the driver's, so `--` passes one through.
+- `env::exit(code)` is the runtime error R0802 (`ErrorKind::Exit`); `run`
+  treats it like a normal end (flush, then that exit code) and never
+  prints it. Tasks are joined first, as for any end (`Vm::run`).
 - The main file is read by the driver (unreadable → 64); imported files
   are read by the compiler (unreadable → E0501, exit 2).
 - Program output is flushed before any error is printed.

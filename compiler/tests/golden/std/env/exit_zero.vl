@@ -1,0 +1,4 @@
+import env
+print('done early')
+env::exit()
+print('not printed')

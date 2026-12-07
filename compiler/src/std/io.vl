@@ -2,3 +2,7 @@
 
 ## The next line of standard input, or `none` at the end.
 pub fn read_line() -> str | none
+
+## Writes `x` to standard error, like `print` (11.4): for messages that are
+## not the program's output.
+pub fn eprint(x: any, end: str = '\n') -> ()

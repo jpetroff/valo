@@ -1,0 +1,9 @@
+# Two guests in examples/chat.vl, for `valo run --events` (11.5): request
+# numbers count from 1, and a socket has the number of its request.
+100 request GET /
+200 socket /chat
+300 socket /chat
+400 message 2 hello
+500 message 3 hi, guest 2
+600 close 2
+700 message 3 anyone?

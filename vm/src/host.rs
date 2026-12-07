@@ -27,13 +27,30 @@
 //! - `&mut dyn Host` in `vm.rs` — "some value implementing Host", chosen at runtime.
 //! - `io::Result<()>` — success with no value, or an I/O error (*Option and Result*).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, BufWriter, IsTerminal, Write};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::event::{Event, Notifier, SCRIPT_EPOCH, Script};
+use crate::files::{self, FsOp, FsOut, Info};
+use crate::net::{self, NetOp, NetOut};
 use crate::{process, tty};
+
+/// One operation of the std module `js` (11.6). A path is a chain of
+/// property names from `globalThis`, separated by dots: `document.title`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JsOp<'a> {
+    /// The value at a path.
+    Get(&'a str),
+    /// Set the value at a path to a JSON text.
+    Set(&'a str, &'a str),
+    /// Call the function at a path (its object is `this`) with a JSON array
+    /// of arguments.
+    Call(&'a str, &'a str),
+    /// Run code (indirect `eval`): the value of its last expression.
+    Eval(&'a str),
+}
 
 /// Side effects the VM may perform.
 pub trait Host {
@@ -52,6 +69,72 @@ pub trait Host {
     /// The environment variable `name` (S35).
     fn env(&self, _name: &str) -> Option<String> {
         None
+    }
+    /// Every environment variable, in any order (`env::vars` sorts them,
+    /// 11.1).
+    fn vars(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
+    /// Set (`Some`) or remove (`None`) an environment variable for the
+    /// program and the commands it runs (`env::set`, 11.1).
+    fn set_env(&mut self, _name: &str, _value: Option<&str>) -> io::Result<()> {
+        Err(unsupported("this host cannot change the environment"))
+    }
+    /// The file the program runs, as it was named to `valo run` (11.1);
+    /// `None` when the host runs no file.
+    fn main_file(&self) -> Option<String> {
+        None
+    }
+    /// The program's arguments: what follows the file (`env::args`, 11.1).
+    fn args(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// The id of the process the program runs in; 0 where there is none
+    /// (`env::pid`, 11.1).
+    fn pid(&self) -> i64 {
+        0
+    }
+    /// The working directory (`env::cwd`, 11.1).
+    fn cwd(&self) -> io::Result<String> {
+        Err(unsupported("this host has no working directory"))
+    }
+    /// A file operation of the std module `fs` beyond `read`/`write`
+    /// (11.2, `files.rs`).
+    fn fs(&mut self, _op: FsOp<'_>) -> io::Result<FsOut> {
+        Err(unsupported("this host has no file system"))
+    }
+    /// An operation of the std module `http`: servers and WebSockets (11.4,
+    /// `net.rs`).
+    fn net(&mut self, _op: NetOp<'_>) -> io::Result<NetOut> {
+        Err(unsupported("this host has no network"))
+    }
+    /// An operation of the std module `js` (11.6): JavaScript, where the
+    /// program runs in a browser or another JavaScript host. Values go
+    /// both ways as JSON text; the result is `null` for `undefined`.
+    fn js(&mut self, _op: JsOp<'_>) -> io::Result<String> {
+        Err(unsupported(
+            "there is no JavaScript here: `js` works in a browser",
+        ))
+    }
+    /// A seed for the std module `random` (11.7): another in every run (and
+    /// in every VM of a run, for tasks).
+    fn seed(&self) -> u64 {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static VMS: AtomicU64 = AtomicU64::new(0);
+        let n = VMS.fetch_add(1, Ordering::Relaxed);
+        self.now().to_bits()
+            ^ (self.pid() as u64).rotate_left(32)
+            ^ n.wrapping_mul(0x9e37_79b9_7f4a_7c15)
+    }
+    /// The operating system, as Rust names it in `std::env::consts::OS`
+    /// (`env::platform`, 11.1).
+    fn platform(&self) -> &'static str {
+        // `consts::OS` is empty on WASI and on bare wasm.
+        match std::env::consts::OS {
+            "" if cfg!(target_os = "wasi") => "wasi",
+            "" => "unknown",
+            os => os,
+        }
     }
     /// Whether a stream is a terminal (S35). Like the methods below, by
     /// default there is none.
@@ -178,6 +261,11 @@ pub fn seconds(s: f64) -> Duration {
     }
 }
 
+/// An effect this host does not have.
+pub fn unsupported(what: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::Unsupported, what.to_string())
+}
+
 /// A host that runs no programs.
 fn no_processes() -> io::Error {
     io::Error::new(io::ErrorKind::Unsupported, "this host runs no programs")
@@ -233,7 +321,31 @@ pub struct StdHost {
     seen_size: Option<Option<(u16, u16)>>,
     /// The input ended while reading keys.
     input_ended: bool,
+    /// The file and arguments of `valo run` (11.1), shared with tasks.
+    program: Arc<Invocation>,
+    /// Environment variables the program set or removed (`env::set`,
+    /// 11.1), shared with tasks; they go to every command it runs.
+    overlay: Overlay,
+    /// Open files (`fs::open`, 11.2), shared with tasks.
+    files: files::Handles,
+    /// HTTP servers (`http::listen`, 11.4), shared with tasks.
+    servers: net::Servers,
 }
+
+/// The file a program runs and its arguments (11.1).
+#[derive(Debug, Default)]
+pub struct Invocation {
+    /// The file as it was named (`None`: no file).
+    pub file: Option<String>,
+    /// The arguments after the file.
+    pub args: Vec<String>,
+}
+
+/// Changes to the environment, one per name: `Some(value)` set, `None`
+/// removed (11.1). The process's own environment never changes
+/// (`std::env::set_var` is `unsafe`). A list, not a map: programs set few
+/// variables, and a map type costs kilobytes of machine code.
+type Overlay = Arc<Mutex<Vec<(String, Option<String>)>>>;
 
 /// How long `StdHost::next_event` waits before it looks at the window size
 /// again (there is no signal handler for SIGWINCH).
@@ -250,6 +362,47 @@ impl StdHost {
             tasks: Notifier::default(),
             seen_size: None,
             input_ended: false,
+            program: Arc::default(),
+            overlay: Overlay::default(),
+            files: files::Handles::default(),
+            servers: net::Servers::default(),
+        }
+    }
+
+    /// This host running `file` with `args` (`env::script`, `env::args`,
+    /// 11.1).
+    pub fn with_program(mut self, file: impl Into<String>, args: Vec<String>) -> StdHost {
+        self.program = Arc::new(Invocation {
+            file: Some(file.into()),
+            args,
+        });
+        self
+    }
+
+    /// The overlay, also after a thread panicked while holding it.
+    fn overlay(&self) -> MutexGuard<'_, Vec<(String, Option<String>)>> {
+        self.overlay.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `opts` with the overlay's variables in front of its own (11.1).
+    fn command_options<'o>(&self, opts: &process::Options<'o>) -> process::Options<'o> {
+        let mut env = Vec::new();
+        let mut remove = opts.remove.clone();
+        for (k, v) in self.overlay().iter() {
+            match v {
+                Some(v) => env.push((k.clone(), v.clone())),
+                None => remove.push(k.clone()),
+            }
+        }
+        // A variable the command is given wins over one the program removed.
+        remove.retain(|k| !opts.env.iter().any(|(e, _)| e == k));
+        env.extend(opts.env.iter().cloned());
+        process::Options {
+            timeout: opts.timeout,
+            stdin: opts.stdin,
+            env,
+            remove,
+            cwd: opts.cwd,
         }
     }
 
@@ -382,7 +535,63 @@ impl Host for StdHost {
     }
 
     fn env(&self, name: &str) -> Option<String> {
+        if let Some((_, value)) = self.overlay().iter().find(|(k, _)| k == name) {
+            return value.clone();
+        }
         std::env::var_os(name).map(|v| v.to_string_lossy().into_owned())
+    }
+
+    fn vars(&self) -> Vec<(String, String)> {
+        let lossy = |s: std::ffi::OsString| s.to_string_lossy().into_owned();
+        let mut vars: Vec<(String, String)> = std::env::vars_os()
+            .map(|(k, v)| (lossy(k), lossy(v)))
+            .collect();
+        for (k, v) in self.overlay().iter() {
+            vars.retain(|(name, _)| name != k);
+            if let Some(v) = v {
+                vars.push((k.clone(), v.clone()));
+            }
+        }
+        vars
+    }
+
+    fn set_env(&mut self, name: &str, value: Option<&str>) -> io::Result<()> {
+        let mut overlay = self.overlay();
+        overlay.retain(|(k, _)| k != name);
+        overlay.push((name.to_string(), value.map(str::to_string)));
+        Ok(())
+    }
+
+    fn main_file(&self) -> Option<String> {
+        self.program.file.clone()
+    }
+
+    fn args(&self) -> Vec<String> {
+        self.program.args.clone()
+    }
+
+    fn pid(&self) -> i64 {
+        // WASI has no process ids (`std::process::id` panics there).
+        #[cfg(not(target_family = "wasm"))]
+        return i64::from(std::process::id());
+        #[cfg(target_family = "wasm")]
+        return 0;
+    }
+
+    fn cwd(&self) -> io::Result<String> {
+        std::env::current_dir().map(|d| d.to_string_lossy().into_owned())
+    }
+
+    fn fs(&mut self, op: FsOp<'_>) -> io::Result<FsOut> {
+        files::run(op, &self.files)
+    }
+
+    fn net(&mut self, op: NetOp<'_>) -> io::Result<NetOut> {
+        // What was printed shows before the program waits for a request.
+        if matches!(op, NetOp::Next { .. }) {
+            self.out().flush()?;
+        }
+        net::run(op, &self.servers)
     }
 
     fn is_terminal(&self, stream: Stream) -> bool {
@@ -473,12 +682,13 @@ impl Host for StdHost {
     ) -> io::Result<process::Output> {
         // What the program printed so far comes before what the command does.
         self.out().flush()?;
-        process::run(cmds, opts)
+        process::run(cmds, &self.command_options(opts))
     }
 
     fn start_command(&mut self, cmds: &[Vec<String>]) -> io::Result<i64> {
         self.out().flush()?;
-        Ok(process::start(&self.procs, cmds))
+        let opts = self.command_options(&process::Options::default());
+        Ok(process::start(&self.procs, cmds, &opts))
     }
 
     fn poll_command(&mut self, id: i64) -> io::Result<process::Snapshot> {
@@ -502,6 +712,10 @@ impl Host for StdHost {
             tasks: Notifier::default(),
             seen_size: None,
             input_ended: false,
+            program: Arc::clone(&self.program),
+            overlay: Arc::clone(&self.overlay),
+            files: Arc::clone(&self.files),
+            servers: Arc::clone(&self.servers),
         }))
     }
 }
@@ -531,6 +745,13 @@ pub struct TestHost {
     pub files: HashMap<String, String>,
     /// Environment variables.
     pub env: HashMap<String, String>,
+    /// The file and arguments of the program (11.1).
+    pub program: Invocation,
+    /// The working directory (`None`: there is none).
+    pub cwd: Option<String>,
+    /// Folders, for `fs` operations (11.2): a path in `files` is a file, one
+    /// here a folder. Folders above a file need not be listed.
+    pub dirs: HashSet<String>,
     /// The size of the terminal; `None`: both streams are none.
     pub size: Option<(u16, u16)>,
     /// Names of the keys `read_key` returns, front first.
@@ -545,6 +766,18 @@ pub struct TestHost {
     /// Tasks that ended (no task runs on a `TestHost` itself; see
     /// `ScriptHost`).
     pub tasks: Notifier,
+    /// A network played from `script` (11.5); `None`: no network.
+    pub net: Option<net::Fake>,
+}
+
+impl TestHost {
+    /// `op` on the scripted network: the result, and a line for the output.
+    fn fake_net(&mut self, op: NetOp<'_>) -> io::Result<(NetOut, Option<String>)> {
+        match &mut self.net {
+            Some(fake) => fake.run(op, &mut self.script),
+            None => Err(unsupported("this host has no network")),
+        }
+    }
 }
 
 impl TestHost {
@@ -596,6 +829,103 @@ impl Host for TestHost {
 
     fn env(&self, name: &str) -> Option<String> {
         self.env.get(name).cloned()
+    }
+
+    fn vars(&self) -> Vec<(String, String)> {
+        self.env.clone().into_iter().collect()
+    }
+
+    fn set_env(&mut self, name: &str, value: Option<&str>) -> io::Result<()> {
+        match value {
+            Some(v) => self.env.insert(name.to_string(), v.to_string()),
+            None => self.env.remove(name),
+        };
+        Ok(())
+    }
+
+    fn main_file(&self) -> Option<String> {
+        self.program.file.clone()
+    }
+
+    fn args(&self) -> Vec<String> {
+        self.program.args.clone()
+    }
+
+    fn cwd(&self) -> io::Result<String> {
+        self.cwd
+            .clone()
+            .ok_or_else(|| unsupported("this host has no working directory"))
+    }
+
+    /// An in-memory file system: files and folders, no handles, links or
+    /// permissions.
+    fn fs(&mut self, op: FsOp<'_>) -> io::Result<FsOut> {
+        let missing = || io::Error::new(io::ErrorKind::NotFound, "No such file or directory");
+        let is_dir = |h: &TestHost, p: &str| {
+            h.dirs.contains(p) || h.files.keys().any(|f| f.starts_with(&format!("{p}/")))
+        };
+        Ok(match op {
+            FsOp::Exists(p) => FsOut::Bool(self.files.contains_key(p) || is_dir(self, p)),
+            FsOp::Stat(p) => {
+                let (kind, size) = match self.files.get(p) {
+                    Some(text) => ("file", text.len()),
+                    None if is_dir(self, p) => ("dir", 0),
+                    None => return Err(missing()),
+                };
+                FsOut::Info(Info {
+                    kind,
+                    size: i64::try_from(size).unwrap_or(i64::MAX),
+                    modified: 0.0,
+                    mode: 0o644,
+                    readonly: false,
+                })
+            }
+            FsOp::List { dir, recursive } => {
+                if !is_dir(self, dir) {
+                    return Err(missing());
+                }
+                let prefix = format!("{dir}/");
+                let mut names: Vec<String> = (self.files.keys())
+                    .chain(self.dirs.iter())
+                    .filter_map(|p| p.strip_prefix(&prefix))
+                    .filter(|rest| recursive || !rest.contains('/'))
+                    .map(str::to_string)
+                    .collect();
+                names.sort_unstable();
+                names.dedup();
+                FsOut::Names(names)
+            }
+            FsOp::Append { path, text } => {
+                self.files
+                    .entry(path.to_string())
+                    .or_default()
+                    .push_str(text);
+                FsOut::Done
+            }
+            FsOp::Touch(path) => {
+                self.files.entry(path.to_string()).or_default();
+                FsOut::Done
+            }
+            FsOp::Mkdir { path, .. } => {
+                self.dirs.insert(path.to_string());
+                FsOut::Done
+            }
+            FsOp::Remove { path, .. } => {
+                if self.files.remove(path).is_none() && !self.dirs.remove(path) {
+                    return Err(missing());
+                }
+                FsOut::Done
+            }
+            FsOp::Rename { from, to } | FsOp::Copy { from, to } => {
+                let text = self.files.get(from).cloned().ok_or_else(missing)?;
+                if matches!(op, FsOp::Rename { .. }) {
+                    self.files.remove(from);
+                }
+                self.files.insert(to.to_string(), text);
+                FsOut::Done
+            }
+            _ => return Err(unsupported("the test host has no such file operation")),
+        })
     }
 
     fn is_terminal(&self, _stream: Stream) -> bool {
@@ -652,6 +982,17 @@ impl Host for TestHost {
     fn notifier(&mut self) -> Option<Notifier> {
         Some(self.tasks.clone())
     }
+
+    fn net(&mut self, op: NetOp<'_>) -> io::Result<NetOut> {
+        let (out, line) = self.fake_net(op)?;
+        self.stdout.push_str(line.as_deref().unwrap_or(""));
+        Ok(out)
+    }
+
+    /// The same numbers in every run (11.7).
+    fn seed(&self) -> u64 {
+        0x5eed
+    }
 }
 
 /// The real output with scripted keys, window size and time
@@ -667,11 +1008,18 @@ pub struct ScriptHost {
 }
 
 impl ScriptHost {
+    /// This host running `file` with `args` (11.1).
+    pub fn with_program(mut self, file: impl Into<String>, args: Vec<String>) -> ScriptHost {
+        self.out = self.out.with_program(file, args);
+        self
+    }
+
     /// A host playing `script`.
     pub fn new(script: Script) -> ScriptHost {
         let input = TestHost {
             size: Some((80, 24)),
             script,
+            net: Some(net::Fake::default()),
             ..TestHost::default()
         };
         ScriptHost {
@@ -699,6 +1047,34 @@ impl Host for ScriptHost {
     }
     fn env(&self, name: &str) -> Option<String> {
         self.out.env(name)
+    }
+    fn vars(&self) -> Vec<(String, String)> {
+        self.out.vars()
+    }
+    fn set_env(&mut self, name: &str, value: Option<&str>) -> io::Result<()> {
+        self.out.set_env(name, value)
+    }
+    fn main_file(&self) -> Option<String> {
+        self.out.main_file()
+    }
+    fn args(&self) -> Vec<String> {
+        self.out.args()
+    }
+    fn pid(&self) -> i64 {
+        self.out.pid()
+    }
+    fn cwd(&self) -> io::Result<String> {
+        self.out.cwd()
+    }
+    fn fs(&mut self, op: FsOp<'_>) -> io::Result<FsOut> {
+        self.out.fs(op)
+    }
+    fn net(&mut self, op: NetOp<'_>) -> io::Result<NetOut> {
+        let (out, line) = self.input.fake_net(op)?;
+        if let Some(line) = line {
+            self.out.write_stdout(&line)?;
+        }
+        Ok(out)
     }
     fn is_terminal(&self, stream: Stream) -> bool {
         self.input.is_terminal(stream)
@@ -732,6 +1108,9 @@ impl Host for ScriptHost {
     fn next_event(&mut self, timeout: Option<f64>) -> io::Result<Event> {
         self.out.flush()?;
         self.input.next_event(timeout)
+    }
+    fn seed(&self) -> u64 {
+        self.input.seed()
     }
     fn notifier(&mut self) -> Option<Notifier> {
         self.input.notifier()

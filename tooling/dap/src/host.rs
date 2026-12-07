@@ -27,7 +27,9 @@ use std::io;
 use std::sync::Arc;
 
 use valo_vm::event::Notifier;
+use valo_vm::files::{self, FsOp, FsOut};
 use valo_vm::host::Host;
+use valo_vm::net::{self, NetOp, NetOut};
 use valo_vm::process;
 
 use crate::protocol::Outbox;
@@ -42,6 +44,10 @@ pub struct DapHost {
     /// Tasks that ended, for `next_event` (10.1): timers and tasks work
     /// under the debugger, keys do not.
     tasks: Notifier,
+    /// Open files (`fs::open`, 11.2), shared with the tasks' handles.
+    files: files::Handles,
+    /// HTTP servers (`http::listen`, 11.4), shared with the tasks' handles.
+    servers: net::Servers,
 }
 
 impl DapHost {
@@ -52,6 +58,8 @@ impl DapHost {
             procs: process::Shared::default(),
             worker: false,
             tasks: Notifier::default(),
+            files: files::Handles::default(),
+            servers: net::Servers::default(),
         }
     }
 }
@@ -97,6 +105,33 @@ impl Host for DapHost {
         std::env::var_os(name).map(|v| v.to_string_lossy().into_owned())
     }
 
+    fn vars(&self) -> Vec<(String, String)> {
+        std::env::vars_os()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.to_string_lossy().into_owned(),
+                )
+            })
+            .collect()
+    }
+
+    fn pid(&self) -> i64 {
+        i64::from(std::process::id())
+    }
+
+    fn cwd(&self) -> io::Result<String> {
+        std::env::current_dir().map(|d| d.to_string_lossy().into_owned())
+    }
+
+    fn fs(&mut self, op: FsOp<'_>) -> io::Result<FsOut> {
+        files::run(op, &self.files)
+    }
+
+    fn net(&mut self, op: NetOp<'_>) -> io::Result<NetOut> {
+        net::run(op, &self.servers)
+    }
+
     fn run_command(
         &mut self,
         cmds: &[Vec<String>],
@@ -106,7 +141,11 @@ impl Host for DapHost {
     }
 
     fn start_command(&mut self, cmds: &[Vec<String>]) -> io::Result<i64> {
-        Ok(process::start(&self.procs, cmds))
+        Ok(process::start(
+            &self.procs,
+            cmds,
+            &process::Options::default(),
+        ))
     }
 
     fn poll_command(&mut self, id: i64) -> io::Result<process::Snapshot> {
@@ -127,6 +166,8 @@ impl Host for DapHost {
             procs: Arc::clone(&self.procs),
             worker: true,
             tasks: Notifier::default(),
+            files: Arc::clone(&self.files),
+            servers: Arc::clone(&self.servers),
         }))
     }
 

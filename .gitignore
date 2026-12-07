@@ -31,3 +31,7 @@ rustc-ice-*.txt
 # VS Code extension (tooling/vscode): npm packages and packaged extensions
 node_modules/
 *.vsix
+
+# Browser build (tooling/web): `wasm-bindgen` output
+tooling/web/pkg/
+tooling/web/pkg-node/

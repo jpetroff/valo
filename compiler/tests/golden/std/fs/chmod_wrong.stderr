@@ -1,0 +1,9 @@
+error[R0206]: fs::chmod() expects permission bits from 0 to 0o7777, got int (4096)
+   ╭─[ chmod_wrong.vl:2:1 ]
+   │
+ 2 │ fs::chmod('x.txt', 0o10000)
+   │ ─────────────┬─────────────  
+   │              ╰─────────────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at chmod_wrong.vl:2:1

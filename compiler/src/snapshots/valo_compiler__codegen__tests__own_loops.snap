@@ -4,10 +4,10 @@ expression: "disasm(\"@acc(i = 0, out: list<int> = [])\\nfn f(xs: list<int>) -> 
 ---
 function <main> arity=0 regs=2 consts=0 protos=2   ; t.vl:1:1
   0000  [2:4]   CLOSURE   0 0      ; <fn f/1>
-  0001  [2:4]   SETGLOBAL 0 109    ; f
+  0001  [2:4]   SETGLOBAL 0 205    ; f
   0002  [5:4]   CLOSURE   0 1      ; <fn g/2>
-  0003  [5:4]   SETGLOBAL 0 110    ; g
-  0004  [8:1]   GETGLOBAL 0 109    ; f
+  0003  [5:4]   SETGLOBAL 0 206    ; g
+  0004  [8:1]   GETGLOBAL 0 205    ; f
   0005  [8:3]   NEWLIST   1 2 0
   0006  [8:1]   CALL      0 1
   0007  [8:1]   TRY       0 0 1

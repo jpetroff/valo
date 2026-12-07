@@ -6,6 +6,16 @@ pub fn sleep(seconds: float) -> ()
 ## The time in seconds since 1970-01-01 UTC, with fractions.
 pub fn now() -> float
 
+## A time (seconds since 1970) as ISO 8601 text in UTC:
+## `time::iso(0)` is `'1970-01-01T00:00:00Z'`; milliseconds when there are
+## any (`…:30.250Z`).
+pub fn iso(t: int | float) -> str
+
+## Seconds since 1970 of an ISO 8601 time: `2026-12-07`, `2026-12-07T10:20`,
+## `2026-12-07 10:20:30.5`, with `Z` or an offset like `+01:00` (none: UTC).
+## An err for other text and for dates that do not exist.
+pub fn parse_iso(text: str) -> float ! err
+
 # ---- ticks as a source of a loop (S38, 10.7) ----
 
 ## A clock, as a source of a `with` loop: `count` goes up by one every

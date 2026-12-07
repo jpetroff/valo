@@ -1,0 +1,18 @@
+frame 0: port 49152, count 0
+#1 GET /hello/ann lee {'x': '1', 'y': 'a b'} none ok('')
+[http] GET /hello/ann%20lee → 200 Hello, ann lee!
+#2 POST /items {} application/json ok({'name': 'pen', 'tags': [1, 2]})
+[http] POST /items → 404 {"error":"no route","path":"/items"}
+#3 POST /form {} application/x-www-form-urlencoded ok({'a': '1', 'b': 'two words'})
+[http] POST /form → 404 {"error":"no route","path":"/form"}
+#4 GET /ws {} none ok('')
+[http] socket 4 open
+#5 message on 4: hi
+[http] socket 4 ← HI
+#6 message on 4: hi
+[http] socket 4 ← HI
+#7 message on 4: bye
+[http] socket 4 ← BYE
+[http] socket 4 closed
+#8 closed 4
+the script has ended

@@ -91,9 +91,13 @@ print(greet::hello('nas'))      # → Hello nas
 | Function | Result |
 |---|---|
 | `env::get(name: str) -> str \| none` | the variable `name`; `none` if it is not set |
+| `env::vars() -> dict<str, str>` | all variables |
+| `env::set(name: str, value: str \| none) -> () ! err` | sets a variable for the program and the commands it starts; `none` removes it |
 
-A variable that is set but empty is `''`. Bytes that are not UTF-8 become `�`.
-Variables cannot be set or listed. With `EDITOR=vi`:
+A variable that is set but empty is `''`. Bytes that are not UTF-8 become `�`. The
+program's arguments, its pid, the working folder and `env::exit` are in
+[§9.8 of the standard library](../docs/lang/09-standard-library.md#98-env-and-tty).
+With `EDITOR=vi`:
 
 ```valo EDITOR=vi
 import env
@@ -788,8 +792,7 @@ ignores keys, and its view is one line. `view` fits the prompt itself; call `fit
   about 8 KB, when a line or a key is read, at the end of `tty::raw`, and at the end of the
   program. So the message `checking …` in front of a long step is not seen before that step
   is done.
-- All of it goes to standard output. `fs::write('/dev/stderr', text)` writes to standard
-  error, at once, but empties it first if that is a file.
+- All of it goes to standard output. `io::eprint(text)` writes to standard error.
 - If a program is killed (SIGTERM, SIGKILL) in raw mode or in a prompt, the terminal stays
   raw and the cursor hidden: the command `reset` helps.
 - Under the debugger there is no terminal and no input.

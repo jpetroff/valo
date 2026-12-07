@@ -1,0 +1,11 @@
+import fs
+print(fs::join(['logs', '2026', 'app.log']))
+print(fs::join(['logs', '/tmp', 'x']))
+print(fs::join([]))
+let p = 'site/img/logo.min.png'
+print([fs::name(p), fs::stem(p), fs::ext(p), fs::parent(p)])
+print([fs::name('README'), fs::ext('README'), fs::parent('README')])
+print(fs::parent(fs::parent(p)))
+print(fs::absolute('a.txt')?->ends_with('/paths/a.txt'))
+print(fs::absolute('a.txt')?->starts_with('/'))
+print(fs::temp_dir() != '')

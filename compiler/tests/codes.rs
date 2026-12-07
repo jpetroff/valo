@@ -3,7 +3,8 @@
 //! Every error code in the catalogues — `diagnostic::E_CODES` (compile
 //! time) and `ErrorKind::ALL` (run time) — must appear in the expected
 //! stderr of at least one golden test (plan M9 exit criterion). Exceptions:
-//! retired codes, R0801 (only the debugger stops a run), R0901 (internal
+//! retired codes, R0801 (only the debugger stops a run), R0802 (`env::exit`,
+//! never printed), R0901 (internal
 //! VM error, unreachable from valid bytecode) and R0501 (output failure,
 //! tested in `cli.rs` by writing to `/dev/full`).
 //!
@@ -16,7 +17,7 @@ use valo_compiler::diagnostic::{E_CODES, E_RETIRED};
 use valo_vm::error::ErrorKind;
 
 /// Codes tested elsewhere or not reachable from a program.
-const NOT_IN_GOLDENS: &[&str] = &["R0501", "R0801", "R0901"];
+const NOT_IN_GOLDENS: &[&str] = &["R0501", "R0801", "R0802", "R0901"];
 
 /// Codes whose goldens arrive with the milestone that produces them.
 // (none at the moment)

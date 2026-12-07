@@ -25,5 +25,5 @@ comments still cite them as `syntax.md §N`):
 | §17 Built-in functions | [chapter 9](09-standard-library.md) |
 | §18 Lists, tuples, dicts and comprehensions | [§4.6–4.7](04-values-and-types.md#46-list-tuple-and-dict) |
 | §19 Types: `def` | [chapter 7](07-records-and-classes.md) |
-| §20 Modules: `import` | [chapter 8](08-modules-and-libraries.md), [§9.5–9.11](09-standard-library.md#95-json) |
+| §20 Modules: `import` | [chapter 8](08-modules-and-libraries.md), [§9.5–9.13](09-standard-library.md#95-json) |
 | §21 Reserved syntax | [§1.12](01-core-syntax.md#112-reserved-syntax) |

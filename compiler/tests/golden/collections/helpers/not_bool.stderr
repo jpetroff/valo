@@ -1,0 +1,9 @@
+error[R0206]: find() expects a predicate that returns a bool, got int (1)
+   ╭─[ not_bool.vl:2:7 ]
+   │
+ 2 │ print(find([1, 2], x => x))
+   │       ──────────┬─────────  
+   │                 ╰─────────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at not_bool.vl:2:7

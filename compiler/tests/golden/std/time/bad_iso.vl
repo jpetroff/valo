@@ -1,0 +1,3 @@
+# `time::iso` takes a finite number of seconds (R0206).
+import time
+print(time::iso(1e300 * 1e300))

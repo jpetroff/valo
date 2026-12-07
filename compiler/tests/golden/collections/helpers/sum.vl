@@ -1,0 +1,7 @@
+# `sum`: ints give an int, floats a float; `key` picks what is added.
+print(sum([1, 2, 3]) + 1)
+print(sum([1.5, 2.5]))
+print(sum([]))
+print(sum(['ab', 'c'], key=len))
+print(sum((1, 2)))
+print(sum([{'n': 2}, {'n': 5}], key=d => d['n']))

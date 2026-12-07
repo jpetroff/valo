@@ -1,0 +1,10 @@
+error[R0206]: fs::open() expects the mode 'r', 'w' or 'a', got str ('rw')
+    ╭─[ <std>/fs.vl:90:16 ]
+    │
+ 90 │     ok(file(id=open_id(path, mode)?, path=path, mode=mode))
+    │                ─────────┬─────────  
+    │                         ╰─────────── wrong argument type
+────╯
+stack trace (most recent call first):
+  0: fs::open at <std>/fs.vl:90:16
+  1: <main>   at open_wrong.vl:2:1

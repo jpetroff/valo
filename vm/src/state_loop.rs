@@ -177,8 +177,14 @@ pub trait Driver {
     /// What the `commit` hook of state `state` makes of `value`, `prev` being
     /// the value now.
     fn commit(&mut self, state: usize, value: Value, prev: &Value) -> Result<Value, RuntimeError>;
-    /// The state an input event changes, and its new value.
-    fn input(&mut self, input: Self::Input) -> Result<Option<(usize, Value)>, RuntimeError>;
+    /// The state an input event changes, its new value, and per field
+    /// whether the event changes it (a pulse, even to an equal value;
+    /// `None`: every field).
+    #[allow(clippy::type_complexity)]
+    fn input(
+        &mut self,
+        input: Self::Input,
+    ) -> Result<Option<(usize, Value, Option<Vec<bool>>)>, RuntimeError>;
     /// Seconds on the host's clock.
     fn now(&mut self) -> f64;
     /// Wait for something to happen, at most `timeout` seconds (`None`: no
@@ -278,6 +284,16 @@ impl<W, C, I> Loop<W, C, I> {
     /// Make state `state` a source: the host changes it (10.7).
     pub fn make_source(&mut self, state: usize) {
         self.states[state].source = true;
+    }
+
+    /// Fields of state `state` that count as not changed in its first
+    /// frame: the event fields of a source that no event changed yet (11.5).
+    pub fn not_changed(&mut self, state: usize, fields: &[usize]) {
+        for &f in fields {
+            if let Some(c) = self.states[state].changed.get_mut(f) {
+                *c = false;
+            }
+        }
     }
 
     fn open_state(&mut self, value: Value, keep: usize, source: bool) -> usize {
@@ -692,7 +708,7 @@ fn apply<D: Driver>(d: &mut D) -> Result<(), RuntimeError> {
     }
     for (i, new) in built.into_iter().enumerate() {
         if let Some(new) = new {
-            store(&mut lp.states[i], new, false);
+            store(&mut lp.states[i], new, None);
         }
     }
     apply_input(d)
@@ -725,21 +741,21 @@ fn apply_input<D: Driver>(d: &mut D) -> Result<(), RuntimeError> {
     let Some(input) = d.lp().inputs.pop_front() else {
         return Ok(());
     };
-    if let Some((state, value)) = d.input(input)? {
+    if let Some((state, value, pulsed)) = d.input(input)? {
         let lp = d.lp();
-        store(&mut lp.states[state], value, true);
+        let pulsed = pulsed.unwrap_or_else(|| vec![true; fields(&value)]);
+        store(&mut lp.states[state], value, Some(pulsed));
     }
     Ok(())
 }
 
-/// Make `new` the value of `s`. A pulse (input) counts as a change of every
-/// field even if equal; otherwise only differing fields count, and an equal
-/// value is no change and adds nothing to the history.
-fn store(s: &mut Open, new: Value, pulse: bool) {
-    let changed = if pulse {
-        vec![true; fields(&new)]
-    } else {
-        diff(&s.value, &new)
+/// Make `new` the value of `s`. A pulse (input) counts as a change of the
+/// fields it names even if equal; otherwise only differing fields count,
+/// and an equal value is no change and adds nothing to the history.
+fn store(s: &mut Open, new: Value, pulse: Option<Vec<bool>>) {
+    let changed = match pulse {
+        Some(p) => p,
+        None => diff(&s.value, &new),
     };
     if changed.iter().any(|&c| c) {
         let old = mem::replace(&mut s.value, new);

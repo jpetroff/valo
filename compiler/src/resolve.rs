@@ -2506,9 +2506,10 @@ impl Resolver {
             "len" | "head" | "last" => (native, true),
             "list->contains" => ("contains", true),
             "str" | "int" | "float" | "get" => (native, false),
-            "map" | "filter" | "reduce" | "flat_map" | "each" | "sort" | "min" | "max" => {
-                ("iter", false)
-            }
+            "map" | "filter" | "reduce" | "flat_map" | "each" | "sort" | "min" | "max" | "zip"
+            | "enumerate" | "find" | "find_index" | "any" | "all" | "count" | "sum" | "uniq"
+            | "group_by" | "count_by" | "index_by" | "partition" | "chunk" | "take" | "drop"
+            | "take_while" | "drop_while" | "flatten" | "compact" => ("iter", false),
             _ => return None,
         };
         let Some(Arg::Positional(x)) = args.first() else {
@@ -5404,9 +5405,10 @@ fn hooks_of(native: &str) -> &'static [&'static str] {
         "last" => &["last", "iter"],
         "list->contains" => &["contains", "iter"],
         "list->slice" | "str->slice" => &["slice"],
-        "map" | "filter" | "reduce" | "flat_map" | "each" | "dict" | "sort" | "min" | "max" => {
-            &["iter"]
-        }
+        "map" | "filter" | "reduce" | "flat_map" | "each" | "dict" | "sort" | "min" | "max"
+        | "zip" | "enumerate" | "find" | "find_index" | "any" | "all" | "count" | "sum"
+        | "uniq" | "group_by" | "count_by" | "index_by" | "partition" | "chunk" | "take"
+        | "drop" | "take_while" | "drop_while" | "flatten" | "compact" => &["iter"],
         _ => &[],
     }
 }

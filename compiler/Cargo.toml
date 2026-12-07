@@ -17,6 +17,11 @@ path = "src/lib.rs"
 name = "valo"
 path = "src/main.rs"
 
+[features]
+default = ["net"]
+# The std module `http` (11.4); `--no-default-features` leaves it out.
+net = ["valo-vm/net"]
+
 [dependencies]
 ariadne.workspace = true
 clap.workspace = true

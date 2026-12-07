@@ -270,6 +270,19 @@ with tty::keys()? as keys, search() as s key=0 while keys.current.key != 'esc':
     with time::every(1.0) as tick:              # a child loop
         print('{tick.current.count}: {s.current.query} → {s.previous}')
 
+# --- the system std library (phase 11): no new syntax, only calls ----------------
+let argv = env::args()                         # valo run f.vl a b → ['a', 'b']
+let logs = fs::list('/var/log', recursive=true)? |> filter(p => fs::ext(p) == 'log')
+let by_host = group_by(full, d => d.host)->map_values(ds => len(ds))
+let deep = get_in(cfg, ['server', 'ports', 0], default=8080)
+let token = '{random::int(1, 6)}:{time::iso(time::now())}'->to_base64()
+with http::incoming(8080)? as web:
+    on web.request:
+        http::reply(web.current.request, {'disks': len(full)})?
+    on web.message:
+        web.current.message.socket->send(web.current.message.text->upper())?
+let title = js::call('Math.max', [1, 3]) |> or_else(0)
+
 # --- tests (S25) ---------------------------------------------------------------
 test 'grade thresholds':
     mock fs::read = path => ok('91')

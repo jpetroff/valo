@@ -1,7 +1,8 @@
 //! # The programs of the library guide (`tests/guide.rs`)
 //!
-//! Runs every program of `libs/README.md`, and `examples/rich.vl`, so that
-//! the guide says what happens. In the guide:
+//! Runs every program of `libs/README.md`, `examples/rich.vl` and
+//! `examples/chat.vl` (on its scripted network), so that the guide says what
+//! happens. In the guide:
 //!
 //! | fenced block            | meaning                                        |
 //! |-------------------------|------------------------------------------------|
@@ -154,6 +155,33 @@ fn rich_example() {
     let expected = repository.join("compiler/tests/golden/libs/examples/rich.stdout");
     if std::env::var_os("VALO_BLESS").is_some() {
         fs::create_dir_all(expected.parent().expect("a folder")).expect("create a folder");
+        fs::write(&expected, shown.as_bytes()).expect("write the output");
+    }
+    let expected = fs::read_to_string(expected).expect("the expected output exists");
+    pretty_assertions::assert_eq!(shown, expected);
+}
+
+/// `examples/chat.vl` with two guests on a scripted network
+/// (`examples/chat.events`, 11.5); the expected output is
+/// `golden/libs/examples/chat.stdout`.
+#[test]
+fn chat_example() {
+    let repository = libs().parent().expect("a folder").to_path_buf();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_valo"));
+    set_env(&mut cmd);
+    cmd.args([
+        "run",
+        "--events",
+        "examples/chat.events",
+        "examples/chat.vl",
+    ])
+    .current_dir(&repository);
+    let out = cmd.stdin(Stdio::null()).output().expect("run valo");
+    let errors = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{errors}");
+    let shown = String::from_utf8_lossy(&out.stdout);
+    let expected = repository.join("compiler/tests/golden/libs/examples/chat.stdout");
+    if std::env::var_os("VALO_BLESS").is_some() {
         fs::write(&expected, shown.as_bytes()).expect("write the output");
     }
     let expected = fs::read_to_string(expected).expect("the expected output exists");

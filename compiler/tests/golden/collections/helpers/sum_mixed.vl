@@ -1,0 +1,2 @@
+# Ints and floats are not added together (D10): convert first.
+print(sum([1, 2.5]))

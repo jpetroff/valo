@@ -1,0 +1,17 @@
+# The dict methods of 11.3: each returns a new dict.
+let d = {'a': 1, 'b': 2, 'c': 3}
+print(d->items())
+each(d->items(), kv => print('{kv[0]}={kv[1]}'))
+print(d->merge({'b': 20, 'd': 4}))
+let conf = {'x': {'y': 1, 'z': 2}, 'w': 0}
+print(conf->merge({'x': {'y': 10}}))
+print(conf->merge({'x': {'y': 10}}, deep=true))
+print(d->pick(['c', 'a', 'q']))
+print(d->omit(['a', 'q']))
+print(d->map_values(v => v * 10))
+print(d->filter((k, v) => v > 1 and k != 'c'))
+print(d->invert())
+print(d->set('a', 100)->set('e', 5))
+print(d->remove('b'))
+print(d->remove('zz'))
+print(d)

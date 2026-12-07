@@ -1,0 +1,2 @@
+# Keys of the dict `group_by` makes must be strs, ints, bools or tuples.
+print(group_by([1, 2], x => [x]))

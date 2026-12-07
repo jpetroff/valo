@@ -94,6 +94,9 @@ pub enum ErrorKind {
     AssertionFailed,
     /// R0801 the run was stopped from outside (the debugger's Stop button).
     Interrupted,
+    /// R0802 the program ended itself with `env::exit(code)` (11.1): not a
+    /// fault, never printed; the CLI ends with the code.
+    Exit(u8),
     /// R0501 writing to stdout/stderr or reading stdin failed, or a key was read
     /// outside of raw mode.
     HostIo,
@@ -137,6 +140,7 @@ impl ErrorKind {
         ErrorKind::UnhandledErr,
         ErrorKind::AssertionFailed,
         ErrorKind::Interrupted,
+        ErrorKind::Exit(0),
         ErrorKind::Internal,
         ErrorKind::StateRejected,
         ErrorKind::StateSettle,
@@ -174,6 +178,7 @@ impl ErrorKind {
             ErrorKind::StateSettle => "changes without end",
             ErrorKind::StateMisuse => "not allowed here",
             ErrorKind::Interrupted => "stopped here",
+            ErrorKind::Exit(_) => "the program ends here",
             ErrorKind::Internal => "internal error",
         }
     }
@@ -208,6 +213,7 @@ impl ErrorKind {
             ErrorKind::StateSettle => "R1002",
             ErrorKind::StateMisuse => "R1003",
             ErrorKind::Interrupted => "R0801",
+            ErrorKind::Exit(_) => "R0802",
             ErrorKind::HostIo => "R0501",
             ErrorKind::Internal => "R0901",
         }
@@ -1057,6 +1063,22 @@ impl RuntimeError {
     /// R0801 the debugger stopped the run.
     pub fn interrupted() -> RuntimeError {
         RuntimeError::new(ErrorKind::Interrupted, "program stopped by the debugger")
+    }
+
+    /// R0802 `env::exit(code)` (11.1): the program ends with `code`.
+    pub fn exit(code: u8) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::Exit(code),
+            format!("the program ended with exit code {code}"),
+        )
+    }
+
+    /// The exit code a program chose with `env::exit`, if this is that.
+    pub fn exit_code(&self) -> Option<u8> {
+        match self.kind {
+            ErrorKind::Exit(code) => Some(code),
+            _ => None,
+        }
     }
 
     /// R0901 malformed bytecode.

@@ -1,0 +1,14 @@
+# A server and a clock in one loop: each event and each tick is its own
+# frame, on the script's virtual clock. The `while` condition ends the loop
+# and the server with it.
+import http
+import time
+
+let t0 = time::now()
+with http::incoming(8080)? as srv, time::every(0.25) as tick while tick.current.count < 4:
+    on srv.request:
+        print('{time::now() - t0:.2}s {srv.current.request.path}')
+        http::reply(srv.current.request, 'ok')?
+    on tick.count:
+        print('{time::now() - t0:.2}s tick {tick.current.count}')
+print('done at {time::now() - t0:.2}s')

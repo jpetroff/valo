@@ -1,0 +1,6 @@
+['a.txt', 'c.md', 'sub']
+['a.txt', 'c.md', 'sub', 'sub/b.txt']
+true
+false
+['a.txt', 'sub/b.txt']
+err('cannot list \'missing\': file not found')

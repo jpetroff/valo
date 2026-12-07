@@ -123,3 +123,24 @@ fn keys_need_raw_mode() {
     assert_eq!(run(program, &mut host).1, Some("R0501"));
     assert_eq!(host.keys.len(), 1);
 }
+
+#[test]
+fn no_network_is_an_err() {
+    // `TestHost` has no network: the program gets an err, not a fault (11.4).
+    let mut host = TestHost::default();
+    let program = "import http\nprint(http::listen(0))\n";
+    assert_eq!(
+        output(program, &mut host),
+        "err('cannot listen on 127.0.0.1:0: this host has no network')\n"
+    );
+}
+
+#[test]
+fn test_host_random_numbers_repeat() {
+    // `TestHost` seeds `random` with a fixed number: every run is the same
+    // without `random::seed` (11.7).
+    let program = "import random\nprint([random::int(1, 100) for _ in range(5)])\n";
+    let first = output(program, &mut TestHost::default());
+    assert_eq!(first, output(program, &mut TestHost::default()));
+    assert!(first.starts_with('['), "{first}");
+}

@@ -1,0 +1,9 @@
+error[R0206]: sum() expects ints, or floats (not both), but element 1 is float (2.5)
+   ╭─[ sum_mixed.vl:2:7 ]
+   │
+ 2 │ print(sum([1, 2.5]))
+   │       ──────┬──────  
+   │             ╰──────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at sum_mixed.vl:2:7

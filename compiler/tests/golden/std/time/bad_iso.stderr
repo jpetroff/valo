@@ -1,0 +1,9 @@
+error[R0206]: time::iso() expects seconds since 1970 (int or finite float), got float (inf)
+   ╭─[ bad_iso.vl:3:7 ]
+   │
+ 3 │ print(time::iso(1e300 * 1e300))
+   │       ────────────┬───────────  
+   │                   ╰───────────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at bad_iso.vl:3:7
