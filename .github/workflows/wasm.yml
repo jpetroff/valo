@@ -1,0 +1,59 @@
+# WebAssembly build of the `valo` CLI (wasm32-wasip1), and a run of it under
+# Node's WASI. Catches what native CI cannot: code that does not compile on a
+# 32-bit target, and a CLI that cannot start without threads.
+# Stack size for wasm comes from .cargo/config.toml; setting RUSTFLAGS here
+# would replace it.
+
+name: wasm
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  wasip1:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+          components: clippy
+
+      - name: Build
+        run: cargo build --locked -p valo-compiler --target wasm32-wasip1
+
+      - name: Clippy
+        run: cargo clippy --locked -p valo-compiler --target wasm32-wasip1 -- -D warnings
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # A program that prints, and nests built-in callbacks 199 deep (just
+      # under MAX_REENTRY): too deep for wasm's default 1 MiB stack.
+      - name: Run under WASI
+        run: |
+          dir=$(mktemp -d)
+          cat > "$dir/smoke.vl" <<'VL'
+          print('hello from wasm')
+          fn f(n: int) -> int = if n == 0 then 0 else 1 + map([n], x => f(x - 1))[0]
+          print(f(199))
+          VL
+          out=$(node --no-warnings --input-type=module -e '
+            import { readFile } from "node:fs/promises";
+            import { WASI } from "node:wasi";
+            const [wasm, dir] = process.argv.slice(1);
+            const wasi = new WASI({ version: "preview1", args: ["valo", "run", "/w/smoke.vl"],
+                                    preopens: { "/w": dir }, returnOnExit: true });
+            const module = await WebAssembly.compile(await readFile(wasm));
+            const instance = await WebAssembly.instantiate(module, wasi.getImportObject());
+            process.exitCode = wasi.start(instance);
+          ' target/wasm32-wasip1/debug/valo.wasm "$dir")
+          echo "$out"
+          test "$out" = "$(printf 'hello from wasm\n199')"
