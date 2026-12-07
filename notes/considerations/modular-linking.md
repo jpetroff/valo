@@ -11,6 +11,7 @@ Method: read the code paths below; cross-compiled the workspace for `wasm32-unkn
    - **B. registry + link by name** (larger): core natives keep fixed ids; modules (std and third-party) register at start-up; bytecode names the natives it needs; the VM links them at load. Needed for third-party Rust extensions and for `.vlc` files that run on a VM built with other modules.
 4. **Browser (`wasm32-unknown-unknown`) needs its own `Host`**: there `print` goes nowhere, and `Instant::now`, `SystemTime::now`, `thread::sleep` **trap** — and `Host::now`/`sleep`/`next_event` default to exactly those. Anything that waits (keys, `with` loops, `time::sleep`) needs a Web Worker + `Atomics.wait`, or JSPI; a resumable VM is a rewrite (natives nest the dispatch loop).
 5. **`.vla` files are cheap**: the parser already has the mode (`parse_std`). A `.vla` is a file parsed in header mode; the LSP and `valo fmt` pick the mode by extension. The hard part is not parsing but *where natives' truth lives* when a build has modules the LSP does not know — answer: the `valo` binary that has the modules also serves the LSP (`valo lsp`) or exports its headers (`valo headers`).
+6. **Size gain is modest** (§8): leaving out `tty`/`proc`/`task` makes a VM-only wasm build 8.7 % smaller (171 KB of 1,957 KB), a Linux one 10 %. The regex crate's optional features are the bigger lever: 20–39 % on their own.
 
 ## 1. How it works today (facts)
 | piece | where | consequence for modularity |
@@ -289,7 +290,32 @@ A bodiless `fn` in a `.vl` file stays **E0101** (that shape is reserved for decl
 | 5 | Design B: registry, link by name, `valo_cli::Builder`, `Value::Foreign`, `valo lsp`/`valo headers` | L (needs 8.1 `.vlc` header) |
 | 6 | pluggable event sources (HTTP server as a `with` source) | L |
 
-## 8. Not verified here
+## 8. Size: what leaving modules out saves (measured 2026-12-07)
+Method: scratch copies only. A VM-only runner (`postcard`-decoded `Program`, `Vm::run`; what a `.vlc` runner would be — the real `valo-vm` binary is a placeholder that links almost nothing), built `--release` (thin LTO, `codegen-units = 1`, stripped). "Without `tty`/`proc`/`task`" = their 16 natives point at one stub (`tty::width` kept), `task::{join, finished, wait}` return at once, and a minimal `Host` (stdout, stdin, files, env) replaces `StdHost` — what §3.2 + §3.4 would compile. The runner printed the same output in every variant. Per-crate numbers: wasm name section of unstripped builds (code section only).
+
+| VM-only build | raw | gzip -9 | saved |
+|---|---|---|---|
+| wasm32-wasip1, today (everything) | 1,957 KB | 655 KB | – |
+| wasm32-wasip1, without `tty`/`proc`/`task` | 1,786 KB | 597 KB | **171 KB (8.7%)** |
+| + `regex` features `["std", "unicode"]` (no `perf`) | 1,401 KB | 481 KB | 557 KB (28%) |
+| + `regex` features `["std", "perf"]` (no `unicode`) | 1,471 KB | – | 486 KB (25%) |
+| + `regex` features `["std"]` | 1,083 KB | 387 KB | 874 KB (45%) |
+| x86_64 Linux, today | 2,930 KB | – | – |
+| x86_64 Linux, without `tty`/`proc`/`task` | 2,638 KB | – | 293 KB (10%) |
+| for scale: full `valo.wasm` (compiler + CLI) | 3,217 KB | 1,087 KB | |
+
+Where the code (1,495 KB code + 454 KB data, unstripped wasm) goes: `regex_automata` + `regex_syntax` + `aho_corasick` + `memchr` 37 %, `valo_vm` 28 % (`builtins` 85 KB, `state` 61, `vm` 58, `text` 39, `error` 28, `portable` 24, `json` 24, `task` 16, `process` 11, `host` 8, `tty` 4, `event` 1.5), `core`/`alloc`/`std` 24 % (partly generic code of the others), `serde_json` 3 %, `postcard` 2 %. The data section is mostly regex's Unicode tables.
+
+Where the 171 KB come from (wasm, code): `portable` −24 KB, `builtins` −19, `postcard` −17, `task` −16, `chunk` −14 (`Serialize` of `Program`), `core` −13, `process` −11, `serde_core` −11, `std::sys` −11, `host` −8, `hashbrown` −7, `std::sync` −7, `tty` −2, `std::thread` −2, `event` −1.5. Mostly **tasks**: worker VMs need the `Program` serialized (`portable`, postcard, serde) plus thread/sync code. On wasm, std's process/thread/net code is only stubs, so `proc` and `tty` cost little there; on Linux they also bring `rustix` and real thread/process code (hence 10 %).
+
+Conclusions:
+- Gating `tty`/`proc`/`task` is worth it mainly for **correctness** (compile-time "not in this build" instead of runtime errors; no dead task system); the size gain is ~9 %, two thirds of it `task`.
+- The big lever for a browser download is **regex**, which is a language feature (§6 item 9), not a module. Its Cargo features can be a build option of their own:
+  - without `perf`: same results (still guaranteed linear time), slower matching, ~20 % smaller;
+  - without `unicode`: patterns change meaning — Unicode-aware `\w`, `\d`, `\s`, `\b` and case-insensitive matching fail to build unless the pattern says `(?-u)`. A language decision, not a build tweak.
+- Not measured: `wasm-opt -Oz`, `opt-level = "z"`, regex speed without `perf`, leaving out `json` (`serde_json` ≈ 48 KB of code, plus valo's `json` 24 KB).
+
+## 9. Not verified here
 - Running on wasip2/wasip3 (built only); `std::net` on wasip2 per docs/knowledge.
 - JSPI and `Atomics.wait` integration (design only).
-- Size effect of each feature (only full-build sizes measured).
+- Size of a real gated build (§8 simulates one with stubs).
