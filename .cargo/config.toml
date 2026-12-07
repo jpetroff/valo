@@ -1,0 +1,10 @@
+# Cargo settings for this repository (read by every `cargo` command run in it).
+
+# WebAssembly: no threads, so the `valo` CLI runs the VM on the main thread
+# (`on_vm_stack` in compiler/src/main.rs). Give that thread the stack the VM
+# needs, `VM_STACK_BYTES` (64 MiB, vm/src/vm.rs): the default 1 MiB is too
+# small for nested built-in calls in a debug build, and WebAssembly has no
+# guard page, so an overflow corrupts memory instead of stopping cleanly.
+# A `RUSTFLAGS` environment variable replaces these flags: repeat them there.
+[target.'cfg(target_family = "wasm")']
+rustflags = ["-C", "link-arg=-zstack-size=67108864"]

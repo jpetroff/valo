@@ -117,10 +117,12 @@ impl Kinds {
     }
 
     /// For ordering: a set that contains another one is larger.
-    fn size(&self) -> usize {
+    // RUST: `u64`, not `usize`: `1 << 32` does not fit the `usize` of 32-bit
+    // targets (WebAssembly), and the sizes of all parameters are summed.
+    fn size(&self) -> u64 {
         match self {
             Kinds::All => 1 << 32,
-            Kinds::Some(set) => set.len(),
+            Kinds::Some(set) => set.len() as u64,
         }
     }
 }
@@ -160,7 +162,7 @@ pub fn dispatch_order(members: &[Vec<Kinds>]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..members.len()).collect();
     // A more specific member accepts fewer kinds in total. (A stable sort
     // keeps the source order of the rest.)
-    order.sort_by_key(|&i| members[i].iter().map(Kinds::size).sum::<usize>());
+    order.sort_by_key(|&i| members[i].iter().map(Kinds::size).sum::<u64>());
     order
 }
 

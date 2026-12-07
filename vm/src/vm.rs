@@ -89,7 +89,8 @@ pub const MAX_REENTRY: usize = 200;
 /// Rust stack a thread running `Vm::run` should have. Each re-entry level
 /// (`MAX_REENTRY`) nests the dispatch loop in Rust; unoptimised builds need
 /// more than the 2 MiB of a default spawned thread for all 200 levels, so
-/// the CLI and the debugger run the VM on a thread of this size.
+/// the CLI and the debugger run the VM on a thread of this size. WebAssembly
+/// has no threads: `.cargo/config.toml` links its main stack to this size.
 pub const VM_STACK_BYTES: usize = 64 << 20;
 
 /// Interpreter options.
