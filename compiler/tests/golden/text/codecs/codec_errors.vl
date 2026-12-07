@@ -1,0 +1,9 @@
+# What cannot be decoded is an err the program can handle: not base64 or
+# hex, cut short, or bytes that are not UTF-8 text (there is no bytes type).
+print('Zm9v!'->from_base64())
+print('Zg==Zg'->from_base64())
+print('Z'->from_base64())
+print('//8='->from_base64())
+print('abc'->from_hex())
+print('zz'->from_hex())
+print('ff'->from_hex())

@@ -1,0 +1,300 @@
+# An HTTP server with WebSockets: `import http` (11.4, 11.5).
+#
+# `http::listen(8080)` starts a server; `srv->next()` waits for what happens
+# on it: a request, a WebSocket message, a WebSocket that closed. Each request
+# is answered with `http::reply`, or turned into a WebSocket with
+# `http::upgrade`. `http::serve(8080, handler)` does the loop for a handler
+# that answers requests. `with http::incoming(8080)? as srv:` makes a server
+# the source of a loop: `on srv.request:`, `on srv.message:`. Plain
+# HTTP/1.1, no TLS (put a proxy in front for https), bodies up to 8 MiB with
+# a Content-Length.
+
+import fs
+import io
+import json as js
+
+## Something that happened on a server (`srv->next()`).
+pub def event as
+    ## `'request'`, `'message'` (a WebSocket message) or `'close'` (a WebSocket
+    ## closed).
+    kind: str
+    ## The request, for `'request'`.
+    request: request | none
+    ## The WebSocket, for `'message'` and `'close'`.
+    socket: socket | none
+    ## The text of a message; `''` otherwise.
+    text: str
+
+## A request, waiting for its answer.
+pub def request as
+    id: int
+    server: int
+    ## `GET`, `POST`, …
+    method: str
+    ## The path, decoded, without the query: `/users/7`.
+    path: str
+    ## The query parameters, decoded: `?q=a+b` is `{'q': 'a b'}`.
+    query: dict<str, str>
+    ## The headers, names in lower case.
+    headers: dict<str, str>
+    body: str
+    ## The client's address, `ip:port`.
+    peer: str
+
+    ## The value of a header (any case), or `none`.
+    fn header(name: str) -> str | none = self.headers->get(name->lower())
+
+    ## The body by its Content-Type: JSON (a `json` value), form fields (a
+    ## dict), else the text.
+    fn data() -> any ! err
+        let kind = or_else(self->header('content-type'), '')
+        if kind \? 'json':
+            ok(js::parse(self.body)?)
+        else:
+            if kind \? 'x-www-form-urlencoded' then ok(decode_form(self.body)) else ok(self.body)
+
+    ## The request as a dict, for `json::encode(req)`.
+    fn json() -> dict<str, any> = {
+        'method': self.method,
+        'path': self.path,
+        'query': self.query,
+        'headers': self.headers,
+        'body': self.body,
+        'peer': self.peer,
+    }
+
+## A WebSocket (`http::upgrade`).
+pub def socket as
+    id: int
+    server: int
+
+    ## Sends a text message.
+    fn send(text: str) -> () ! err = send_to(self.server, self.id, text)
+
+    ## Closes it; a `'close'` event follows.
+    fn close() -> () ! err = close_socket(self.server, self.id)
+
+## A message that came on a WebSocket.
+pub def message as
+    socket: socket
+    text: str
+
+## A listening server (`http::listen`).
+pub def server as
+    id: int
+    host: str
+    ## The port it listens on (the one chosen when listening on port 0).
+    port: int
+
+    ## The next event, waiting up to `timeout` seconds (below 0: as long as it
+    ## takes); `none` when the time is up.
+    fn next(timeout: int | float = -1) -> event | none ! err
+        let e = next_of(self.id, timeout)?
+        if e == none then ok(none) else ok(event_of(self.id, e))
+
+    ## Stops listening; requests not answered get 503, WebSockets close.
+    fn close() -> () ! err = close_of(self.id)
+
+## An answer to a request: what `serve` handlers may return.
+pub def response as
+    status: int
+    headers: dict<str, str>
+    body: str
+
+## A server as the source of a `with` loop (`http::incoming`): each request,
+## WebSocket message and closed WebSocket is one input event, one per frame,
+## and changes `count` and its own field, even to an equal value. The server
+## stops when the loop ends.
+@state
+pub def listener as
+    ## The last request: `on srv.request:` runs once for each one. Answer it
+    ## with `reply` or `upgrade`, in that frame or later.
+    request: request | none = none
+    ## The last WebSocket message: `on srv.message:`.
+    message: message | none = none
+    ## The last WebSocket that closed: `on srv.closed:`.
+    closed: socket | none = none
+    ## The port it listens on (the one chosen when listening on port 0).
+    port: int = 0
+    ## How many events came.
+    count: int = 0
+
+## Listens on `host:port` as the source of a `with` loop:
+## `with http::incoming(8080)? as srv: on srv.request: …`. An err if it
+## cannot listen (see `listen`).
+pub fn incoming(port: int, host: str = '127.0.0.1') -> state<listener> ! err
+    let srv = listen(port, host=host)?
+    let id = srv.id
+    ok(listener_of(listener(port=srv.port), id, e => value_of(id, e)))
+
+## Listens on `host:port`; port 0 takes any free port (`srv.port`). The
+## default host `127.0.0.1` takes only connections from this machine;
+## `'0.0.0.0'` takes them from anywhere.
+pub fn listen(port: int, host: str = '127.0.0.1') -> server ! err
+    let s = listen_of(host, port)?
+    ok(server(id=s[0], host=host, port=s[1]))
+
+## A text answer.
+pub fn text(body: str, status: int = 200) -> response =
+    response(status=status, headers={'content-type': 'text/plain; charset=utf-8'}, body=body)
+
+## A JSON answer: `x` encoded (a dict, list, record with `json()`, …).
+pub fn json(x: any, status: int = 200) -> response =
+    response(status=status, headers={'content-type': 'application/json'}, body=js::encode(x))
+
+## An HTML answer.
+pub fn html(body: str, status: int = 200) -> response =
+    response(status=status, headers={'content-type': 'text/html; charset=utf-8'}, body=body)
+
+## A file as the answer, its Content-Type by its extension; 404 when it
+## cannot be read. Text files only (no bytes type yet).
+pub fn file(path: str) -> response
+    match fs::read(path):
+        ok(body) ~> response(status=200, headers={'content-type': content_type(path)}, body=body)
+        err(_) ~> text('not found', status=404)
+
+## Answers `req`: a `response` as it is, a str as text, anything else as
+## JSON. `headers` are added (they win over the response's own).
+pub fn reply(req: request, body: any, status: int = 200, headers: dict<str, str> = {}) -> () ! err
+    let r = answer(body, status)
+    reply_to(req.server, req.id, r.status, r.headers->merge(headers), r.body)
+
+## Turns a request that asks for it (`Upgrade: websocket`) into a WebSocket.
+pub fn upgrade(req: request) -> socket ! err
+    upgrade_of(req.server, req.id)?
+    ok(socket(id=req.id, server=req.server))
+
+## Whether a request asks to become a WebSocket.
+pub fn wants_socket(req: request) -> bool =
+    or_else(req->header('upgrade'), '')->lower() == 'websocket'
+
+## Listens on `port` and answers every request with `handler(req)` (see
+## `reply`), until the program ends. A handler's `err` becomes a 500 answer
+## and a line on standard error. WebSocket events are left out: use
+## `listen` and `next` for those.
+pub fn serve(port: int, handler: request -> any, host: str = '127.0.0.1') -> () ! err
+    let srv = listen(port, host=host)?
+    io::eprint('listening on http://{host}:{srv.port}')
+    serve_loop(srv, handler)
+
+## The parameters of `req` if it matches `pattern`, else `none`. A pattern is
+## a path, maybe after a method: `'GET /users/:id'` matches `GET /users/7`
+## with `{'id': '7'}`; a last part `*` matches the rest (`{'*': 'a/b'}`).
+pub fn route(req: request, pattern: str) -> dict<str, str> | none
+    let words = pattern->words()
+    let method = if len(words) > 1 then words[0] else none
+    if method != none and method != req.method:
+        none
+    else:
+        match_parts(parts(last(words)), parts(req.path), {})
+
+# ---- helpers ----
+
+fn event_of(srv: int, e: any) -> event
+    match e[0]:
+        'request' ~> event(kind='request', request=request_of(srv, e), socket=none, text='')
+        'message' ~> event(kind='message', request=none, socket=socket(id=e[1], server=srv), text=e[2])
+        _ ~> event(kind='close', request=none, socket=socket(id=e[1], server=srv), text='')
+
+fn request_of(srv: int, e: any) -> request =
+    request(id=e[1], server=srv, method=e[2], path=e[3], query=e[4], headers=e[5], body=e[6], peer=e[7])
+
+## The value of the `listener` field that event `e` changes.
+fn value_of(srv: int, e: any) -> any
+    match e[0]:
+        'request' ~> request_of(srv, e)
+        'message' ~> message(socket=socket(id=e[1], server=srv), text=e[2])
+        _ ~> socket(id=e[1], server=srv)
+
+fn answer(body: any, status: int) -> response
+    match body:
+        r: response ~> r
+        s: str ~> text(s, status=status)
+        _ ~> json(body, status=status)
+
+@tail
+fn serve_loop(srv: server, handler: request -> any) -> () ! err
+    let e = srv->next()?
+    if e != none and e.kind == 'request' then handle(e.request, handler) else ()
+    serve_loop(srv, handler)
+
+fn handle(req: request, handler: request -> any) -> ()
+    match answered(req, handler):
+        err(why) ~> io::eprint('error: {req.method} {req.path}: {why}')
+        _ ~> ()
+
+## `handler(req)` sent as the answer; an err of the handler answers 500.
+fn answered(req: request, handler: request -> any) -> () ! err
+    match handler(req):
+        err(why) ~>
+            reply(req, text('internal error', status=500))?
+            err(why)
+        ok(v) ~> reply(req, v)
+        v ~> reply(req, v)
+
+## The parts of a path between `/`, empty ones left out.
+fn parts(path: str) -> list<str> = [p for p in path \ '/' if p != '']
+
+@tail
+fn match_parts(pat: list<str>, got: list<str>, found: dict<str, str>) -> dict<str, str> | none
+    if len(pat) == 0:
+        if len(got) == 0 then found else none
+    else:
+        if pat[0] == '*':
+            found->set('*', got->join('/'))
+        else:
+            if len(got) == 0:
+                none
+            else:
+                if pat[0]->starts_with(':'):
+                    match_parts(drop(pat, 1), drop(got, 1), found->set(pat[0][1:], got[0]))
+                else:
+                    if pat[0] == got[0] then match_parts(drop(pat, 1), drop(got, 1), found) else none
+
+let TYPES = {
+    'html': 'text/html; charset=utf-8',
+    'htm': 'text/html; charset=utf-8',
+    'css': 'text/css; charset=utf-8',
+    'js': 'text/javascript; charset=utf-8',
+    'mjs': 'text/javascript; charset=utf-8',
+    'json': 'application/json',
+    'txt': 'text/plain; charset=utf-8',
+    'md': 'text/markdown; charset=utf-8',
+    'csv': 'text/csv; charset=utf-8',
+    'svg': 'image/svg+xml',
+    'xml': 'application/xml',
+}
+
+## The Content-Type of a file by its extension.
+fn content_type(path: str) -> str = or_else(get(TYPES, last(path->lower() \ '.')), 'application/octet-stream')
+
+# ---- built-ins on server, request and socket numbers ----
+
+## Starts listening: `(server number, port)`.
+pub fn listen_of(host: str, port: int) -> (int, int) ! err
+
+## The next event of a server as a tuple, or `none` after `timeout` seconds.
+pub fn next_of(server: int, timeout: int | float) -> tuple | none ! err
+
+## Answers request number `request`.
+pub fn reply_to(server: int, request: int, status: int, headers: dict<str, str>, body: str) -> () ! err
+
+## Turns request number `request` into WebSocket number `request`.
+pub fn upgrade_of(server: int, request: int) -> () ! err
+
+## Sends a text message on a WebSocket.
+pub fn send_to(server: int, socket: int, text: str) -> () ! err
+
+## Closes a WebSocket.
+pub fn close_socket(server: int, socket: int) -> () ! err
+
+## Stops a server.
+pub fn close_of(server: int) -> () ! err
+
+## Form fields `a=1&b=x+y` as a dict, decoded.
+pub fn decode_form(text: str) -> dict<str, str>
+
+## `s` marked as the source of the events of server number `server`;
+## `convert` makes the value of the field an event changes. Called by
+## `incoming`.
+pub fn listener_of(s: state<listener>, server: int, convert: any -> any) -> state<listener>

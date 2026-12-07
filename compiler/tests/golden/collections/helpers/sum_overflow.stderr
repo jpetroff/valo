@@ -1,0 +1,9 @@
+error[R0101]: integer overflow: sum(…)
+   ╭─[ sum_overflow.vl:1:7 ]
+   │
+ 1 │ print(sum([9223372036854775807, 1]))
+   │       ──────────────┬──────────────  
+   │                     ╰──────────────── result does not fit in an int
+───╯
+stack trace (most recent call first):
+  0: <main> at sum_overflow.vl:1:7

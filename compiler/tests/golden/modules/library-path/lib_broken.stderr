@@ -12,7 +12,7 @@ error[E0501]: there is no standard module or library `missing`
    │        ───┬───  
    │           ╰───── not found
    │ 
-   │ Help 1: the standard modules are: io, fs, json, env, tty, task, time, proc
+   │ Help 1: the standard modules are: io, fs, json, env, tty, task, time, proc, http, js, random, tree, dom
    │ 
    │ Help 2: looked for missing.vl in `libs` next to the main file and in the folders above
 ───╯

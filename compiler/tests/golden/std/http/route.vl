@@ -1,0 +1,14 @@
+# `http::route`: a path pattern, maybe after a method; `:name` takes a part,
+# a last `*` the rest.
+import http
+fn req(method: str, path: str) -> http::request =
+    http::request(id=1, server=1, method=method, path=path, query={}, headers={}, body='', peer='')
+let get = req('GET', '/users/7/posts')
+print(http::route(get, 'GET /users/:id/posts'))
+print(http::route(get, '/users/:id/:what'))
+print(http::route(get, 'POST /users/:id/posts'))
+print(http::route(get, '/users/:id'))
+print(http::route(get, '/users/*'))
+print(http::route(req('GET', '/'), '/'))
+print(http::route(req('GET', '//a//b/'), '/a/b'))
+print(http::route(get, '/files/*'))

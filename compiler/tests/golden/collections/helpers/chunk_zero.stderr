@@ -1,0 +1,9 @@
+error[R0206]: chunk() expects a size of 1 or more, got int (0)
+   ╭─[ chunk_zero.vl:1:7 ]
+   │
+ 1 │ print(chunk([1, 2, 3], 0))
+   │       ─────────┬─────────  
+   │                ╰─────────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: <main> at chunk_zero.vl:1:7

@@ -38,12 +38,18 @@ program from inside the checkout. `make help` lists the other targets.
 | `valo-dap` | the debug adapter, for editors |
 | `valo-vm` | a placeholder for running precompiled files; it only prints a message |
 
+valo also runs in a web page or under Node: `tooling/web` builds the compiler
+and the VM to WebAssembly with a JavaScript `run(source, options)`; see
+`tooling/web/README.md` and [§9.11](09-standard-library.md#911-js-and-dom-in-a-browser).
+`cargo build -p valo-compiler --target wasm32-wasip1` builds the `valo` CLI for
+WASI runtimes.
+
 ---
 
 ## 3.2 `valo run`
 
 ```text
-valo run <FILE> [--lib DIR]… [--echo] [--dump tokens|ast|resolved|bytecode] [--trace-exec]
+valo run [--lib DIR]… [--echo] [--dump tokens|ast|resolved|bytecode] [--trace-exec] <FILE> [ARGS]…
 ```
 
 `valo run` compiles a `.vl` file and the files it imports, and runs it. Nothing is
@@ -74,8 +80,27 @@ let r = 2.0
 area of r = 2.0
 ```
 
-A program cannot read command-line arguments yet; use environment variables
-(`env::get`, [§9.8](09-standard-library.md#98-env-and-tty)) or standard input.
+Everything after the file belongs to the program: `env::args()`
+([§9.8](09-standard-library.md#98-env-and-tty)) returns it as a list of strs.
+The flags above go before the file. When the program's first argument looks like
+one of them, put `--` before it: `valo run tool.vl -- --echo` gives the program
+`['--echo']`.
+
+```valo
+# tool.vl, run as: valo run tool.vl report.txt -v
+import env
+
+let args = env::args()                  # ['report.txt', '-v']
+let verbose = '-v' in args
+print('{env::script()}: {len(args)} arguments, verbose={verbose}')
+if args == []:
+    print('usage: valo run tool.vl FILE [-v]')
+    env::exit(64)
+else: ()
+```
+
+`env::exit(code)` ends a program with an exit code of its own (0 to 255) instead
+of those below.
 
 ---
 
@@ -209,5 +234,5 @@ The language server and the debugger find libraries as `valo check` does, but ta
   it without the compiler is planned; today `valo build` exits with 64.
 - **A REPL**: there is no interactive prompt. `valo run --echo` on a scratch file is the
   closest thing.
-- **Program arguments**, `valo test` and test files ([§1.12](01-core-syntax.md#112-reserved-syntax)).
+- `valo test` and test files ([§1.12](01-core-syntax.md#112-reserved-syntax)).
 - **Conditional breakpoints**, logpoints and standard input in the debugger.

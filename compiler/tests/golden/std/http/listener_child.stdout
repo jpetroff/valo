@@ -1,0 +1,9 @@
+open: false
+open: true
+request /one
+[http] GET /one → 200 hi
+open: false
+open: true
+request /two
+[http] GET /two → 200 hi
+bye

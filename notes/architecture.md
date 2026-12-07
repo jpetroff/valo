@@ -100,7 +100,7 @@ every stage: Result<T, Vec<Diagnostic>>; stop after the first stage with errors
 | D13 | annotations checked at runtime (CHECKTYPE; params in callee prologue; returns via `ret_checks`, survives TAILCALL, deduped); compile-time only for literals (E0401); strict, no coercion; fn params+return required (S13); type vars/`any` outer shape only. Fn types by arity → superseded by S32 (phase 4) | static checking (needs inference) |
 | D14 | natives = `NativeDef{name (full path `int::parse`), params: &[ParamSpec], effect, f}`; `effect` flag = hook for effect handler/inference (S22); arity range only for natives (`range`, Q26); desugarings reference natives by id | CALLHOST opcode |
 | D15 | ariadne, colour off when not a TTY / `NO_COLOR` (Q12); `--color auto|always|never` | hand-rolled; codespan |
-| D16 | exit codes 0 ok / 1 runtime / 2 compile / 64 usage or unreadable file (Q13) | |
+| D16 | exit codes 0 ok / 1 runtime / 2 compile / 64 usage or unreadable file (Q13); a program chooses its own with `env::exit(code)` (11.1) | |
 | D17 | per-instr span table + `line_starts` | Lua delta lineinfo (later) |
 | D18 | comparisons produce bool; branches TEST+JMP | fused EQ+JMP (later optimisation) |
 | D19 | exactly one return value | Lua multiple results |

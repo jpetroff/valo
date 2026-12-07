@@ -1,0 +1,19 @@
+# ISO 8601 times in UTC (11.7): `time::iso` writes them, `time::parse_iso`
+# reads them, with or without a time of day, seconds, fractions, `Z` or an
+# offset. Dates before 1970 and leap days work; days that do not exist,
+# times out of range and other text are errs.
+import time
+
+print(time::iso(0))
+print(time::iso(1796638830.25))
+print(time::iso(-0.5))
+print(time::iso(951782400))
+fn both_ways(s: str) -> () ! err
+    let t = time::parse_iso(s)?
+    print('{s} → {t} → {time::iso(t)}')
+    ok(())
+
+each(['2026-12-07', '2026-12-07T10:20', '2026-12-07T10:20:30Z', '2026-12-07 11:20:30.25+01:00', '2026-12-07t05:50:30-0430', '1969-07-20T20:17:40Z', '2000-02-29'], both_ways)
+each(['2026-02-29', '2026-13-01', '2026-12-07T24:01', '2026-12-07T10:20Zx', '7 Dec 2026', ''], s => print(time::parse_iso(s)))
+let now = time::now()
+print(time::parse_iso(time::iso(now))? - now < 0.001)

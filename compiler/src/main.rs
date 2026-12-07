@@ -13,7 +13,7 @@
 //! ## Commands
 //!
 //! ```text
-//! valo run   <file> [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode]
+//! valo run   [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode] <file> [args]…
 //! valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
 //! valo fmt   <file|dir>… [--check] [--indent 2|4|tab]   (rewrite in place; `--check` only lists)
 //! valo fmt   --stdin [--check] [--indent 2|4|tab]       (stdin → stdout, for editors and Prettier)
@@ -24,7 +24,8 @@
 //! when stderr is a terminal and `NO_COLOR` is unset).
 //!
 //! Exit codes (plan D16): 0 ok, 1 runtime error, 2 compile error,
-//! 64 usage error or unreadable source file. `valo fmt`: 1 when `--check`
+//! 64 usage error or unreadable source file; a program may choose its own
+//! with `env::exit(code)` (11.1). `valo fmt`: 1 when `--check`
 //! finds a file that would change, 2 when a file has errors (it is left
 //! alone), 70 for a formatter bug (`FormatError::Internal`).
 //!
@@ -121,11 +122,22 @@ enum Command {
         /// Print an intermediate representation to stderr before running.
         #[arg(long, value_enum)]
         dump: Option<Dump>,
-        /// Play keys and window sizes from FILE on a virtual clock instead
-        /// of reading the terminal (tests; `<ms> key <name>`,
-        /// `<ms> resize <columns> <rows>` per line, 10.1).
+        /// Play keys, window sizes and HTTP clients from FILE on a virtual
+        /// clock instead of reading the terminal and the network (tests;
+        /// `<ms> key <name>`, `<ms> resize <columns> <rows>`, `<ms> request
+        /// <METHOD> <path> [body]`, `socket <path>`, `message <n> <text>`,
+        /// `close <n>` per line, 10.1, 11.5).
         #[arg(long, value_name = "FILE", hide = true)]
         events: Option<PathBuf>,
+        /// Arguments for the program (`env::args()`, 11.1). Flags of
+        /// `valo run` go before the file; put `--` before a first argument
+        /// that looks like one of them.
+        #[arg(
+            trailing_var_arg = true,
+            allow_hyphen_values = true,
+            value_name = "ARGS"
+        )]
+        args: Vec<String>,
     },
     /// Compile a source file to bytecode (not implemented yet).
     Build {
@@ -253,12 +265,14 @@ fn command(cli: Cli) -> ExitCode {
             trace_exec,
             dump,
             events,
+            args,
         } => {
             let flags = RunFlags {
                 echo,
                 trace_exec,
                 dump,
                 events,
+                args,
             };
             run(&file, &DiskLoader::new(lib), flags, color)
         }
@@ -372,19 +386,27 @@ struct RunFlags {
     trace_exec: bool,
     dump: Option<Dump>,
     events: Option<PathBuf>,
+    /// The program's arguments (11.1).
+    args: Vec<String>,
 }
 
 /// The host of `valo run`: the real one, or one playing an events file.
-fn host_for(events: Option<&Path>) -> Result<Box<dyn Host>, ExitCode> {
+/// The program runs `file` with `args` (`env::script`, `env::args`).
+fn host_for(
+    events: Option<&Path>,
+    file: &Path,
+    args: Vec<String>,
+) -> Result<Box<dyn Host>, ExitCode> {
+    let file = file.display().to_string();
     let Some(path) = events else {
-        return Ok(Box::new(StdHost::new()));
+        return Ok(Box::new(StdHost::new().with_program(file, args)));
     };
     let text = std::fs::read_to_string(path).map_err(|e| {
         eprintln!("error: cannot read {}: {e}", path.display());
         ExitCode::from(EXIT_USAGE)
     })?;
     match Script::parse(&text) {
-        Ok(script) => Ok(Box::new(ScriptHost::new(script))),
+        Ok(script) => Ok(Box::new(ScriptHost::new(script).with_program(file, args))),
         Err(e) => {
             eprintln!("error: {}: {e}", path.display());
             Err(ExitCode::from(EXIT_USAGE))
@@ -400,6 +422,7 @@ fn run(path: &Path, loader: &DiskLoader, flags: RunFlags, color: bool) -> ExitCo
         trace_exec,
         dump,
         events,
+        args,
     } = flags;
     let (mut sm, key) = match load(path) {
         Ok(loaded) => loaded,
@@ -417,21 +440,27 @@ fn run(path: &Path, loader: &DiskLoader, flags: RunFlags, color: bool) -> ExitCo
         Err(diags) => return report(&sm, &diags, color),
     };
     // The real host: the program's output goes to this process's stdout.
-    let mut host = match host_for(events.as_deref()) {
+    let mut host = match host_for(events.as_deref(), path, args) {
         Ok(host) => host,
         Err(code) => return code,
     };
     let result = Vm::new(host.as_mut(), VmOptions { trace_exec }).run(&program);
     // Buffered program output goes out before any error message.
     let flushed = host.flush();
+    let code = match &result {
+        Ok(_) => Some(0),
+        // `env::exit(code)` (11.1): a normal end with the program's code.
+        Err(err) => err.exit_code(),
+    };
     match result {
-        Ok(_) => match flushed {
-            Ok(()) => ExitCode::SUCCESS,
+        _ if code.is_some() => match flushed {
+            Ok(()) => ExitCode::from(code.unwrap_or(0)),
             Err(e) => {
                 eprintln!("error[R0501]: cannot write output: {e}");
                 ExitCode::from(EXIT_RUNTIME)
             }
         },
+        Ok(_) => ExitCode::SUCCESS,
         Err(err) => {
             eprint!("{}", diagnostic::render_runtime(&sm, &err, color));
             ExitCode::from(EXIT_RUNTIME)

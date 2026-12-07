@@ -1,0 +1,4 @@
+true
+true
+err('cannot write \'run.sh\': permission denied')
+ok(())

@@ -1,0 +1,10 @@
+error[R0206]: http::listen() expects a port in 0..65535, got int (70000)
+     ╭─[ <std>/http.vl:134:13 ]
+     │
+ 134 │     let s = listen_of(host, port)?
+     │             ──────────┬──────────  
+     │                       ╰──────────── wrong argument type
+─────╯
+stack trace (most recent call first):
+  0: http::listen at <std>/http.vl:134:13
+  1: <main>       at bad_port.vl:2:7

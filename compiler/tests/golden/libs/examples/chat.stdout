@@ -1,0 +1,13 @@
+open http://127.0.0.1:8080 in two tabs
+[http] GET / → 200 <!doctype html>… (1237 bytes)
+[http] socket 2 open
+[http] socket 2 ← welcome, guest 2: 0 more here
+[http] socket 3 open
+[http] socket 2 ← guest 3 came in
+[http] socket 3 ← welcome, guest 3: 1 more here
+[http] socket 2 ← guest 2: hello
+[http] socket 3 ← guest 2: hello
+[http] socket 2 ← guest 3: hi, guest 2
+[http] socket 3 ← guest 3: hi, guest 2
+[http] socket 3 ← guest 2 left
+[http] socket 3 ← guest 3: anyone?

@@ -61,3 +61,25 @@ pub def str
     ## The characters from index `a` up to `b` (exclusive); `none` is an open
     ## end: `s[a:b]`.
     fn slice(a: int | none, b: int | none) -> str
+
+    ## The UTF-8 bytes of the text in base64 (standard alphabet, with `=`
+    ## padding): `'hi'->to_base64()` is `'aGk='`.
+    fn to_base64() -> str
+
+    ## The text that base64 encodes (standard or URL alphabet, padding
+    ## optional); an err if it is no base64 or not UTF-8 text.
+    fn from_base64() -> str ! err
+
+    ## The UTF-8 bytes of the text as lower-case hex: `'hi'->to_hex()` is
+    ## `'6869'`.
+    fn to_hex() -> str
+
+    ## The text that hex digits encode; an err if they are not UTF-8 text.
+    fn from_hex() -> str ! err
+
+    ## The text for a URL: every byte but `A-Z a-z 0-9 - _ . ~` as `%XX`
+    ## (`'a b&c'` → `'a%20b%26c'`).
+    fn url_encode() -> str
+
+    ## `%XX` escapes undone; a `+` stays (`http::decode_form` reads forms).
+    fn url_decode() -> str

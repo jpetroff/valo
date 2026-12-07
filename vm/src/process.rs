@@ -31,6 +31,9 @@ pub struct Options<'a> {
     pub stdin: Option<&'a str>,
     /// Extra environment variables.
     pub env: Vec<(String, String)>,
+    /// Environment variables the programs do not get (`env::set(n, none)`,
+    /// 11.1).
+    pub remove: Vec<String>,
     /// Working directory (`None`: the program's).
     pub cwd: Option<&'a str>,
 }
@@ -145,6 +148,9 @@ impl Pipeline {
                 ));
             };
             let mut c = Command::new(program);
+            for name in &opts.remove {
+                c.env_remove(name);
+            }
             c.args(args).envs(opts.env.iter().map(|(k, v)| (k, v)));
             if let Some(dir) = opts.cwd {
                 c.current_dir(dir);
@@ -335,8 +341,8 @@ pub type Shared = Arc<Mutex<Table>>;
 
 /// Start `cmds` in the background; its number. A program that cannot
 /// start is a pipeline that ended with code 127 and says why on stderr.
-pub fn start(table: &Shared, cmds: &[Vec<String>]) -> i64 {
-    let entry = match Pipeline::start(cmds, &Options::default()) {
+pub fn start(table: &Shared, cmds: &[Vec<String>], opts: &Options<'_>) -> i64 {
+    let entry = match Pipeline::start(cmds, opts) {
         Ok(p) => Entry::Started(p),
         Err(e) => Entry::Failed(format!("{e}\n")),
     };

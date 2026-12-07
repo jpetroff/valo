@@ -11,9 +11,12 @@ dispatch loop. All effects go through the `Host` trait.
 Files (`vm/src/`): [`vm.rs`](../../vm/src/vm.rs),
 [`value.rs`](../../vm/src/value.rs),
 [`builtins.rs`](../../vm/src/builtins.rs),
+[`collect.rs`](../../vm/src/collect.rs),
+[`codec.rs`](../../vm/src/codec.rs),
 [`signature.rs`](../../vm/src/signature.rs),
 [`text.rs`](../../vm/src/text.rs), [`format.rs`](../../vm/src/format.rs),
 [`json.rs`](../../vm/src/json.rs), [`host.rs`](../../vm/src/host.rs),
+[`net.rs`](../../vm/src/net.rs),
 [`tty.rs`](../../vm/src/tty.rs), [`state.rs`](../../vm/src/state.rs),
 [`state_loop.rs`](../../vm/src/state_loop.rs).
 
@@ -241,8 +244,8 @@ All hooks run through `call_value` and therefore nest at most
 
 ## 7.8 Built-ins, callbacks and standard modules
 
-`builtins::NATIVES: &[NativeDef { name, params, effect, f }]` (87 entries;
-global slots `0..87`). Names may be namespaced: `int::parse` (namespace of
+`builtins::NATIVES: &[NativeDef { name, params, effect, f }]` (205 entries after 11.7;
+global slots `0..205`). Names may be namespaced: `int::parse` (namespace of
 a built-in type), `fs::read` (standard module), `str->trim` (method of a
 built-in type). A native receives its arguments by value (moved off the
 stack), so an unshared list can be mutated in place (`append`).
@@ -264,6 +267,34 @@ valo headers, `compiler/src/std/*.vl` (bodiless `pub fn read(path: str)
 `headers.rs`; a test keeps them in step with `NATIVES`. They drive E0401
 for literal arguments, LSP hover and signature help. Natives still check
 their arguments at run time (R0206).
+
+**Codecs, dates, random numbers** (11.7, `codec.rs`). No crates: base64
+(also the WebSocket handshake's), hex and percent encoding of a str's UTF-8
+bytes (decoding back to a str is an `err` unless the bytes are UTF-8);
+`time::iso`/`parse_iso` over `civil_from_days`/`days_from_civil` (Howard
+Hinnant's algorithms; offsets are parsed, no zone database); `random` is
+wyrand with its state in `Vm::rng`, seeded at first use by `Host::seed`
+(time, pid and a per-VM counter, so tasks differ; `TestHost` and the
+`--events` host give a fixed seed), ranges by multiplying (`below`: a
+128-bit product, no division bias worth a loop).
+
+**Collection helpers** (11.3, `collect.rs`). The lodash-like prelude
+functions (`zip`, `find`, `uniq`, `group_by`, `partition`, `take`, …, the
+deep paths `get_in`/`set_in`/`update_in`) and the dict and list methods
+of 11.3 (`merge`, `pick`, `union`, `insert`, …) are natives listed at the
+end of `NATIVES`. Sequences come through `builtins::sequence` (list, tuple,
+str, or an `iter` hook; the resolver's `hooks_of` names them so E0404 does
+not fire for a record with `iter`). Every predicate goes through one loop,
+`scan`, which stops at the first answer that settles the result (`any`,
+`all`, `find`, `take_while`). "The same value" (`uniq`, `union`,
+`intersect`) is `Seen`: dict keys by hash (a `Dict` used as a set, no new
+map type), anything else by `values_equal` against each value seen, and
+values of different types are never the same. Results are new values;
+`set_in` copies only the containers along the path (`Rc::make_mut`).
+Size: these 39 natives cost ~56 KB of text; shared out-of-line helpers
+(`scan`, `distinct`, `part`, `three` instead of `try_into().expect`, which
+pulled in the `Debug` code of `Value` and `Proto`) took the first cut from
++125 KB to +76 KB.
 
 **Standard modules with valo code** (C4, X4). `std/json.vl` defines
 `json::value`, the class `json` and its methods, and declares the natives
@@ -298,16 +329,93 @@ pub trait Host {
     // 10.1: wait for a key (raw mode), a resize, a task's end, or time
     fn next_event(&mut self, timeout: Option<f64>) -> io::Result<Event>;
     fn notifier(&mut self) -> Option<Notifier>;                     // tasks report here
+    // 11.1: the program and its environment (`env`)
+    fn vars(&self) -> Vec<(String, String)>;                        // any order; env::vars sorts
+    fn set_env(&mut self, name: &str, value: Option<&str>) -> io::Result<()>;
+    fn main_file(&self) -> Option<String>;
+    fn args(&self) -> Vec<String>;
+    fn pid(&self) -> i64;
+    fn cwd(&self) -> io::Result<String>;
+    fn platform(&self) -> &'static str;
+    // 11.2: every other file operation, one enum (`vm/src/files.rs`)
+    fn fs(&mut self, op: FsOp<'_>) -> io::Result<FsOut>;
+    // 11.4: HTTP servers and WebSockets, one enum (`vm/src/net.rs`)
+    fn net(&mut self, op: NetOp<'_>) -> io::Result<NetOut>;
     // … time, commands, share (S37)
 }
 ```
 
+New effects get a default that says `Unsupported`, so a host without them
+(the debugger, a browser, WASI) makes the native return an `err`, not a
+crash. `fs` is one method over `FsOp` (exists, stat, list, append, mkdir,
+remove, rename, copy, chmod, touch, absolute, temp_dir, open, read_line,
+write, close) instead of sixteen trait methods; `files::run` is the real
+version that `StdHost` and `DapHost` share. Open files are numbers into a
+`files::Handles` table (`Arc<Mutex<…>>`), which `share` hands to tasks, so a
+`fs::file` record works in a task too; `std/fs.vl` wraps the numbers in the
+record and its methods, like `task` and `proc`. `env::set` changes a list
+of overrides in `StdHost` (not the process: `set_var` is `unsafe`), which
+`env::get`/`vars` read and every command gets.
+
+**Network** (11.4, `net.rs`, cargo feature `net`, on by default). `net` is
+one method over `NetOp` (listen, next, reply, upgrade, send, close a
+socket, close a server); `net::run` is shared by `StdHost` and `DapHost`,
+and every other host says "no network". A server is a listener thread and
+a thread per connection; they never touch the VM. A connection reads a
+request (`httparse`; head ≤ 64 KiB, `Content-Length` body ≤ 8 MiB,
+chunked → 411, `Expect: 100-continue` answered), puts it in the server's
+inbox (a `Mutex<VecDeque>` + `Condvar`) with a channel for its answer, and
+waits on that channel; the VM thread takes events with `Next` (blocking up
+to a time limit) and answers with `Reply` or `Upgrade`. After `Upgrade`
+the same channel carries what the program sends on the WebSocket: the
+connection thread writes the `101` handshake (`Sec-WebSocket-Accept` by
+`sha1_smol` + base64 here; `tungstenite`'s handshake feature would pull in
+the `http` crate), then reads frames with `tungstenite` (default features
+off) with a 20 ms read limit, sending queued messages between reads.
+Request and socket numbers are the same (a socket keeps its request's
+number); servers live in a `net::Servers` table shared with tasks. Without
+the feature, `net::run` says "this build has no network" and no network
+crate is linked. `std/http.vl` wraps the numbers in the records `server`,
+`request`, `socket`, `event`, `response`, and writes `serve`, `route`,
+`reply` in valo.
+
+*As a source* (11.5): `http::incoming` marks a `listener` state with
+`("net", server, convert)` (`state::listener_of`, like `tty::keys_of`), and
+`state::run` opens it as `Source::Net`. `VmLoop::wait` looks at every open
+server with `Next` and time limit 0 before ticks, keys and tasks; with one
+server and nothing else to wait for it blocks in `Next` until the next
+tick or the `while` deadline; with more, the wait goes in slices of 20 ms
+(`NET_SLICE`). An event becomes a `Pulse` with `What::Net`; `input` calls
+`convert` (valo: the `request`, `message` or `socket` record) and sets
+that field and `count`. `Driver::input` returns a mask of the fields the
+event changes, so a message is not a change of `request`; the loop clears
+those flags of a new server's state in frame 0 (`Loop::not_changed`).
+Closing the state (`close_group`, `VmLoop::close`) closes the server.
+`NetOut::Ended` (from `net::Fake` only) ends the source.
+
+*Scripted* (`net::Fake`): the network of `ScriptHost` (`valo run
+--events`) and of a `TestHost` whose `net` is set. `Script::parse` puts
+`request`/`socket`/`message`/`close` lines into `Script::net`; `Fake`
+hands them out on the virtual clock (`Script::next_net`), numbers requests
+from 1 in order, checks replies like the engine (same messages), and
+returns a line `[http] …` for each answer, which the host prints.
+
 | Implementation | Behaviour |
 |----------------|-----------|
-| `StdHost` | process streams; stdout buffered, flushed before any stderr write, before reading a line or key, on leaving raw mode, and by the CLI at exit; `Drop` restores the terminal |
-| `TestHost` | in-memory stdout/stderr, scripted stdin lines and keys, variables, window size, in-memory file system |
+| `StdHost` | process streams; servers (`net`); stdout buffered, flushed before any stderr write, before reading a line or key, on leaving raw mode, and by the CLI at exit; `Drop` restores the terminal |
+| `TestHost` | in-memory stdout/stderr, scripted stdin lines and keys, variables, window size, in-memory file system; with `net` set, the script's network (`net::Fake`) |
 | `DapHost` (`tooling/dap/src/host.rs`) | output → DAP `output` events; stdin at EOF; no terminal; adapter's environment; `next_event` sees tasks and time, no keys |
-| `ScriptHost` (`valo run --events FILE`) | `StdHost` output with `TestHost` keys, size and virtual clock: golden tests of programs that wait |
+| `BrowserHost` (`tooling/web/src/lib.rs`, wasm32-unknown-unknown) | a `TestHost` inside for files, variables, arguments and stdin (seeded from and returned to JavaScript); output also to JS callbacks; `now` = `Date.now()`; `sleep`/`next_event` spin (no keys, no tasks); `platform` = `browser`; `js` via `Reflect`/`JSON`/`eval` |
+| `ScriptHost` (`valo run --events FILE`) | `StdHost` output with `TestHost` keys, size, virtual clock and scripted network: golden tests of programs that wait |
+
+**JavaScript** (11.6). `Host::js(JsOp) -> io::Result<String>`: `Get`,
+`Set`, `Call` (the function's object is `this`) and `Eval`, with values as
+JSON text both ways (`json::encode` / `json::parse` on the VM side,
+`JSON.parse` / `JSON.stringify` on the JavaScript side; `undefined` and what
+has no JSON form become `null`). Only `BrowserHost` has it; elsewhere it is
+`Unsupported` and `js::available()` (which tries `Eval("0")`) is false. The
+std module `dom` is valo code that builds JavaScript for `js::eval`, with
+selectors and values quoted by `json::encode`.
 
 **Events** (10.1, `event.rs`). `next_event(timeout)` returns `Key`,
 `Resize`, `TaskDone(id)`, `Timeout`, `InputEnd` (raw mode, input ended) or

@@ -46,8 +46,10 @@ pub fn len(x: list<any> | tuple | dict<any, any> | str) -> int
 ## value with a method `get` says itself.
 pub fn get<T>(xs: list<T> | tuple | dict<any, T>, i: int | str | bool | tuple) -> T | none
 
-## `range(n)` is `[0, …, n-1]`, `range(a, b)` is `[a, …, b-1]`.
-pub fn range(a: int, b: int = 0) -> list<int>
+## `range(n)` is `[0, …, n-1]`, `range(a, b)` is `[a, …, b-1]`. With `step`,
+## every `step`-th number from `a`: `range(0, 10, step=3)` is `[0, 3, 6, 9]`;
+## a negative step counts down: `range(3, 0, step=-1)` is `[3, 2, 1]`.
+pub fn range(a: int, b: int = 0, step: int = 1) -> list<int>
 
 ## `f(x)` for every element.
 pub fn map<T, U>(xs: list<T>, f: T -> U) -> list<U>
@@ -85,3 +87,84 @@ pub fn min<T>(xs: list<T> | tuple | str, key: (T -> any) | none = none) -> T | n
 ## The first greatest element (by `<`, or by `key(x)`), or `none` if there is
 ## none.
 pub fn max<T>(xs: list<T> | tuple | str, key: (T -> any) | none = none) -> T | none
+
+## Pairs of the elements at the same index, as many as the shorter has:
+## `zip([1, 2, 3], ['a', 'b'])` is `[(1, 'a'), (2, 'b')]`.
+pub fn zip<A, B>(a: list<A> | tuple | str, b: list<B> | tuple | str) -> list<tuple<A, B>>
+
+## `(index, element)` pairs: `enumerate(['a', 'b'])` is `[(0, 'a'), (1, 'b')]`.
+pub fn enumerate<T>(xs: list<T> | tuple | str) -> list<tuple<int, T>>
+
+## The first element for which `p` is true, or `none`.
+pub fn find<T>(xs: list<T> | tuple | str, p: T -> bool) -> T | none
+
+## The index of the first element for which `p` is true, or `none`.
+pub fn find_index<T>(xs: list<T> | tuple | str, p: T -> bool) -> int | none
+
+## Whether `p` is true for some element (it stops at the first).
+pub fn any<T>(xs: list<T> | tuple | str, p: T -> bool) -> bool
+
+## Whether `p` is true for every element (it stops at the first that is not);
+## `true` for no elements.
+pub fn all<T>(xs: list<T> | tuple | str, p: T -> bool) -> bool
+
+## How many elements `p` is true for.
+pub fn count<T>(xs: list<T> | tuple | str, p: T -> bool) -> int
+
+## The sum of the elements, or of `key(x)`: all ints (an int) or all floats
+## (a float), not both; `0` for no elements.
+pub fn sum<T>(xs: list<T> | tuple, key: (T -> any) | none = none) -> any
+
+## The elements without repeats, the first of equal ones kept; with `key`,
+## elements are equal when their `key(x)` are.
+pub fn uniq<T>(xs: list<T> | tuple | str, key: (T -> any) | none = none) -> list<T>
+
+## The elements by `key(x)`, in lists: `{key: [x, …]}`, keys in the order
+## they first come.
+pub fn group_by<T, K>(xs: list<T> | tuple | str, key: T -> K) -> dict<K, list<T>>
+
+## How many elements have each `key(x)`: `{key: count}`.
+pub fn count_by<T, K>(xs: list<T> | tuple | str, key: T -> K) -> dict<K, int>
+
+## The elements by `key(x)`: `{key: x}`; of elements with the same key the
+## last one is kept.
+pub fn index_by<T, K>(xs: list<T> | tuple | str, key: T -> K) -> dict<K, T>
+
+## The elements for which `p` is true, and the others: `(yes, no)`.
+pub fn partition<T>(xs: list<T> | tuple | str, p: T -> bool) -> tuple<list<T>, list<T>>
+
+## The elements in lists of `n` (1 or more); the last one may be shorter.
+pub fn chunk<T>(xs: list<T> | tuple | str, n: int) -> list<list<T>>
+
+## The first `n` elements (all of them if there are fewer).
+pub fn take<T>(xs: list<T> | tuple | str, n: int) -> list<T>
+
+## The elements after the first `n`.
+pub fn drop<T>(xs: list<T> | tuple | str, n: int) -> list<T>
+
+## The elements before the first for which `p` is false.
+pub fn take_while<T>(xs: list<T> | tuple | str, p: T -> bool) -> list<T>
+
+## The elements from the first for which `p` is false on.
+pub fn drop_while<T>(xs: list<T> | tuple | str, p: T -> bool) -> list<T>
+
+## The elements of the lists in `xs` in one list; an element that is not a
+## list is kept as it is. One level: `flatten([[1, [2]], 3])` is `[1, [2], 3]`.
+pub fn flatten(xs: list<any> | tuple) -> list<any>
+
+## The elements that are not `none`.
+pub fn compact<T>(xs: list<T | none> | tuple) -> list<T>
+
+## The value at the end of `path` in nested dicts, lists, tuples and records
+## (keys, indexes, field names), or `default` when something along it is not
+## there: `get_in(cfg, ['server', 'ports', 0])`.
+pub fn get_in(x: any, path: list<any> | tuple, default: any = none) -> any
+
+## `x` with `value` at the end of `path` (keys of dicts, indexes of lists);
+## a key that is not there, or `none`, along the path becomes a dict. `x`
+## itself is not changed.
+pub fn set_in(x: any, path: list<any> | tuple, value: any) -> any
+
+## `x` with the value `v` at the end of `path` replaced by `f(v)` (`f(none)`
+## when there is none).
+pub fn update_in(x: any, path: list<any> | tuple, f: any -> any) -> any

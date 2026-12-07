@@ -1,0 +1,3 @@
+import env
+fn put(value: any) -> any = env::set('X', value)
+put(1)

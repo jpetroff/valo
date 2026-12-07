@@ -1,0 +1,26 @@
+# A server as the source of a `with` loop, on a scripted network (`.events`):
+# each request, message and closed WebSocket is one frame and changes its own
+# field and `count`. No `on` of an event field runs in frame 0; two equal
+# messages are two changes; `port` 0 gives a port of the script's choice.
+import http
+
+with http::incoming(0)? as srv:
+    on srv.port:
+        print('frame 0: port {srv.current.port}, count {srv.current.count}')
+    on srv.request:
+        let req = srv.current.request
+        print('#{srv.current.count} {req.method} {req.path} {req.query} {req->header('Content-Type')} {req->data()}')
+        if http::wants_socket(req):
+            http::upgrade(req)?
+        else:
+            match http::route(req, 'GET /hello/:name'):
+                none ~> http::reply(req, {'error': 'no route', 'path': req.path}, status=404)?
+                p ~> http::reply(req, 'Hello, {p['name']}!')?
+    on srv.message:
+        let m = srv.current.message
+        print('#{srv.current.count} message on {m.socket.id}: {m.text}')
+        m.socket->send(m.text->upper())?
+        if m.text == 'bye' then m.socket->close()? else ()
+    on srv.closed:
+        print('#{srv.current.count} closed {srv.current.closed.id}')
+print('the script has ended')

@@ -1,0 +1,2 @@
+import fs
+fs::chmod('x.txt', 0o10000)

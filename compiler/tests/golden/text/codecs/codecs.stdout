@@ -1,0 +1,11 @@
+[]:   
+[f]: Zg== 66 f
+[fo]: Zm8= 666f fo
+[foo]: Zm9v 666f6f foo
+[héllo wörld]: aMOpbGxvIHfDtnJsZA== 68c3a96c6c6f2077c3b6726c64 h%C3%A9llo%20w%C3%B6rld
+[a b&c=d/é~]: YSBiJmM9ZC/DqX4= 61206226633d642fc3a97e a%20b%26c%3Dd%2F%C3%A9~
+ok('hi')
+ok('a b&c=d/é~')
+ok('hello')
+(ok('hi'), ok('jk'))
+a+b+c%zz%

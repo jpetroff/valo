@@ -18,3 +18,32 @@ pub def dict<K, V>
 
     ## The values, in the order of their keys.
     fn values() -> list<V>
+
+    ## The (key, value) pairs, in order.
+    fn items() -> list<tuple<K, V>>
+
+    ## The entries of both dicts; those of `other` win. With `deep`, dicts
+    ## under the same key are merged too.
+    fn merge(other: dict<K, V>, deep: bool = false) -> dict<K, V>
+
+    ## Only the entries of `keys` that are there, in the order of `keys`.
+    fn pick(keys: list<K>) -> dict<K, V>
+
+    ## The entries without `keys`.
+    fn omit(keys: list<K>) -> dict<K, V>
+
+    ## The same keys with the values `f(value)`.
+    fn map_values<U>(f: V -> U) -> dict<K, U>
+
+    ## The entries for which `p(key, value)` is true.
+    fn filter(p: (K, V) -> bool) -> dict<K, V>
+
+    ## Values as keys and keys as values; the values must be strs, ints, bools
+    ## or tuples of them. Of equal values the last one wins.
+    fn invert() -> dict<V, K>
+
+    ## The dict with `key` set to `value` (a new key goes at the end).
+    fn set(key: K, value: V) -> dict<K, V>
+
+    ## The dict without `key` (the same dict when it is not there).
+    fn remove(key: K) -> dict<K, V>

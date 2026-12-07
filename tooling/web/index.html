@@ -1,0 +1,52 @@
+<!doctype html>
+<!-- A small valo playground (11.6). Build tooling/web/pkg first (README.md),
+     then serve this folder: python3 -m http.server -d tooling/web 8000 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>valo in the browser</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; max-width: 52rem; margin: 1.5rem auto; padding: 0 1rem; }
+  textarea, pre { font: 13px/1.4 ui-monospace, monospace; width: 100%; box-sizing: border-box; }
+  textarea { height: 14rem; padding: .5rem; tab-size: 4; }
+  pre { background: #f4f4f4; padding: .5rem; min-height: 4rem; white-space: pre-wrap; }
+  .err { color: #a00; }
+  #title { color: #246; }
+</style>
+</head>
+<body>
+<h1 id="title">valo in the browser</h1>
+<textarea id="source" spellcheck="false">import dom
+import js
+
+dom::text('#title', 'Hello from valo')?
+let words = ['pear', 'apple', 'fig']
+print(sort(words))
+print('the biggest of 4, 9, 2: {js::call('Math.max', [4, 9, 2])?}')
+print('this page: {js::get('location.pathname')?}')
+</textarea>
+<p><button id="run">Run</button> <span id="status"></span></p>
+<pre id="out"></pre>
+<script type="module">
+  import init, { run, check } from './pkg/valo_web.js';
+  await init();
+  const $ = (id) => document.getElementById(id);
+  $('run').onclick = () => {
+    $('out').textContent = '';
+    const show = (cls) => (text) => {
+      const span = document.createElement('span');
+      span.className = cls;
+      span.textContent = text;
+      $('out').append(span);
+    };
+    const r = run($('source').value, { stdout: show(''), stderr: show('err') });
+    $('status').textContent = `exit code ${r.code}`;
+  };
+  $('source').oninput = () => {
+    const n = check($('source').value, {}).length;
+    $('status').textContent = n ? `${n} error(s)` : '';
+  };
+</script>
+</body>
+</html>

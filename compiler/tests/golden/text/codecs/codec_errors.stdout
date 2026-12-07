@@ -1,0 +1,7 @@
+err('not base64: `!` is not a base64 character')
+err('not base64: text after the `=` padding')
+err('not base64: the base64 text is cut short')
+err('not base64: the bytes are not UTF-8 text')
+err('not hex: an odd number of hex digits')
+err('not hex: `z` is not a hex digit')
+err('not hex: the bytes are not UTF-8 text')

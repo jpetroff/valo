@@ -177,10 +177,13 @@ impl Driver for Mock {
         }
     }
 
-    fn input(&mut self, Tick(s): Tick) -> Result<Option<(usize, Value)>, RuntimeError> {
+    fn input(
+        &mut self,
+        Tick(s): Tick,
+    ) -> Result<Option<(usize, Value, Option<Vec<bool>>)>, RuntimeError> {
         self.inputs += 1;
         let v = self.lp.current(s).clone();
-        Ok(Some((s, Value::Int(int(&v) + 1))))
+        Ok(Some((s, Value::Int(int(&v) + 1), None)))
     }
 
     fn now(&mut self) -> f64 {
@@ -301,7 +304,7 @@ fn fields_of_a_record_change_one_by_one() {
         source: false,
         before: None,
     };
-    store(&mut s, pos(5, 2), false);
+    store(&mut s, pos(5, 2), None);
     assert_eq!(s.changed, [true, false]);
     let mut lp: Loop<(), (), ()> = Loop::new();
     let i = lp.open(pos(0, 0), 0);
@@ -345,7 +348,7 @@ fn nested_paths_compare_with_the_value_before() {
     for st in &mut lp.states {
         st.changed.iter_mut().for_each(|c| *c = false);
     }
-    store(&mut lp.states[s], v(0, 1, 3), false);
+    store(&mut lp.states[s], v(0, 1, 3), None);
     assert!(lp.changed_path(s, &[0]) && lp.changed_path(s, &[0, 1]));
     assert!(!lp.changed_path(s, &[0, 0]) && !lp.changed_path(s, &[1]));
     assert!(lp.changed_path(s, &[]));

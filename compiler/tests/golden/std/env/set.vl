@@ -1,0 +1,13 @@
+import env
+import proc
+env::set('GREETING', 'hello')?
+print(env::get('GREETING'))
+print(env::vars()['GREETING'])
+print($(sh -c 'echo "child: $GREETING"')?.stdout->trim())
+print(proc::run(['sh', '-c', 'echo "own: $GREETING"'], env={'GREETING': 'own'})?.stdout->trim())
+env::set('KEEP', none)?
+print(env::get('KEEP'))
+print('KEEP' in env::vars())
+print($(sh -c 'echo "keep: $\{KEEP-unset\}"')?.stdout->trim())
+print(env::set('', 'x'))
+print(env::set('A=B', 'x'))

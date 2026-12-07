@@ -1,0 +1,24 @@
+# JavaScript, where a program runs in a browser: `import js` (11.6).
+#
+# Values go both ways as JSON: none, bool, int, float, str, list and dict
+# (records with a `json()` method too). What has no JSON form comes back as
+# `none` (functions, DOM nodes) or as an err (cycles). A path is a chain of
+# property names from `globalThis`: `'document.title'`, `'Math.max'`.
+# Outside a browser every function but `available` returns an err.
+
+## Whether the program runs where there is JavaScript.
+pub fn available() -> bool
+
+## The value at `path`: `js::get('location.href')`.
+pub fn get(path: str) -> any ! err
+
+## Sets the value at `path`: `js::set('document.title', 'hi')`.
+pub fn set(path: str, value: any) -> () ! err
+
+## Calls the function at `path` with `args`, its object as `this`:
+## `js::call('Math.max', [1, 3])` is `ok(3)`. A Promise it returns is not
+## waited for (and has no JSON form).
+pub fn call(path: str, args: list<any>) -> any ! err
+
+## Runs JavaScript code: the value of its last expression.
+pub fn eval(code: str) -> any ! err

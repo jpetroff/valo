@@ -18,7 +18,16 @@ path = "src/lib.rs"
 name = "valo-vm"
 path = "src/bin/valo-vm.rs"
 
+[features]
+default = ["net"]
+# The std module `http` (11.4): a server and WebSockets. Without it the
+# natives return an err ("this build has no network").
+net = ["dep:httparse", "dep:tungstenite", "dep:sha1_smol"]
+
 [dependencies]
+httparse = { workspace = true, optional = true }
+sha1_smol = { workspace = true, optional = true }
+tungstenite = { workspace = true, optional = true }
 indexmap.workspace = true
 postcard.workspace = true
 regex.workspace = true

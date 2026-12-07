@@ -1,0 +1,10 @@
+['one', 'two']
+created
+['a.txt', 'c.txt', 'empty', 'logs', 'new.txt']
+['file', '8', 'false']
+dir
+0
+true
+err('cannot remove \'out\': the folder is not empty')
+['a.txt', 'c.txt', 'new.txt']
+false

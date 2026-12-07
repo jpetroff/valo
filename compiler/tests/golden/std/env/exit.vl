@@ -1,0 +1,10 @@
+import env
+fn check(n: int) -> int
+    if n > 2:
+        print('too big, stopping')
+        env::exit(3)
+        n
+    else: n
+print(check(1))
+print(check(5))
+print('not printed')

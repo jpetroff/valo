@@ -1,0 +1,9 @@
+err('cannot open a WebSocket: the request asks for no WebSocket')
+[http] GET / → 200 once
+ok(())
+err('cannot reply: the request is not waiting for an answer')
+[http] socket 2 open
+[http] socket 2 closed
+ok(())
+err('cannot send: the socket is closed')
+closed 2

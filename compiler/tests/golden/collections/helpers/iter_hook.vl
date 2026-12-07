@@ -1,0 +1,11 @@
+# A record with a method `iter` goes where a list is expected.
+def bag as
+    items: list<int>
+    fn iter() -> list<int> = self.items
+
+let b = bag(items=[4, 1, 4, 2])
+print(find(b, x => x > 1))
+print(sum(b))
+print(uniq(b))
+print(group_by(b, x => x % 2))
+print(take(b, 2))

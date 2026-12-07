@@ -1,0 +1,14 @@
+response(status=200, headers={'content-type': 'text/plain; charset=utf-8'}, body='hi')
+response(status=201, headers={'content-type': 'application/json'}, body='\{"a":[1,2]\}')
+response(status=404, headers={'content-type': 'text/html; charset=utf-8'}, body='<p>')
+response(status=404, headers={'content-type': 'text/plain; charset=utf-8'}, body='not found')
+response(status=200, headers={'content-type': 'text/css; charset=utf-8'}, body='body \{ color: red \}\n')
+ok({'n': 1})
+application/json
+none
+ok({'a': '1', 'b': 'x y', 'c': '/'})
+ok('plain')
+err('invalid JSON at 1:2: key must be a string')
+{"method":"POST","path":"/","query":{"q":"a b"},"headers":{},"body":"","peer":"127.0.0.1:5000"}
+{'k': '', '': 'v', 'a': '2'}
+[true, false]

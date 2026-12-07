@@ -152,7 +152,7 @@ with pos() as p while p.current.x < 2:
 | `on s.a, t.b:` | all of them changed in the same frame; fields changing in different frames never fire it |
 | `on …` stacked | the block runs if any line fires, at most once per frame |
 | `on … if g:` | `g` is evaluated only if the fields of its line changed; lines are tried top to bottom until one fires |
-| frame 0 | every field counts as changed: every `on` fires (use a guard on `s.previous` to skip it) |
+| frame 0 | every field counts as changed: every `on` fires (use a guard on `s.previous` to skip it); a server's `request`, `message` and `closed` wait for their first event |
 
 ---
 
@@ -182,9 +182,11 @@ Outside of a loop `immediate_set` is E0903: there is no frame to cut.
 ## 11.5 Sources and tasks
 
 A source is a state that the host changes, not the program
-(S38 §3.8): `tty::keys()` (fields `key`, `count`) and `time::every(s)`
-(`count`). A loop with an open source waits for it; it ends when its
-`while` says so, or when the input has ended and nothing else is waiting.
+(S38 §3.8): `tty::keys()` (fields `key`, `count`), `time::every(s)`
+(`count`) and `http::incoming(port)` (`request`, `message`, `closed`,
+`port`, `count`; §9.10). A loop with an open source waits for it; it ends
+when its `while` says so, or when the input has ended and nothing else is
+waiting (a server waits for ever, until the loop ends).
 
 ```valo
 import tty
@@ -201,7 +203,7 @@ with tty::keys()? as keys, counter() as c while keys.current.key != 'q':
 
 | | |
 |-|-|
-| pulses | each key or tick changes every field of its source, even to an equal value: two `up`s are two changes |
+| pulses | each key or tick changes every field of its source, even to an equal value: two `up`s are two changes. A server's event changes `count` and the field of its kind only (`on srv.request` does not run for a message); those fields do not count as changed in frame 0 |
 | one per frame | keys and ticks are never merged: each is applied in its own frame, last in the apply step. One that comes while the loop is busy waits for the next frame |
 | `set` on a source | R1003 |
 | keys | the loop holds the terminal in raw mode while it runs; `tty::keys()` is an err without a terminal |

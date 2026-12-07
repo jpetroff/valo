@@ -1,0 +1,20 @@
+# Random numbers: `import random` (11.7).
+#
+# Not for secrets (a fast generator, wyrand, not a cryptographic one). Each
+# run starts from another seed; `random::seed(n)` gives the same numbers
+# every time. Tasks start from seeds of their own.
+
+## Starts the numbers again from `n`: the same seed, the same numbers.
+pub fn seed(n: int) -> ()
+
+## A whole number from `a` to `b`, both included; R0206 if `b` is below `a`.
+pub fn int(a: int, b: int) -> int
+
+## A number from 0 up to 1 (not included).
+pub fn float() -> float
+
+## One element of `xs`, each as likely; `none` for an empty list.
+pub fn choice<T>(xs: list<T>) -> T | none
+
+## The elements of `xs` in a random order (a new list).
+pub fn shuffle<T>(xs: list<T>) -> list<T>

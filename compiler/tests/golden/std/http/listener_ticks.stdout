@@ -1,0 +1,11 @@
+0.00s tick 0
+0.10s /a
+[http] GET /a → 200 ok
+0.25s tick 1
+0.30s /b
+[http] GET /b → 200 ok
+0.31s /c
+[http] GET /c → 200 ok
+0.50s tick 2
+0.75s tick 3
+done at 1.00s

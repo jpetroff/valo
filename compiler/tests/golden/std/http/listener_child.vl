@@ -1,0 +1,26 @@
+# Keys and a server in a child loop (the shape of S38's example): the key
+# `o` opens the server, `c` closes it. Requests that come while it is closed
+# wait in the script for the next server; keys and requests take a frame
+# each.
+import http
+import tty
+
+@state
+def app as
+    open: bool = false
+
+with tty::keys()? as keys, app() as a while keys.current.key != 'q':
+    on keys.key if keys.current.key == 'o':
+        a->set(open = true)
+    on keys.key if keys.current.key == 'c':
+        a->set(open = false)
+    on a.open:
+        print('open: {a.current.open}')
+    if a.current.open:
+        with http::incoming(8080)? as srv key=8080:
+            on srv.request:
+                print('request {srv.current.request.path}')
+                http::reply(srv.current.request, 'hi')?
+    else:
+        ()
+print('bye')

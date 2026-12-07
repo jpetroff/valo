@@ -20,8 +20,10 @@ with their documentation, on hover.
 7. [`io` and `fs`](#97-io-and-fs)
 8. [`env` and `tty`](#98-env-and-tty)
 9. [`task`, `time` and `proc`](#99-task-time-and-proc)
-10. [Finding the right function](#910-finding-the-right-function)
-11. [The libraries `term`, `layout` and `prompt`](#911-the-libraries-term-layout-and-prompt)
+10. [`http`: a server and WebSockets](#910-http-a-server-and-websockets)
+11. [`js` and `dom`: in a browser](#911-js-and-dom-in-a-browser)
+12. [Finding the right function](#912-finding-the-right-function)
+13. [The libraries `term`, `layout` and `prompt`](#913-the-libraries-term-layout-and-prompt)
 
 ---
 
@@ -69,7 +71,7 @@ See [§6.5](06-control-flow-and-errors.md#65-results-ok-err-and-) for `?` and ex
 |----------|--------|
 | `len(x) -> int` | the number of elements of a list, tuple or dict, or of characters of a str; method `len`, else `iter` |
 | `get<T>(xs, i) -> T \| none` | `xs[i]` of a list, tuple or dict, or `none` when `i` is out of range or not a key; method `get` |
-| `range(a: int, b: int = 0) -> list<int>` | `range(n)` is `[0, …, n-1]`, `range(a, b)` is `[a, …, b-1]` |
+| `range(a: int, b: int = 0, step: int = 1) -> list<int>` | `range(n)` is `[0, …, n-1]`, `range(a, b)` is `[a, …, b-1]`; `range(a, b, step=s)` every `s`-th number, counting down when `s` is negative |
 | `dict<K, V>(pairs: list<tuple<K, V>>) -> dict<K, V>` | a dict from `(key, value)` pairs; a later equal key wins |
 | `head<T>(xs) -> T \| none`, `last<T>(xs) -> T \| none` | the first / last element of a list, tuple or str, or `none` when it is empty; methods `head`, `last`, else `iter` |
 
@@ -77,6 +79,7 @@ See [§6.5](06-control-flow-and-errors.md#65-results-ok-err-and-) for `?` and ex
 print((len('naïve'), len([1, 2]), len({'a': 1})))   # → (5, 2, 1)
 print((get([10, 20], 1), get([10, 20], 5), get({'a': 1}, 'b')))   # → (20, none, none)
 print((range(3), range(2, 5)))                     # → ([0, 1, 2], [2, 3, 4])
+print(range(10, 0, step=-3))                       # → [10, 7, 4, 1]
 print(dict([('a', 1), ('b', 2), ('a', 3)]))        # → {'a': 3, 'b': 2}
 print((head('abc'), last([1, 2]), head([])))       # → ('a', 2, none)
 ```
@@ -120,6 +123,83 @@ item b
 The functions you pass may be lambdas, named functions, partials or paths such as
 `int::parse`; methods need a lambda: `map(xs, s => s->trim())`. An error inside
 such a function shows the built-in as `<native map>` in the stack trace.
+
+### More list helpers
+
+Also list first, also for tuples, strs and values with a method `iter`. A predicate
+`p` must return a bool (R0206 otherwise); `key` is any function of an element.
+
+| Function | Result |
+|----------|--------|
+| `zip<A, B>(a, b) -> list<tuple<A, B>>` | pairs of the elements at the same index, as many as the shorter has |
+| `enumerate<T>(xs) -> list<tuple<int, T>>` | `(index, element)` pairs |
+| `find<T>(xs, p) -> T \| none`, `find_index<T>(xs, p) -> int \| none` | the first element for which `p` is true / its index, or `none` |
+| `any<T>(xs, p) -> bool`, `all<T>(xs, p) -> bool` | whether `p` is true for some / every element; they stop as soon as they know |
+| `count<T>(xs, p) -> int` | how many elements `p` is true for |
+| `sum<T>(xs, key: … = none)` | the sum of the elements, or of `key(x)`: all ints (an int) or all floats (a float), `0` for none |
+| `uniq<T>(xs, key: … = none) -> list<T>` | the elements without repeats, the first of equal ones kept |
+| `group_by<T, K>(xs, key: T -> K) -> dict<K, list<T>>` | the elements in lists by `key(x)`, keys in the order they first come |
+| `count_by<T, K>(xs, key) -> dict<K, int>` | how many elements have each `key(x)` |
+| `index_by<T, K>(xs, key) -> dict<K, T>` | each element under its `key(x)`; of equal keys the last element wins |
+| `partition<T>(xs, p) -> tuple<list<T>, list<T>>` | `(those p is true for, the others)` |
+| `chunk<T>(xs, n: int) -> list<list<T>>` | lists of `n` elements (`n` ≥ 1); the last may be shorter |
+| `take<T>(xs, n: int)`, `drop<T>(xs, n: int)` | the first `n` elements / those after them (`n` ≥ 0) |
+| `take_while<T>(xs, p)`, `drop_while<T>(xs, p)` | the elements before the first for which `p` is false / from it on |
+| `flatten(xs) -> list<any>` | the elements of the lists in `xs` in one list (one level); other elements stay |
+| `compact<T>(xs) -> list<T>` | the elements that are not `none` |
+
+Equal means `==` of values of the same type: `1`, `1.0` and `'1'` are three values
+for `uniq`. Keys of `group_by`, `count_by` and `index_by` must be dict keys (str,
+int, bool or tuples of them; R0206 otherwise).
+
+```valo
+let sales = [
+    {'who': 'ann', 'region': 'north', 'amount': 120},
+    {'who': 'bob', 'region': 'south', 'amount': 80},
+    {'who': 'ann', 'region': 'south', 'amount': 45},
+    {'who': 'cy', 'region': 'north', 'amount': 200},
+]
+print(sum(sales, key=s => s['amount']))           # → 445
+print(find(sales, s => s['amount'] > 100)['who'])  # → ann
+print((any(sales, s => s['amount'] > 150), all(sales, s => s['amount'] > 50)))   # → (true, false)
+print(count_by(sales, s => s['region']))          # → {'north': 2, 'south': 2}
+print(group_by(sales, s => s['region'])->map_values(xs => sum(xs, key=s => s['amount'])))
+# → {'north': 320, 'south': 125}
+print(uniq(map(sales, s => s['who'])))            # → ['ann', 'bob', 'cy']
+print(partition([1, 2, 3, 4, 5], x => x % 2 == 0))   # → ([2, 4], [1, 3, 5])
+print(chunk(range(7), 3))                         # → [[0, 1, 2], [3, 4, 5], [6]]
+print(zip(['a', 'b'], [1, 2]) |> dict)            # → {'a': 1, 'b': 2}
+print(take_while([1, 2, 5, 1], x => x < 3))       # → [1, 2]
+print((flatten([[1, 2], [3], 4]), compact([1, none, 3])))   # → ([1, 2, 3, 4], [1, 3])
+```
+
+### Nested data
+
+For dicts and lists inside each other (a config, a parsed JSON file). A path is a
+list of steps: a key of a dict, an index of a list or tuple, a field name of a
+record. Nothing is changed in place: `set_in` and `update_in` return a new value
+and copy only what lies along the path.
+
+| Function | Result |
+|----------|--------|
+| `get_in(x, path, default: any = none) -> any` | the value at the end of `path`, or `default` when a step finds nothing |
+| `set_in(x, path, value) -> any` | `x` with `value` at the end of `path`; a missing key (or `none`) along the path becomes a dict; a list index must exist (R0401) |
+| `update_in(x, path, f) -> any` | `x` with the value `v` at the end of `path` replaced by `f(v)` (`f(none)` when there is none) |
+
+```valo
+let cfg = {'server': {'host': 'nas', 'ports': [22, 80]}}
+print(get_in(cfg, ['server', 'ports', 1]))                 # → 80
+print(get_in(cfg, ['server', 'user'], default='root'))     # → root
+print(set_in(cfg, ['server', 'ports', 0], 2222)['server']['ports'])   # → [2222, 80]
+print(set_in(cfg, ['db', 'name'], 'app')['db'])            # → {'name': 'app'}
+print(update_in(cfg, ['server', 'ports'], ps => ps->append(443))['server']['ports'])
+# → [22, 80, 443]
+print(cfg['server']['ports'])                              # → [22, 80]
+```
+
+A `json` value has its own methods with the same kind of path:
+`j->at(['server', 'ports', 1])`, `j->set(path, v)`, `j->remove(path)`, `j->merge(patch)`
+(§9.5).
 
 ---
 
@@ -172,6 +252,12 @@ str and `match`.
 | `s->replace(p: str \| regex, to: str \| (str -> str)) -> str` | `s \/ (p, to)`: the matches replaced; with a regex, `$1` and `$name` in `to` are groups |
 | `s->rewrite(rules: tuple \| dict<str, any>) -> str` | `s \/ rules`: a pair is `replace`; with a dict every key is replaced by its value in one pass, the longest key first |
 | `s->captures(r: regex) -> list<str \| none> \| none` | the first match of `r` and its groups, or `none` |
+| `s->to_base64() -> str`, `s->from_base64() -> str ! err` | the UTF-8 bytes in base64 (`'hi'` ↔ `'aGk='`); decoding takes the standard and the URL alphabet, padding optional |
+| `s->to_hex() -> str`, `s->from_hex() -> str ! err` | the UTF-8 bytes as lower-case hex (`'hi'` ↔ `'6869'`) |
+| `s->url_encode() -> str`, `s->url_decode() -> str` | every byte but `A-Z a-z 0-9 - _ . ~` as `%XX`, and back (a `+` stays; `http::decode_form` reads forms) |
+
+Decoding gives bytes, and valo has no bytes type yet: bytes that are not UTF-8
+text are an `err`, like text that is no base64 or hex.
 
 ```valo
 let s = 'Error: disk /dev/sda1 is 91% full'
@@ -200,6 +286,18 @@ The operators and regex syntax are described in [§4.5](04-values-and-types.md#t
 | `xs->matches(p: str \| regex) -> bool` | list of strs | `xs \? p`: whether `p` is found in an element |
 | `xs->find_all(p: str \| regex) -> list<str>` | list of strs | `xs \?? p`: the elements in which `p` is found |
 | `d->keys() -> list<K>`, `d->values() -> list<V>` | dict | in the order the keys were added |
+| `xs->index_of(x) -> int \| none` | list | the index of the first element equal to `x` |
+| `xs->union(ys)`, `xs->intersect(ys)` | list | the elements of both / of `xs` also in `ys`, without repeats, in order |
+| `xs->difference(ys)` | list | the elements of `xs` not in `ys` (repeats kept) |
+| `xs->set(i, x)`, `xs->insert(i, x)`, `xs->remove_at(i)` | list | a new list with element `i` replaced / `x` put before element `i` (`i` may be the length) / element `i` left out; R0401 out of range |
+| `d->items() -> list<tuple<K, V>>` | dict | the `(key, value)` pairs, in order |
+| `d->merge(other, deep: bool = false)` | dict | the entries of both, those of `other` winning; with `deep`, dicts under the same key are merged too |
+| `d->pick(keys)`, `d->omit(keys)` | dict | only the entries of `keys` (in their order) / the entries without them |
+| `d->map_values(f)`, `d->filter(p: (K, V) -> bool)` | dict | the same keys with `f(value)` / the entries for which `p(key, value)` is true |
+| `d->invert() -> dict<V, K>` | dict | values as keys and keys as values (values must be dict keys) |
+| `d->set(k, v)`, `d->remove(k)` | dict | a new dict with `k` set (a new key goes at the end) / without `k` |
+
+All of them return a new list or dict; the old one is unchanged.
 
 ```valo
 let xs = ['nas', 'pi', 'mac']
@@ -209,6 +307,12 @@ print(xs \* ', ')                                 # → nas, pi, mac
 print(xs \?? re'^.a')                             # → ['nas', 'mac']
 let ports = {'ssh': 22, 'http': 80}
 print((ports->keys(), ports->values()))           # → (['ssh', 'http'], [22, 80])
+print(ports->items())                             # → [('ssh', 22), ('http', 80)]
+print(ports->merge({'http': 8080, 'dns': 53}))    # → {'ssh': 22, 'http': 8080, 'dns': 53}
+print(ports->filter((name, port) => port < 60))   # → {'ssh': 22}
+print(ports->set('ftp', 21)->remove('ssh'))       # → {'http': 80, 'ftp': 21}
+print(xs->union(['tv', 'pi']))                    # → ['nas', 'pi', 'mac', 'tv']
+print(xs->set(1, 'pc')->insert(0, 'tv'))          # → ['tv', 'nas', 'pc', 'mac']
 ```
 
 ---
@@ -409,11 +513,28 @@ true
 | Function | Result |
 |----------|--------|
 | `io::read_line() -> str \| none` | the next line of standard input, without its line end, or `none` at the end |
+| `io::eprint(x: any, end: str = '\n') -> ()` | like `print`, to standard error: messages that are not the program's output |
 | `fs::read(path: str) -> str ! err` | the text of a file, or an err that says why it cannot be read |
 | `fs::write(path: str, content: str) -> () ! err` | writes a file, replacing what it held |
+| `fs::append(path: str, text: str) -> () ! err` | adds `text` at the end of a file, creating it |
+| `fs::lines(path: str) -> list<str> ! err` | the lines of a file, without their line ends |
+| `fs::exists(path: str) -> bool` | whether a file or folder is there |
+| `fs::stat(path: str) -> fs::info ! err` | what is there: `kind` (`file`, `dir`, `link`, `other`), `size` in bytes, `modified` (seconds, as `time::now`), `mode` (`0o644`), `readonly`. A link is not followed |
+| `fs::list(dir: str, recursive: bool = false) -> list<str> ! err` | the names in a folder, sorted; with `recursive` also the paths below it, relative to `dir` (`'sub/a.txt'`) |
+| `fs::mkdir(path: str, parents: bool = true) -> () ! err` | creates a folder and the folders above it; `parents=false` creates only the last one and fails if it exists |
+| `fs::remove(path: str, recursive: bool = false) -> () ! err` | removes a file or an empty folder; with `recursive` a folder and everything in it |
+| `fs::rename(src: str, dest: str) -> () ! err` | moves or renames a file or folder |
+| `fs::copy(src: str, dest: str) -> () ! err` | copies a file |
+| `fs::chmod(path: str, mode: int) -> () ! err` | sets the permission bits (`0o755`); without Unix only whether it can be written |
+| `fs::touch(path: str) -> () ! err` | creates an empty file, or marks one as changed now |
+| `fs::open(path: str, mode: str = 'r') -> fs::file ! err` | opens a file: `'r'` reads, `'w'` writes (replacing), `'a'` writes at its end |
+| `f->read_line() -> str \| none ! err` | the next line of an open file, `none` at the end |
+| `f->write(text: str) -> () ! err` | writes to an open file (add `'\n'` for a line) |
+| `f->close() -> () ! err` | closes it; what was written goes out (at the latest when the program ends) |
 
-Paths are relative to the current folder of the process. Files are read and written as
-UTF-8 text; there is no way to list folders or append to a file yet.
+Paths are relative to the working directory of the process (`env::cwd()`). Files are
+read and written as UTF-8 text. Every failure is an err that says what and why, such as
+`err('cannot remove \'out\': the folder is not empty')`.
 
 ```valo
 import fs
@@ -421,7 +542,42 @@ import fs
 print(fs::write('notes.txt', 'one\ntwo\n'))    # → ok(())
 print(fs::read('notes.txt')?->lines())         # → ['one', 'two']
 print(fs::read('missing.txt'))                 # → err('cannot read \'missing.txt\': file not found')
+fs::append('notes.txt', 'three\n')?
+print(fs::lines('notes.txt'))                  # → ok(['one', 'two', 'three'])
+fs::mkdir('backup/2026')?
+fs::copy('notes.txt', 'backup/2026/notes.txt')?
+print(fs::list('backup', recursive=true))      # → ok(['2026', '2026/notes.txt'])
+print(fs::stat('notes.txt')?.size)             # → 14
+fs::remove('backup', recursive=true)?
 ```
+
+An open file reads a line at a time, so a big file need not fit in memory:
+
+```valo
+import fs
+
+@acc(n = 0)
+fn count(f: fs::file) -> int ! err
+    if f->read_line()? == none: ok(n)
+    else: count(f, n=n + 1)
+
+let f = fs::open('notes.txt')?
+print(count(f))                                # → ok(3)
+f->close()?
+```
+
+The functions on paths only look at the text:
+
+| Function | Of `'site/img/logo.png'` |
+|----------|--------------------------|
+| `fs::name(path)` | `'logo.png'` |
+| `fs::stem(path)` | `'logo'` |
+| `fs::ext(path)` | `'png'` (`''` when there is none) |
+| `fs::parent(path)` | `'site/img'` (`''` when there is none) |
+| `fs::join(['site', 'img', 'logo.png'])` | `'site/img/logo.png'`; a part from the root starts over |
+
+`fs::absolute(path) -> str ! err` is the path from the root, and `fs::temp_dir()` the
+folder for temporary files.
 
 A program that reads standard input to its end is in
 [§6.9](06-control-flow-and-errors.md#69-repetition).
@@ -433,6 +589,14 @@ A program that reads standard input to its end is in
 | Function | Result |
 |----------|--------|
 | `env::get(name: str) -> str \| none` | the environment variable `name`, or `none` when it is not set; an empty one is `''` |
+| `env::vars() -> dict<str, str>` | every environment variable, sorted by name |
+| `env::set(name: str, value: str \| none) -> () ! err` | sets a variable, or removes it with `none`, for the program and every command it runs (`$(…)`, `proc::run`, `$&(…)`) and its tasks. The process's own environment does not change. An err for a name that is empty or holds `=` |
+| `env::args() -> list<str>` | the program's arguments: what follows the file in `valo run file.vl a b` ([§3.2](03-running-and-tooling.md#32-valo-run)) |
+| `env::script() -> str` | the file the program runs, as it was named to `valo run` |
+| `env::pid() -> int` | the id of the program's process (0 under WASM) |
+| `env::cwd() -> str ! err` | the working directory |
+| `env::platform() -> str` | the operating system: `linux`, `macos`, `windows`, `wasi`, … |
+| `env::exit(code: int = 0) -> ()` | ends the program with the exit code `code` (0 to 255): what it printed goes out, tasks still running are waited for. In a task it ends the program where the task is waited for |
 | `tty::input() -> bool`, `tty::output() -> bool` | whether standard input / output is a terminal |
 | `tty::size() -> tuple<int, int> \| none` | `(columns, rows)` of the terminal that standard output is, or `none` |
 | `tty::width(s: str) -> int` | the terminal columns `s` takes: `日` and most emoji 2, escape sequences and control characters 0 |
@@ -447,12 +611,14 @@ import tty
 
 print(or_else(env::get('NO_SUCH_VARIABLE'), 'default'))     # → default
 print(env::get('EDITOR'))                                   # → vi
+env::set('EDITOR', 'nano')?
+print($(sh -c 'echo $EDITOR')?.stdout->trim())              # → nano
 print(tty::width('日本') + tty::width('ab'))                 # → 6
 print(tty::raw(() => tty::read_key()))                      # → err('no raw mode: standard input is not a terminal')
 ```
 
 The last line ran without a terminal; in one, it waits for a key and prints, for
-example, `ok('a')` or `ok('enter')`. Variables cannot be set or listed. In raw mode
+example, `ok('a')` or `ok('enter')`. In raw mode
 Ctrl+C is a key like any other: a loop that reads keys must handle `'ctrl-c'`. The
 names of all keys, the errors and the limits are in
 [libs/README.md](../../libs/README.md#tty-the-terminal).
@@ -521,7 +687,31 @@ print('started')                                        # → started
 |----------|--------|
 | `time::sleep(seconds: float) -> ()` | waits `seconds` seconds |
 | `time::now() -> float` | the seconds since 1970-01-01 UTC, with fractions |
+| `time::iso(t: int \| float) -> str` | a time as ISO 8601 in UTC: `time::iso(0)` is `'1970-01-01T00:00:00Z'`, with milliseconds when there are any |
+| `time::parse_iso(text: str) -> float ! err` | the seconds of `2026-12-07`, `2026-12-07T10:20`, `2026-12-07 10:20:30.5`, with `Z` or an offset like `+01:00` (none: UTC); an `err` for other text and for days that do not exist |
 | `time::every(seconds: float) -> state<time::ticks>` | a source for a `with` loop ([§11.5](11-states-and-loops.md#115-sources-and-tasks)): `count` goes up every `seconds` (above 0, R0206), the first time `seconds` after the loop opens |
+
+### `random`: random numbers
+
+`import random`. Each run starts from another seed; `random::seed(n)` gives
+the same numbers every time (tests, games that replay). Tasks start from
+seeds of their own. Not for secrets: the generator (wyrand) is fast, not
+cryptographic.
+
+| Function | Result |
+|----------|--------|
+| `random::int(a: int, b: int) -> int` | a whole number from `a` to `b`, both included (R0206 if `b < a`) |
+| `random::float() -> float` | a number from 0 up to 1, 1 not included |
+| `random::choice<T>(xs: list<T>) -> T \| none` | one element, each as likely; `none` for an empty list |
+| `random::shuffle<T>(xs: list<T>) -> list<T>` | the elements in a random order, as a new list |
+| `random::seed(n: int) -> ()` | starts the numbers again from `n` |
+
+```valo
+import random
+random::seed(7)
+let dice = [random::int(1, 6) for _ in range(3)]   # the same three every run
+print(random::choice(['rock', 'paper', 'scissors']))
+```
 
 ### `proc`: programs
 
@@ -560,7 +750,186 @@ SIGKILL a second later. Commands run on Unix only.
 
 ---
 
-## 9.10 Finding the right function
+## 9.10 `http`: a server and WebSockets
+
+`import http`. A server listens on a port and gives the program what happens
+on it, one thing at a time: the program asks for the next event
+(`srv->next()`), answers a request with `http::reply`, or turns it into a
+WebSocket with `http::upgrade`. `http::serve` is that loop for a function
+that answers requests. Plain HTTP/1.1 with keep-alive; no TLS (put a proxy
+such as Caddy or nginx in front for `https://`), bodies up to 8 MiB with a
+`Content-Length` (chunked uploads get 411).
+
+| Function | Result |
+|----------|--------|
+| `http::serve(port: int, handler: request -> any, host: str = '127.0.0.1') -> () ! err` | listens and answers every request with `handler(req)`, until the program ends; a handler's `err` answers 500 and is written to standard error |
+| `http::listen(port: int, host: str = '127.0.0.1') -> server ! err` | a server; port `0` takes a free one (`srv.port`); host `'0.0.0.0'` takes connections from other machines |
+| `srv->next(timeout: int \| float = -1) -> event \| none ! err` | the next event, waiting up to `timeout` seconds (below 0: as long as it takes); `none` when the time is up |
+| `srv->close() -> () ! err` | stops listening: requests not answered get 503, WebSockets close |
+| `http::reply(req, body: any, status: int = 200, headers: dict<str, str> = {}) -> () ! err` | answers: a `response` as it is, a str as text, anything else as JSON |
+| `http::text(body, status=200)`, `http::html(…)`, `http::json(x, status=200)` | a `response` with its Content-Type |
+| `http::file(path) -> response` | a text file, its Content-Type by its extension; 404 when it cannot be read |
+| `http::route(req, pattern: str) -> dict<str, str> \| none` | the parameters of `req` if it matches: `'GET /users/:id'` matches `GET /users/7` with `{'id': '7'}`; a last part `*` takes the rest |
+| `http::wants_socket(req) -> bool`, `http::upgrade(req) -> socket ! err` | whether a request asks to become a WebSocket; make it one |
+| `http::decode_form(text: str) -> dict<str, str>` | `a=1&b=x+y` decoded |
+
+The records:
+
+| Record | Fields and methods |
+|--------|--------------------|
+| `event` | `kind` (`'request'`, `'message'`, `'close'`), `request: request \| none`, `socket: socket \| none`, `text` (of a message) |
+| `request` | `method`, `path` (decoded, without the query), `query: dict<str, str>`, `headers: dict<str, str>` (names in lower case), `body: str`, `peer` (`ip:port`); `req->header(name)` (any case, or `none`); `req->data()`: the body by its Content-Type, JSON as a `json` value, a form as a dict, else the text; `json::encode(req)` works |
+| `socket` | `s->send(text) -> () ! err`, `s->close()`; a `'close'` event follows when either side closes |
+| `response` | `status`, `headers`, `body`: what a `serve` handler may return |
+
+```valo
+# hello.vl — then: curl localhost:8080/users/7?full=yes
+import http
+
+fn handler(req: http::request) -> any ! err
+    match http::route(req, 'GET /users/:id'):
+        none ~> if req.path == '/' then ok(http::html('<h1>hi</h1>')) else ok(http::text('no such page', status=404))
+        p ~> ok({'id': p['id'], 'full': req.query->get('full') == 'yes'})
+
+http::serve(8080, handler)?
+```
+```text
+listening on http://127.0.0.1:8080        (standard error)
+$ curl localhost:8080/users/7?full=yes
+{"id":"7","full":true}
+```
+
+A WebSocket echo, with the loop written out:
+
+```valo
+import http
+let srv = http::listen(8080)?
+
+@tail
+fn run() -> () ! err
+    let e = srv->next()?
+    match e.kind:
+        'request' ~>
+            if http::wants_socket(e.request):
+                http::upgrade(e.request)?->send('welcome')?
+            else:
+                http::reply(e.request, http::file('index.html'))?
+        'message' ~> e.socket->send('echo: {e.text}')?
+        _ ~> print('socket {e.socket.id} closed')
+    run()
+
+run()?
+```
+
+The program handles one event at a time; each connection has a thread of its
+own in the host, so slow clients do not hold up the others. A request that is
+never answered keeps its client waiting. Without a network (WASI, the
+`--no-default-features` build, the test host) `listen` returns an err.
+
+### A server as the source of a loop (11.5)
+
+`http::incoming(port: int, host: str = '127.0.0.1') -> state<listener> ! err`
+listens like `listen` and gives a state for `with` (§11.5): each request,
+WebSocket message and closed WebSocket is one input event, in a frame of its
+own, and changes `count` and the field of its kind, even to an equal value.
+The server stops when its loop ends (or its child loop closes).
+
+| `listener` field | changed by |
+|------------------|-----------|
+| `request: request \| none` | a request: `on srv.request:`; answer it with `reply` or `upgrade`, in that frame or later |
+| `message: message \| none` | a WebSocket message: `on srv.message:`; `message` has `socket` and `text` |
+| `closed: socket \| none` | a WebSocket that closed: `on srv.closed:` |
+| `port: int` | set when the loop opens (the chosen port for port `0`) |
+| `count: int` | every event |
+
+In frame 0 only `port` and `count` count as changed: `on srv.request` waits
+for the first request. A chat room, `examples/chat.vl` (its page is
+`examples/chat.html`):
+
+```valo
+import http
+
+@state
+def room as
+    people: list<http::socket> = []
+
+fn tell(people: list<http::socket>, text: str) -> ()
+    each(people, p => p->send(text))
+
+with http::incoming(8080)? as srv, room() as r:
+    on srv.request:
+        let req = srv.current.request
+        if http::wants_socket(req):
+            let me = http::upgrade(req)?
+            tell(r.current.people, 'guest {me.id} came in')
+            r->set(people = r.current.people + [me])
+        else:
+            http::reply(req, http::file('chat.html'))?
+    on srv.message:
+        tell(r.current.people, 'guest {srv.current.message.socket.id}: {srv.current.message.text}')
+    on srv.closed:
+        r->set(people = filter(r.current.people, p => p.id != srv.current.closed.id))
+```
+
+**Testing without a network.** Under `valo run --events FILE` (and in golden
+tests) the network is the script's: lines `<ms> request GET /path?q=1 [body]`,
+`<ms> socket /path` (a request that asks for a WebSocket), `<ms> message <n>
+<text>` and `<ms> close <n>` (`n`: the number of the request that became the
+socket; requests count from 1) come at their time on the virtual clock, and
+what the program answers is printed as `[http] …` lines. A body that starts
+with `{` or `[` is sent as JSON, one with `=` as form fields. `listen` takes
+any port (`0` becomes `49152`); `srv->next()` without a time limit is an err
+once the script has no more lines, and a `with` loop's server ends then.
+
+---
+
+## 9.11 `js` and `dom`: in a browser
+
+valo also runs in a web page: the crate `tooling/web` builds the compiler and
+the VM to WebAssembly, with a JavaScript function `run(source, options)`
+(`tooling/web/README.md`). There `env::platform()` is `'browser'`, files are
+in memory (given and returned by the page), output goes to callbacks, and
+there is no network, no processes, no tasks and no keys. A program runs to
+its end before the page repaints; `time::sleep` and `with time::every`
+wait by spinning.
+
+`import js` reaches JavaScript. Values go both ways as JSON (`none`, bool,
+numbers, str, list, dict, records with `json()`); a JavaScript value with no
+JSON form (a function, a DOM node, `undefined`) comes back as `none`. A path
+is property names from `globalThis`, with dots. Outside a browser,
+`available()` is `false` and the rest return an `err`.
+
+| Function | Result |
+|----------|--------|
+| `js::available() -> bool` | whether there is JavaScript |
+| `js::get(path: str) -> any ! err` | the value at a path: `js::get('location.href')` |
+| `js::set(path: str, value: any) -> () ! err` | `js::set('document.title', 'hi')` |
+| `js::call(path: str, args: list<any>) -> any ! err` | calls a function with its object as `this`: `js::call('Math.max', [1, 3])` is `ok(3)`; a Promise is not waited for |
+| `js::eval(code: str) -> any ! err` | runs code: the value of its last expression; an exception is an `err` with its message |
+
+`import dom` changes the page; each function takes a CSS selector and works
+on the first element that matches (an `err` when none does). It is valo code
+over `js::eval`.
+
+| Function | Result |
+|----------|--------|
+| `dom::text(selector, s) -> () ! err` | sets the element's text |
+| `dom::html(selector, s) -> () ! err` | sets the HTML inside it |
+| `dom::get_text(selector) -> str ! err` | its text |
+| `dom::value(selector) -> str ! err` | the value of a form field |
+| `dom::attr(selector, name, value) -> () ! err` | sets an attribute |
+
+```valo
+import dom
+import js
+
+dom::text('#title', 'Hello from valo')?
+print('the biggest of 4, 9, 2: {js::call('Math.max', [4, 9, 2])?}')
+```
+
+---
+
+## 9.12 Finding the right function
 
 | To… | Use |
 |-----|-----|
@@ -571,21 +940,39 @@ SIGKILL a second later. Commands run on Unix only.
 | change text | `s \/ (p, to)`, `s \/ {…}`, `s \- p`, `s->trim()`, `upper`, `lower` |
 | the n-th element, safely | `get(xs, i)`, `head(xs)`, `last(xs)` |
 | go through a list | a comprehension, `map`, `filter`, `reduce`, `each` |
-| go through a dict | `d->keys()`, `d->values()`, `[(k, d[k]) for k in d->keys()]` |
+| go through a dict | `d->items()`, `d->keys()`, `d->values()` |
 | sort, smallest, largest | `sort`, `min`, `max`, with `key=` |
-| count from a to b | `range(a, b)` |
+| find, test, count elements | `find`, `find_index`, `any`, `all`, `count`, `xs->index_of` |
+| add up | `sum`, `sum(xs, key=…)` |
+| group, count by, without repeats | `group_by`, `count_by`, `index_by`, `uniq` |
+| pieces of a list | `take`, `drop`, `take_while`, `drop_while`, `chunk`, `partition`, `xs[a:b]` |
+| pair lists up, number elements | `zip`, `enumerate` |
+| change one element | `xs->set`, `xs->insert`, `xs->remove_at`, `d->set`, `d->remove` |
+| combine, cut down dicts | `d->merge`, `d->pick`, `d->omit`, `d->filter`, `d->map_values`, `d->invert` |
+| lists as sets | `uniq`, `xs->union`, `xs->intersect`, `xs->difference`, `x in xs` |
+| nested dicts and lists | `get_in`, `set_in`, `update_in`; for `json`: `j->at`, `j->set` |
+| count from a to b | `range(a, b)`, `range(a, b, step=…)` |
 | a missing value | `none`, `T \| none`, `or_else` |
 | a failure | `err(…)`, `T ! err`, `?`, `context` |
-| read input, files, variables | `io::read_line`, `fs::read`, `fs::write`, `env::get` |
+| read input, files, variables | `io::read_line`, `fs::read`, `fs::write`, `env::get`, `env::vars` |
+| files and folders | `fs::exists`, `fs::list`, `fs::stat`, `fs::mkdir`, `fs::remove`, `fs::rename`, `fs::copy`, `fs::open` |
+| parts of a path | `fs::name`, `fs::stem`, `fs::ext`, `fs::parent`, `fs::join` |
+| program arguments, exit code | `env::args`, `env::exit` |
 | JSON | `json::parse`, `json::encode`, `json::new` |
 | work on several things at once | `task::spawn`, `task::map`, `task::all`, `task::next` |
 | run a program | `$(…)`, `$&(…)`, `proc::run` |
+| a web server, WebSockets | `http::serve`, `http::listen`, `srv->next`, `http::reply`, `http::route`, `http::upgrade`, `with http::incoming(p)` |
+| messages on standard error | `io::eprint` |
 | wait, measure time | `time::sleep`, `time::now` |
+| dates as text | `time::iso`, `time::parse_iso` |
+| random numbers | `random::int`, `random::float`, `random::choice`, `random::shuffle`, `random::seed` |
+| base64, hex, URLs | `s->to_base64`, `s->from_base64`, `s->to_hex`, `s->from_hex`, `s->url_encode`, `s->url_decode` |
+| in a browser: JavaScript, the page | `js::get`, `js::call`, `js::eval`, `dom::text`, `dom::value` |
 | colours, tables, boxes, menus | the libraries `term`, `layout`, `prompt` |
 
 ---
 
-## 9.11 The libraries `term`, `layout` and `prompt`
+## 9.13 The libraries `term`, `layout` and `prompt`
 
 These are libraries in `libs/` of the repository, written in valo
 ([§8.6](08-modules-and-libraries.md#86-libraries-and-the-search-path) says how they are

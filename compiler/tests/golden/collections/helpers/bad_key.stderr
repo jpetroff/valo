@@ -1,0 +1,9 @@
+error[R0206]: a dict key must be a str, int, bool or tuple of these, not list ([1])
+   ╭─[ bad_key.vl:2:7 ]
+   │
+ 2 │ print(group_by([1, 2], x => [x]))
+   │       ─────────────┬────────────  
+   │                    ╰────────────── cannot be a key
+───╯
+stack trace (most recent call first):
+  0: <main> at bad_key.vl:2:7

@@ -1,0 +1,9 @@
+error[R0401]: index 0 out of range (len 0)
+   ╭─[ remove_at_oob.vl:1:7 ]
+   │
+ 1 │ print([]->remove_at(0))
+   │       ────────┬───────  
+   │               ╰───────── out of range
+───╯
+stack trace (most recent call first):
+  0: <main> at remove_at_oob.vl:1:7

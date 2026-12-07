@@ -1,0 +1,38 @@
+# The page of a program that runs in a browser: `import dom` (11.6).
+#
+# Each function finds the first element that matches a CSS selector
+# (`'#out'`, `'.item'`, `'h1'`) and is an err when none does, or outside a
+# browser. Written in valo over `js::eval`.
+
+import js
+import json
+
+## Sets the text of the element: `dom::text('#out', 'done')`.
+pub fn text(selector: str, s: str) -> () ! err
+    on_element(selector, 'e.textContent = ' + json::encode(s))?
+    ok(())
+
+## Sets the HTML inside the element.
+pub fn html(selector: str, s: str) -> () ! err
+    on_element(selector, 'e.innerHTML = ' + json::encode(s))?
+    ok(())
+
+## The text of the element.
+pub fn get_text(selector: str) -> str ! err
+    let v = on_element(selector, 'e.textContent')?
+    ok(str(v))
+
+## The value of a form field (`<input>`, `<select>`, `<textarea>`).
+pub fn value(selector: str) -> str ! err
+    let v = on_element(selector, 'e.value')?
+    ok(str(v))
+
+## Sets an attribute of the element: `dom::attr('a', 'href', '/x')`.
+pub fn attr(selector: str, name: str, value: str) -> () ! err
+    on_element(selector, 'e.setAttribute({json::encode(name)}, {json::encode(value)})')?
+    ok(())
+
+## `code` run with `e` the element that `selector` matches.
+fn on_element(selector: str, code: str) -> any ! err
+    let s = json::encode(selector)
+    js::eval('((e) => \{ if (!e) throw new Error({s} + " matches no element"); return {code}; \})(document.querySelector({s}))')

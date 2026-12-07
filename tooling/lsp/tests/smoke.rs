@@ -1075,3 +1075,58 @@ fn states() {
     assert!(!h.contains("open state"), "{h}");
     ed.stop();
 }
+
+/// The modules of phase 11 need nothing of their own in the server: hover
+/// shows their headers, natives (`random::int`), methods (`s->to_base64`)
+/// and functions written in valo (`http::incoming`, `dom::text`) alike.
+#[test]
+fn system_modules() {
+    let ed = Editor::start();
+    ed.open(concat!(
+        "import dom\nimport env\nimport http\nimport random\nimport time\n",
+        "let n = random::int(1, 6)\n",
+        "let b = 'hi'->to_base64()\n",
+        "let t = time::parse_iso('2026-12-07')\n",
+        "let a = env::args()\n",
+        "let d = dom::text('#x', 'y')\n",
+        "let s = http::incoming(8080)\n",
+    ));
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+    let hover = |id: i32, line: u32, character: u32| -> String {
+        ed.request(
+            id,
+            HoverRequest::METHOD,
+            json!({ "textDocument": { "uri": URI }, "position": { "line": line, "character": character } }),
+        );
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        let v = resp.response_result.expect("a result");
+        v["contents"]["value"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    };
+    for (i, (line, character, signature)) in [
+        (5, 17, "fn random::int(a: int, b: int) -> int"),
+        (6, 15, "fn str->to_base64() -> str"),
+        (7, 15, "fn time::parse_iso(text: str) -> float ! err"),
+        (8, 13, "fn env::args() -> list<str>"),
+        (9, 13, "fn dom::text(selector: str, s: str) -> () ! err"),
+        (
+            10,
+            15,
+            "fn http::incoming(port: int, host: str = '127.0.0.1') -> state<listener> ! err",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let h = hover(10 + i as i32, line, character);
+        assert!(
+            h.starts_with(&format!("```valo\n{signature}\n```\n\n")),
+            "{h}"
+        );
+    }
+    ed.stop();
+}

@@ -1,0 +1,5 @@
+import env
+print(env::args())
+print(len(env::args()))
+print(env::script())
+each(env::args(), a => print('arg: {a}'))

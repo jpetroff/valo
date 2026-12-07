@@ -1,0 +1,43 @@
+# A chat room in the browser: a server as the source of a `with` loop (11.5).
+#
+#   valo run examples/chat.vl          then open http://127.0.0.1:8080 in
+#                                      two tabs; ctrl-c stops it
+#
+# Each request, WebSocket message and closed WebSocket is one frame, and
+# the `on` line of its field runs. The page (`chat.html`, next to this file)
+# opens a WebSocket on `/chat`; each message goes to everyone in the room.
+import env
+import fs
+import http
+
+let PAGE = fs::join([fs::parent(env::script()), 'chat.html'])
+
+@state
+def room as
+    ## The open WebSockets, in the order they came.
+    people: list<http::socket> = []
+
+## `text` to everyone in `people`; one who left meanwhile is skipped.
+fn tell(people: list<http::socket>, text: str) -> ()
+    each(people, p => p->send(text))
+
+with http::incoming(8080)? as srv, room() as r:
+    on srv.port:
+        print('open http://127.0.0.1:{srv.current.port} in two tabs')
+    on srv.request:
+        let req = srv.current.request
+        if http::wants_socket(req):
+            let me = http::upgrade(req)?
+            tell(r.current.people, 'guest {me.id} came in')
+            me->send('welcome, guest {me.id}: {len(r.current.people)} more here')?
+            r->set(people = r.current.people + [me])
+        else:
+            http::reply(req, http::file(PAGE))?
+    on srv.message:
+        let m = srv.current.message
+        tell(r.current.people, 'guest {m.socket.id}: {m.text}')
+    on srv.closed:
+        let gone = srv.current.closed
+        let people = filter(r.current.people, p => p.id != gone.id)
+        r->set(people = people)
+        tell(people, 'guest {gone.id} left')

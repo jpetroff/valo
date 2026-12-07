@@ -1,0 +1,16 @@
+# `srv->next()` on a scripted network: events at their time on the virtual
+# clock, `none` when the time is up, and an err when the script has ended.
+import http
+import time
+
+let t0 = time::now()
+let srv = http::listen(0)?
+print(srv->next(timeout=0.05))
+let e = srv->next()?
+print('{time::now() - t0:.2}s {e.kind} {e.request.path}')
+print(http::reply(e.request, http::json([1, 2])))
+let s = srv->next()?
+print('{s.kind} {s.socket.id} {s.text}')
+print(srv->next())
+print(srv->close())
+print(srv->next(timeout=0))

@@ -535,7 +535,14 @@ impl Walk<'_> {
         )
         .label("not found");
         let local = format!("./{}", path.text);
-        let names = native_modules();
+        // What an import can name: modules of natives, and those written in
+        // valo only (`dom`, `tree`).
+        let mut names = native_modules();
+        for m in crate::headers::module_names() {
+            if !names.contains(m) {
+                names.push(m);
+            }
+        }
         if self.loader.load(&self.loader.resolve(from, &local)).is_ok() {
             d = d.help(format!(
                 "to import the file next to this one, write `{local}`"
@@ -707,7 +714,7 @@ mod tests {
             // Searched from the main file, not from `sub`.
             ("sub/a.vl", "import util\n"),
         ]));
-        let program = "import fs\nimport json\nimport term\nimport ./libs/term as t\n\
+        let program = "import io\nimport json\nimport term\nimport ./libs/term as t\n\
                        import util\nimport ./sub/a\n";
         let mut sm = SourceMap::new("main.vl", program);
         let modules = load(&mut sm, "main.vl", &files).unwrap();
@@ -715,7 +722,7 @@ mod tests {
         let main = modules.last().unwrap();
         assert_eq!(
             main.targets,
-            [Native("fs"), File(0), File(2), File(2), File(1), File(3)]
+            [Native("io"), File(0), File(2), File(2), File(1), File(3)]
         );
         assert_eq!(modules[2].targets, [File(1)]);
         assert_eq!(modules[3].targets, [File(1)]);
@@ -770,7 +777,7 @@ mod tests {
     #[test]
     fn dependencies_come_first_and_once() {
         let files = Files(&[
-            ("a.vl", "import ./base\nimport fs\n"),
+            ("a.vl", "import ./base\nimport io\n"),
             ("b.vl", "import ./base\nimport ./a\n"),
             ("base.vl", "pub let x = [1, 2] |> len\n"),
             ("other/a.vl", "import ../base\n"),
@@ -783,7 +790,7 @@ mod tests {
         let names: Vec<_> = modules.iter().map(|m| m.name.as_deref()).collect();
         assert_eq!(names, [Some("base"), Some("a"), Some("b"), Some("a"), None]);
         use Target::{File, Native};
-        assert_eq!(modules[1].targets, [File(0), Native("fs")]);
+        assert_eq!(modules[1].targets, [File(0), Native("io")]);
         assert_eq!(modules[2].targets, [File(0), File(1)]);
         assert_eq!(modules[4].targets, [File(2), File(1), File(3)]);
         // Every file has its own name and its own node ids.

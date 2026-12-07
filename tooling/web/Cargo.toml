@@ -1,0 +1,32 @@
+# Manifest of the browser crate: valo compiled to WebAssembly for a web page
+# or Node (wasm32-unknown-unknown), with JavaScript glue made by the
+# `wasm-bindgen` CLI. No network (`valo-vm` without `net`), no threads.
+#   cargo build --release -p valo-web --target wasm32-unknown-unknown
+#   wasm-bindgen --target web --out-dir tooling/web/pkg \
+#       target/wasm32-unknown-unknown/release/valo_web.wasm
+# Explained in tooling/web/README.md and docs/impl/07-virtual-machine.md.
+
+[package]
+name = "valo-web"
+description = "The valo language in a browser (WebAssembly)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "valo_web"
+path = "src/lib.rs"
+# `cdylib`: the .wasm file; `rlib`: so that native `cargo test` and clippy
+# build it too.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+valo-compiler = { path = "../../compiler", default-features = false }
+valo-vm.workspace = true
+wasm-bindgen.workspace = true
+js-sys.workspace = true
+
+[lints]
+workspace = true

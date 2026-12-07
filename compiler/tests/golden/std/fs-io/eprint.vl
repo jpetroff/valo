@@ -1,0 +1,5 @@
+# `io::eprint` writes to standard error, like `print`.
+import io
+print('out')
+io::eprint('to stderr')
+io::eprint([1, 2], end='!\n')

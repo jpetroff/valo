@@ -2,15 +2,15 @@
 source: compiler/src/resolve.rs
 expression: "resolve_src(\"let x = 1\\nlet x = x + 1\\nlet y = x * x\\ny + x\").unwrap()"
 ---
-natives: global#0..#108 (print int float str str->len str->trim ok err context is_ok is_err unwrap or_else int::parse float::parse io::read_line fs::read fs::write len get range map filter reduce flat_map each list->contains list->append list->reverse str->lines str->split list->join int::is float::is bool::is str::is list::is dict dict->keys dict->values dict::is tuple::is str->contains list->len list->get tuple->len tuple->get tuple->contains dict->len dict->get dict->contains json::parse json::encode str->matches str->find_all list->matches list->find_all str->remove str->rewrite str->replace str->words str->upper str->lower str->starts_with str->ends_with regex::is regex::new str->captures list->slice str->slice str::format env::get tty::input tty::output tty::size tty::width tty::raw tty::read_key head last sort min max json::minify json::indent json::escape json::unescape task::start task::result task::finished task::ready time::sleep time::now proc::exec proc::launch proc::poll proc::finish proc::terminate tty::wait_key state::new state::set state::put state::run state::queue state::later state::changed tty::keys_of time::every_of state::mount)
+natives: global#0..#204 (print int float str str->len str->trim ok err context is_ok is_err unwrap or_else int::parse float::parse io::read_line fs::read fs::write len get range map filter reduce flat_map each list->contains list->append list->reverse str->lines str->split list->join int::is float::is bool::is str::is list::is dict dict->keys dict->values dict::is tuple::is str->contains list->len list->get tuple->len tuple->get tuple->contains dict->len dict->get dict->contains json::parse json::encode str->matches str->find_all list->matches list->find_all str->remove str->rewrite str->replace str->words str->upper str->lower str->starts_with str->ends_with regex::is regex::new str->captures list->slice str->slice str::format env::get tty::input tty::output tty::size tty::width tty::raw tty::read_key head last sort min max json::minify json::indent json::escape json::unescape task::start task::result task::finished task::ready time::sleep time::now proc::exec proc::launch proc::poll proc::finish proc::terminate tty::wait_key state::new state::set state::put state::run state::queue state::later state::changed tty::keys_of time::every_of state::mount env::args env::script env::pid env::cwd env::vars env::set env::platform env::exit fs::exists fs::stat_of fs::list fs::append fs::mkdir fs::remove fs::rename fs::copy fs::chmod fs::touch fs::absolute fs::temp_dir fs::open_id fs::read_line_of fs::write_to fs::close_id fs::join fs::name fs::stem fs::ext fs::parent zip enumerate find find_index any all count sum uniq group_by count_by index_by partition chunk take drop take_while drop_while flatten compact get_in set_in update_in dict->items dict->merge dict->pick dict->omit dict->map_values dict->filter dict->invert dict->set dict->remove list->index_of list->union list->intersect list->difference list->set list->insert list->remove_at io::eprint http::listen_of http::next_of http::reply_to http::upgrade_of http::send_to http::close_socket http::close_of http::decode_form http::listener_of js::available js::get js::set js::call js::eval random::seed random::int random::float random::choice random::shuffle time::iso time::parse_iso str->to_base64 str->from_base64 str->to_hex str->from_hex str->url_encode str->url_decode)
 globals:
-  global#109 x            1:5
-  global#110 x            2:5
-  global#111 y            3:5
+  global#205 x            1:5
+  global#206 x            2:5
+  global#207 y            3:5
 locals: (none)
 uses:
-  2:9     x -> global#109
-  3:9     x -> global#110
-  3:13    x -> global#110
-  4:1     y -> global#111
-  4:5     x -> global#110
+  2:9     x -> global#205
+  3:9     x -> global#206
+  3:13    x -> global#206
+  4:1     y -> global#207
+  4:5     x -> global#206

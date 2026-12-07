@@ -187,6 +187,26 @@ pub struct Script {
     pub clock: f64,
     /// Events not yet delivered, with their time in seconds, in order.
     pub events: VecDeque<(f64, Event)>,
+    /// What clients do to the program's HTTP servers (11.5), with their
+    /// time, in order: `net::Fake` delivers them.
+    pub net: VecDeque<(f64, NetLine)>,
+}
+
+/// A client's action in a script (11.5): a line `<ms> request …`,
+/// `socket …`, `message …` or `close …`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NetLine {
+    /// A request; `socket`: one that asks to become a WebSocket.
+    Request {
+        method: String,
+        target: String,
+        body: String,
+        socket: bool,
+    },
+    /// A text message on WebSocket `socket` (the number of its request).
+    Message { socket: i64, text: String },
+    /// The client closes WebSocket `socket`.
+    Close { socket: i64 },
 }
 
 /// The time `Script` calls its start, in seconds since 1970 (2026-01-01
@@ -196,10 +216,15 @@ pub const SCRIPT_EPOCH: f64 = 1_767_225_600.0;
 impl Script {
     /// Read a script: one event per line, `<ms> key <name>` or
     /// `<ms> resize <columns> <rows>`, where `<ms>` is the time in
-    /// milliseconds since the start. Times may not go back. Empty lines and
-    /// lines starting with `#` are skipped. The error names the line.
+    /// milliseconds since the start; and what HTTP clients do (11.5):
+    /// `<ms> request <METHOD> <path> [body…]`, `<ms> socket <path>`,
+    /// `<ms> message <n> <text…>`, `<ms> close <n>` (`n`: the number of the
+    /// request that became the WebSocket). Times may not go back. Empty
+    /// lines and lines starting with `#` are skipped. The error names the
+    /// line.
     pub fn parse(text: &str) -> Result<Script, String> {
         let mut events = VecDeque::new();
+        let mut net = VecDeque::new();
         let mut last = 0.0;
         for (i, line) in text.lines().enumerate() {
             let line = line.trim();
@@ -216,17 +241,82 @@ impl Script {
                 return Err(bad("the time goes back"));
             }
             last = at;
+            // The rest of the line after `skip` words, spaces kept.
+            let rest = |skip: usize| {
+                let mut r = line;
+                for _ in 0..skip {
+                    r = r.trim_start();
+                    r = &r[r.find(char::is_whitespace).unwrap_or(r.len())..];
+                }
+                r.trim_start().to_string()
+            };
+            let number = |w: &str| {
+                w.parse::<i64>()
+                    .map_err(|_| bad("expected a socket number"))
+            };
+            let client = match words[1..] {
+                ["request", method, target, ..] => Some(NetLine::Request {
+                    method: method.to_string(),
+                    target: target.to_string(),
+                    body: rest(4),
+                    socket: false,
+                }),
+                ["socket", target] => Some(NetLine::Request {
+                    method: "GET".into(),
+                    target: target.to_string(),
+                    body: String::new(),
+                    socket: true,
+                }),
+                ["message", n, ..] => Some(NetLine::Message {
+                    socket: number(n)?,
+                    text: rest(3),
+                }),
+                ["close", n] => Some(NetLine::Close { socket: number(n)? }),
+                _ => None,
+            };
+            if let Some(c) = client {
+                net.push_back((at, c));
+                continue;
+            }
             let event = match words[1..] {
                 ["key", name] => Event::Key(name.to_string()),
                 ["resize", c, r] => match (c.parse(), r.parse()) {
                     (Ok(c), Ok(r)) => Event::Resize(c, r),
                     _ => return Err(bad("expected `resize <columns> <rows>`")),
                 },
-                _ => return Err(bad("expected `key <name>` or `resize <columns> <rows>`")),
+                _ => {
+                    return Err(bad(
+                        "expected `key`, `resize`, `request`, `socket`, `message` or `close`",
+                    ));
+                }
             };
             events.push_back((at, event));
         }
-        Ok(Script { clock: 0.0, events })
+        Ok(Script {
+            clock: 0.0,
+            events,
+            net,
+        })
+    }
+
+    /// The next client action within `timeout` seconds (`None`: no limit),
+    /// at its time; `None` when none comes in time (the clock moves to the
+    /// end of the wait) or none is left.
+    pub fn next_net(&mut self, timeout: Option<f64>) -> Option<NetLine> {
+        let due = timeout.map(|t| self.clock + t.max(0.0));
+        match self.net.front() {
+            Some(&(at, _)) if due.is_none_or(|d| at <= d) => {
+                let (at, line) = self.net.pop_front().expect("looked at above");
+                self.clock = self.clock.max(at);
+                Some(line)
+            }
+            _ => {
+                if let Some(d) = due {
+                    self.clock = self.clock.max(d);
+                }
+                None
+            }
+        }
     }
 
     /// Move the clock `seconds` on.
@@ -309,6 +399,27 @@ mod tests {
                 .contains("back")
         );
         assert!(Script::parse("5 jump").is_err());
+        let s = script(
+            "1 request POST /a?x=1 {\"a\": 1}\n2 socket /ws\n3 message 2 hi  there\n4 close 2\n",
+        );
+        assert_eq!(s.net.len(), 4);
+        assert_eq!(
+            s.net[0].1,
+            NetLine::Request {
+                method: "POST".into(),
+                target: "/a?x=1".into(),
+                body: "{\"a\": 1}".into(),
+                socket: false
+            }
+        );
+        assert_eq!(
+            s.net[2].1,
+            NetLine::Message {
+                socket: 2,
+                text: "hi  there".into()
+            }
+        );
+        assert!(Script::parse("5 close x").is_err());
         assert!(Script::parse("5 resize a b").is_err());
     }
 

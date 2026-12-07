@@ -1,0 +1,6 @@
+log.txt r
+['first', 'second', 'from a task']
+ok(none)
+err('cannot write: the file is opened for reading')
+err('cannot close: the file is closed')
+err('cannot open \'missing.txt\': file not found')

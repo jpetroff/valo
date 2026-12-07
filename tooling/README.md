@@ -11,6 +11,8 @@ tooling/
 │             VS Code, Neovim, Helix, Zed… Roadmap: lsp/README.md
 ├── dap/      valo-dap: debug adapter (Rust, workspace member). Debug Adapter
 │             Protocol, editor-neutral. Roadmap D0–D7: dap/README.md
+├── web/      valo-web: the compiler and VM as WebAssembly for a web page or
+│             Node, with JavaScript glue (Rust, workspace member): web/README.md
 ├── vscode/   VS Code extension: syntax highlighting, editing rules, the
 │             client that starts valo-lsp, and the debugger that starts valo-dap
 └── prettier-plugin-valo/

@@ -1,0 +1,5 @@
+import env
+print(env::pid() > 0)
+print(env::platform() in ['linux', 'macos', 'windows', 'freebsd', 'wasi'])
+let dir = env::cwd()?
+print(dir->ends_with('process'))

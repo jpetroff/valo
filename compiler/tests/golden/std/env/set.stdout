@@ -1,0 +1,9 @@
+hello
+hello
+child: hello
+own: own
+none
+false
+keep: unset
+err('cannot set \'\': a name must not be empty or hold `=` or a NUL character')
+err('cannot set \'A=B\': a name must not be empty or hold `=` or a NUL character')

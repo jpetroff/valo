@@ -1,0 +1,8 @@
+import fs
+print(fs::list('data')?)
+print(fs::list('data', recursive=true)?)
+print(fs::exists('data/sub/b.txt'))
+print(fs::exists('data/none.txt'))
+let texts = [p for p in fs::list('data', recursive=true)? if fs::ext(p) == 'txt']
+print(texts)
+print(fs::list('missing'))

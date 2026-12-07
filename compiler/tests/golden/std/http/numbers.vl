@@ -1,0 +1,12 @@
+# Server and request numbers that do not exist: errs.
+import http
+let r = http::request(id=1, server=99, method='GET', path='/', query={}, headers={}, body='', peer='')
+print(http::reply(r, 'hi'))
+print(http::upgrade(r))
+print(http::socket(id=1, server=99)->send('x'))
+let srv = http::listen(0)?
+let mine = http::request(id=5, server=srv.id, method='GET', path='/', query={}, headers={}, body='', peer='')
+print(http::reply(mine, 'hi'))
+print(http::upgrade(mine))
+print(http::socket(id=5, server=srv.id)->send('x'))
+print(http::socket(id=5, server=srv.id)->close())

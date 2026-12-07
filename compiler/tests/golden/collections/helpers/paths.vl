@@ -1,0 +1,22 @@
+# Deep paths: keys of dicts, indexes of lists and tuples, fields of records.
+def user as
+    name: str
+    tags: tuple<str, str>
+let cfg = {'server': {'ports': [80, 443], 'owner': user(name='ann', tags=('a', 'b'))}}
+print(get_in(cfg, ['server', 'ports', 1]))
+print(get_in(cfg, ['server', 'owner', 'name']))
+print(get_in(cfg, ['server', 'owner', 'tags', 1]))
+print(get_in(cfg, ('server', 'host'), default='localhost'))
+print(get_in(cfg, ['server', 'ports', 7]))
+print(get_in(cfg, ['server', 'ports', -1]))
+print(get_in(cfg, []) == cfg)
+print(set_in({'a': [1, 2]}, ['a', 0], 10))
+print(set_in({}, ['db', 'name'], 'x'))
+print(set_in(none, ['a', 'b'], 1))
+print(set_in([1, 2], [], 'whole'))
+let more = update_in(cfg, ['server', 'ports'], ps => ps->append(8443))
+print(more['server']['ports'])
+print(update_in({}, ['hits'], n => if n == none then 1 else n + 1))
+print(update_in({'hits': 1}, ['hits'], n => if n == none then 1 else n + 1))
+# The original is not changed.
+print(cfg['server']['ports'])

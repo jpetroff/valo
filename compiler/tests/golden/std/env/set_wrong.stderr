@@ -1,0 +1,10 @@
+error[R0206]: env::set() expects a str or none, got int (1)
+   ╭─[ set_wrong.vl:2:29 ]
+   │
+ 2 │ fn put(value: any) -> any = env::set('X', value)
+   │                             ──────────┬─────────  
+   │                                       ╰─────────── wrong argument type
+───╯
+stack trace (most recent call first):
+  0: put    at set_wrong.vl:2:29
+  1: <main> at set_wrong.vl:3:1

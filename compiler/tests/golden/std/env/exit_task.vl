@@ -1,0 +1,13 @@
+import env
+import task
+import time
+fn slow() -> ()
+    time::sleep(0.05)
+    print('task still finished')
+fn stop() -> int
+    env::exit(4)
+    1
+let t = task::spawn(slow)
+print('main ends')
+task::wait(task::spawn(stop))
+print('not printed')

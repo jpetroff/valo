@@ -89,6 +89,17 @@ the time limit cut at the next tick. A key or tick becomes a `Pulse`, which
 (`Ready::Task(t.id)`); when the task has ended, `Driver::work` calls the
 work with the states and then the function it returns with the result.
 
+*Servers* (11.5). `http::incoming(port)` marks a `listener` with
+`("net", server, convert)`; `Source::Net` is polled through `Host::net`
+(`NetOp::Next`): `VmLoop::wait` takes an event that is there before ticks,
+blocks in `Next` when one server is all there is to wait for, and waits in
+20 ms slices otherwise. `Driver::input` returns a field mask with the new
+value, so a server's event changes `count` and its own field only
+(`request`, `message` or `closed`, made by the valo `convert`), and
+`Loop::not_changed` keeps those three unchanged in frame 0. Closing the
+state closes the server. Under `--events` the network is `net::Fake`,
+playing the script's client lines (see `docs/impl/07-virtual-machine.md`).
+
 **Child loops** (10.8). Code generation evaluates the heads of a `with`
 only if `state::mount(body, key)` says so (`with_loop`: a `TEST` and two
 jumps), then calls `state::run(heads | none, cond, body, key)`. With no loop

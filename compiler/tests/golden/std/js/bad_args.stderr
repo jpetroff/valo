@@ -1,0 +1,7 @@
+error[E0401]: parameter args of js::call: expected list<any>, got int (3)
+   ╭─[ bad_args.vl:3:28 ]
+   │
+ 3 │ print(js::call('Math.max', 3))
+   │                            ┬  
+   │                            ╰── this is int
+───╯

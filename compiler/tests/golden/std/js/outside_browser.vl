@@ -1,0 +1,15 @@
+# `js` and `dom` outside a browser (11.6): `available()` is false and every
+# other function returns an err, which the program can handle.
+import dom
+import js
+
+print(js::available())
+print(js::get('document.title'))
+print(js::set('document.title', 'x'))
+print(js::call('Math.max', [1, 3]))
+print(js::eval('1 + 1'))
+print(dom::text('#out', 'x'))
+print(dom::value('input'))
+match js::get('location.href'):
+    ok(url) ~> print('at {url}')
+    err(_) ~> print('not in a browser')

@@ -63,6 +63,7 @@ use crate::chunk::{RecordType, STATE_FIELDS, StateType, TypeId};
 use crate::error::{ErrorKind, RuntimeError};
 use crate::event::Event;
 use crate::host::Stream;
+use crate::net::{NetEvent, NetOp, NetOut};
 use crate::state_loop::{self, Driver, Loop, Ready, Wake};
 use crate::task;
 use crate::value::{Obj, Value, same};
@@ -265,17 +266,25 @@ fn with_fields(
 }
 
 /// What makes a source change (10.7).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 enum Source {
     /// `tty::keys()`; `ended` once no key will come.
     Keys { ended: bool },
     /// `time::every(period)`; the next tick is due at `next`.
     Every { period: f64, next: f64 },
+    /// `http::listener()` (11.5): the events of server number `server`;
+    /// `convert` makes the value of a field from an event's tuple; `ended`
+    /// once no event will come.
+    Net {
+        server: i64,
+        convert: Value,
+        ended: bool,
+    },
 }
 
 /// The source that the hidden fourth value of a state not yet opened marks
-/// it as: `("keys",)` or `("every", seconds)`. The first tick of `every`
-/// is set when the loop opens.
+/// it as: `("keys",)`, `("every", seconds)` or `("net", server, convert)`.
+/// The first tick of `every` is set when the loop opens.
 fn source_of(s: &Value) -> Option<Source> {
     let Value::Obj(o) = s else { return None };
     let Some(Value::Tuple(mark)) = o.fields.get(STATE_FIELDS.len()) else {
@@ -286,6 +295,11 @@ fn source_of(s: &Value) -> Option<Source> {
         [Value::Str(k), Value::Float(period)] if &**k == "every" => Some(Source::Every {
             period: *period,
             next: *period,
+        }),
+        [Value::Str(k), Value::Int(server), convert] if &**k == "net" => Some(Source::Net {
+            server: *server,
+            convert: convert.clone(),
+            ended: false,
         }),
         _ => None,
     }
@@ -330,6 +344,14 @@ pub fn every_of(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeErro
     };
     let mark = vec![Value::Str("every".into()), Value::Float(period)];
     marked("time::every", &args[0], mark)
+}
+
+/// `http::listener_of(s, server, convert)`: `s` as the source of the events
+/// of server number `server` (11.5); `convert(tuple)` is the value of the
+/// field an event changes.
+pub fn listener_of(_vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
+    let mark = vec![Value::Str("net".into()), args[1].clone(), args[2].clone()];
+    marked("http::listener", &args[0], mark)
 }
 
 /// A loop that runs: a root loop and the child loops mounted in it
@@ -412,14 +434,22 @@ pub struct Deferred {
     group: i64,
 }
 
-/// An input event: a key or a tick for the source `state`.
+/// An input event: a key, a tick or a server's event for the source
+/// `state`.
 #[derive(Debug)]
 pub struct Pulse {
     state: usize,
     /// The loop of the source: the event is dropped if it has closed.
     group: i64,
-    /// The name of the key; `None` for a tick.
-    key: Option<String>,
+    what: What,
+}
+
+/// What came for a source.
+#[derive(Debug)]
+enum What {
+    Tick,
+    Key(String),
+    Net(NetEvent),
 }
 
 /// A change queued by `set` in a loop: functions of the state built so far.
@@ -501,6 +531,25 @@ impl Running {
             .into_iter()
             .map(|i| self.record(i, self.lp.current(i).clone()))
             .collect()
+    }
+
+    /// The open sources of servers that may still have events: state,
+    /// loop, server number.
+    fn servers(&self) -> Vec<(usize, i64, i64)> {
+        let open = |(i, s): (usize, &Option<Slot>)| match s {
+            Some(Slot {
+                source:
+                    Some(Source::Net {
+                        server,
+                        ended: false,
+                        ..
+                    }),
+                group,
+                ..
+            }) => Some((i, *group, *server)),
+            _ => None,
+        };
+        self.slots.iter().enumerate().filter_map(open).collect()
     }
 
     /// Whether an open state is a source of keys.
@@ -636,6 +685,17 @@ fn open_states(
         if source.is_some() {
             r.lp.make_source(i);
         }
+        if matches!(source, Some(Source::Net { .. })) {
+            // No event came yet: `on srv.request` waits for the first.
+            let events: Vec<usize> = match r.lp.current(i) {
+                Value::Obj(o) => (o.ty.fields.iter().enumerate())
+                    .filter(|(_, name)| matches!(&***name, "request" | "message" | "closed"))
+                    .map(|(f, _)| f)
+                    .collect(),
+                _ => Vec::new(),
+            };
+            r.lp.not_changed(i, &events);
+        }
         let slot = Some(Slot {
             ty,
             keep,
@@ -676,9 +736,13 @@ fn close_group(vm: &mut Vm<'_>, serial: i64, keep: bool) {
         None => return,
     };
     let mut keys = false;
+    let mut servers = Vec::new();
     for &i in states.iter().rev() {
         if let Some(Some(slot)) = r.slots.get(i) {
             keys |= matches!(slot.source, Some(Source::Keys { .. }));
+            if let Some(Source::Net { server, .. }) = slot.source {
+                servers.push(server);
+            }
         }
         r.lp.close_state(i);
         r.slots[i] = None;
@@ -695,6 +759,9 @@ fn close_group(vm: &mut Vm<'_>, serial: i64, keep: bool) {
     if keys && r.raw && !r.has_keys() {
         r.raw = false;
         let _ = vm.host().leave_raw();
+    }
+    for server in servers {
+        let _ = vm.host().net(NetOp::Close(server));
     }
 }
 
@@ -1015,6 +1082,10 @@ fn task_id(t: &Value) -> Result<i64, RuntimeError> {
     ))
 }
 
+/// The longest wait for keys, ticks or tasks before servers are looked at
+/// again, when there is more to wait for than one server (seconds).
+const NET_SLICE: f64 = 0.02;
+
 /// The driver of a root loop in the VM: calls closures.
 struct VmLoop<'a, 'h> {
     vm: &'a mut Vm<'h>,
@@ -1083,6 +1154,49 @@ impl VmLoop<'_, '_> {
         Ok(None)
     }
 
+    /// The next event of server `server` (the source `state` of loop
+    /// `group`) within `timeout` seconds. A server with no more events ends
+    /// as a source; an error ends the loop with an `err`.
+    fn net_event(
+        &mut self,
+        (state, group, server): (usize, i64, i64),
+        timeout: Option<f64>,
+    ) -> Result<Option<Pulse>, RuntimeError> {
+        match self.vm.host().net(NetOp::Next { server, timeout }) {
+            Ok(NetOut::Event(Some(e))) => Ok(Some(Pulse {
+                state,
+                group,
+                what: What::Net(e),
+            })),
+            Ok(NetOut::Event(None)) => Ok(None),
+            Ok(_) => {
+                if let Some(Some(Slot {
+                    source: Some(Source::Net { ended, .. }),
+                    ..
+                })) = self.running().slots.get_mut(state)
+                {
+                    *ended = true;
+                }
+                Ok(None)
+            }
+            Err(e) => {
+                let msg = format!("cannot wait for a request: {}", io_message(&e));
+                let e = new_err(self.vm, Value::Str(msg.into()));
+                self.check(e).map(|_| None)
+            }
+        }
+    }
+
+    /// An event that is there already on one of the open servers.
+    fn net_ready(&mut self) -> Result<Option<Pulse>, RuntimeError> {
+        for server in self.running().servers() {
+            if let Some(p) = self.net_event(server, Some(0.0))? {
+                return Ok(Some(p));
+            }
+        }
+        Ok(None)
+    }
+
     /// A tick due at `now`, taken; else the time of the next tick.
     fn tick(&mut self, now: f64) -> Result<Pulse, Option<f64>> {
         let mut first: Option<f64> = None;
@@ -1094,7 +1208,7 @@ impl VmLoop<'_, '_> {
                     return Ok(Pulse {
                         state: i,
                         group: slot.group,
-                        key: None,
+                        what: What::Tick,
                     });
                 }
                 first = Some(first.map_or(*next, |t| t.min(*next)));
@@ -1202,7 +1316,13 @@ impl Driver for VmLoop<'_, '_> {
         }
     }
 
-    fn input(&mut self, p: Pulse) -> Result<Option<(usize, Value)>, RuntimeError> {
+    /// A key or tick changes every field (`count`, `key`); a server's
+    /// event changes `count` and the field of its kind (`request`,
+    /// `message`, `closed`), which `convert` makes from the event (11.5).
+    fn input(
+        &mut self,
+        p: Pulse,
+    ) -> Result<Option<(usize, Value, Option<Vec<bool>>)>, RuntimeError> {
         let r = self.running();
         if !r.holds(p.state, p.group) {
             // Its source closed with its child loop.
@@ -1211,33 +1331,70 @@ impl Driver for VmLoop<'_, '_> {
         let Value::Obj(o) = r.lp.current(p.state).clone() else {
             return Err(RuntimeError::internal("a source that is no record"));
         };
+        // A key or a tick is a change of every field.
+        let all = !matches!(p.what, What::Net(_));
+        let (field, value) = match p.what {
+            What::Tick => (None, None),
+            What::Key(k) => (Some("key"), Some(Value::Str(k.into()))),
+            What::Net(e) => {
+                let convert = match &r.slots[p.state] {
+                    Some(Slot {
+                        source: Some(Source::Net { convert, .. }),
+                        ..
+                    }) => convert.clone(),
+                    _ => return Err(RuntimeError::internal("a net event for no server")),
+                };
+                let field = match e {
+                    NetEvent::Request(_) => "request",
+                    NetEvent::Message { .. } => "message",
+                    NetEvent::Closed { .. } => "closed",
+                };
+                let v = self.call(convert, vec![crate::builtins::event_tuple(e)])?;
+                (Some(field), Some(v))
+            }
+        };
         let mut fields = o.fields.to_vec();
-        for (name, v) in o.ty.fields.iter().zip(fields.iter_mut()) {
-            match (&**name, &p.key, &*v) {
-                ("count", _, Value::Int(n)) => *v = Value::Int(n + 1),
-                ("key", Some(k), _) => *v = Value::Str(k.as_str().into()),
-                _ => {}
+        let mut pulsed = vec![all; fields.len()];
+        for ((name, v), hit) in
+            o.ty.fields
+                .iter()
+                .zip(fields.iter_mut())
+                .zip(pulsed.iter_mut())
+        {
+            if &**name == "count" {
+                if let Value::Int(n) = v {
+                    *v = Value::Int(*n + 1);
+                }
+                *hit = true;
+            } else if Some(&**name) == field {
+                *v = value.clone().unwrap_or(Value::None);
+                *hit = true;
             }
         }
         let value = Value::Obj(Rc::new(Obj {
             ty: Rc::clone(&o.ty),
             fields: fields.into_boxed_slice(),
         }));
-        Ok(Some((p.state, value)))
+        Ok(Some((p.state, value, Some(pulsed))))
     }
 
     fn now(&mut self) -> f64 {
         self.vm.host().now()
     }
 
-    /// Tasks first, then ticks that are due, then keys and the host's
-    /// events until the time limit; a tick takes no key's place.
+    /// Tasks first, then servers' events that are there, then ticks that
+    /// are due, then keys and the host's events until the time limit; a
+    /// tick takes no key's place. A single server with nothing else to wait
+    /// for is waited on; with more, the wait goes in slices of `NET_SLICE`.
     fn wait(&mut self, timeout: Option<f64>) -> Result<Wake<Pulse>, RuntimeError> {
         let deadline = timeout.map(|t| self.vm.host().now() + t);
         let mut waited = false;
         loop {
             if let Some((id, result)) = self.ended_task()? {
                 return Ok(Wake::Task(id, result));
+            }
+            if let Some(pulse) = self.net_ready()? {
+                return Ok(Wake::Input(pulse));
             }
             let now = self.vm.host().now();
             let next_tick = match self.tick(now) {
@@ -1252,15 +1409,28 @@ impl Driver for VmLoop<'_, '_> {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),
             };
-            let limit = until.map(|u| (u - now).max(0.0));
+            let mut limit = until.map(|u| (u - now).max(0.0));
             let r = self.running();
             let keys = r.slots.iter().enumerate().find_map(|(i, s)| match s {
-                Some(slot) if slot.source == Some(Source::Keys { ended: false }) => {
+                Some(slot) if matches!(slot.source, Some(Source::Keys { ended: false })) => {
                     Some((i, slot.group))
                 }
                 _ => None,
             });
-            if keys.is_none() && r.lp.pending_tasks().is_empty() {
+            let tasks = !r.lp.pending_tasks().is_empty();
+            let servers = r.servers();
+            if let [server] = servers[..] {
+                if keys.is_none() && !tasks {
+                    match self.net_event(server, limit)? {
+                        Some(pulse) => return Ok(Wake::Input(pulse)),
+                        None => continue,
+                    }
+                }
+            }
+            if !servers.is_empty() {
+                limit = Some(limit.map_or(NET_SLICE, |l| l.min(NET_SLICE)));
+            }
+            if keys.is_none() && !tasks {
                 match limit {
                     Some(l) if l > 0.0 => self.vm.host().sleep(l),
                     Some(_) => {}
@@ -1271,8 +1441,8 @@ impl Driver for VmLoop<'_, '_> {
             match self.vm.host().next_event(limit) {
                 Ok(Event::Key(key)) => {
                     if let Some((state, group)) = keys {
-                        let key = Some(key);
-                        return Ok(Wake::Input(Pulse { state, group, key }));
+                        let what = What::Key(key);
+                        return Ok(Wake::Input(Pulse { state, group, what }));
                     }
                 }
                 Ok(Event::InputEnd | Event::End) => self.keys_ended(),
@@ -1303,15 +1473,18 @@ impl Driver for VmLoop<'_, '_> {
             }
         }
         let r = self.running();
-        let keys = matches!(
-            r.slots.get(state),
-            Some(Some(Slot {
-                source: Some(Source::Keys { .. }),
-                ..
-            }))
-        );
-        if keys && std::mem::take(&mut r.raw) {
-            let _ = self.vm.host().leave_raw();
+        let source = match r.slots.get(state) {
+            Some(Some(slot)) => slot.source.clone(),
+            _ => None,
+        };
+        match source {
+            Some(Source::Keys { .. }) if std::mem::take(&mut r.raw) => {
+                let _ = self.vm.host().leave_raw();
+            }
+            Some(Source::Net { server, .. }) => {
+                let _ = self.vm.host().net(NetOp::Close(server));
+            }
+            _ => {}
         }
     }
 }

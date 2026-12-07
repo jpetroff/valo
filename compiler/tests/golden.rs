@@ -10,11 +10,12 @@
 //! | `<name>.stdout`   | expected standard output (required, may be empty)   |
 //! | `<name>.stderr`   | expected standard error (absent = must be empty)    |
 //! | `<name>.exit`     | expected exit code (absent = 0)                      |
-//! | `<name>.args`     | extra `run` flags, e.g. `--echo` (optional)          |
+//! | `<name>.args`     | extra `run` flags, e.g. `--echo`, before the file (optional) |
+//! | `<name>.argv`     | arguments for the program, after the file: `env::args()` (optional, 11.1) |
 //! | `<name>.stdin`    | standard input to feed (optional)                    |
 //! | `<name>.env`      | environment, one `KEY=VALUE` per line; `KEY` alone removes it (optional, L1) |
 //! | `<name>.files/`   | fixtures copied next to the program (optional, M7)  |
-//! | `<name>.events`   | timed keys and window sizes on a virtual clock: `valo run --events` (optional, 10.1) |
+//! | `<name>.events`   | timed keys, window sizes and HTTP clients on a virtual clock: `valo run --events` (optional, 10.1, 11.5) |
 //!
 //! **How to add a test:** create `tests/golden/<area>/<topic>/<name>.vl` (folders:
 //! `tests/golden/README.md`) and a
@@ -95,7 +96,10 @@ fn run_case(vl: &Path, scratch: &Path) -> Outcome {
     }
 
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_valo"));
-    cmd.arg("run").arg(name).current_dir(&dir);
+    cmd.arg("run").current_dir(&dir);
+    if let Some(args) = read_opt(&vl.with_extension("args")) {
+        cmd.args(args.split_whitespace());
+    }
     common::set_env(&mut cmd);
     for line in read_opt(&vl.with_extension("env"))
         .unwrap_or_default()
@@ -112,8 +116,9 @@ fn run_case(vl: &Path, scratch: &Path) -> Outcome {
         fs::copy(&events, dir.join(&local)).expect("copy events");
         cmd.arg("--events").arg(local);
     }
-    if let Some(args) = read_opt(&vl.with_extension("args")) {
-        cmd.args(args.split_whitespace());
+    cmd.arg(name);
+    if let Some(argv) = read_opt(&vl.with_extension("argv")) {
+        cmd.args(argv.split_whitespace());
     }
     let stdin = read_opt(&vl.with_extension("stdin"));
     cmd.stdin(if stdin.is_some() {

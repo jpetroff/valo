@@ -1,0 +1,7 @@
+['one', '-x', '--flag=2', 'two']
+4
+args.vl
+arg: one
+arg: -x
+arg: --flag=2
+arg: two
