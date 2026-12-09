@@ -1,0 +1,206 @@
+/*
+ * ColorPicker: hex and alpha inputs, a swatch trigger and a popover with area and sliders.
+ * Parts: Root, Label, Control, ChannelInput, Trigger, ValueSwatch, Positioner, Content, Area, AreaThumb, ChannelSlider, ChannelSliderTrack, ChannelSliderThumb, SwatchGroup, SwatchTrigger, Swatch
+ */
+@layer spark.components {
+  :where([data-scope='color-picker']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='color-picker'][data-part='root']) {
+    display: grid;
+    gap: var(--space-field-gap);
+    min-inline-size: 0;
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='color-picker'][data-part='label']) {
+    font-weight: var(--font-weight-label);
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='color-picker'][data-part='control']) {
+    display: flex;
+    gap: var(--space-content-gap);
+  }
+
+  :where([data-scope='color-picker'][data-part='channel-input']) {
+    box-sizing: border-box;
+    min-block-size: var(--size-row-min);
+    padding-inline: var(--space-row-inline);
+    border: var(--size-border) solid var(--color-border-control);
+    border-radius: var(--radius-control);
+    background-color: var(--color-background-field);
+    color: var(--color-text-primary);
+    font: inherit;
+    min-inline-size: 0;
+  }
+
+  :where([data-scope='color-picker'][data-part='channel-input']):where(:hover):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true']),
+      [readonly]
+    ) {
+    background-color: var(--color-background-field-hover);
+  }
+
+  :where([data-scope='color-picker'][data-part='channel-input']):where(
+    [data-invalid],
+    [aria-invalid='true']
+  ) {
+    border-color: var(--color-border-danger);
+  }
+
+  :where([data-scope='color-picker'][data-part='channel-input'])::placeholder {
+    color: var(--color-text-placeholder);
+    opacity: 1;
+  }
+
+  :where([data-scope='color-picker'][data-part='channel-input']):is(
+    :focus-visible,
+    [data-focus-visible]
+  ) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='color-picker'][data-part='channel-input']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+
+  :where([data-scope='color-picker'][data-part='channel-input']) {
+    inline-size: 7rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :where([data-scope='color-picker'][data-part='channel-input']):where([data-channel='alpha']) {
+    inline-size: 4.5rem;
+  }
+
+  :where([data-scope='color-picker'][data-part='trigger']) {
+    flex: none;
+    inline-size: var(--size-row-min);
+    block-size: var(--size-row-min);
+    padding: 0;
+    border: var(--size-border) solid var(--color-border-control);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  :where([data-scope='color-picker'][data-part='trigger']):is(
+    :focus-visible,
+    [data-focus-visible]
+  ) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='color-picker'][data-part='trigger']):where([data-disabled]) {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  :where([data-scope='color-picker'][data-part='content']):not(:where([data-spark-layer])) {
+    --color-background-surface: var(--color-background-layer-3);
+  }
+
+  :where([data-scope='color-picker'][data-part='content']) {
+    border: var(--size-border) solid var(--color-border-divider);
+    border-radius: var(--radius-overlay);
+    background-color: var(--color-background-surface);
+    color: var(--color-text-primary);
+    box-shadow: var(--shadow-overlay);
+  }
+
+  :where([data-scope='color-picker'][data-part='content']) {
+    display: grid;
+    gap: var(--space-stack-gap);
+    inline-size: 15rem;
+    padding: var(--space-stack-gap);
+  }
+
+  :where([data-scope='color-picker'][data-part='area']) {
+    block-size: 9rem;
+    border-radius: var(--radius-control);
+    overflow: hidden;
+  }
+
+  :where([data-scope='color-picker'][data-part='area-background']) {
+    border-radius: inherit;
+  }
+
+  :where(
+    [data-scope='color-picker'][data-part='area-thumb'],
+    [data-scope='color-picker'][data-part='channel-slider-thumb']
+  ) {
+    inline-size: var(--size-indicator);
+    block-size: var(--size-indicator);
+    border: calc(2 * var(--size-border)) solid var(--color-text-primary);
+    border-radius: var(--radius-pill);
+    background-color: var(--color);
+    box-shadow: 0 0 0 var(--size-border) var(--color-background-scrim);
+  }
+
+  :where(
+    [data-scope='color-picker'][data-part='area-thumb'],
+    [data-scope='color-picker'][data-part='channel-slider-thumb']
+  ):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='color-picker'][data-part='channel-slider']) {
+    block-size: var(--size-icon);
+    border-radius: var(--radius-pill);
+    overflow: visible;
+  }
+
+  :where([data-scope='color-picker'][data-part='channel-slider'])
+    > :where(
+      :where([data-scope='color-picker'][data-part='transparency-grid']),
+      :where([data-scope='color-picker'][data-part='channel-slider-track'])
+    ) {
+    border-radius: inherit;
+  }
+
+  :where([data-scope='color-picker'][data-part='channel-slider-thumb']) {
+    background-color: transparent;
+  }
+
+  :where([data-scope='color-picker'][data-part='swatch-group']) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-unit);
+  }
+
+  :where([data-scope='color-picker'][data-part='swatch-trigger']) {
+    inline-size: calc(var(--size-icon) + 2 * var(--space-unit));
+    block-size: calc(var(--size-icon) + 2 * var(--space-unit));
+    padding: 0;
+    border: var(--size-border) solid var(--color-border-divider);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  :where([data-scope='color-picker'][data-part='swatch-trigger']):where([data-state='checked']) {
+    outline: var(--size-focus-ring) solid var(--color-border-selected);
+    outline-offset: var(--size-border);
+  }
+
+  :where([data-scope='color-picker'][data-part='swatch-trigger']):is(
+    :focus-visible,
+    [data-focus-visible]
+  ) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+}

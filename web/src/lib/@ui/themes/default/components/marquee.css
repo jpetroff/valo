@@ -1,0 +1,68 @@
+/*
+ * Marquee: a clipped strip of repeating chips with faded edges.
+ * Parts: Root, Viewport, Content, Item, Edge
+ */
+@layer spark.components {
+  :where([data-scope='marquee']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='marquee'][data-part='root']) {
+    inline-size: 100%;
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='marquee'][data-part='root']):where([data-orientation='vertical']) {
+    block-size: 12rem;
+  }
+
+  :where([data-scope='marquee'][data-part='item']) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-content-gap);
+    min-block-size: var(--size-row-min);
+    padding-inline: var(--space-row-inline);
+    border: var(--size-border) solid var(--color-border-divider);
+    border-radius: var(--radius-control);
+    background-color: var(--color-background-neutral);
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  :where([data-scope='marquee'][data-part='edge']) {
+    --_edge: var(--color-background-surface);
+  }
+
+  :where([data-scope='marquee'][data-part='edge']):where([data-side='start'], [data-side='end']) {
+    inline-size: 15%;
+  }
+
+  :where([data-scope='marquee'][data-part='edge']):where([data-side='top'], [data-side='bottom']) {
+    block-size: 15%;
+  }
+
+  :where([data-scope='marquee'][data-part='edge']):where([data-side='start']) {
+    background: linear-gradient(to right, var(--_edge), transparent);
+  }
+
+  :where([data-scope='marquee'][data-part='edge']):where([data-side='end']) {
+    background: linear-gradient(to left, var(--_edge), transparent);
+  }
+
+  :where([data-scope='marquee'][data-part='edge']):where([data-side='start'][dir='rtl']) {
+    background: linear-gradient(to left, var(--_edge), transparent);
+  }
+
+  :where([data-scope='marquee'][data-part='edge']):where([data-side='end'][dir='rtl']) {
+    background: linear-gradient(to right, var(--_edge), transparent);
+  }
+
+  :where([data-scope='marquee'][data-part='edge']):where([data-side='top']) {
+    background: linear-gradient(to bottom, var(--_edge), transparent);
+  }
+
+  :where([data-scope='marquee'][data-part='edge']):where([data-side='bottom']) {
+    background: linear-gradient(to top, var(--_edge), transparent);
+  }
+}

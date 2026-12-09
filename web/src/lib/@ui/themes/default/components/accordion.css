@@ -1,0 +1,83 @@
+/*
+ * Accordion: stacked disclosure rows separated by dividers.
+ * Parts: Root, Item, ItemTrigger, ItemIndicator, ItemContent
+ */
+@layer spark.components {
+  :where([data-scope='accordion']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='accordion'][data-part='root']) {
+    display: grid;
+    min-inline-size: 0;
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='accordion'][data-part='item']) {
+    border-block-end: var(--size-border) solid var(--color-border-divider);
+  }
+
+  :where([data-scope='accordion'][data-part='item-trigger']) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-content-gap);
+    inline-size: 100%;
+    min-block-size: var(--size-row-min);
+    padding-block: var(--space-content-gap);
+    padding-inline: var(--space-row-inline);
+    border: 0;
+    border-radius: var(--radius-control);
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: var(--font-weight-label);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  :where([data-scope='accordion'][data-part='item-trigger']) > :where([data-slot='label']) {
+    flex: 1;
+  }
+
+  :where([data-scope='accordion'][data-part='item-trigger']):where(:hover):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-hover);
+  }
+
+  :where([data-scope='accordion'][data-part='item-trigger']):where(:active):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-pressed);
+  }
+
+  :where([data-scope='accordion'][data-part='item-trigger']):is(
+    :focus-visible,
+    [data-focus-visible]
+  ) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: calc(-1 * var(--size-focus-ring));
+  }
+
+  :where([data-scope='accordion'][data-part='item-trigger']):where(:disabled, [data-disabled]) {
+    color: var(--color-text-disabled);
+    cursor: not-allowed;
+  }
+
+  :where([data-scope='accordion'][data-part='item-indicator']) {
+    display: inline-flex;
+    color: var(--color-icon-default);
+    transition: transform var(--duration-interaction) var(--ease-interaction);
+  }
+
+  :where([data-scope='accordion'][data-part='item-indicator']):where([data-state='open']) {
+    transform: rotate(180deg);
+  }
+
+  :where([data-scope='accordion'][data-part='item-content']) {
+    padding-inline: var(--space-row-inline);
+    padding-block: 0 var(--space-stack-gap);
+    color: var(--color-text-secondary);
+  }
+}

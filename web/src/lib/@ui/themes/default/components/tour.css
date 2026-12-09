@@ -1,0 +1,224 @@
+/*
+ * Tour: a scrim with a cut-out around the target and a step panel beside it.
+ * Parts: Backdrop, Spotlight, Positioner, Content, Arrow, CloseTrigger, ProgressText, Title, Description, Control, ActionTrigger
+ */
+@layer spark.components {
+  :where([data-scope='tour']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='tour'][data-part='backdrop']) {
+    background-color: var(--color-background-scrim);
+  }
+
+  :where([data-scope='tour'][data-part='spotlight']) {
+    border: var(--size-focus-ring) solid var(--color-border-selected);
+    box-sizing: border-box;
+    transition-property: left, top, width, height;
+    transition-duration: var(--duration-interaction);
+    transition-timing-function: var(--ease-interaction);
+  }
+
+  :where([data-scope='tour'][data-part='content']):not(:where([data-spark-layer])) {
+    --color-background-surface: var(--color-background-layer-3);
+  }
+
+  :where([data-scope='tour'][data-part='content']) {
+    border: var(--size-border) solid var(--color-border-divider);
+    border-radius: var(--radius-overlay);
+    background-color: var(--color-background-surface);
+    color: var(--color-text-primary);
+    box-shadow: var(--shadow-overlay);
+  }
+
+  :where([data-scope='tour'][data-part='content']) {
+    display: grid;
+    gap: var(--space-content-gap);
+    inline-size: min(22rem, calc(100vw - 2 * var(--space-panel-inset)));
+    padding: var(--space-panel-inset);
+  }
+
+  :where([data-scope='tour'][data-part='content']):where([data-type='dialog']) {
+    inline-size: min(26rem, calc(100vw - 2 * var(--space-panel-inset)));
+  }
+
+  :where([data-scope='tour'][data-part='arrow']) {
+    --arrow-size: calc(3 * var(--space-unit));
+    --arrow-background: var(--color-background-surface);
+  }
+
+  :where([data-scope='tour'][data-part='arrow-tip']) {
+    border-block-start: var(--size-border) solid var(--color-border-divider);
+    border-inline-start: var(--size-border) solid var(--color-border-divider);
+  }
+
+  :where([data-scope='tour'][data-part='progress-text']) {
+    font-size: var(--font-size-caption);
+    color: var(--color-text-secondary);
+  }
+
+  :where([data-scope='tour'][data-part='title']) {
+    margin: 0;
+    padding-inline-end: var(--size-row-min);
+    font-size: var(--font-size-title);
+    font-weight: var(--font-weight-title);
+  }
+
+  :where([data-scope='tour'][data-part='description']) {
+    margin: 0;
+    color: var(--color-text-secondary);
+  }
+
+  :where([data-scope='tour'][data-part='control']) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-content-gap);
+    margin-block-start: var(--space-content-gap);
+  }
+
+  :where([data-scope='tour'][data-part='action-trigger']) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-content-gap);
+    min-block-size: var(--size-row-min);
+    padding-inline: var(--space-row-inline);
+    border-radius: var(--radius-control);
+    border: var(--size-border) solid var(--color-border-control);
+    background-color: var(--color-background-neutral);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-weight: var(--font-weight-label);
+    cursor: pointer;
+    transition: background-color var(--duration-interaction) var(--ease-interaction);
+  }
+
+  :where([data-scope='tour'][data-part='action-trigger']):where(:hover):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-hover);
+  }
+
+  :where([data-scope='tour'][data-part='action-trigger']):where(:active):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-pressed);
+  }
+
+  :where([data-scope='tour'][data-part='action-trigger']):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='tour'][data-part='action-trigger']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+
+  :where([data-scope='tour'][data-part='action-trigger']):where(
+      :disabled,
+      [data-disabled],
+      [aria-disabled='true']
+    )
+    > :where([data-slot='icon']) {
+    color: var(--color-icon-disabled);
+  }
+
+  :where([data-scope='tour'][data-part='action-trigger']):where(:last-child) {
+    border-color: var(--color-background-action);
+    background-color: var(--color-background-action);
+    color: var(--color-text-on-strong);
+  }
+
+  :where([data-scope='tour'][data-part='action-trigger']):where(:last-child):where(:hover) {
+    background-color: var(--color-background-action-hover);
+  }
+
+  :where([data-scope='tour'][data-part='action-trigger']):where(:last-child):where(:active) {
+    background-color: var(--color-background-action-pressed);
+  }
+
+  :where([data-scope='tour'][data-part='close-trigger']) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-content-gap);
+    min-block-size: var(--size-row-min);
+    inline-size: var(--size-row-min);
+    min-inline-size: var(--size-row-min);
+    padding-inline: 0;
+    border-radius: var(--radius-control);
+    border: var(--size-border) solid transparent;
+    background-color: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    font-weight: var(--font-weight-label);
+    cursor: pointer;
+    transition: background-color var(--duration-interaction) var(--ease-interaction);
+  }
+
+  :where([data-scope='tour'][data-part='close-trigger']):where(:hover):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-hover);
+  }
+
+  :where([data-scope='tour'][data-part='close-trigger']):where(:active):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-pressed);
+  }
+
+  :where([data-scope='tour'][data-part='close-trigger']):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='tour'][data-part='close-trigger']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+
+  :where([data-scope='tour'][data-part='close-trigger']):where(
+      :disabled,
+      [data-disabled],
+      [aria-disabled='true']
+    )
+    > :where([data-slot='icon']) {
+    color: var(--color-icon-disabled);
+  }
+
+  :where([data-scope='tour'][data-part='close-trigger']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    background-color: transparent;
+    border-color: transparent;
+  }
+
+  :where([data-scope='tour'][data-part='close-trigger']) {
+    position: absolute;
+    inset-block-start: var(--space-content-gap);
+    inset-inline-end: var(--space-content-gap);
+  }
+
+  :where([data-scope='tour'][data-part='content']):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+}

@@ -405,7 +405,7 @@ returns a line `[http] …` for each answer, which the host prints.
 | `StdHost` | process streams; servers (`net`); stdout buffered, flushed before any stderr write, before reading a line or key, on leaving raw mode, and by the CLI at exit; `Drop` restores the terminal |
 | `TestHost` | in-memory stdout/stderr, scripted stdin lines and keys, variables, window size, in-memory file system; with `net` set, the script's network (`net::Fake`) |
 | `DapHost` (`tooling/dap/src/host.rs`) | output → DAP `output` events; stdin at EOF; no terminal; adapter's environment; `next_event` sees tasks and time, no keys |
-| `BrowserHost` (`tooling/web/src/lib.rs`, wasm32-unknown-unknown) | a `TestHost` inside for files, variables, arguments and stdin (seeded from and returned to JavaScript); output also to JS callbacks; `now` = `Date.now()`; `sleep`/`next_event` spin (no keys, no tasks); `platform` = `browser`; `js` via `Reflect`/`JSON`/`eval` |
+| `BrowserHost` (`tooling/web/src/lib.rs`, wasm32-unknown-unknown) | a `TestHost` inside for files, variables, arguments and stdin (seeded from and returned to JavaScript); output also to JS callbacks; `now` = `Date.now()`; `sleep`/`next_event` spin (no keys, no tasks); `platform` = `browser`; `js` via `Reflect`/`JSON`/`eval`. Its `MemLoader` reads imports from the `files` option, and libraries from `libs/` there or built in (`term`, `layout`, `prompt` by `include_str!`) |
 | `ScriptHost` (`valo run --events FILE`) | `StdHost` output with `TestHost` keys, size, virtual clock and scripted network: golden tests of programs that wait |
 
 **JavaScript** (11.6). `Host::js(JsOp) -> io::Result<String>`: `Get`,

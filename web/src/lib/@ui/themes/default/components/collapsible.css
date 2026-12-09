@@ -1,0 +1,95 @@
+/*
+ * Collapsible: one disclosure trigger and its region.
+ * Parts: Root, Trigger, Indicator, Content
+ */
+@layer spark.components {
+  :where([data-scope='collapsible']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='collapsible'][data-part='root']) {
+    display: grid;
+    gap: var(--space-content-gap);
+    justify-items: start;
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='collapsible'][data-part='trigger']) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-content-gap);
+    min-block-size: var(--size-row-min);
+    padding-inline: var(--space-row-inline);
+    border-radius: var(--radius-control);
+    border: var(--size-border) solid transparent;
+    background-color: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    font-weight: var(--font-weight-label);
+    cursor: pointer;
+    transition: background-color var(--duration-interaction) var(--ease-interaction);
+  }
+
+  :where([data-scope='collapsible'][data-part='trigger']):where(:hover):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-hover);
+  }
+
+  :where([data-scope='collapsible'][data-part='trigger']):where(:active):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-pressed);
+  }
+
+  :where([data-scope='collapsible'][data-part='trigger']):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='collapsible'][data-part='trigger']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+
+  :where([data-scope='collapsible'][data-part='trigger']):where(
+      :disabled,
+      [data-disabled],
+      [aria-disabled='true']
+    )
+    > :where([data-slot='icon']) {
+    color: var(--color-icon-disabled);
+  }
+
+  :where([data-scope='collapsible'][data-part='trigger']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    background-color: transparent;
+    border-color: transparent;
+  }
+
+  :where([data-scope='collapsible'][data-part='indicator']) {
+    display: inline-flex;
+    color: var(--color-icon-default);
+    transition: transform var(--duration-interaction) var(--ease-interaction);
+  }
+
+  :where([data-scope='collapsible'][data-part='indicator']):where([data-state='open']) {
+    transform: rotate(180deg);
+  }
+
+  :where([data-scope='collapsible'][data-part='content']) {
+    padding-inline: var(--space-row-inline);
+    color: var(--color-text-secondary);
+  }
+}

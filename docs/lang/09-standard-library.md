@@ -889,7 +889,9 @@ valo also runs in a web page: the crate `tooling/web` builds the compiler and
 the VM to WebAssembly, with a JavaScript function `run(source, options)`
 (`tooling/web/README.md`). There `env::platform()` is `'browser'`, files are
 in memory (given and returned by the page), output goes to callbacks, and
-there is no network, no processes, no tasks and no keys. A program runs to
+there is no network, no processes, no tasks and no keys. The libraries
+`term`, `layout` and `prompt` are built in, so `import layout` works there too
+([§8.6](08-modules-and-libraries.md#86-libraries-and-the-search-path)). A program runs to
 its end before the page repaints; `time::sleep` and `with time::every`
 wait by spinning.
 

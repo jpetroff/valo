@@ -1,0 +1,77 @@
+import io
+
+# let input = io::read_line()
+let input = 'one --param 1 2 --second --third'
+
+def arg_struct as dict<str, str | dict<str, str | bool | none> | none | bool>
+
+fn join_arg(first: arg_struct, second: arg_struct) -> arg_struct
+  dict([
+    (k,first[k]) for k in first->keys()
+  ] + [
+    (k, second[k]) for k in second->keys()
+  ])
+
+@acc(
+  pos=0, 
+  expect: (int, int) | none = none, 
+  expect_for: str | none = none, 
+  result: arg_struct = {}
+)
+fn parse_args(rest: list<str>) -> arg_struct ! err
+  let need_more = expect != none and expect[0] > 0
+  if len(rest) == 0:
+    ok(result)
+  else:
+    let current = head(rest)
+    match current:
+      'one' if pos == 0 ~> 
+        parse_args(
+          rest[1:],
+          pos=pos+1,
+          expect=none,
+          expect_for=none,
+          result=join_arg(result, {'one': true})
+        )
+        
+      '--param' if pos > 0 and not need_more ~>
+        parse_args(
+          rest[1:],
+          pos=pos+1,
+          expect=(0,255),
+          expect_for='--param',
+          result=join_arg(result, { '--param': {} })
+        )
+      
+      '--second' if pos > 0 and not need_more ~>
+        parse_args(
+          rest[1:],
+          pos=pos+1,
+          expect=none,
+          expect_for=none,
+          result=join_arg(result, {'--second':true})
+        )
+        
+      '--third' if pos > 0 and not need_more ~>
+        parse_args(
+          rest[1:],
+          pos=pos+1,
+          expect=none,
+          expect_for=none,
+          result=join_arg(result, {'--third':true})
+        )
+      
+      _ if expect != none and expect_for != none and expect[1] > 0 ~>
+        parse_args(
+          rest[1:],
+          pos=pos+1,
+          expect=(expect[0] - 1, expect[1] - 1),
+          result=join_arg(result, {
+            expect_for: join_arg(result[expect_for], {current:true})
+          })
+        )
+      
+      _ ~> err('Wrong argument in position {pos}')
+
+let res = parse_args(input \ ' ')
+print(res)

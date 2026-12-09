@@ -1,0 +1,118 @@
+/*
+ * Pagination: square page buttons with previous and next arrows.
+ * Parts: Root, PrevTrigger, Item, Ellipsis, NextTrigger
+ */
+@layer spark.components {
+  :where([data-scope='pagination']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='pagination'][data-part='root']) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-list-inset);
+    color: var(--color-text-primary);
+  }
+
+  :where(
+    [data-scope='pagination'][data-part='item'],
+    [data-scope='pagination'][data-part='prev-trigger'],
+    [data-scope='pagination'][data-part='next-trigger']
+  ) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-content-gap);
+    min-block-size: var(--size-row-min);
+    inline-size: var(--size-row-min);
+    min-inline-size: var(--size-row-min);
+    padding-inline: 0;
+    border-radius: var(--radius-control);
+    border: var(--size-border) solid transparent;
+    background-color: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    font-weight: var(--font-weight-label);
+    cursor: pointer;
+    transition: background-color var(--duration-interaction) var(--ease-interaction);
+  }
+
+  :where(
+      [data-scope='pagination'][data-part='item'],
+      [data-scope='pagination'][data-part='prev-trigger'],
+      [data-scope='pagination'][data-part='next-trigger']
+    ):where(:hover):not(:where(:disabled, [data-disabled], [aria-disabled='true'])) {
+    background-color: var(--color-background-neutral-hover);
+  }
+
+  :where(
+      [data-scope='pagination'][data-part='item'],
+      [data-scope='pagination'][data-part='prev-trigger'],
+      [data-scope='pagination'][data-part='next-trigger']
+    ):where(:active):not(:where(:disabled, [data-disabled], [aria-disabled='true'])) {
+    background-color: var(--color-background-neutral-pressed);
+  }
+
+  :where(
+    [data-scope='pagination'][data-part='item'],
+    [data-scope='pagination'][data-part='prev-trigger'],
+    [data-scope='pagination'][data-part='next-trigger']
+  ):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where(
+    [data-scope='pagination'][data-part='item'],
+    [data-scope='pagination'][data-part='prev-trigger'],
+    [data-scope='pagination'][data-part='next-trigger']
+  ):where(:disabled, [data-disabled], [aria-disabled='true']) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+
+  :where(
+      [data-scope='pagination'][data-part='item'],
+      [data-scope='pagination'][data-part='prev-trigger'],
+      [data-scope='pagination'][data-part='next-trigger']
+    ):where(:disabled, [data-disabled], [aria-disabled='true'])
+    > :where([data-slot='icon']) {
+    color: var(--color-icon-disabled);
+  }
+
+  :where(
+    [data-scope='pagination'][data-part='item'],
+    [data-scope='pagination'][data-part='prev-trigger'],
+    [data-scope='pagination'][data-part='next-trigger']
+  ):where(:disabled, [data-disabled], [aria-disabled='true']) {
+    background-color: transparent;
+    border-color: transparent;
+  }
+
+  :where([data-scope='pagination'][data-part='item']) {
+    min-inline-size: var(--size-row-min);
+    inline-size: auto;
+    padding-inline: var(--space-unit);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :where([data-scope='pagination'][data-part='item']):where([data-selected]) {
+    background-color: var(--color-background-selected);
+    border-color: var(--color-border-selected);
+  }
+
+  :where([data-scope='pagination'][data-part='item']):where([data-selected]):where(:hover) {
+    background-color: var(--color-background-selected-hover);
+  }
+
+  :where([data-scope='pagination'][data-part='ellipsis']) {
+    display: inline-grid;
+    place-items: center;
+    min-inline-size: var(--size-row-min);
+    color: var(--color-text-secondary);
+  }
+}

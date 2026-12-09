@@ -15,6 +15,10 @@ wasm-bindgen --target web --remove-name-section --remove-producers-section \
 python3 -m http.server -d tooling/web 8000     # then open http://localhost:8000
 ```
 
+The repository's `rust-toolchain.toml` lists the wasm32 targets, so with rustup the
+first `rustup` line is only needed for an older rustup. `web/scripts/build-wasm.sh`
+(the docs site's `npm run wasm`) does the build and the `wasm-bindgen` step.
+
 `--target nodejs --out-dir tooling/web/pkg-node` makes the Node version;
 `node tooling/web/test.mjs tooling/web/pkg-node` runs the tests.
 
@@ -37,6 +41,13 @@ check(source, { name, files });            // [{ code, message, file, line, colu
 `code`: 0, 1 after a runtime error, 2 after compile errors, or what
 `env::exit(n)` gave. `files` holds every file after the run, the program's
 own included.
+
+`import ./x` reads `x.vl` from `files`, next to the importing file.
+`import name` finds a library as on disk: `libs/name.vl` in `files`, next to
+the main file or in a folder above it; else `term`, `layout` or `prompt`, the
+libraries of the repository's `libs/`, built into the wasm. `term` draws
+Unicode only when the locale says UTF-8, so pass `env: { LANG: 'C.UTF-8' }`
+for boxes like a terminal's.
 
 In the program, `import js` reaches JavaScript (`js::get`, `set`, `call`,
 `eval`, values as JSON) and `import dom` the page (`dom::text`, `html`,

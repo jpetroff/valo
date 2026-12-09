@@ -192,6 +192,9 @@ A **library** is a module imported by a bare name. `import term` takes the first
   library, `import ./helper` is the file next to it.
 - The language server and the debugger search the same way, with `VALO_PATH` from their
   own environment and without `--lib`.
+- In a browser ([§9.11](09-standard-library.md#911-js-and-dom-in-a-browser)) there are
+  no folders to search: rule 4 looks among the files the page gives the program, and
+  after it come `term`, `layout` and `prompt`, built into the WebAssembly build.
 
 The libraries that come with valo are in `libs/` of the repository: `term` (colours and
 terminal support), `layout` (boxes, tables, columns) and `prompt` (choosing from a list

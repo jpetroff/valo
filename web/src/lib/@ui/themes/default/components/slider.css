@@ -1,0 +1,114 @@
+/*
+ * Slider: a groove with a filled range and round thumbs.
+ * Parts: Root, Label, ValueText, Control, Track, Range, Thumb, MarkerGroup, Marker
+ */
+@layer spark.components {
+  :where([data-scope='slider']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='slider'][data-part='root']) {
+    display: grid;
+    gap: var(--space-field-gap);
+    min-inline-size: 12rem;
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='slider'][data-part='root']):where([data-orientation='vertical']) {
+    min-inline-size: 0;
+    justify-items: center;
+  }
+
+  :where([data-scope='slider'][data-part='header']) {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-content-gap);
+  }
+
+  :where([data-scope='slider'][data-part='label']) {
+    font-weight: var(--font-weight-label);
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='slider'][data-part='value-text']) {
+    color: var(--color-text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :where([data-scope='slider'][data-part='control']) {
+    block-size: var(--size-indicator);
+  }
+
+  :where([data-scope='slider'][data-part='control']):where([data-orientation='vertical']) {
+    block-size: 10rem;
+    inline-size: var(--size-indicator);
+  }
+
+  :where([data-scope='slider'][data-part='track']) {
+    border-radius: var(--radius-pill);
+    background-color: var(--color-background-track);
+  }
+
+  :where([data-scope='slider'][data-part='track']):where([data-orientation='horizontal']) {
+    block-size: var(--size-track);
+  }
+
+  :where([data-scope='slider'][data-part='track']):where([data-orientation='vertical']) {
+    inline-size: var(--size-track);
+  }
+
+  :where([data-scope='slider'][data-part='range']) {
+    border-radius: inherit;
+    background-color: var(--color-background-range);
+  }
+
+  :where([data-scope='slider'][data-part='thumb']) {
+    box-sizing: border-box;
+    inline-size: var(--size-indicator);
+    block-size: var(--size-indicator);
+    border: calc(2 * var(--size-border)) solid var(--color-background-surface);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-background-range);
+    box-shadow: 0 0 0 var(--size-border) var(--color-border-control);
+    cursor: grab;
+  }
+
+  :where([data-scope='slider'][data-part='thumb']):where([data-dragging]) {
+    cursor: grabbing;
+  }
+
+  :where([data-scope='slider'][data-part='thumb']):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='slider'][data-part='root']):where([data-disabled])
+    :where([data-scope='slider'][data-part='range']),
+  :where([data-scope='slider'][data-part='thumb']):where([data-disabled]) {
+    background-color: var(--color-text-disabled);
+    cursor: not-allowed;
+  }
+
+  :where([data-scope='slider'][data-part='label']):where([data-disabled]) {
+    color: var(--color-text-disabled);
+  }
+
+  :where([data-scope='slider'][data-part='marker-group']) {
+    block-size: var(--line-height-control);
+    margin-inline: calc(var(--size-indicator) / 2);
+  }
+
+  :where([data-scope='slider'][data-part='marker']) {
+    font-size: var(--font-size-caption);
+    color: var(--color-text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :where([data-scope='slider'][data-part='marker']):where(
+    [data-state='under-value'],
+    [data-state='at-value']
+  ) {
+    color: var(--color-text-primary);
+  }
+}

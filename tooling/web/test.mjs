@@ -113,6 +113,21 @@ test('standard input and imports from files', () => {
   assert.equal(r.stdout, 'hi, ann\n');
 });
 
+test('libraries: built in, and from libs/ in files', () => {
+  // layout imports ./term: both are built in.
+  const r = valo.run("import layout\nprint(layout::box('hi', title='T'))\n", { env: { LANG: 'C.UTF-8' } });
+  assert.equal(r.stderr, '');
+  assert.equal(r.stdout, '╭─ T ─╮\n│ hi  │\n╰─────╯\n');
+  // A program's own libs/ comes first, as on disk.
+  const own = valo.run('import term\nprint(term::mine())\n', {
+    files: { 'libs/term.vl': "pub fn mine() -> str = 'own term'\n" },
+  });
+  assert.equal(own.stdout, 'own term\n');
+  const missing = valo.run('import nope\n', {});
+  assert.equal(missing.code, 2);
+  assert.match(missing.stderr, /built-in libraries term, layout, prompt/);
+});
+
 test('compile errors: code 2 and diagnostics', () => {
   const r = valo.run('let x = \nprint(y)\n', {});
   assert.equal(r.code, 2);

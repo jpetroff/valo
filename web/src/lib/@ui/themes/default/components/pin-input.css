@@ -1,0 +1,83 @@
+/*
+ * PinInput: square single-character boxes.
+ * Parts: Root, Label, Control, Input
+ */
+@layer spark.components {
+  :where([data-scope='pin-input']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='pin-input'][data-part='root']) {
+    display: grid;
+    gap: var(--space-field-gap);
+    min-inline-size: 0;
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='pin-input'][data-part='label']) {
+    font-weight: var(--font-weight-label);
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='pin-input'][data-part='control']) {
+    display: flex;
+    gap: var(--space-content-gap);
+  }
+
+  :where([data-scope='pin-input'][data-part='input']) {
+    box-sizing: border-box;
+    min-block-size: var(--size-row-min);
+    padding-inline: var(--space-row-inline);
+    border: var(--size-border) solid var(--color-border-control);
+    border-radius: var(--radius-control);
+    background-color: var(--color-background-field);
+    color: var(--color-text-primary);
+    font: inherit;
+    min-inline-size: 0;
+  }
+
+  :where([data-scope='pin-input'][data-part='input']):where(:hover):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true']),
+      [readonly]
+    ) {
+    background-color: var(--color-background-field-hover);
+  }
+
+  :where([data-scope='pin-input'][data-part='input']):where([data-invalid], [aria-invalid='true']) {
+    border-color: var(--color-border-danger);
+  }
+
+  :where([data-scope='pin-input'][data-part='input'])::placeholder {
+    color: var(--color-text-placeholder);
+    opacity: 1;
+  }
+
+  :where([data-scope='pin-input'][data-part='input']):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='pin-input'][data-part='input']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+
+  :where([data-scope='pin-input'][data-part='input']) {
+    inline-size: var(--size-row-min);
+    block-size: var(--size-row-min);
+    padding: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :where([data-scope='pin-input'][data-part='input']):where([data-complete]) {
+    border-color: var(--color-border-selected);
+  }
+}

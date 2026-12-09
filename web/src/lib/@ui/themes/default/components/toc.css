@@ -1,0 +1,89 @@
+/*
+ * Toc: a nav of heading links with a sliding marker on the active one.
+ * Parts: Root, Content, Nav, Title, List, Item, Link, Indicator
+ */
+@layer spark.components {
+  :where([data-scope='toc']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='toc'][data-part='root']) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-section-gap);
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='toc'][data-part='content']) {
+    max-block-size: 20rem;
+    padding-inline-end: var(--space-stack-gap);
+    font-size: var(--font-size-control);
+    line-height: 1.6;
+  }
+
+  :where([data-scope='toc'][data-part='nav']) {
+    display: grid;
+    gap: var(--space-content-gap);
+    inline-size: 12rem;
+  }
+
+  :where([data-scope='toc'][data-part='root'])
+    > :where([data-scope='toc'][data-part='nav']):only-child {
+    grid-column: 1 / -1;
+  }
+
+  :where([data-scope='toc'][data-part='title']) {
+    margin: 0;
+    font-size: var(--font-size-caption);
+    font-weight: var(--font-weight-title);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-secondary);
+  }
+
+  :where([data-scope='toc'][data-part='list']) {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-inline-start: var(--size-border) solid var(--color-border-divider);
+  }
+
+  :where([data-scope='toc'][data-part='item']) {
+    padding-inline-start: calc(max(0, var(--depth, 2) - 2) * var(--space-stack-gap));
+  }
+
+  :where([data-scope='toc'][data-part='link']) {
+    display: block;
+    padding: var(--space-unit) var(--space-stack-gap);
+    border-radius: var(--radius-control);
+    color: var(--color-text-secondary);
+    text-decoration: none;
+  }
+
+  :where([data-scope='toc'][data-part='link']):where(:hover) {
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='toc'][data-part='link']):where([data-active]) {
+    color: var(--color-text-primary);
+    font-weight: var(--font-weight-label);
+  }
+
+  :where([data-scope='toc'][data-part='link']):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: calc(-1 * var(--size-focus-ring));
+  }
+
+  :where([data-scope='toc'][data-part='indicator']) {
+    inline-size: var(--size-focus-ring);
+    margin-inline-start: calc(-1 * var(--size-border));
+    border-radius: var(--radius-pill);
+    background-color: var(--color-border-selected);
+    transition:
+      top var(--duration-interaction) var(--ease-interaction),
+      height var(--duration-interaction) var(--ease-interaction);
+  }
+}

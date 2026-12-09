@@ -1,0 +1,74 @@
+/*
+ * Spark default theme: optional Tailwind v4 adapter
+ * =================================================
+ * Import this after tailwindcss and the theme index if your app styles its own markup with
+ * Tailwind. Each alias below points at a semantic token from tokens.css, so utilities follow
+ * the theme, its density profile and its layer scopes. Spark components do not use these
+ * utilities; they read the tokens directly.
+ *
+ * Tailwind turns each namespace into utilities:
+ *   color-spark-<name>      bg-spark-<name>, text-spark-<name>, border-spark-<name>, and more
+ *   spacing-spark-<name>    h-, w-, p-, m-, gap-spark-<name>, and more
+ *   radius-spark-<name>     rounded-spark-<name>
+ *
+ * Sections follow tokens.css. To change a value, edit the token in tokens.css; edit this file
+ * only to add or rename a utility.
+ */
+@theme inline {
+  /* Surfaces (tokens.css section 1). bg-spark-surface follows data-spark-layer;
+     bg-spark-surface-overlay matches Dialog, Menu and Popover panels; bg-spark-backdrop
+     matches Dialog.Backdrop. */
+  --color-spark-surface: var(--color-background-surface);
+  --color-spark-surface-overlay: var(--color-background-layer-3);
+  --color-spark-backdrop: var(--color-background-scrim);
+
+  /* Text (section 2), such as text-spark-text for body copy and text-spark-text-muted for a
+     caption like Field.HelperText. */
+  --color-spark-text: var(--color-text-primary);
+  --color-spark-text-muted: var(--color-text-secondary);
+
+  /* Neutral controls (section 3). Match Button variant="secondary" in custom markup. */
+  --color-spark-secondary: var(--color-background-neutral);
+  --color-spark-secondary-hover: var(--color-background-neutral-hover);
+  --color-spark-secondary-active: var(--color-background-neutral-pressed);
+  --color-spark-on-secondary: var(--color-text-primary);
+
+  /* Primary action (section 5). Match the default Button: pair bg-spark-action with
+     text-spark-on-action. */
+  --color-spark-action: var(--color-background-action);
+  --color-spark-action-hover: var(--color-background-action-hover);
+  --color-spark-action-active: var(--color-background-action-pressed);
+  --color-spark-on-action: var(--color-text-on-strong);
+
+  /* Disabled state (section 7). */
+  --color-spark-disabled-surface: var(--color-background-disabled);
+  --color-spark-disabled-text: var(--color-text-disabled);
+
+  /* Edges and focus (sections 8 and 9), such as border-spark-border to outline a custom
+     control and outline-spark-focus for its keyboard ring. */
+  --color-spark-border: var(--color-border-control);
+  --color-spark-focus: var(--color-outline-focus);
+
+  /* Feedback (section 10). Each status has text, surface and border, matching the Toast
+     types; the Tailwind test fixture checks bg-spark-info-surface. */
+  --color-spark-info-text: var(--color-text-info);
+  --color-spark-info-surface: var(--color-background-info);
+  --color-spark-info-border: var(--color-border-info);
+  --color-spark-success-text: var(--color-text-success);
+  --color-spark-success-surface: var(--color-background-success);
+  --color-spark-success-border: var(--color-border-success);
+  --color-spark-warning-text: var(--color-text-warning);
+  --color-spark-warning-surface: var(--color-background-warning);
+  --color-spark-warning-border: var(--color-border-warning);
+  --color-spark-error-text: var(--color-text-danger);
+  --color-spark-error-surface: var(--color-background-danger);
+  --color-spark-error-border: var(--color-border-danger);
+
+  /* Shape (section 11). rounded-spark-control matches Button and Field corners. */
+  --radius-spark-control: var(--radius-control);
+
+  /* Density (section 15). These follow data-spark-density: h-spark-control matches the
+     height of a Button or Select.Trigger, and gap-spark-gap matches the icon-to-label gap. */
+  --spacing-spark-control: var(--size-row-min);
+  --spacing-spark-gap: var(--space-content-gap);
+}
