@@ -1,0 +1,34 @@
+/*
+ * Avatar: a round image with an initials fallback, one control row tall.
+ * Parts: Root, Image, Fallback
+ */
+@layer spark.components {
+  :where([data-scope='avatar']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='avatar'][data-part='root']) {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    inline-size: var(--size-row-min);
+    block-size: var(--size-row-min);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-background-neutral-pressed);
+    color: var(--color-text-primary);
+    vertical-align: middle;
+  }
+
+  :where([data-scope='avatar'][data-part='fallback']) {
+    font-size: calc(var(--size-row-min) * 0.4);
+    font-weight: var(--font-weight-label);
+    line-height: 1;
+    text-transform: uppercase;
+    user-select: none;
+  }
+
+  :where([data-scope='avatar'][data-part='image']) {
+    border-radius: inherit;
+  }
+}

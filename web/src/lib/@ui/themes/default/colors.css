@@ -1,0 +1,334 @@
+/*
+ * Spark default theme: primitive palette
+ * ======================================
+ * Raw color ramps. Components never read these directly; tokens.css maps them to roles
+ * such as text-primary or background-action. To retheme a role, edit tokens.css. To shift
+ * a hue everywhere it is used, edit the steps here.
+ *
+ * Steps run from 25 (lightest) to 950 (darkest). The dark end is finer (900 to 950)
+ * because dark surfaces need small differences.
+ *
+ * Order: the neutral ramp first, then brand hues, status hues, and spare accents.
+ * A trailing note on a step lists the tokens.css names that point at it, written without
+ * the color prefix. Steps without a note are free to change without visible effect on
+ * built-in components.
+ *
+ * Keep every ramp in the one root rule below, named color-family-step: the Storybook
+ * palette page reads it.
+ */
+:root {
+  /* Stone neutral: warm grey that carries almost the whole dark UI.
+     Surfaces use 725 to 900, text and icons 25 to 375, borders 125 to 600, and the
+     translucent neutral and selected fills mix step 25 with transparent. */
+  /* text-primary, background-neutral, background-neutral-hover, background-neutral-pressed,
+     background-selected-hover, background-selected-pressed, border-divider */
+  --color-stone-neutral-25: #f5f4f3;
+  --color-stone-neutral-50: #f1f0ef; /* background-action */
+  --color-stone-neutral-75: #e8e5e4; /* background-action-hover */
+  --color-stone-neutral-125: #dad6d3; /* background-action-pressed, border-selected */
+  --color-stone-neutral-175: #cac4bf; /* text-secondary, icon-default */
+  --color-stone-neutral-225: #bbb2ab;
+  --color-stone-neutral-275: #aaa19a; /* icon-muted, border-control */
+  --color-stone-neutral-325: #9a918b;
+  --color-stone-neutral-375: #8b837d; /* text-disabled */
+  --color-stone-neutral-425: #7e7772;
+  --color-stone-neutral-450: #726c67;
+  --color-stone-neutral-500: #67615d;
+  --color-stone-neutral-525: #5e5854;
+  --color-stone-neutral-550: #55504c;
+  --color-stone-neutral-600: #4d4845; /* border-disabled */
+  --color-stone-neutral-625: #46413e;
+  --color-stone-neutral-650: #3f3b38;
+  --color-stone-neutral-675: #393533;
+  --color-stone-neutral-700: #33302d;
+  --color-stone-neutral-725: #2e2b29; /* background-layer-3 */
+  --color-stone-neutral-750: #292624;
+  --color-stone-neutral-775: #242220; /* background-layer-2 */
+  --color-stone-neutral-800: #201d1c;
+  --color-stone-neutral-825: #1c1a18; /* background-layer-1 */
+  --color-stone-neutral-850: #181615;
+  --color-stone-neutral-875: #151312;
+  /* background-layer-0, text-on-strong, outline-focus-on-strong */
+  --color-stone-neutral-900: #11100f;
+  --color-stone-neutral-910: #0f0d0c;
+  --color-stone-neutral-920: #0c0b0a;
+  --color-stone-neutral-930: #0b0908;
+  --color-stone-neutral-940: #0a0808;
+  --color-stone-neutral-950: #090807; /* background-scrim, shadow-overlay */
+
+  /* Primary: cool indigo brand hue. Only links and the focus ring read it today;
+     retint steps 75 and 125 to rebrand them. */
+  --color-primary-25: #f3f4f8;
+  --color-primary-50: #eef0f6;
+  --color-primary-75: #e3e6f0; /* text-link-hover */
+  --color-primary-125: #d1d6ea; /* text-link, outline-focus */
+  --color-primary-175: #bdc4e2;
+  --color-primary-225: #a8b2db;
+  --color-primary-275: #95a0d3;
+  --color-primary-325: #8490cc;
+  --color-primary-375: #7481c5;
+  --color-primary-425: #6673bf;
+  --color-primary-450: #5966ba;
+  --color-primary-500: #4f5ab5;
+  --color-primary-525: #464fb0;
+  --color-primary-550: #3f48a0;
+  --color-primary-600: #394192;
+  --color-primary-625: #333a86;
+  --color-primary-650: #2e3579;
+  --color-primary-675: #292f6f;
+  --color-primary-700: #252a65;
+  --color-primary-725: #20265b;
+  --color-primary-750: #1d2153;
+  --color-primary-775: #191d4b;
+  --color-primary-800: #161a43;
+  --color-primary-825: #13163c;
+  --color-primary-850: #101334;
+  --color-primary-875: #0d102e;
+  --color-primary-900: #0b0e28;
+  --color-primary-910: #090b23;
+  --color-primary-920: #07091f;
+  --color-primary-930: #06081c;
+  --color-primary-940: #05071a;
+  --color-primary-950: #050719;
+
+  /* Secondary: warm tan brand hue. No semantic token reads it yet; it is a
+     second accent for app code or a future token. */
+  --color-secondary-25: #f8f3ee;
+  --color-secondary-50: #f6efe7;
+  --color-secondary-75: #f1e4d5;
+  --color-secondary-125: #ead3b8;
+  --color-secondary-175: #e3bf94;
+  --color-secondary-225: #d7ab77;
+  --color-secondary-275: #cba16f;
+  --color-secondary-325: #b28c60;
+  --color-secondary-375: #a17f56;
+  --color-secondary-425: #92734e;
+  --color-secondary-450: #856947;
+  --color-secondary-500: #795f3f;
+  --color-secondary-525: #6e5639;
+  --color-secondary-550: #644e33;
+  --color-secondary-600: #5b472f;
+  --color-secondary-625: #52402a;
+  --color-secondary-650: #4b3a25;
+  --color-secondary-675: #443421;
+  --color-secondary-700: #3d2f1e;
+  --color-secondary-725: #372a1a;
+  --color-secondary-750: #312516;
+  --color-secondary-775: #2c2113;
+  --color-secondary-800: #271d10;
+  --color-secondary-825: #22190e;
+  --color-secondary-850: #1e150c;
+  --color-secondary-875: #19120a;
+  --color-secondary-900: #160f08;
+  --color-secondary-910: #130d06;
+  --color-secondary-920: #100b05;
+  --color-secondary-930: #0e0904;
+  --color-secondary-940: #0d0804;
+  --color-secondary-950: #0c0804;
+
+  /* Info: violet status hue. Text 175, border 275, tinted fill 750. */
+  --color-info-25: #f5f3f8;
+  --color-info-50: #f2eff6;
+  --color-info-75: #e9e4f1;
+  --color-info-125: #dbd3ea;
+  --color-info-175: #cdbfe2; /* text-info */
+  --color-info-225: #beabdb;
+  --color-info-275: #b098d4; /* border-info */
+  --color-info-325: #a385cd;
+  --color-info-375: #9874c7;
+  --color-info-425: #8e65c1;
+  --color-info-450: #8358b7;
+  --color-info-500: #774fa6;
+  --color-info-525: #6c4897;
+  --color-info-550: #62418a;
+  --color-info-600: #593a7e;
+  --color-info-625: #513473;
+  --color-info-650: #492f68;
+  --color-info-675: #422a5f;
+  --color-info-700: #3c2656;
+  --color-info-725: #36224e;
+  --color-info-750: #301e46; /* background-info */
+  --color-info-775: #2b1a3f;
+  --color-info-800: #261738;
+  --color-info-825: #211332;
+  --color-info-850: #1d112c;
+  --color-info-875: #190e27;
+  --color-info-900: #150b21;
+  --color-info-910: #12091d;
+  --color-info-920: #10081a;
+  --color-info-930: #0d0617;
+  --color-info-940: #0c0615;
+  --color-info-950: #0c0614;
+
+  /* Success: green status hue. Text 175, border 275, tinted fill 750. */
+  --color-success-25: #e3fbec;
+  --color-success-50: #d7fbe5;
+  --color-success-75: #b1fad0;
+  --color-success-125: #5bf8ad;
+  --color-success-175: #49e69d; /* text-success */
+  --color-success-225: #34d38d;
+  --color-success-275: #2dc080; /* border-success */
+  --color-success-325: #28ae73;
+  --color-success-375: #239d68;
+  --color-success-425: #1f8f5e;
+  --color-success-450: #1b8255;
+  --color-success-500: #19764d;
+  --color-success-525: #146c46;
+  --color-success-550: #14623f;
+  --color-success-600: #0f5939;
+  --color-success-625: #0d5133;
+  --color-success-650: #0b492e;
+  --color-success-675: #094229;
+  --color-success-700: #083c25;
+  --color-success-725: #063620;
+  --color-success-750: #05301d; /* background-success */
+  --color-success-775: #042b19;
+  --color-success-800: #032616;
+  --color-success-825: #032113;
+  --color-success-850: #031d10;
+  --color-success-875: #03190d;
+  --color-success-900: #02150b;
+  --color-success-910: #021209;
+  --color-success-920: #020f07;
+  --color-success-930: #020d06;
+  --color-success-940: #010c05;
+  --color-success-950: #010c05;
+
+  /* Warning: amber status hue. Text 175, border 275, tinted fill 750. */
+  --color-warning-25: #faf3ec;
+  --color-warning-50: #f9eee4;
+  --color-warning-75: #f6e3ce;
+  --color-warning-125: #f3d0aa;
+  --color-warning-175: #f0bb7e; /* text-warning */
+  --color-warning-225: #e8a451;
+  --color-warning-275: #d49549; /* border-warning */
+  --color-warning-325: #c08741;
+  --color-warning-375: #ae7a3a;
+  --color-warning-425: #9e6e34;
+  --color-warning-450: #90642e;
+  --color-warning-500: #835b2a;
+  --color-warning-525: #775326;
+  --color-warning-550: #6c4b21;
+  --color-warning-600: #63441e;
+  --color-warning-625: #5a3d1a;
+  --color-warning-650: #513717;
+  --color-warning-675: #4a3114;
+  --color-warning-700: #432d12;
+  --color-warning-725: #3c280e;
+  --color-warning-750: #36230c; /* background-warning */
+  --color-warning-775: #301f0a;
+  --color-warning-800: #2b1b08;
+  --color-warning-825: #261807;
+  --color-warning-850: #211406;
+  --color-warning-875: #1c1105;
+  --color-warning-900: #190e04;
+  --color-warning-910: #150c03;
+  --color-warning-920: #120a03;
+  --color-warning-930: #100802;
+  --color-warning-940: #0f0702;
+  --color-warning-950: #0e0702;
+
+  /* Danger: red status hue. Text 175, border 275, tinted fill 750. */
+  --color-danger-25: #fcf2f0;
+  --color-danger-50: #fbedeb;
+  --color-danger-75: #fbe0dc;
+  --color-danger-125: #fbcbc3;
+  --color-danger-175: #fcb3a7; /* text-danger */
+  --color-danger-225: #fe9888;
+  --color-danger-275: #ff7b6a; /* border-danger */
+  --color-danger-325: #ff5a49;
+  --color-danger-375: #ff2e22;
+  --color-danger-425: #f10101;
+  --color-danger-450: #db0402;
+  --color-danger-500: #c80201;
+  --color-danger-525: #b60101;
+  --color-danger-550: #a60100;
+  --color-danger-600: #980000;
+  --color-danger-625: #8b0101;
+  --color-danger-650: #7e0201;
+  --color-danger-675: #730000;
+  --color-danger-700: #690000;
+  --color-danger-725: #5f0000;
+  --color-danger-750: #560100; /* background-danger */
+  --color-danger-775: #4d0100;
+  --color-danger-800: #460000;
+  --color-danger-825: #3e0000;
+  --color-danger-850: #370100;
+  --color-danger-875: #300101;
+  --color-danger-900: #2a0101;
+  --color-danger-910: #250101;
+  --color-danger-920: #210101;
+  --color-danger-930: #1d0101;
+  --color-danger-940: #1b0101;
+  --color-danger-950: #1b0101;
+
+  /* Teal: spare accent. No semantic token reads it; use it for tags, charts or
+     avatars in app code. */
+  --color-teal-25: #eff5f7;
+  --color-teal-50: #e9f2f4;
+  --color-teal-75: #d8e9ee;
+  --color-teal-125: #bddce4;
+  --color-teal-175: #9ccdda;
+  --color-teal-225: #8cbbc8;
+  --color-teal-275: #7fa9b5;
+  --color-teal-325: #7399a4;
+  --color-teal-375: #678a94;
+  --color-teal-425: #5d7d86;
+  --color-teal-450: #53727a;
+  --color-teal-500: #4c676e;
+  --color-teal-525: #445d64;
+  --color-teal-550: #3d555b;
+  --color-teal-600: #374d52;
+  --color-teal-625: #32454b;
+  --color-teal-650: #2d3f43;
+  --color-teal-675: #28393d;
+  --color-teal-700: #243337;
+  --color-teal-725: #202e31;
+  --color-teal-750: #1c282c;
+  --color-teal-775: #182427;
+  --color-teal-800: #152022;
+  --color-teal-825: #121c1e;
+  --color-teal-850: #10181a;
+  --color-teal-875: #0d1416;
+  --color-teal-900: #0b1113;
+  --color-teal-910: #090e10;
+  --color-teal-920: #070c0e;
+  --color-teal-930: #060a0c;
+  --color-teal-940: #06090b;
+  --color-teal-950: #05090a;
+
+  /* Peach: spare accent. No semantic token reads it; use it for tags, charts or
+     avatars in app code. */
+  --color-peach-25: #f7f3f1;
+  --color-peach-50: #f4efec;
+  --color-peach-75: #eee4df;
+  --color-peach-125: #e6d2ca;
+  --color-peach-175: #ddbfb1;
+  --color-peach-225: #d4aa97;
+  --color-peach-275: #cb967d;
+  --color-peach-325: #bb866e;
+  --color-peach-375: #a97963;
+  --color-peach-425: #9a6e5a;
+  --color-peach-450: #8c6351;
+  --color-peach-500: #805a49;
+  --color-peach-525: #745242;
+  --color-peach-550: #6a4a3c;
+  --color-peach-600: #604336;
+  --color-peach-625: #573d30;
+  --color-peach-650: #4f372b;
+  --color-peach-675: #473127;
+  --color-peach-700: #412c23;
+  --color-peach-725: #3a271e;
+  --color-peach-750: #34231b;
+  --color-peach-775: #2e1f18;
+  --color-peach-800: #291b14;
+  --color-peach-825: #241711;
+  --color-peach-850: #20140f;
+  --color-peach-875: #1b110c;
+  --color-peach-900: #170e0a;
+  --color-peach-910: #140c08;
+  --color-peach-920: #120a06;
+  --color-peach-930: #0f0805;
+  --color-peach-940: #0e0705;
+  --color-peach-950: #0d0705;
+}

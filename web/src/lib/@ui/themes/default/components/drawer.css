@@ -1,0 +1,293 @@
+/*
+ * Drawer: a sheet that slides in from an edge over a scrim and follows swipes.
+ * Parts: Root, Trigger, Backdrop, Positioner, Content, Grabber, GrabberIndicator, Title, Description, CloseTrigger
+ */
+@layer spark.components {
+  :where([data-scope='drawer']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='drawer'][data-part='trigger']) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-content-gap);
+    min-block-size: var(--size-row-min);
+    padding-inline: var(--space-row-inline);
+    border-radius: var(--radius-control);
+    border: var(--size-border) solid var(--color-border-control);
+    background-color: var(--color-background-neutral);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-weight: var(--font-weight-label);
+    cursor: pointer;
+    transition: background-color var(--duration-interaction) var(--ease-interaction);
+  }
+
+  :where([data-scope='drawer'][data-part='trigger']):where(:hover):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-hover);
+  }
+
+  :where([data-scope='drawer'][data-part='trigger']):where(:active):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-pressed);
+  }
+
+  :where([data-scope='drawer'][data-part='trigger']):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='drawer'][data-part='trigger']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+
+  :where([data-scope='drawer'][data-part='trigger']):where(
+      :disabled,
+      [data-disabled],
+      [aria-disabled='true']
+    )
+    > :where([data-slot='icon']) {
+    color: var(--color-icon-disabled);
+  }
+
+  :where([data-scope='drawer'][data-part='backdrop']) {
+    background-color: var(--color-background-scrim);
+    opacity: calc(1 - var(--drawer-swipe-progress, 0));
+    transition: opacity var(--duration-overlay) var(--ease-overlay);
+  }
+
+  :where([data-scope='drawer'][data-part='backdrop']):where([data-state='open']) {
+    animation: spark-drawer-fade var(--duration-overlay) var(--ease-overlay);
+  }
+
+  :where([data-scope='drawer'][data-part='backdrop']):where([data-state='closed']) {
+    animation: spark-drawer-fade var(--duration-overlay) var(--ease-overlay) reverse;
+  }
+
+  :where([data-scope='drawer'][data-part='content']):not(:where([data-spark-layer])) {
+    --color-background-surface: var(--color-background-layer-3);
+  }
+
+  :where([data-scope='drawer'][data-part='content']) {
+    border: var(--size-border) solid var(--color-border-divider);
+    border-radius: var(--radius-overlay);
+    background-color: var(--color-background-surface);
+    color: var(--color-text-primary);
+    box-shadow: var(--shadow-overlay);
+  }
+
+  :where([data-scope='drawer'][data-part='content']) {
+    gap: var(--space-stack-gap);
+    max-block-size: 85dvh;
+    padding: 0 var(--space-panel-inset) var(--space-panel-inset);
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    transition: transform var(--duration-overlay) var(--ease-overlay);
+  }
+
+  :where([data-scope='drawer'][data-part='content']):where([data-state='open']) {
+    animation: spark-drawer-in-bottom var(--duration-overlay) var(--ease-overlay);
+  }
+
+  :where([data-scope='drawer'][data-part='content']):where([data-state='closed']) {
+    animation: spark-drawer-in-bottom var(--duration-overlay) var(--ease-overlay) reverse;
+  }
+
+  :where([data-scope='drawer'][data-part='content']):where([data-swipe-direction='up']) {
+    padding: var(--space-panel-inset) var(--space-panel-inset) 0;
+    border-radius: 0 0 var(--radius-overlay) var(--radius-overlay);
+  }
+
+  :where([data-scope='drawer'][data-part='content']):where([data-swipe-direction='up']):where(
+      [data-state='open']
+    ) {
+    animation-name: spark-drawer-in-top;
+  }
+
+  :where([data-scope='drawer'][data-part='content']):where([data-swipe-direction='up']):where(
+      [data-state='closed']
+    ) {
+    animation-name: spark-drawer-in-top;
+  }
+
+  :where([data-scope='drawer'][data-part='content']):where(
+    [data-swipe-direction='left'],
+    [data-swipe-direction='right']
+  ) {
+    inline-size: min(100%, 24rem);
+    max-block-size: none;
+    padding: var(--space-panel-inset);
+  }
+
+  :where([data-scope='drawer'][data-part='content']):where([data-swipe-direction='left']) {
+    border-radius: 0 var(--radius-overlay) var(--radius-overlay) 0;
+  }
+
+  :where([data-scope='drawer'][data-part='content']):where([data-swipe-direction='right']) {
+    border-radius: var(--radius-overlay) 0 0 var(--radius-overlay);
+  }
+
+  :where([data-scope='drawer'][data-part='content']):where([data-swipe-direction='left']):where(
+      [data-state='open'],
+      [data-state='closed']
+    ) {
+    animation-name: spark-drawer-in-left;
+  }
+
+  :where([data-scope='drawer'][data-part='content']):where([data-swipe-direction='right']):where(
+      [data-state='open'],
+      [data-state='closed']
+    ) {
+    animation-name: spark-drawer-in-right;
+  }
+
+  :where([data-scope='drawer'][data-part='grabber']) {
+    display: flex;
+    justify-content: center;
+    padding-block: var(--space-stack-gap);
+    cursor: grab;
+  }
+
+  :where([data-scope='drawer'][data-part='grabber']):where(:active) {
+    cursor: grabbing;
+  }
+
+  :where([data-scope='drawer'][data-part='grabber-indicator']) {
+    inline-size: calc(10 * var(--space-unit));
+    block-size: var(--space-unit);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-icon-muted);
+  }
+
+  :where([data-scope='drawer'][data-part='title']) {
+    margin: 0;
+    font-size: var(--font-size-title);
+    font-weight: var(--font-weight-title);
+  }
+
+  :where([data-scope='drawer'][data-part='description']) {
+    margin: 0;
+    color: var(--color-text-secondary);
+  }
+
+  :where([data-scope='drawer'][data-part='close-trigger']) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-content-gap);
+    min-block-size: var(--size-row-min);
+    inline-size: var(--size-row-min);
+    min-inline-size: var(--size-row-min);
+    padding-inline: 0;
+    border-radius: var(--radius-control);
+    border: var(--size-border) solid transparent;
+    background-color: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    font-weight: var(--font-weight-label);
+    cursor: pointer;
+    transition: background-color var(--duration-interaction) var(--ease-interaction);
+  }
+
+  :where([data-scope='drawer'][data-part='close-trigger']):where(:hover):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-hover);
+  }
+
+  :where([data-scope='drawer'][data-part='close-trigger']):where(:active):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-pressed);
+  }
+
+  :where([data-scope='drawer'][data-part='close-trigger']):is(
+    :focus-visible,
+    [data-focus-visible]
+  ) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='drawer'][data-part='close-trigger']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+
+  :where([data-scope='drawer'][data-part='close-trigger']):where(
+      :disabled,
+      [data-disabled],
+      [aria-disabled='true']
+    )
+    > :where([data-slot='icon']) {
+    color: var(--color-icon-disabled);
+  }
+
+  :where([data-scope='drawer'][data-part='close-trigger']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    background-color: transparent;
+    border-color: transparent;
+  }
+
+  :where([data-scope='drawer'][data-part='close-trigger']) {
+    position: absolute;
+    inset-block-start: var(--space-stack-gap);
+    inset-inline-end: var(--space-stack-gap);
+  }
+
+  :where([data-scope='drawer'][data-part='content']):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+}
+
+@keyframes spark-drawer-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes spark-drawer-in-bottom {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
+@keyframes spark-drawer-in-top {
+  from {
+    transform: translate3d(0, -100%, 0);
+  }
+}
+
+@keyframes spark-drawer-in-left {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+@keyframes spark-drawer-in-right {
+  from {
+    transform: translate3d(100%, 0, 0);
+  }
+}

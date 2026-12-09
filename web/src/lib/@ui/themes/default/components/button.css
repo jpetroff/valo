@@ -1,0 +1,111 @@
+@layer spark.components {
+  :where(.spark-button) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where(.spark-button) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-content-gap);
+    min-block-size: var(--size-row-min);
+    padding-inline: var(--space-row-inline);
+    justify-content: center;
+    flex-shrink: 0;
+    border: var(--size-border) solid transparent;
+    border-radius: var(--radius-control);
+    color: var(--color-text-primary);
+    font-weight: var(--font-weight-label);
+    cursor: pointer;
+    transition: background-color var(--duration-interaction) var(--ease-interaction);
+  }
+
+  :where(.spark-button) > :where(svg, [data-slot='icon']) {
+    color: var(--color-icon-default);
+    inline-size: var(--size-icon);
+    block-size: var(--size-icon);
+    flex: none;
+  }
+
+  :where(.spark-button):not(
+    :where(.spark-button-secondary, .spark-button-outline, .spark-button-ghost)
+  ) {
+    background-color: var(--color-background-action);
+    color: var(--color-text-on-strong);
+  }
+
+  :where(.spark-button):not(
+      :where(.spark-button-secondary, .spark-button-outline, .spark-button-ghost)
+    )
+    > :where(svg, [data-slot='icon']) {
+    color: var(--color-icon-on-strong);
+  }
+
+  /* A scroll viewport can clip the outer ring at its edges. */
+  :where(.spark-button):where([data-scope='scroll-area'][data-part='viewport'] *) {
+    --_focus-offset: calc(-1 * var(--size-focus-ring));
+  }
+
+  :where(.spark-button):not(
+      :where(.spark-button-secondary, .spark-button-outline, .spark-button-ghost)
+    ):where([data-scope='scroll-area'][data-part='viewport'] *) {
+    --_focus-color: var(--color-outline-focus-on-strong);
+  }
+
+  :where(.spark-button):not(
+      :where(.spark-button-secondary, .spark-button-outline, .spark-button-ghost)
+    ):where(:hover) {
+    background-color: var(--color-background-action-hover);
+  }
+
+  :where(.spark-button):not(
+      :where(.spark-button-secondary, .spark-button-outline, .spark-button-ghost)
+    ):where(:active) {
+    background-color: var(--color-background-action-pressed);
+  }
+
+  :where(.spark-button-secondary, .spark-button-outline) {
+    background-color: var(--color-background-neutral);
+  }
+
+  :where(.spark-button-outline) {
+    border-color: var(--color-border-control);
+  }
+
+  :where(.spark-button-ghost) {
+    background-color: transparent;
+  }
+
+  :where(.spark-button-secondary, .spark-button-outline, .spark-button-ghost):where(:hover) {
+    background-color: var(--color-background-neutral-hover);
+  }
+
+  :where(.spark-button-secondary, .spark-button-outline, .spark-button-ghost):where(:active) {
+    background-color: var(--color-background-neutral-pressed);
+  }
+
+  /* Icon-only buttons are square at every size: --size-row-min follows the size scope. */
+  :where(.spark-button-icon, .spark-button[data-icon-only]) {
+    min-inline-size: var(--size-row-min);
+    padding-inline: 0;
+    inline-size: var(--size-row-min);
+    block-size: var(--size-row-min);
+  }
+
+  :where(.spark-button):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--_focus-color, var(--color-outline-focus));
+    outline-offset: var(--_focus-offset, var(--space-focus-offset));
+  }
+
+  :where(.spark-button):where(:disabled, [data-disabled], [aria-disabled='true'])
+    > :where(svg, [data-slot='icon']) {
+    color: var(--color-icon-disabled);
+  }
+
+  :where(.spark-button):where(:disabled, [data-disabled], [aria-disabled='true']) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+}

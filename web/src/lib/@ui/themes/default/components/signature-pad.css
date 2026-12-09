@@ -1,0 +1,107 @@
+/*
+ * SignaturePad: a field-colored drawing surface with a baseline and a clear button.
+ * Parts: Root, Label, Control, Segment, Guide, ClearTrigger
+ */
+@layer spark.components {
+  :where([data-scope='signature-pad']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='signature-pad'][data-part='root']) {
+    display: grid;
+    gap: var(--space-field-gap);
+    min-inline-size: 0;
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='signature-pad'][data-part='label']) {
+    font-weight: var(--font-weight-label);
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='signature-pad'][data-part='control']) {
+    inline-size: min(100%, 24rem);
+    block-size: 10rem;
+    border: var(--size-border) solid var(--color-border-control);
+    border-radius: var(--radius-control);
+    background-color: var(--color-background-field);
+    color: var(--color-text-primary);
+    cursor: crosshair;
+  }
+
+  :where([data-scope='signature-pad'][data-part='control']):where([data-disabled]) {
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+
+  :where([data-scope='signature-pad'][data-part='control']):is(
+    :focus-visible,
+    [data-focus-visible]
+  ) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='signature-pad'][data-part='segment']) {
+    fill: currentColor;
+  }
+
+  :where([data-scope='signature-pad'][data-part='guide']) {
+    inset-inline: var(--space-panel-inset);
+    inset-block-end: calc(2.5 * var(--space-panel-inset));
+    border-block-end: var(--size-border) dashed var(--color-border-control);
+  }
+
+  :where([data-scope='signature-pad'][data-part='clear-trigger']) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    inline-size: calc(var(--size-icon) + 2 * var(--space-unit));
+    block-size: calc(var(--size-icon) + 2 * var(--space-unit));
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius-control) - var(--space-unit) / 2);
+    background-color: transparent;
+    color: var(--color-icon-default);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  :where([data-scope='signature-pad'][data-part='clear-trigger']):where(:hover):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-hover);
+  }
+
+  :where([data-scope='signature-pad'][data-part='clear-trigger']):where(:active):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-pressed);
+  }
+
+  :where([data-scope='signature-pad'][data-part='clear-trigger']):is(
+    :focus-visible,
+    [data-focus-visible]
+  ) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: 0;
+  }
+
+  :where([data-scope='signature-pad'][data-part='clear-trigger']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    color: var(--color-icon-disabled);
+    cursor: not-allowed;
+  }
+
+  :where([data-scope='signature-pad'][data-part='clear-trigger']) {
+    position: absolute;
+    inset-block-start: var(--space-unit);
+    inset-inline-end: var(--space-unit);
+    z-index: 1;
+  }
+}

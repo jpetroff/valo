@@ -1,0 +1,54 @@
+/*
+ * Spark default theme: document base
+ * ==================================
+ * Page-level rules that every component relies on. Values come from tokens.css:
+ *   Surfaces       background-surface and text-primary paint the root and each layer scope.
+ *   Typography     font-family-ui for the page, font-family-mono for code, kbd, pre, samp.
+ *   Icon slot      size-icon and icon-default for every data-slot="icon" element.
+ */
+@layer spark.base {
+  /* Paints the page and each data-spark-layer region with its current surface, so a panel
+     marked data-spark-layer="1" changes color without its own rule. */
+  :where(
+    :root,
+    [data-spark-layer='0'],
+    [data-spark-layer='1'],
+    [data-spark-layer='2'],
+    [data-spark-layer='3']
+  ) {
+    background-color: var(--color-background-surface);
+    color: var(--color-text-primary);
+  }
+
+  :root {
+    font-family: var(--font-family-ui);
+  }
+
+  :where(code, kbd, pre, samp) {
+    font-family: var(--font-family-mono);
+  }
+
+  /*
+   * Icon slot shared by every component. Assembled components wrap icon content in
+   * <span data-slot="icon" aria-hidden="true">. Icons render at --size-icon and sit in
+   * a column that starts --space-row-inline inside the control edge, so a trigger icon,
+   * an input icon and the icons of its dropdown rows line up.
+   */
+  :where([data-slot='icon']) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    inline-size: var(--size-icon);
+    block-size: var(--size-icon);
+    font-size: var(--size-icon);
+    line-height: 1;
+    color: var(--color-icon-default);
+    pointer-events: none;
+  }
+
+  :where([data-slot='icon']) > :where(svg) {
+    inline-size: 100%;
+    block-size: 100%;
+  }
+}

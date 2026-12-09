@@ -1,0 +1,83 @@
+/*
+ * ImageCropper: the image dimmed outside a bordered selection with corner handles.
+ * Parts: Root, Viewport, Image, Selection, Handle, Grid
+ */
+@layer spark.components {
+  :where([data-scope='image-cropper']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='image-cropper'][data-part='root']) {
+    display: grid;
+    gap: var(--space-stack-gap);
+    max-inline-size: 32rem;
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='image-cropper'][data-part='viewport']) {
+    border-radius: var(--radius-control);
+    background-color: var(--color-background-neutral);
+  }
+
+  :where([data-scope='image-cropper'][data-part='selection']) {
+    box-sizing: border-box;
+    border: var(--size-focus-ring) solid var(--color-text-primary);
+    box-shadow: 0 0 0 100vmax var(--color-background-scrim);
+    cursor: move;
+    outline: none;
+  }
+
+  :where([data-scope='image-cropper'][data-part='selection']):where([data-shape='circle']) {
+    border-radius: var(--radius-pill);
+  }
+
+  :where([data-scope='image-cropper'][data-part='selection']):is(
+    :focus-visible,
+    [data-focus-visible]
+  ) {
+    border-color: var(--color-outline-focus);
+  }
+
+  :where([data-scope='image-cropper'][data-part='handle']) {
+    inline-size: calc(var(--size-icon) + 2 * var(--space-unit));
+    block-size: calc(var(--size-icon) + 2 * var(--space-unit));
+  }
+
+  :where([data-scope='image-cropper'][data-part='handle']) > :where([data-slot='handle']) {
+    inline-size: calc(2 * var(--space-unit));
+    block-size: calc(2 * var(--space-unit));
+    border: var(--size-border) solid var(--color-background-scrim);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-text-primary);
+  }
+
+  :where([data-scope='image-cropper'][data-part='handle']):where([data-disabled]) {
+    display: none;
+  }
+
+  :where([data-scope='image-cropper'][data-part='grid']) {
+    border-color: color-mix(in srgb, var(--color-text-primary) 45%, transparent);
+    border-style: solid;
+    border-width: 0;
+  }
+
+  :where([data-scope='image-cropper'][data-part='grid']):where([data-axis='horizontal']) {
+    border-block-width: var(--size-border);
+  }
+
+  :where([data-scope='image-cropper'][data-part='grid']):where([data-axis='vertical']) {
+    border-inline-width: var(--size-border);
+  }
+
+  :where([data-scope='image-cropper'][data-part='selection']):not(
+      :where([data-dragging], [data-resizing])
+    )
+    :where([data-scope='image-cropper'][data-part='grid']) {
+    opacity: 0;
+  }
+
+  :where([data-scope='image-cropper'][data-part='grid']) {
+    transition: opacity var(--duration-interaction) var(--ease-interaction);
+  }
+}

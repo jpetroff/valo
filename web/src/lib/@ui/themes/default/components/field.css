@@ -1,0 +1,164 @@
+@layer spark.components {
+  :where([class*='spark-field-']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where(.spark-field-root) {
+    display: grid;
+    gap: var(--space-field-gap);
+    color: var(--color-text-primary);
+  }
+
+  :where(.spark-field-label) {
+    font-weight: var(--font-weight-label);
+  }
+
+  :where(.spark-field-input, .spark-field-textarea, .spark-field-select) {
+    min-block-size: var(--size-row-min);
+    padding-inline: var(--space-row-inline);
+    border: var(--size-border) solid var(--color-border-control);
+    border-radius: var(--radius-control);
+    background-color: var(--color-background-field);
+    color: var(--color-text-primary);
+    min-inline-size: 0;
+  }
+
+  :where(.spark-field-input, .spark-field-textarea, .spark-field-select):where(:hover):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true']),
+      :where([readonly], [data-readonly], [aria-readonly='true'])
+    ) {
+    background-color: var(--color-background-field-hover);
+  }
+
+  :where(.spark-field-input, .spark-field-textarea, .spark-field-select):where(
+    [data-invalid],
+    [aria-invalid='true']
+  ) {
+    border-color: var(--color-border-danger);
+  }
+
+  :where(.spark-field-input, .spark-field-textarea, .spark-field-select)::placeholder {
+    color: var(--color-text-placeholder);
+    opacity: 1;
+  }
+
+  :where(.spark-field-textarea) {
+    padding-block: var(--space-content-gap);
+  }
+
+  :where(.spark-field-helper-text) {
+    color: var(--color-text-secondary);
+  }
+
+  :where(.spark-field-error-text, .spark-field-required-indicator) {
+    color: var(--color-text-danger);
+  }
+
+  :where(.spark-field-input, .spark-field-textarea, .spark-field-select):is(
+    :focus-visible,
+    [data-focus-visible]
+  ) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where(.spark-field-input, .spark-field-textarea, .spark-field-select):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+
+  :where(.spark-field-input, .spark-field-textarea, .spark-field-select):where(
+      :disabled,
+      [data-disabled],
+      [aria-disabled='true']
+    )::placeholder {
+    color: var(--color-text-disabled);
+  }
+
+  /*
+   * Control box. The assembled Field wraps its input in .spark-field-control, which owns the
+   * visual box: icons and extra items sit inside it and focus shows through :focus-within, so
+   * the ring is the same whether the input or an extra item has focus. A standalone
+   * Field.Input keeps the input styles above.
+   */
+  :where(.spark-field-control) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-content-gap);
+    min-block-size: var(--size-row-min);
+    padding-inline: var(--space-row-inline);
+    border: var(--size-border) solid var(--color-border-control);
+    border-radius: var(--radius-control);
+    background-color: var(--color-background-field);
+    color: var(--color-text-primary);
+    min-inline-size: 0;
+    cursor: text;
+  }
+
+  :where(.spark-field-control):where(:hover):not(
+      :where(:has(> :disabled), :has(> [readonly]), :has(> [aria-readonly='true']))
+    ) {
+    background-color: var(--color-background-field-hover);
+  }
+
+  :where(.spark-field-control):where(:has(> [aria-invalid='true'], > [data-invalid])) {
+    border-color: var(--color-border-danger);
+  }
+
+  :where(.spark-field-control):focus-within {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where(.spark-field-control):where(:has(> :disabled)) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+
+  :where(.spark-field-control):where(:has(> :disabled)) > :where([data-slot='icon']) {
+    color: var(--color-icon-disabled);
+  }
+
+  /* The input fills the box and leaves border, background and focus to it. */
+  :where(.spark-field-control)
+    > :where(.spark-field-input, .spark-field-textarea, .spark-field-select) {
+    flex: 1;
+    align-self: stretch;
+    min-block-size: 0;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+  }
+
+  :where(.spark-field-control)
+    > :where(.spark-field-input, .spark-field-textarea, .spark-field-select):is(
+      :focus-visible,
+      [data-focus-visible]
+    ) {
+    outline: none;
+  }
+
+  /* Textareas grow; icons stay beside the first line. */
+  :where(.spark-field-control):where(:has(> .spark-field-textarea)) {
+    align-items: start;
+    padding-block: var(--space-content-gap);
+  }
+
+  :where(.spark-field-control):where(:has(> .spark-field-textarea)) > :where([data-slot='icon']) {
+    margin-block-start: calc((var(--line-height-control) - var(--size-icon)) / 2);
+  }
+}

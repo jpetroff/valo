@@ -18,7 +18,9 @@
 //! - **`js`** (`Host::js`): paths from `globalThis` walked with `Reflect`,
 //!   values as JSON text both ways (`JSON.parse` / `JSON.stringify`).
 //! - **Imports:** `import ./lib` reads `lib.vl` from the `files` option
-//!   (`MemLoader`).
+//!   (`MemLoader`). `import name` finds a library: `libs/name.vl` in `files`
+//!   next to the main file or in a folder above it, else one of the libraries
+//!   of the repository's `libs/` (`term`, `layout`, `prompt`), built in.
 //!
 //! Build: `cargo build --release -p valo-web --target
 //! wasm32-unknown-unknown`, then `wasm-bindgen --target web` (or `nodejs`);
@@ -95,9 +97,29 @@ fn entries(o: &JsValue) -> HashMap<String, String> {
         .collect()
 }
 
-/// `import ./x` from the `files` option: `x.vl` next to the importing file.
+/// The libraries of the repository's `libs/`, built in so that `import term`
+/// works without files; their keys are `libs/<name>.vl`, so their own
+/// `import ./term` finds one another.
+const BUILT_IN_LIBRARIES: [(&str, &str); 3] = [
+    ("libs/term.vl", include_str!("../../../libs/term.vl")),
+    ("libs/layout.vl", include_str!("../../../libs/layout.vl")),
+    ("libs/prompt.vl", include_str!("../../../libs/prompt.vl")),
+];
+
+/// Imports from the `files` option: `import ./x` is `x.vl` next to the
+/// importing file; `import name` is a library (`library`).
 struct MemLoader<'a> {
     files: &'a HashMap<String, String>,
+}
+
+impl MemLoader<'_> {
+    /// The text of the file at `key`: from `files`, else a built-in library.
+    fn text(&self, key: &str) -> Option<&str> {
+        self.files.get(key).map(String::as_str).or_else(|| {
+            let lib = BUILT_IN_LIBRARIES.iter().find(|(k, _)| *k == key);
+            lib.map(|(_, text)| *text)
+        })
+    }
 }
 
 impl Loader for MemLoader<'_> {
@@ -111,10 +133,37 @@ impl Loader for MemLoader<'_> {
     }
 
     fn load(&self, file: &Located) -> io::Result<String> {
-        self.files
-            .get(&file.key)
-            .cloned()
+        self.text(&file.key)
+            .map(str::to_string)
             .ok_or_else(|| io::ErrorKind::NotFound.into())
+    }
+
+    /// As on disk (S35): `libs/name.vl` in the folder of the main file, then
+    /// in each folder above it; then the built-in libraries, whose keys are
+    /// those of the top folder.
+    fn library(&self, main: &Located, name: &str) -> Option<Located> {
+        let mut dir = main.key.rsplit_once('/').map(|(d, _)| d);
+        loop {
+            let key = normalize(&format!("{}/libs/{name}.vl", dir.unwrap_or("")));
+            if self.text(&key).is_some() {
+                return Some(Located {
+                    name: key.clone(),
+                    key,
+                });
+            }
+            dir = dir?.rsplit_once('/').map(|(d, _)| d);
+        }
+    }
+
+    fn searched(&self) -> Option<String> {
+        let names: Vec<&str> = BUILT_IN_LIBRARIES
+            .iter()
+            .map(|(k, _)| k.trim_start_matches("libs/").trim_end_matches(".vl"))
+            .collect();
+        Some(format!(
+            "`libs` next to the main file and in the folders above, and the built-in libraries {}",
+            names.join(", ")
+        ))
     }
 }
 
@@ -411,5 +460,34 @@ mod tests {
         assert_eq!(loader.load(&util).unwrap(), "x");
         let back = loader.resolve(&util, "../main");
         assert_eq!(back.key, "main.vl");
+    }
+
+    #[test]
+    fn libraries() {
+        let files = HashMap::from([
+            ("app/libs/mine.vl".to_string(), "m".to_string()),
+            ("libs/term.vl".to_string(), "own term".to_string()),
+        ]);
+        let loader = MemLoader { files: &files };
+        let main = Located {
+            key: "app/main.vl".into(),
+            name: "app/main.vl".into(),
+        };
+        // Next to the main file.
+        assert_eq!(
+            loader.library(&main, "mine").unwrap().key,
+            "app/libs/mine.vl"
+        );
+        // A folder above; the program's own file wins over the built-in one.
+        let term = loader.library(&main, "term").unwrap();
+        assert_eq!(
+            (term.key.as_str(), loader.load(&term).unwrap().as_str()),
+            ("libs/term.vl", "own term")
+        );
+        // Built in, and its relative imports find the others.
+        let layout = loader.library(&main, "layout").unwrap();
+        assert!(loader.load(&layout).unwrap().contains("import ./term"));
+        assert_eq!(loader.resolve(&layout, "./term").key, "libs/term.vl");
+        assert!(loader.library(&main, "nope").is_none());
     }
 }

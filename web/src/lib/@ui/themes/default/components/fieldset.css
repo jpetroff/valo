@@ -1,0 +1,52 @@
+/*
+ * Fieldset: a bordered group with a legend, helper text and error text.
+ * Parts: Root, Legend, HelperText, ErrorText
+ */
+@layer spark.components {
+  :where([class*='spark-fieldset-'], [data-scope='fieldset']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where(.spark-fieldset-root, [data-scope='fieldset'][data-part='root']) {
+    display: grid;
+    min-inline-size: 0;
+    margin: 0;
+    gap: var(--space-stack-gap);
+    padding: var(--space-panel-inset);
+    border: var(--size-border) solid var(--color-border-divider);
+    border-radius: var(--radius-control);
+    color: var(--color-text-primary);
+  }
+
+  :where(.spark-fieldset-root, [data-scope='fieldset'][data-part='root']):where([data-invalid]) {
+    border-color: var(--color-border-danger);
+  }
+
+  :where(.spark-fieldset-legend, [data-scope='fieldset'][data-part='legend']) {
+    font-weight: var(--font-weight-title);
+    padding-inline: var(--space-list-inset);
+  }
+
+  :where(.spark-fieldset-legend, [data-scope='fieldset'][data-part='legend']):where(
+    [data-disabled]
+  ) {
+    color: var(--color-text-disabled);
+  }
+
+  :where(.spark-fieldset-helper-text, [data-scope='fieldset'][data-part='helper-text']) {
+    color: var(--color-text-secondary);
+  }
+
+  :where(.spark-fieldset-error-text, [data-scope='fieldset'][data-part='error-text']) {
+    color: var(--color-text-danger);
+  }
+
+  :where([class*='spark-fieldset-'], [data-scope='fieldset']):is(
+    :focus-visible,
+    [data-focus-visible]
+  ) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+}

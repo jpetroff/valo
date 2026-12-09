@@ -1,0 +1,231 @@
+/*
+ * Steps: numbered markers joined by connectors, panels and Back/Next buttons.
+ * Parts: Root, List, Item, Trigger, Indicator, Separator, Content, CompletedContent, PrevTrigger, NextTrigger
+ */
+@layer spark.components {
+  :where([data-scope='steps']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='steps'][data-part='root']) {
+    display: grid;
+    gap: var(--space-stack-gap);
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='steps'][data-part='root']):where([data-orientation='vertical']) {
+    grid-template-columns: auto 1fr;
+    align-items: start;
+  }
+
+  :where([data-scope='steps'][data-part='list']) {
+    display: flex;
+    gap: var(--space-content-gap);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  :where([data-scope='steps'][data-part='list']):where([data-orientation='vertical']) {
+    flex-direction: column;
+  }
+
+  :where([data-scope='steps'][data-part='item']) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-content-gap);
+    flex: 1;
+  }
+
+  :where([data-scope='steps'][data-part='item']):where(:last-child) {
+    flex: none;
+  }
+
+  :where([data-scope='steps'][data-part='item']):where([data-orientation='vertical']) {
+    flex-direction: column;
+    align-items: start;
+  }
+
+  :where([data-scope='steps'][data-part='trigger']) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-content-gap);
+    padding: var(--space-unit);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--color-text-secondary);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  :where([data-scope='steps'][data-part='trigger']):where([data-current], [data-complete]) {
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='steps'][data-part='trigger']):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='steps'][data-part='trigger']) :where([data-slot='label']) {
+    display: grid;
+  }
+
+  :where([data-scope='steps'][data-part='trigger']) :where([data-slot='title']) {
+    font-weight: var(--font-weight-label);
+  }
+
+  :where([data-scope='steps'][data-part='trigger']) :where([data-slot='description']) {
+    font-size: var(--font-size-caption);
+    color: var(--color-text-secondary);
+  }
+
+  :where([data-scope='steps'][data-part='indicator']) {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    inline-size: var(--size-row-min);
+    block-size: var(--size-row-min);
+    border: var(--size-border) solid var(--color-border-control);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-background-neutral);
+    font-weight: var(--font-weight-label);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :where([data-scope='steps'][data-part='indicator']):where([data-current]) {
+    background-color: var(--color-background-selected);
+    border-color: var(--color-border-selected);
+  }
+
+  :where([data-scope='steps'][data-part='indicator']):where([data-complete]) {
+    background-color: var(--color-background-range);
+    border-color: var(--color-background-range);
+    color: var(--color-text-on-strong);
+  }
+
+  :where([data-scope='steps'][data-part='separator']) {
+    flex: 1;
+    min-inline-size: var(--size-row-min);
+    block-size: var(--size-border);
+    background-color: var(--color-border-divider);
+  }
+
+  :where([data-scope='steps'][data-part='separator']):where([data-complete]) {
+    background-color: var(--color-background-range);
+  }
+
+  :where([data-scope='steps'][data-part='separator']):where([data-orientation='vertical']) {
+    min-inline-size: 0;
+    min-block-size: var(--size-row-min);
+    inline-size: var(--size-border);
+    margin-inline-start: calc(var(--size-row-min) / 2 + var(--space-unit));
+  }
+
+  :where(
+    [data-scope='steps'][data-part='content'],
+    [data-scope='steps'][data-part='completed-content']
+  ) {
+    padding: var(--space-panel-inset);
+    border: var(--size-border) solid var(--color-border-divider);
+    border-radius: var(--radius-control);
+  }
+
+  :where([data-scope='steps'][data-part='actions']) {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-content-gap);
+  }
+
+  :where(
+    [data-scope='steps'][data-part='prev-trigger'],
+    [data-scope='steps'][data-part='next-trigger']
+  ) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-content-gap);
+    min-block-size: var(--size-row-min);
+    padding-inline: var(--space-row-inline);
+    border-radius: var(--radius-control);
+    border: var(--size-border) solid var(--color-border-control);
+    background-color: var(--color-background-neutral);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-weight: var(--font-weight-label);
+    cursor: pointer;
+    transition: background-color var(--duration-interaction) var(--ease-interaction);
+  }
+
+  :where(
+      [data-scope='steps'][data-part='prev-trigger'],
+      [data-scope='steps'][data-part='next-trigger']
+    ):where(:hover):not(:where(:disabled, [data-disabled], [aria-disabled='true'])) {
+    background-color: var(--color-background-neutral-hover);
+  }
+
+  :where(
+      [data-scope='steps'][data-part='prev-trigger'],
+      [data-scope='steps'][data-part='next-trigger']
+    ):where(:active):not(:where(:disabled, [data-disabled], [aria-disabled='true'])) {
+    background-color: var(--color-background-neutral-pressed);
+  }
+
+  :where(
+    [data-scope='steps'][data-part='prev-trigger'],
+    [data-scope='steps'][data-part='next-trigger']
+  ):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where(
+    [data-scope='steps'][data-part='prev-trigger'],
+    [data-scope='steps'][data-part='next-trigger']
+  ):where(:disabled, [data-disabled], [aria-disabled='true']) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+
+  :where(
+      [data-scope='steps'][data-part='prev-trigger'],
+      [data-scope='steps'][data-part='next-trigger']
+    ):where(:disabled, [data-disabled], [aria-disabled='true'])
+    > :where([data-slot='icon']) {
+    color: var(--color-icon-disabled);
+  }
+
+  :where([data-scope='steps'][data-part='next-trigger']) {
+    border-color: var(--color-background-action);
+    background-color: var(--color-background-action);
+    color: var(--color-text-on-strong);
+  }
+
+  :where([data-scope='steps'][data-part='next-trigger']):where(:hover):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-action-hover);
+  }
+
+  :where([data-scope='steps'][data-part='next-trigger']):where(:active):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-action-pressed);
+  }
+
+  :where([data-scope='steps'][data-part='next-trigger']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+}

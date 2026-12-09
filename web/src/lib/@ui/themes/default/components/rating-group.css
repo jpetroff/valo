@@ -1,0 +1,81 @@
+/*
+ * RatingGroup: a row of icons that fill up to the chosen value.
+ * Parts: Root, Label, Control, Item
+ */
+@layer spark.components {
+  :where([data-scope='rating-group']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='rating-group'][data-part='root']) {
+    display: grid;
+    gap: var(--space-field-gap);
+    min-inline-size: 0;
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='rating-group'][data-part='label']) {
+    font-weight: var(--font-weight-label);
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='rating-group'][data-part='control']) {
+    display: inline-flex;
+    gap: var(--space-unit);
+  }
+
+  :where([data-scope='rating-group'][data-part='item']) {
+    display: inline-grid;
+    place-items: center;
+    inline-size: var(--size-indicator);
+    block-size: var(--size-indicator);
+    font-size: var(--size-indicator);
+    line-height: 1;
+    border-radius: var(--radius-control);
+    color: var(--color-background-track);
+    cursor: pointer;
+  }
+
+  :where([data-scope='rating-group'][data-part='item']):where([data-highlighted]) {
+    color: var(--color-icon-rating);
+  }
+
+  :where([data-scope='rating-group'][data-part='item']):where([data-half]) {
+    background: linear-gradient(
+      90deg,
+      var(--color-icon-rating) 50%,
+      var(--color-background-track) 50%
+    );
+    background-clip: text;
+    color: transparent;
+  }
+
+  :where([data-scope='rating-group'][data-part='item']):where([data-half][dir='rtl']) {
+    background-image: linear-gradient(
+      270deg,
+      var(--color-icon-rating) 50%,
+      var(--color-background-track) 50%
+    );
+  }
+
+  :where([data-scope='rating-group'][data-part='item']) > :where(svg) {
+    inline-size: 100%;
+    block-size: 100%;
+    fill: currentColor;
+  }
+
+  :where([data-scope='rating-group'][data-part='item']):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='rating-group'][data-part='item']):where([data-disabled]) {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  :where([data-scope='rating-group'][data-part='item']):where([data-readonly]) {
+    cursor: default;
+  }
+}

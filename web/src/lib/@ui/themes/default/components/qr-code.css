@@ -1,0 +1,104 @@
+/*
+ * QrCode: the code on a light tile so scanners read it on the dark theme.
+ * Parts: Root, Frame, Pattern, Overlay, DownloadTrigger
+ */
+@layer spark.components {
+  :where([data-scope='qr-code']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='qr-code'][data-part='root']) {
+    display: grid;
+    gap: var(--space-stack-gap);
+    justify-items: center;
+    color: var(--color-text-primary);
+  }
+
+  :where([data-scope='qr-code'][data-part='frame']) {
+    inline-size: 8rem;
+    block-size: 8rem;
+    padding: calc(2 * var(--space-unit));
+    border-radius: var(--radius-control);
+    background-color: var(--color-background-action);
+    fill: var(--color-text-on-strong);
+  }
+
+  :where([data-scope='qr-code'][data-part='pattern']) {
+    fill: inherit;
+  }
+
+  :where([data-scope='qr-code'][data-part='overlay']) {
+    display: grid;
+    place-items: center;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    padding: var(--space-unit);
+    border-radius: var(--radius-control);
+    background-color: var(--color-background-action);
+    color: var(--color-icon-on-strong);
+  }
+
+  :where([data-scope='qr-code'][data-part='overlay']) > :where(img, svg) {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+  }
+
+  :where([data-scope='qr-code'][data-part='download-trigger']) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-content-gap);
+    min-block-size: var(--size-row-min);
+    padding-inline: var(--space-row-inline);
+    border-radius: var(--radius-control);
+    border: var(--size-border) solid var(--color-border-control);
+    background-color: var(--color-background-neutral);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-weight: var(--font-weight-label);
+    cursor: pointer;
+    transition: background-color var(--duration-interaction) var(--ease-interaction);
+  }
+
+  :where([data-scope='qr-code'][data-part='download-trigger']):where(:hover):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-hover);
+  }
+
+  :where([data-scope='qr-code'][data-part='download-trigger']):where(:active):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-pressed);
+  }
+
+  :where([data-scope='qr-code'][data-part='download-trigger']):is(
+    :focus-visible,
+    [data-focus-visible]
+  ) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='qr-code'][data-part='download-trigger']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+
+  :where([data-scope='qr-code'][data-part='download-trigger']):where(
+      :disabled,
+      [data-disabled],
+      [aria-disabled='true']
+    )
+    > :where([data-slot='icon']) {
+    color: var(--color-icon-disabled);
+  }
+}

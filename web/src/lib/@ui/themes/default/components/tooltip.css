@@ -1,0 +1,94 @@
+/*
+ * Tooltip: a small raised label with an arrow.
+ * Parts: Root, Trigger, Positioner, Content, Arrow
+ */
+@layer spark.components {
+  :where([data-scope='tooltip']) {
+    box-sizing: border-box;
+    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
+  }
+
+  :where([data-scope='tooltip'][data-part='trigger']) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-content-gap);
+    min-block-size: var(--size-row-min);
+    padding-inline: var(--space-row-inline);
+    border-radius: var(--radius-control);
+    border: var(--size-border) solid var(--color-border-control);
+    background-color: var(--color-background-neutral);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-weight: var(--font-weight-label);
+    cursor: pointer;
+    transition: background-color var(--duration-interaction) var(--ease-interaction);
+  }
+
+  :where([data-scope='tooltip'][data-part='trigger']):where(:hover):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-hover);
+  }
+
+  :where([data-scope='tooltip'][data-part='trigger']):where(:active):not(
+      :where(:disabled, [data-disabled], [aria-disabled='true'])
+    ) {
+    background-color: var(--color-background-neutral-pressed);
+  }
+
+  :where([data-scope='tooltip'][data-part='trigger']):is(:focus-visible, [data-focus-visible]) {
+    outline: var(--size-focus-ring) solid var(--color-outline-focus);
+    outline-offset: var(--space-focus-offset);
+  }
+
+  :where([data-scope='tooltip'][data-part='trigger']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    border-color: var(--color-border-disabled);
+    cursor: not-allowed;
+  }
+
+  :where([data-scope='tooltip'][data-part='trigger']):where(
+      :disabled,
+      [data-disabled],
+      [aria-disabled='true']
+    )
+    > :where([data-slot='icon']) {
+    color: var(--color-icon-disabled);
+  }
+
+  :where([data-scope='tooltip'][data-part='content']):not(:where([data-spark-layer])) {
+    --color-background-surface: var(--color-background-layer-3);
+  }
+
+  :where([data-scope='tooltip'][data-part='content']) {
+    border: var(--size-border) solid var(--color-border-divider);
+    border-radius: var(--radius-overlay);
+    background-color: var(--color-background-surface);
+    color: var(--color-text-primary);
+    box-shadow: var(--shadow-overlay);
+  }
+
+  :where([data-scope='tooltip'][data-part='content']) {
+    max-inline-size: min(18rem, var(--available-width, 100vw));
+    padding: var(--space-unit) var(--space-content-gap);
+    border-radius: var(--radius-control);
+    font-size: var(--font-size-caption);
+    line-height: var(--line-height-control);
+  }
+
+  :where([data-scope='tooltip'][data-part='arrow']) {
+    --arrow-size: calc(2 * var(--space-unit));
+    --arrow-background: var(--color-background-surface);
+  }
+
+  :where([data-scope='tooltip'][data-part='arrow-tip']) {
+    border-block-start: var(--size-border) solid var(--color-border-divider);
+    border-inline-start: var(--size-border) solid var(--color-border-divider);
+  }
+}

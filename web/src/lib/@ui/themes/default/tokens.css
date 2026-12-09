@@ -1,0 +1,484 @@
+/*
+ * Spark default theme: semantic tokens
+ * ====================================
+ * Edit this file to retheme. Component rules never read colors.css directly; every rule in
+ * components/<name>.css reads one of the tokens below, so a change here reaches all of them.
+ *
+ * How to read an entry
+ *   The comment says what the token is for, then "Used by" lists two or three places that
+ *   read it. Places are named by Ark part, such as Select.Trigger or Menu.Content. The React
+ *   component (packages/<name>/src/react.tsx) and the Svelte composition
+ *   (packages/<name>/src/svelte/<name>-composition.svelte) render the same parts, so one rule
+ *   in components/<name>.css styles both. To find every use, search components/ for the name.
+ *
+ * Contents
+ *   Colors, in the order you usually retheme them:
+ *     1  Surfaces and elevation   page and overlay planes, scrim, overlay shadow
+ *     2  Text and icons           default foregrounds and links
+ *     3  Neutral controls         secondary, outline and ghost Buttons, triggers, toggles
+ *     4  Fields                   text inputs, Select and DatePicker inputs
+ *     5  Primary action           the solid default Button and what sits on it
+ *     6  Selected state           checked, on and current items
+ *     7  Disabled state           fill, text, icon and border of every disabled part
+ *     8  Edges                    border width, control borders, dividers
+ *     9  Focus ring               color, width and offset of the keyboard outline
+ *    10  Feedback                 info, success, warning and danger sets
+ *   Everything else:
+ *    11  Shape                    corner radii
+ *    12  Motion                   transition timing
+ *    13  Typography               font families, title sizes, weights
+ *    14  Fixed spacing            base unit and list inset
+ *   Scoped rules, after the defaults:
+ *    15  Density profiles         md (default), sm and lg sizes and spacing
+ *    16  Layer scopes             data-spark-layer="0" to "3"
+ *    17  Accessibility overrides  reduced motion, forced colors
+ *
+ * Interaction states always run rest, hover, pressed. Sections 1 to 14 must stay in the
+ * first root rule: the Storybook token pages read that rule.
+ */
+@layer spark.tokens {
+  :root {
+    /* ─── 1. Surfaces and elevation ──────────────────────────────────────────────────────
+       Each distinct visual plane steps up one layer: page, raised panels, then overlays.
+       Overlays (Dialog, Popover, Menu, Select, DatePicker, HoverCard, FloatingPanel, Toast)
+       move to layer 3 unless the element sets its own data-spark-layer. */
+
+    /* Draws native scrollbars, form controls and autofill in dark mode. Set it to light if
+       you flip the palette to a light theme. */
+    color-scheme: dark;
+
+    /* Page plane, and the root surface.
+       Used by: the document root (base.css), any element with data-spark-layer="0". */
+    --color-background-layer-0: var(--color-stone-neutral-900);
+    /* First raised plane, such as a sidebar or card. No built-in component sets it.
+       Used by: app regions marked data-spark-layer="1". */
+    --color-background-layer-1: var(--color-stone-neutral-825);
+    /* Second raised plane, such as a card inside a sidebar. No built-in component sets it.
+       Used by: app regions marked data-spark-layer="2". */
+    --color-background-layer-2: var(--color-stone-neutral-775);
+    /* Overlay plane.
+       Used by: Dialog.Content, Menu.Content, Toast.Root, and the other overlays above. */
+    --color-background-layer-3: var(--color-stone-neutral-725);
+    /* The plane the element sits on now. Layer scopes and overlays change it, so read this
+       one instead of a numbered layer when a part should match its container.
+       Used by: Popover.Content fill and Popover.Arrow fill, Select.Content fill, page root. */
+    --color-background-surface: var(--color-background-layer-0);
+    /* Dims the page behind a modal overlay.
+       Used by: Dialog.Backdrop only. */
+    --color-background-scrim: color-mix(in srgb, var(--color-stone-neutral-950) 65%, transparent);
+    /* Lifts a floating panel off the page.
+       Used by: Dialog.Content, Menu.Content, Toast.Root, and every other overlay panel. */
+    --shadow-overlay: 0 0.5rem 1.5rem
+      color-mix(in srgb, var(--color-stone-neutral-950) 55%, transparent);
+
+    /* ─── 2. Text and icons ──────────────────────────────────────────────────────────────
+       Default foregrounds. Text on the solid action fill is in section 5, disabled
+       foregrounds are in section 7, and status colors are in section 10. */
+
+    /* Body text, labels, values and titles.
+       Used by: Field.Input value, Dialog.Content text, Menu.Content text; also the page root. */
+    --color-text-primary: var(--color-stone-neutral-25);
+    /* Supporting copy, one step quieter than primary.
+       Used by: Field.HelperText, Dialog.Description, Menu.ItemGroupLabel. */
+    --color-text-secondary: var(--color-stone-neutral-175);
+    /* Inline link text.
+       Used by: HoverCard.Trigger. */
+    --color-text-link: var(--color-primary-125);
+    /* Link text under the pointer.
+       Used by: HoverCard.Trigger on hover. */
+    --color-text-link-hover: var(--color-primary-75);
+    /* Standard icon color, applied to every data-slot="icon" element.
+       Used by: icons in Button and Field (base.css), Menu.ItemIndicator, Switch.Control. */
+    --color-icon-default: var(--color-stone-neutral-175);
+    /* Lower-emphasis icons and decorative chrome.
+       Used by: TreeView.BranchIndicator, JsonTreeView.BranchIndicator, ScrollArea.Thumb. */
+    --color-icon-muted: var(--color-stone-neutral-275);
+    /* Filled rating icons, such as the stars up to the chosen value.
+       Used by: RatingGroup.Item when highlighted. */
+    --color-icon-rating: var(--color-warning-175);
+
+    /* ─── 3. Neutral controls ────────────────────────────────────────────────────────────
+       Translucent white fills, so one value works on every layer. They mix with the nearest
+       painted surface. */
+
+    /* Resting fill of a non-primary control.
+       Used by: Button variant="secondary" or "outline", Select.Trigger, Tabs.Trigger. */
+    --color-background-neutral: color-mix(in srgb, var(--color-stone-neutral-25) 4%, transparent);
+    /* The same controls under the pointer; also the hover fill of list rows.
+       Used by: Button variant="ghost" on hover, Menu.Item highlight, TreeView.Item hover. */
+    --color-background-neutral-hover: color-mix(
+      in srgb,
+      var(--color-stone-neutral-25) 7%,
+      transparent
+    );
+    /* The same controls while pressed.
+       Used by: Button variant="secondary" on press, Toggle.Root on press, Menu.Item on press. */
+    --color-background-neutral-pressed: color-mix(
+      in srgb,
+      var(--color-stone-neutral-25) 10%,
+      transparent
+    );
+    /* Groove of a track that a value moves along.
+       Used by: Slider.Track, Progress.Track and Progress.CircleTrack, AngleSlider.Control. */
+    --color-background-track: var(--color-background-neutral-pressed);
+
+    /* ─── 4. Fields ──────────────────────────────────────────────────────────────────────
+       Boxes that take typed or chosen values. Their border is in section 8 and their
+       invalid border is in section 10 (danger). */
+
+    /* Resting fill of an input box.
+       Used by: Field control box and Field.Input, NumberInput.Input, DatePicker.Input. */
+    --color-background-field: var(--color-background-neutral);
+    /* Input box under the pointer. Read-only and disabled boxes skip it.
+       Used by: Field control box, NumberInput.Input, DatePicker.Input. */
+    --color-background-field-hover: var(--color-background-neutral-hover);
+    /* Hint text in an empty input.
+       Used by: Field.Input placeholder, NumberInput.Input placeholder, Select.ValueText
+       before a value is chosen. */
+    --color-text-placeholder: var(--color-text-secondary);
+
+    /* ─── 5. Primary action ──────────────────────────────────────────────────────────────
+       The strongest fill in the theme and the foregrounds that sit on it. Change the fill
+       and its on-strong text together so they keep enough contrast. The ring color for this
+       fill is in section 9. */
+
+    /* Solid fill of the main call to action.
+       Used by: Button with the default variant, from the React component and the Svelte
+       composition alike. */
+    --color-background-action: var(--color-stone-neutral-50);
+    /* Main call to action under the pointer.
+       Used by: Button with the default variant, on hover. */
+    --color-background-action-hover: var(--color-stone-neutral-75);
+    /* Main call to action while pressed.
+       Used by: Button with the default variant, while pressed. */
+    --color-background-action-pressed: var(--color-stone-neutral-125);
+    /* Text on the solid action fill.
+       Used by: Button label with the default variant. */
+    --color-text-on-strong: var(--color-stone-neutral-900);
+    /* Icons on the solid action fill.
+       Used by: Button icon slot with the default variant. */
+    --color-icon-on-strong: var(--color-text-on-strong);
+
+    /* ─── 6. Selected state ──────────────────────────────────────────────────────────────
+       Checked, on or current items. Every selected part sets the fill and the border
+       together, so edit these four as one set. */
+
+    /* Fill of a selected item.
+       Used by: Checkbox.Control when checked, Tabs.Trigger when selected, Select.Item when
+       checked. */
+    --color-background-selected: var(--color-background-neutral-pressed);
+    /* Selected item under the pointer.
+       Used by: Toggle.Root when on, SegmentGroup.Item when checked, TreeView.Item when
+       selected. */
+    --color-background-selected-hover: color-mix(
+      in srgb,
+      var(--color-stone-neutral-25) 13%,
+      transparent
+    );
+    /* Selected item while pressed.
+       Used by: Switch.Control when checked, RadioGroup.ItemControl when checked,
+       DatePicker.TableCellTrigger when selected. */
+    --color-background-selected-pressed: color-mix(
+      in srgb,
+      var(--color-stone-neutral-25) 16%,
+      transparent
+    );
+    /* Border of a selected item. Forced-colors mode replaces it with Highlight (section 17).
+       Used by: Checkbox.Control when checked, Tabs.Trigger when selected, Menu.Item when
+       checked. */
+    --color-border-selected: var(--color-stone-neutral-125);
+    /* Filled part of a track up to the current value, and the thumb that drags it.
+       Used by: Slider.Range and Slider.Thumb, Progress.Range, Steps.Separator when complete. */
+    --color-background-range: var(--color-background-action);
+
+    /* ─── 7. Disabled state ──────────────────────────────────────────────────────────────
+       Every disabled part reads all four of these, so edit them as one set. */
+
+    /* Fill of a disabled control.
+       Used by: Button when disabled, Field.Input when disabled, Select.Trigger when
+       disabled. */
+    --color-background-disabled: var(--color-background-neutral);
+    /* Text and placeholder of a disabled control.
+       Used by: Button label, Field.Input value and placeholder, Checkbox.Root when
+       disabled. */
+    --color-text-disabled: var(--color-stone-neutral-375);
+    /* Icons in a disabled control.
+       Used by: Button icon slot, Field control icons, Menu.Item icons when disabled. */
+    --color-icon-disabled: var(--color-text-disabled);
+    /* Border of a disabled control.
+       Used by: Button, Field.Input, NumberInput.Input when disabled. */
+    --color-border-disabled: var(--color-stone-neutral-600);
+
+    /* ─── 8. Edges ───────────────────────────────────────────────────────────────────────
+       Use the control border where an edge identifies a target. Use the divider where an
+       edge only separates content. */
+
+    /* Width of every border in the theme.
+       Used by: Button and Field.Input borders, Menu.Content outline, Switch.Control sizing. */
+    --size-border: 1px;
+    /* Thickness of a track that a value moves along.
+       Used by: Slider.Track, Progress.Track, Steps.Separator. */
+    --size-track: 0.375rem;
+    /* Edge that marks an interactive control.
+       Used by: Button variant="outline", Field control box, Checkbox.Control. */
+    --color-border-control: var(--color-stone-neutral-275);
+    /* Quiet separator between regions of content.
+       Used by: Menu.Separator, Tabs.List bottom rule, Dialog.Content and Popover.Content
+       outlines. */
+    --color-border-divider: color-mix(in srgb, var(--color-stone-neutral-25) 16%, transparent);
+
+    /* ─── 9. Focus ring ──────────────────────────────────────────────────────────────────
+       The keyboard focus outline on every focusable part. Forced-colors mode replaces both
+       colors with Highlight (section 17). */
+
+    /* Ring color on ordinary surfaces.
+       Used by: Button, Field control box via focus-within, Menu.Item and Select.Item. */
+    --color-outline-focus: var(--color-primary-125);
+    /* Ring color where the ring must sit on the action fill, inside a ScrollArea viewport
+       that would clip an outer ring.
+       Used by: Button with the default variant inside ScrollArea.Viewport. */
+    --color-outline-focus-on-strong: var(--color-stone-neutral-900);
+    /* Ring width.
+       Used by: every focus outline, such as Button, Tabs.Trigger, Checkbox.Control. */
+    --size-focus-ring: 2px;
+    /* Gap between a part and its ring. Parts inside a ScrollArea viewport use an inset
+       ring instead, so the viewport does not clip it.
+       Used by: Button, Field control box, Switch.Control. */
+    --space-focus-offset: 2px;
+
+    /* ─── 10. Feedback ───────────────────────────────────────────────────────────────────
+       One set of text, icon, border and tinted fill per status. Keep a status label or icon
+       with a tint, since the color alone does not tell every reader the status.
+       Toast picks a set from its type prop: info and loading, success, warning, error.
+       The icon colors are not read by built-in components yet; use them in app code next
+       to the matching text. */
+
+    /* Info: neutral announcements and loading progress.
+       Used by: Toast.Root with type info or loading, and its Toast.Title. */
+    --color-text-info: var(--color-info-175);
+    --color-icon-info: var(--color-text-info);
+    --color-border-info: var(--color-info-275);
+    --color-background-info: var(--color-info-750);
+
+    /* Success: completed actions.
+       Used by: Toast.Root with type success, and its Toast.Title. */
+    --color-text-success: var(--color-success-175);
+    --color-icon-success: var(--color-text-success);
+    --color-border-success: var(--color-success-275);
+    --color-background-success: var(--color-success-750);
+
+    /* Warning: actions that need attention but succeeded.
+       Used by: Toast.Root with type warning, and its Toast.Title. */
+    --color-text-warning: var(--color-warning-175);
+    --color-icon-warning: var(--color-text-warning);
+    --color-border-warning: var(--color-warning-275);
+    --color-background-warning: var(--color-warning-750);
+
+    /* Danger: errors and invalid input. Text: Field.ErrorText, Fieldset.ErrorText, the
+       required marker. Border: invalid Field control box, Select.Trigger, Checkbox.Control.
+       Fill: Toast.Root with type error. */
+    --color-text-danger: var(--color-danger-175);
+    --color-icon-danger: var(--color-text-danger);
+    --color-border-danger: var(--color-danger-275);
+    --color-background-danger: var(--color-danger-750);
+
+    /* ─── 11. Shape ──────────────────────────────────────────────────────────────────── */
+
+    /* Corners of controls and rows.
+       Used by: Button, Field.Input and the Field control box, Menu.Item. */
+    --radius-control: 0.375rem;
+    /* Corners of floating panels.
+       Used by: Dialog.Content, Popover.Content, Toast.Root. */
+    --radius-overlay: 0.5rem;
+    /* Fully rounded ends.
+       Used by: Switch.Control track, ScrollArea.Scrollbar and its thumb. */
+    --radius-pill: 999px;
+
+    /* ─── 12. Motion ─────────────────────────────────────────────────────────────────────
+       Reduced-motion mode sets the duration to 0ms (section 17). */
+
+    /* Length of a state transition.
+       Used by: Button background change, Switch.Thumb slide. */
+    --duration-interaction: 120ms;
+    /* Easing of a state transition.
+       Used by: Button background change, Switch.Thumb slide. */
+    --ease-interaction: ease-out;
+    /* Length of a panel sliding in or out from an edge.
+       Used by: Drawer.Content slide and swipe release, Drawer.Backdrop fade. */
+    --duration-overlay: 320ms;
+    /* Easing of a panel sliding in or out; settles gently like a released sheet.
+       Used by: Drawer.Content, Drawer.Backdrop. */
+    --ease-overlay: cubic-bezier(0.32, 0.72, 0, 1);
+
+    /* ─── 13. Typography ─────────────────────────────────────────────────────────────────
+       Sizes that change with density (control text and line height) are in section 15. */
+
+    /* Interface font. Each components/<name>.css sets its font from it.
+       Used by: the page root (base.css), Button, Field.Input. */
+    --font-family-ui: 'PT Root UI', 'PT Root UI Static', ui-sans-serif, system-ui, sans-serif;
+    /* Code and data font.
+       Used by: code, kbd, pre and samp elements (base.css), the whole JsonTreeView. */
+    --font-family-mono: 'Roboto Mono', ui-monospace, monospace;
+    /* Small print such as captions and counters. No built-in component reads it yet.
+       Used by: app code and the Storybook token pages. */
+    --font-size-caption: 0.75rem;
+    /* Heading size of a panel.
+       Used by: Dialog.Title, Popover.Title, DatePicker view title. */
+    --font-size-title: 1.125rem;
+    /* Weight of labels and button text.
+       Used by: Button label, Field.Label, Menu.ItemGroupLabel. */
+    --font-weight-label: 500;
+    /* Weight of titles and group headings.
+       Used by: Dialog.Title, Fieldset.Legend, TreeView.Label. */
+    --font-weight-title: 600;
+
+    /* ─── 14. Fixed spacing ──────────────────────────────────────────────────────────────
+       Spacing that stays the same at every density. Spacing that scales is in section 15. */
+
+    /* Base step that every other spacing value multiplies.
+       Used by: density spacing in section 15, Switch.Control padding, Popover.Arrow size. */
+    --space-unit: 0.25rem;
+    /* Gap between a list container's edge and its rows, and between packed items.
+       Used by: Menu.Content and Select.Content padding, Tabs.List gap, RadioGroup.Root gap. */
+    --space-list-inset: var(--space-unit);
+  }
+
+  /* ─── 15. Density profiles ──────────────────────────────────────────────────────────────
+   * Sizes and spacing that scale together. Set data-spark-density="sm", "md" or "lg" on any
+   * element to scope a profile to its subtree; md also applies at the root. Button's size
+   * prop adds the .spark-button-sm or .spark-button-lg class, which loads the same profile
+   * for that Button only.
+   *
+   * The md rule describes each token. Keep the three rules in this order and give each
+   * one every token. The Storybook token page checks this.
+   *
+   * Icon column: a leading icon starts --space-row-inline inside a control border. List rows
+   * subtract their inset so their icons line up in the same column. --size-row-min is also
+   * the edge of a square icon-only control.
+   *
+   *   token                  sm        md        lg
+   *   size-row-min           2rem      2.25rem   2.75rem
+   *   size-icon              1rem      1rem      1.25rem
+   *   size-indicator         1rem      1.25rem   1.25rem
+   *   font-size-control      0.75rem   0.875rem  1rem
+   *   line-height-control    1rem      1.25rem   1.5rem
+   *   space-row-inline       2 units   3 units   4 units
+   *   space-content-gap      1 unit    2 units   2 units
+   *   space-stack-gap        2 units   3 units   4 units
+   *   space-panel-inset      3 units   4 units   6 units
+   *   space-section-gap      4 units   6 units   8 units
+   */
+
+  /* md: the default, also used to reset a compact or spacious subtree. */
+  :where(:root, [data-spark-density='md']) {
+    /* Minimum height of a control or row; the width of a square icon-only control.
+       Used by: Button height and icon-only size, Select.Trigger, Menu.Item. */
+    --size-row-min: 2.25rem;
+    /* Box of an icon in the shared icon slot.
+       Used by: data-slot="icon" in Button, Field and Select (base.css), Menu.Item icons,
+       TreeView.BranchIndicator. */
+    --size-icon: 1rem;
+    /* Box of a binary indicator. The switch track is two of these wide.
+       Used by: Checkbox.Control, RadioGroup.ItemControl, Switch.Thumb. */
+    --size-indicator: 1.25rem;
+    /* Text size inside controls; each component file also uses it as its base font size.
+       Used by: Button label, Field.Input, Menu.Item. */
+    --font-size-control: 0.875rem;
+    /* Line height paired with the control text size.
+       Used by: Button label, Field control icons beside a Field.Textarea, the base font of
+       every component file. */
+    --line-height-control: 1.25rem;
+    /* Inline padding inside a control border; sets the icon column.
+       Used by: Button, Field control box, Select.Trigger. */
+    --space-row-inline: calc(3 * var(--space-unit));
+    /* Gap between siblings in one control or row, such as an icon and its label.
+       Used by: Button, Field control box, Menu.Item. */
+    --space-content-gap: calc(2 * var(--space-unit));
+    /* Gap between stacked blocks inside a panel.
+       Used by: Dialog.Content and Popover.Content gap, Tabs.Content padding. */
+    --space-stack-gap: calc(3 * var(--space-unit));
+    /* Padding inside a panel.
+       Used by: Dialog.Content, Popover.Content, Toast.Root. */
+    --space-panel-inset: calc(4 * var(--space-unit));
+    /* Gap between large page sections. No built-in component reads it yet.
+       Used by: app layouts and the Storybook token pages. */
+    --space-section-gap: calc(6 * var(--space-unit));
+    /* Gap between a field's label, control and helper text.
+       Used by: Field.Root, Select.Root, NumberInput.Root. */
+    --space-field-gap: var(--space-content-gap);
+    /* Indent per tree level, so a child's label lines up under its parent's label.
+       Used by: TreeView.BranchContent, JsonTreeView.BranchContent. */
+    --space-tree-indent: calc(var(--size-icon) + var(--space-content-gap));
+  }
+
+  /* sm: compact. Also loaded by Button size="sm". */
+  :where([data-spark-density='sm'], .spark-button-sm) {
+    --size-row-min: 2rem;
+    --size-icon: 1rem;
+    --size-indicator: 1rem;
+    --font-size-control: 0.75rem;
+    --line-height-control: 1rem;
+    --space-row-inline: calc(2 * var(--space-unit));
+    --space-content-gap: var(--space-unit);
+    --space-stack-gap: calc(2 * var(--space-unit));
+    --space-panel-inset: calc(3 * var(--space-unit));
+    --space-section-gap: calc(4 * var(--space-unit));
+    --space-field-gap: var(--space-content-gap);
+    --space-tree-indent: calc(var(--size-icon) + var(--space-content-gap));
+  }
+
+  /* lg: spacious. Also loaded by Button size="lg". */
+  :where([data-spark-density='lg'], .spark-button-lg) {
+    --size-row-min: 2.75rem;
+    --size-icon: 1.25rem;
+    --size-indicator: 1.25rem;
+    --font-size-control: 1rem;
+    --line-height-control: 1.5rem;
+    --space-row-inline: calc(4 * var(--space-unit));
+    --space-content-gap: calc(2 * var(--space-unit));
+    --space-stack-gap: calc(4 * var(--space-unit));
+    --space-panel-inset: calc(6 * var(--space-unit));
+    --space-section-gap: calc(8 * var(--space-unit));
+    --space-field-gap: var(--space-content-gap);
+    --space-tree-indent: calc(var(--size-icon) + var(--space-content-gap));
+  }
+
+  /* ─── 16. Layer scopes ──────────────────────────────────────────────────────────────────
+   * Set data-spark-layer="0" to "3" on an element to repoint the current surface for its
+   * subtree. base.css paints the element with it. Overlay parts that carry no
+   * data-spark-layer use layer 3 (see components/dialog.css, menu.css and others).
+   */
+  :where([data-spark-layer='0']) {
+    --color-background-surface: var(--color-background-layer-0);
+  }
+  :where([data-spark-layer='1']) {
+    --color-background-surface: var(--color-background-layer-1);
+  }
+  :where([data-spark-layer='2']) {
+    --color-background-surface: var(--color-background-layer-2);
+  }
+  :where([data-spark-layer='3']) {
+    --color-background-surface: var(--color-background-layer-3);
+  }
+
+  /* ─── 17. Accessibility overrides ───────────────────────────────────────────────────────
+   * These come last so they win over the defaults above. */
+
+  /* Stops Button and Switch transitions and Drawer slides for people who ask for less motion. */
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --duration-interaction: 0ms;
+      --duration-overlay: 0ms;
+    }
+  }
+
+  /* Uses the system highlight color for focus rings and selected borders in Windows High
+     Contrast and other forced-colors modes. */
+  @media (forced-colors: active) {
+    :root {
+      --color-outline-focus: Highlight;
+      --color-outline-focus-on-strong: Highlight;
+      --color-border-selected: Highlight;
+    }
+  }
+}
