@@ -4086,7 +4086,8 @@ impl Resolver {
         Some(sig.as_type(if count { params.len() } else { required }))
     }
 
-    /// E0404, if `x` has no value in common with `want`.
+    /// E0404, if `x` has no value in common with `want`: by its kind, or, for
+    /// a list, tuple or dict literal, by one of its entries (`misfit`).
     fn disjoint(&self, what: &str, want: &Type, x: &Expr, native: bool) -> Option<Diagnostic> {
         let table = &self.out.types[..];
         let wrong = self.wrong_function(want, x);
@@ -4100,7 +4101,15 @@ impl Resolver {
             false => t.clone(),
         };
         if wrong.is_none() && !Kinds::of(want, table).disjoint(&Kinds::of(&got, table)) {
-            return None;
+            // The header of a built-in says what it takes on the outside
+            // only: it checks its own arguments (R0206).
+            if native {
+                return None;
+            }
+            let m = self.misfit(want, x)?;
+            if !m.path.is_empty() {
+                return Some(entry_misfit(what, x, m));
+            }
         }
         let d = Diagnostic::new("E0404", format!("{what}: expected {want}, got {t}"), x.span)
             .label(format!("this is {t}"));
@@ -4109,6 +4118,79 @@ impl Resolver {
             (_, Type::Result(..)) => d.help("this is a result; handle it with `?`"),
             _ => d,
         })
+    }
+
+    /// Where the value of `x` can never be a `want`, as the run-time check
+    /// (M10) would find it: `x` as a whole, by its kind, or an entry of a
+    /// list, tuple or dict literal against the type of its elements, keys or
+    /// values. Only what is certain: an empty literal fits every list or
+    /// dict, an unknown type everything, a union if one member may fit.
+    fn misfit<'e>(&self, want: &Type, x: &'e Expr) -> Option<Misfit<'e>> {
+        let table = &self.out.types[..];
+        let all = |want: &Type, x: &'e Expr| -> Option<Misfit<'e>> {
+            Some(Misfit {
+                path: Vec::new(),
+                entry: x,
+                want: want.clone(),
+                got: self.type_of(x)?.clone(),
+            })
+        };
+        let by_kind = |want: &Type, x: &'e Expr| {
+            let got = self.type_of(x)?;
+            let never = Kinds::of(want, table).disjoint(&Kinds::of(got, table));
+            if never { all(want, x) } else { None }
+        };
+        match (&x.kind, head(want, table)) {
+            (_, Type::Union(ts)) => {
+                let mut inside = Vec::new();
+                for t in ts {
+                    let m = self.misfit(t, x)?;
+                    if !m.path.is_empty() {
+                        inside.push(m);
+                    }
+                }
+                // As at run time: if only one member fits `x` from the
+                // outside (`list<int>` in `list<int> | none`), what is wrong
+                // inside it.
+                match inside.len() {
+                    1 => inside.pop(),
+                    _ => all(want, x),
+                }
+            }
+            (ExprKind::List(items), Type::List(t)) => {
+                let mut items = items.iter().enumerate();
+                items.find_map(|(i, x)| Some(self.misfit(t, x)?.inside(Step::Index(i))))
+            }
+            // `tuple`, in the header of a built-in, is any tuple.
+            (ExprKind::Tuple(items), Type::Tuple(ts)) if !ts.is_empty() => {
+                if items.len() != ts.len() {
+                    return all(want, x);
+                }
+                let mut pairs = items.iter().zip(ts).enumerate();
+                pairs.find_map(|(i, (x, t))| Some(self.misfit(t, x)?.inside(Step::Index(i))))
+            }
+            (ExprKind::Dict(entries), Type::Dict(kt, vt)) => {
+                for (i, (k, v)) in entries.iter().enumerate() {
+                    if let Some(m) = by_kind(kt, k) {
+                        return Some(m.inside(Step::Key));
+                    }
+                    // A later equal key replaces the value: unless both are
+                    // literals, they may be equal.
+                    let replaced = entries[i + 1..].iter().any(|(later, _)| {
+                        let both = constant_value(k).zip(constant_value(later));
+                        both.is_none_or(|(a, b)| a == b)
+                    });
+                    if replaced {
+                        continue;
+                    }
+                    if let Some(m) = self.misfit(vt, v) {
+                        return Some(m.inside(Step::Entry(key_text(k))));
+                    }
+                }
+                None
+            }
+            _ => by_kind(want, x),
+        }
     }
 
     /// E0401, E0404: the value of `e` must be a `want`, the type of the
@@ -5414,6 +5496,76 @@ fn short_call(name: &str, e: &Expr, args: &[Arg], more: &str) -> String {
     format!("{callee}({})", list.join(", "))
 }
 
+/// Where an argument can never fit its type (E0404, `Resolver::misfit`).
+struct Misfit<'e> {
+    /// From the argument to `entry`, outermost first; empty for the argument.
+    path: Vec<Step>,
+    entry: &'e Expr,
+    /// What it should be.
+    want: Type,
+    /// What it is.
+    got: Type,
+}
+
+/// One step into a container literal.
+enum Step {
+    /// An element of a list or tuple.
+    Index(usize),
+    /// The value of a dict at this key, as written.
+    Entry(String),
+    /// A key of a dict (always the last step).
+    Key,
+}
+
+impl Misfit<'_> {
+    /// The same, one `step` further out.
+    fn inside(mut self, step: Step) -> Self {
+        self.path.insert(0, step);
+        self
+    }
+}
+
+/// How a path into a literal names a key: `'a'`, `name` or `…`.
+fn key_text(k: &Expr) -> String {
+    match (constant_value(k), &k.kind) {
+        (Some(v), _) => v.repr(),
+        (None, ExprKind::Name(n)) => n.to_string(),
+        _ => "…".to_string(),
+    }
+}
+
+/// E0404 for an entry of argument `x`, named as in R0204: `element ['a']`,
+/// `a key of element [0]`.
+fn entry_misfit(what: &str, x: &Expr, m: Misfit<'_>) -> Diagnostic {
+    let mut at = String::new();
+    for step in &m.path {
+        match step {
+            Step::Index(i) => at.push_str(&format!("[{i}]")),
+            Step::Entry(k) => at.push_str(&format!("[{k}]")),
+            Step::Key => {}
+        }
+    }
+    let entry = match m.path.last() {
+        Some(Step::Key) if at.is_empty() => "a key".to_string(),
+        Some(Step::Key) => format!("a key of element {at}"),
+        _ => format!("element {at}"),
+    };
+    let (want, got) = (&m.want, &m.got);
+    let d = Diagnostic::new(
+        "E0404",
+        format!("{what}, {entry}: expected {want}, got {got}"),
+        m.entry.span,
+    )
+    .label(format!("this is {got}"))
+    .with(x.span, "in this value");
+    match (want, got, &m.entry.kind) {
+        (Type::Float, Type::Int, ExprKind::Int(n)) => d.help(format!("write it as a float: {n}.0")),
+        (Type::Float, Type::Int, _) => d.help("annotations never convert; use float(x)"),
+        (_, Type::Result(..), _) => d.help("this is a result; handle it with `?`"),
+        _ => d,
+    }
+}
+
 /// The expressions whose values are that of `e`: the results of both
 /// branches of an `if`, of every arm of a `match`, of a block. An `assert`
 /// that ends a branch marks it as not to be reached: it is left out.
@@ -5877,6 +6029,77 @@ mod tests {
         // Built-ins go through the same signature check.
         assert_eq!(codes("print(1, sep=2)"), ["E0424"]);
         assert!(resolve_src("print(1, end='')").is_ok());
+    }
+
+    /// E0404 looks into list, tuple and dict literals; only what never fits.
+    #[test]
+    fn literal_entries() {
+        let pre = "def m as dict<str, bool>\ndef rec as\n    x: int\n\
+                   def cls as dict<str, int>\n    fn n() -> int = 1\n\
+                   fn g(x: dict<str, bool>) -> int = 1\nfn h(x: m) -> int = 1\n\
+                   fn nest(x: dict<str, dict<str, int>>) -> int = 1\n\
+                   fn fl(x: list<float>) -> int = 1\nfn tu(x: (int, str)) -> int = 1\n\
+                   fn un(x: dict<str, int> | list<str> | none) -> int = 1\n\
+                   fn opt(x: dict<str, int | none>) -> int = 1\n\
+                   fn an(x: dict<str, any>) -> int = 1\nfn gen<T>(x: list<T>) -> int = 1\n\
+                   fn recs(x: list<rec>) -> int = 1\nfn cs(x: list<cls>) -> int = 1\n\
+                   let s = 'a'\nlet c = cls({'a': 1})\n";
+        let with = |src: &str| {
+            let all = format!("{pre}{src}");
+            resolve_src(&all).err().unwrap_or_default()
+        };
+        for (src, code) in [
+            // A constant is checked whole (E0401); with any other expression
+            // in it, entry by entry (E0404).
+            ("g({'a': 3})", "E0401"),
+            ("g({'a': len(s)})", "E0404"),
+            ("g({1: true})", "E0401"),
+            ("g({len(s): true})", "E0404"),
+            ("h({'a': 3})", "E0401"),
+            ("h({'a': len(s)})", "E0404"),
+            ("g({s: 3})", "E0404"),
+            ("g({'a': s})", "E0404"),
+            ("let d = [1]\ng({'a': true, 'b': d})", "E0404"),
+            ("nest({'a': {'b': 'c'}})", "E0401"),
+            ("nest({'a': {'b': s}})", "E0404"),
+            ("nest({'a': {'b': 1}, 'c': [1]})", "E0401"),
+            ("nest({'a': {'b': 1}, s: [1]})", "E0404"),
+            ("fl([1.0, 2])", "E0401"),
+            ("fl([1.0, len(s)])", "E0404"),
+            ("tu((1, 2))", "E0401"),
+            ("tu((1, len(s)))", "E0404"),
+            ("tu((1, 'a', 2))", "E0401"),
+            ("tu((1, s, 2))", "E0404"),
+            ("un({'a': 'b'})", "E0401"),
+            ("un({'a': s})", "E0404"),
+            ("un(['a', 1])", "E0401"),
+            ("un([s, 1])", "E0404"),
+            ("recs([rec(x=1), 2])", "E0404"),
+            ("cs([c, {'a': 1}])", "E0404"),
+            ("let f: dict<str, bool> -> int = g\nf({'a': 1})", "E0401"),
+            (
+                "let f: dict<str, bool> -> int = g\nf({'a': len(s)})",
+                "E0404",
+            ),
+            ("g({})\nh({})\nfl([])\nnest({'a': {}})", ""),
+            ("g({'a': true, s: false})\ntu((1, s))\nfl([1.0, 2.0])", ""),
+            ("an({'a': 1, 'b': [1], 'c': none})\ngen([1, 'a'])", ""),
+            (
+                "opt({'a': none, 'b': 2})\nun(none)\nun({'a': 1})\nun(['a'])",
+                "",
+            ),
+            ("recs([rec(x=1)])\ncs([c])", ""),
+            // A later equal key replaces the value; `s` may be 'b'.
+            ("g({'a': 1, 'a': true})\ng({s: 1, 'b': true})", ""),
+            // Unknown types fit everything.
+            ("let k = v => g({'a': v})", ""),
+            // Built-ins check their own arguments (a constant one: E0401).
+            ("dict([('a', 1), [s, 2]])", ""),
+            ("dict([('a', 1), ['b', 2]])", "E0401"),
+        ] {
+            let want: Vec<&str> = (!code.is_empty()).then_some(code).into_iter().collect();
+            assert_eq!(with(src), want, "{src}");
+        }
     }
 
     #[test]

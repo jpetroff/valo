@@ -1,0 +1,11 @@
+# Literals that may fit compile; the run-time check (M10) decides.
+fn g(x: dict<str, bool>) -> int = len(x)
+fn loose(x: dict<str, any>) -> int = len(x)
+fn opt(x: dict<str, int | none>) -> int = len(x)
+fn either(x: dict<str, int> | list<str> | none) -> int = 1
+print(g({}))
+print(loose({'a': 1, 'b': [1], 'c': none}))
+print(opt({'a': none, 'b': 2}))
+print(either(['a']) + either({'a': 1}) + either(none))
+# A later equal key replaces the value.
+print(g({'a': 1, 'a': true}))

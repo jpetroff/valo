@@ -1,9 +1,9 @@
 error[R0204]: binding rows: expected list<dict<str, int>>, but a key of element [1] is int (2)
-   ╭─[ ann_key.vl:1:34 ]
+   ╭─[ ann_key.vl:2:34 ]
    │
- 1 │ let rows: list<dict<str, int>> = [{'a': 1}, {'a': 1, len('ab'): 2}]
-   │                                  ─────────────────┬────────────────  
-   │                                                   ╰────────────────── does not match the annotation
+ 2 │ let rows: list<dict<str, int>> = [{'a': 1}, {'a': 1, two: 2}]
+   │                                  ──────────────┬─────────────  
+   │                                                ╰─────────────── does not match the annotation
 ───╯
 stack trace (most recent call first):
-  0: <main> at ann_key.vl:1:34
+  0: <main> at ann_key.vl:2:34
