@@ -3,70 +3,73 @@ import io
 # let input = io::read_line()
 let input = 'one --param 1 2 --second --third'
 
-def arg_struct as dict<str, str | dict<str, str | bool | none> | none | bool>
-
-fn join_arg(first: arg_struct, second: arg_struct) -> arg_struct
-  first->merge(second)
+def flags as dict<str, str | bool | none>
+def arg_value as str | bool | none | flags
+def arg_struct as dict<str, arg_value>
 
 @acc(
-  pos=0, 
-  expect: (int, int) | none = none, 
-  expect_for: str | none = none, 
+  pos=0,
+  expect: (int, int) | none = none,
+  expect_for: str | none = none,
   result: arg_struct = {}
 )
 fn parse_args(rest: list<str>) -> arg_struct ! err
   let need_more = expect != none and expect[0] > 0
   if len(rest) == 0:
-    ok(result)
+    if need_more: err('Missing values for {expect_for}')
+    else: ok(result)
   else:
     let current = head(rest)
     match current:
-      'one' if pos == 0 ~> 
+      'one' if pos == 0 ~>
         parse_args(
           rest[1:],
           pos=pos+1,
           expect=none,
           expect_for=none,
-          result=join_arg(result, {'one': true})
+          result=result->merge({'one': true})
         )
-        
+
       '--param' if pos > 0 and not need_more ~>
         parse_args(
           rest[1:],
           pos=pos+1,
           expect=(0,255),
           expect_for='--param',
-          result=join_arg(result, { '--param': {} })
+          result=result->merge({'--param': {}})
         )
-      
+
       '--second' if pos > 0 and not need_more ~>
         parse_args(
           rest[1:],
           pos=pos+1,
           expect=none,
           expect_for=none,
-          result=join_arg(result, {'--second':true})
+          result=result->merge({'--second': true})
         )
-        
+
       '--third' if pos > 0 and not need_more ~>
         parse_args(
           rest[1:],
           pos=pos+1,
           expect=none,
           expect_for=none,
-          result=join_arg(result, {'--third':true})
+          result=result->merge({'--third': true})
         )
-      
+
       _ if expect != none and expect_for != none and expect[1] > 0 ~>
-        parse_args(
-          rest[1:],
-          pos=pos+1,
-          expect=(expect[0] - 1, expect[1] - 1),
-          result=join_arg(result, {
-            expect_for: join_arg(result[expect_for], {current:true})
-          })
-        )
-      
+        match result[expect_for]:
+          values: flags ~>
+            parse_args(
+              rest[1:],
+              pos=pos+1,
+              expect=(expect[0] - 1, expect[1] - 1),
+              result=result->merge({
+                expect_for: values->merge({current: true})
+              })
+            )
+          _ ~> err('{expect_for} does not take values (position {pos})')
+
       _ ~> err('Wrong argument in position {pos}')
 
 let res = parse_args(input \ ' ')

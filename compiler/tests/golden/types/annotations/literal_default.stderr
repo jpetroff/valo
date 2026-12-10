@@ -1,0 +1,9 @@
+error[E0401]: parameter opts of run: expected dict<str, bool>, but element ['verbose'] is int (1)
+   ╭─[ literal_default.vl:1:44 ]
+   │
+ 1 │ fn run(opts: dict<str, bool> = {'verbose': 1}) -> int = len(opts)
+   │              ───────┬───────               ┬  
+   │                     ╰───────────────────────── annotation
+   │                                            │  
+   │                                            ╰── this is int
+───╯

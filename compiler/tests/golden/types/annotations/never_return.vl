@@ -1,0 +1,29 @@
+# E0401, E0404: a result that can never match the declared type. Each
+# result of an `if`, `match` or block is checked on its own.
+def m as dict<str, int>
+fn name() -> str = 'x'
+fn as_dict(x: str) -> dict<str, int> = x
+fn as_alias() -> m = name()
+fn literal() -> int = 'one'
+fn branches(b: bool) -> int
+    if b: name()
+    else: 1
+fn arms(n: int) -> int
+    match n:
+        0 ~> 'zero'
+        _ ~> n
+fn clauses(n: int) -> int
+    | 0 ~> name()
+    | _ ~> n
+fn plain(s: str) -> int ! err = len(s)
+fn tried(r: int ! err) -> int ! err = r?
+fn errs() -> int = err('no')
+fn outer() -> int
+    fn inner(n: int) -> str = n
+    len(inner(1))
+def point as
+    x: int
+    fn label() -> int = '{self.x}'
+fn app(f: int -> int, n: int) -> int = f(n)
+let one = app(x => name(), 1)
+let g: int -> str = x => x + 1

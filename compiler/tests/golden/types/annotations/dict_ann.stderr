@@ -1,10 +1,10 @@
 error[R0204]: return value of load: expected dict<str, int>, got none
-   ╭─[ dict_ann.vl:1:40 ]
+   ╭─[ dict_ann.vl:2:52 ]
    │
- 1 │ fn load(path: str) -> dict<str, int> = none
-   │                                        ──┬─  
-   │                                          ╰─── does not match the annotation
+ 2 │ fn load(path: str, cache: any) -> dict<str, int> = get(cache, path)
+   │                                                    ────────┬───────  
+   │                                                            ╰───────── does not match the annotation
 ───╯
 stack trace (most recent call first):
-  0: load   at dict_ann.vl:1:40
-  1: <main> at dict_ann.vl:2:1
+  0: load   at dict_ann.vl:2:52
+  1: <main> at dict_ann.vl:3:1

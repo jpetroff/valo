@@ -64,6 +64,17 @@ error[E0801]: `tried` is `@tail`, but this call is not the last thing it does
     │ 
     │ Help: drop the `?`: the result of `tried` can be returned as it is
 ────╯
+error[E0404]: return value of tried: expected int ! err, got int
+    ╭─[ tail_errors.vl:21:59 ]
+    │
+ 21 │ fn tried(n: int) -> int ! err = if n == 0 then ok(0) else tried(n - 1)?
+    │                     ────┬────                             ──────┬──────  
+    │                         ╰──────────────────────────────────────────────── annotation
+    │                                                                 │        
+    │                                                                 ╰──────── this is int
+    │ 
+    │ Help: wrap the value in ok(...)
+────╯
 error[E0801]: `in_lambda` is `@tail`, but this call is not the last thing it does
     ╭─[ tail_errors.vl:24:56 ]
     │
@@ -90,6 +101,15 @@ error[E0801]: `partial` is `@tail`, but this call is not the last thing it does
     │                                           ╰────── a call inside a partial is no tail call of `partial`
     │ 
     │ Help: make the call the last thing the fn does, or remove `@tail`
+────╯
+error[E0404]: return value of partial: expected int -> int, got int -> int -> int
+    ╭─[ tail_errors.vl:30:38 ]
+    │
+ 30 │ fn partial(n: int) -> (int -> int) = partial(_)
+    │                       ──────┬─────   ─────┬────  
+    │                             ╰──────────────────── annotation
+    │                                           │      
+    │                                           ╰────── this is int -> int -> int
 ────╯
 error[E0801]: `in_local` is `@tail`, but this call is not the last thing it does
     ╭─[ tail_errors.vl:34:27 ]

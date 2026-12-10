@@ -2,5 +2,5 @@ fn half(n: int) -> int ! err =
     if n % 2 == 0 then ok(n // 2) else err('odd: {n}')
 print(half(4))
 print(half(3))
-fn broken(n: int) -> int ! err = ok(str(n))
-print(broken(1))
+fn broken(n: any) -> int ! err = ok(n)
+print(broken('1'))

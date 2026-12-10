@@ -59,11 +59,11 @@ Each program runs alone in a fresh directory (`name.vl:1:1` in messages), with `
 | `collections/helpers` | prelude helpers (`zip … compact`, `sum`, `uniq`, `group_by`), `get_in`/`set_in`/`update_in`, `range(step=)`, the 11.3 dict and list methods, their R0206/R0401 errors | 11.3 |
 | `match/expressions` | core `match`: literals, type tests `n: T`, `ok(p)/err(p)`, guards, E0604 | 2.2 |
 | `match/clauses` | `\| pat ~> expr` clauses under a fn header, E0605 | 2.2 |
-| `types/annotations` | runtime checks of annotations, R0204, E0401 | 1.7 |
+| `types/annotations` | runtime checks of annotations, R0204, E0401 (also constant list, tuple and dict literals); E0404 for `let`s, results and defaults (`never_*`) | 1.7 |
 | `types/function-types/runtime` | strict function signatures checked on entry (F1) | 4.1 |
 | `types/function-types/lambdas` | lambdas taking expected types (F2) | 4.1 |
 | `types/function-types/compile-time` | calls through function types checked at compile time (F3) | 4.1 |
-| `types/records` | `def` aliases and records, spread copy, E0701, E0704 | 2.4 |
+| `types/records` | `def` aliases and records, calls of aliases (forwarding, checked casts), spread copy, E0701, E0704 | 2.4 |
 | `types/classes` | methods, implicit `self`, `->`, delegation, E0404, E0702, E0703, R0211 | 2.4 |
 | `types/builtin-methods` | methods of built-in types (`s->trim()`), removed flat helpers | 2.4 |
 | `types/operators` | operator methods `fn +` … `fn <=`, their lookup and errors | 2.4 |

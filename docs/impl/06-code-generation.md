@@ -92,7 +92,8 @@ Rules:
 - Known types (`Resolver::infer`): a forward-only, sound
   under-approximation of each expression's type from annotations, fields,
   declared results and operator semantics ("unknown" is always valid).
-  Used to choose static method calls, report E0703/E0404, and record
+  Used to choose static method calls, report E0703/E0404 (arguments,
+  annotated `let`s, declared results, defaults), and record
   special-method calls (`hooks`). One flow is inward: `Resolver::expect`
   passes the type required by the context to lambdas
   (`Resolved::lambda_types`, S32).
@@ -323,7 +324,7 @@ and classes are erased.
 | `let x: T = e` | `CHECKTYPE` after the initialiser |
 | return type | `Proto::ret_type`, checked at `RETURN` |
 | lambda in typed context | types from `Resolved::lambda_types` → `CHECKTYPE`, `ret_type`, `sigs` |
-| literal initialiser / default / argument | checked at compile time with the VM's `find_mismatch`; mismatch → E0401 (`let r: float = 1` → "write it as a float: 1.0"); match → no instruction |
+| literal initialiser / default / argument | checked at compile time with the VM's `find_mismatch`; mismatch → E0401 (`let r: float = 1` → "write it as a float: 1.0"); match → no instruction. A literal is a scalar (`literal_value`) or a list, tuple or dict literal of literals at any depth (`constant_value`, built like `NEWLIST`/`NEWTUPLE`/`NEWDICT` would); the message names the path (`element ['one']`, `mismatch_text`, shared with R0204) and the label points at the bad part. The container is still built at run time; only its check moves. A default is also checked at run time, for the values callers pass |
 | `any`, type variables | nothing |
 
 ## 6.11 Overloads

@@ -68,4 +68,6 @@ error[E0201]: `a` is a type, not a value
  11 │ let v = a
     │         ┬  
     │         ╰── used as a value
+    │ 
+    │ Help: call it to check a value against the alias: `a(x)`, as a function `x => a(x)`; or annotate a binding: `let v: a = x`
 ────╯

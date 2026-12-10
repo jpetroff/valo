@@ -1,3 +1,4 @@
 let words = ['a', 'b']
-let rows: list<list<int>> = [[1, 2], [3], [4, len(words), '5']]
+let five: any = '5'
+let rows: list<list<int>> = [[1, 2], [3], [4, len(words), five]]
 print(rows)

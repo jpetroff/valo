@@ -654,7 +654,7 @@ fn fails_in_raw_mode() {
 import tty
 fn both() -> str ! err
     let a = prompt::select('One?', ['a', 'b'])?
-    prompt::select('Two?', [a, 1 // 0])
+    prompt::select('Two?', [a, str(1 // 0)])
 tty::raw(both)?
 ";
     let mut w = window("fails_in_raw_mode", (100, 40), program);

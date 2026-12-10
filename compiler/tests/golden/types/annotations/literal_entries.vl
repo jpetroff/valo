@@ -1,0 +1,18 @@
+# E0404 inside list, tuple and dict literals: an entry that can never fit.
+# (A literal made only of literals is checked whole: E0401, `literal_*`.)
+def flags as dict<str, bool>
+fn g(x: dict<str, bool>) -> int = len(x)
+fn h(x: flags) -> int = len(x)
+fn nest(x: dict<str, dict<str, int>>) -> int = len(x)
+fn total(xs: list<float>) -> float = sum(xs)
+fn pair(p: (int, str)) -> int = p[0]
+let name = 'k'
+g({'a': len(name)})
+g({len(name): true})
+h({'a': true, 'b': name})
+g({name: 3})
+nest({'a': {'b': 1}, 'c': {'d': name}})
+total([1.0, len(name)])
+pair((1, len(name)))
+pair((1, name, 2))
+let d: dict<str, bool> = {'a': true, 'b': len(name)}

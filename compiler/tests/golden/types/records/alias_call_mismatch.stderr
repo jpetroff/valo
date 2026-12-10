@@ -1,0 +1,9 @@
+error[R0204]: value of arg_struct(…): expected arg_struct, but element ['a'] is int (1)
+   ╭─[ alias_call_mismatch.vl:6:7 ]
+   │
+ 6 │ print(arg_struct(sizes))
+   │       ────────┬────────  
+   │               ╰────────── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: <main> at alias_call_mismatch.vl:6:7

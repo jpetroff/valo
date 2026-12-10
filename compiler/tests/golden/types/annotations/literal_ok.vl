@@ -1,0 +1,12 @@
+# Constant containers that match their annotations; one with a name in it
+# is checked when it runs.
+def value as none | bool | int | list<value> | dict<str, value>
+let flags: dict<str, bool> = {'one': true, '--param': false}
+let tree: value = {'a': [1, none, {'b': true}], 'c': []}
+let pair: (int, str) = (1, 'a')
+let empty: list<int> = []
+let last: dict<str, int> = {'a': 'first', 'a': 2}
+let n = 3
+let built: dict<str, int> = {'n': n}
+fn run(opts: dict<str, bool> = {'verbose': true}) -> int = len(opts)
+print((flags, tree, pair, empty, last, built, run()))

@@ -305,6 +305,24 @@ fn path_text(path: &[Step<'_>]) -> String {
     path.iter().map(step).collect()
 }
 
+/// `what: expected ty, but element [1]['a'] is …`: the message of R0204, and
+/// of the compile-time check of a literal (E0401). `got`, `path`: as
+/// `vm::find_mismatch` gives them.
+pub fn mismatch_text(what: &str, ty: &Type, got: &Value, path: &[Step<'_>]) -> String {
+    let at = path_text(path);
+    let got_text = got.describe();
+    match path.last() {
+        None => format!("{what}: expected {ty}, got {got_text}"),
+        Some(Step::Key) if at.is_empty() => {
+            format!("{what}: expected {ty}, but a key is {got_text}")
+        }
+        Some(Step::Key) => {
+            format!("{what}: expected {ty}, but a key of element {at} is {got_text}")
+        }
+        Some(_) => format!("{what}: expected {ty}, but element {at} is {got_text}"),
+    }
+}
+
 impl RuntimeError {
     /// New error without a trace (the VM fills it in while unwinding).
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> RuntimeError {
@@ -631,18 +649,7 @@ impl RuntimeError {
         path: &[Step<'_>],
         types: &[TypeDesc],
     ) -> RuntimeError {
-        let at = path_text(path);
-        let got_text = got.describe();
-        let message = match path.last() {
-            None => format!("{what}: expected {ty}, got {got_text}"),
-            Some(Step::Key) if at.is_empty() => {
-                format!("{what}: expected {ty}, but a key is {got_text}")
-            }
-            Some(Step::Key) => {
-                format!("{what}: expected {ty}, but a key of element {at} is {got_text}")
-            }
-            Some(_) => format!("{what}: expected {ty}, but element {at} is {got_text}"),
-        };
+        let message = mismatch_text(what, ty, got, path);
         let err = RuntimeError::new(ErrorKind::AnnotationMismatch, message);
         let is_result = |t: &Type| match t {
             Type::Result(..) => true,

@@ -1,0 +1,6 @@
+# The result of the built-in that an alias calls is checked against the alias.
+def arg_struct as dict<str, bool>
+let ok = arg_struct([(k, k->starts_with('-')) for k in ['a', '-b']])
+print(ok)
+let sizes = [(k, len(k)) for k in ['a', '-b']]
+print(arg_struct(sizes))

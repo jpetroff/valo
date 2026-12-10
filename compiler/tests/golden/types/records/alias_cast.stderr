@@ -1,0 +1,9 @@
+error[R0204]: value of num(…): expected num, got str ('x')
+   ╭─[ alias_cast.vl:6:7 ]
+   │
+ 6 │ print(num(values[1]))
+   │       ───────┬──────  
+   │              ╰──────── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: <main> at alias_cast.vl:6:7

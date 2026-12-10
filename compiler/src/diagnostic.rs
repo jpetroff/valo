@@ -85,7 +85,10 @@ pub const E_CODES: &[(&str, &str)] = &[
     ("E0401", "literal does not match its annotation"),
     ("E0402", "unknown type name"),
     ("E0403", "malformed type"),
-    ("E0404", "argument of a type that can never match"),
+    (
+        "E0404",
+        "value of a type that can never match its annotation",
+    ),
     ("E0410", "missing parameter or return annotation"),
     // arguments
     ("E0421", "defaulted parameter passed by position"),

@@ -1,5 +1,4 @@
-fn read_port(text: str) -> int
-    let n = int::parse(text)
-    if n == none then err('bad port') else n
-print(read_port('80'))
-print(read_port('x'))
+# `or_else` returns `any`: what it returns is checked when the program runs.
+fn read_port(text: str, fallback: any) -> int = or_else(int::parse(text), fallback)
+print(read_port('80', 0))
+print(read_port('x', err('bad port')))

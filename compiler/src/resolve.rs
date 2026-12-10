@@ -74,7 +74,8 @@
 //!   E0425 keyword given twice, E0503 unknown or private name of a module,
 //!   E0504 import collision, E0505 module as a value, E0506 statement in an
 //!   imported file, E0507 unknown name before `::`,
-//!   E0601–E0603 overload families, E0604 unreachable arm, E0204 local fn uses a later local fn, E0401 literal argument of the wrong type, E0208
+//!   E0601–E0603 overload families, E0604 unreachable arm, E0204 local fn uses a later local fn, E0401 literal argument or result of the wrong type,
+//!   E0404 argument, `let`, result or default of a type that can never match, E0208
 //!   `?` inside a comprehension (M8), E0301 more than 255 captures, E0801 own
 //!   call that is no tail call in a `@tail` fn, E0802 one that does not name
 //!   every accumulator (S31).
@@ -101,6 +102,7 @@
 //! | change what is known of a function        | `Sig` (built-ins: `headers.rs`)              |
 //! | change the rules of overload families     | `Resolver::declare_families`, `family`; `overload.rs` |
 //! | change argument checks of calls           | `Resolver::call`, `plan_call`, `wrong_count` |
+//! | change calls of an alias (§7.1)           | `Resolver::alias_called`, `alias_call`; `Resolved::alias_calls` |
 //! | add a builtin type name                   | `SCALAR_TYPES`, `GENERIC_TYPES`, `Resolver::check_type` |
 //! | change the `--dump resolved` format       | `dump`                                       |
 //!
@@ -141,8 +143,8 @@ use crate::overload::{Kinds, Relation, dispatch_order, relation};
 use crate::pattern::covered_by;
 use crate::span::{SourceMap, Span};
 use crate::types::{
-    Member, Types, binary_type, bind_vars, builtin_name, head, index_type, literal_mismatch,
-    literal_value, member, substitute, type_mismatch, unguarded_cycle, unwrapped,
+    Member, Types, binary_type, bind_vars, builtin_name, constant_value, head, index_type,
+    literal_mismatch, member, substitute, type_mismatch, unguarded_cycle, unwrapped,
 };
 
 /// Index of a local binding (unique per program; codegen maps it to a register).
@@ -326,6 +328,22 @@ pub struct Resolved {
     /// The names of open states (S38): the states of a `with`, in its
     /// condition, body and deferred work. For hovers.
     pub open_states: HashSet<BindingId>,
+    /// Calls of an alias (S8, §7.1), by the `Call` node: their result is
+    /// checked against the alias when they run.
+    pub alias_calls: HashMap<NodeId, AliasCall>,
+}
+
+/// A call of an alias: `name(…)` or `module::name(…)` (§7.1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AliasCall {
+    /// The alias.
+    pub ty: TypeId,
+    /// As the call writes it: `pair`, `m::pair`.
+    pub shown: String,
+    /// The callee is the built-in that makes values of what the alias stands
+    /// for (`dict`, `int`, `float`, `str`), resolved like a call of it.
+    /// Otherwise the call is a checked cast of its one argument.
+    pub forwards: bool,
 }
 
 /// A change of a state: `s->set(a = x, b = y)` or `s->set(**v)` (S38).
@@ -436,6 +454,10 @@ const SCALAR_TYPES: &[&str] = &["int", "float", "bool", "str", "regex", "none", 
 /// Generic type names and their number of type arguments (`None` = one or more).
 const GENERIC_TYPES: &[(&str, Option<usize>)] =
     &[("list", Some(1)), ("dict", Some(2)), ("tuple", None)];
+
+/// The built-in functions that make a value of a built-in type, which a call
+/// of an alias of that type calls (§7.1). (`list` and `bool` have none.)
+const CONVERSIONS: &[&str] = &["int", "float", "str", "dict"];
 
 /// Whether `name` is a built-in type, which no module may be called (S27).
 pub fn is_builtin_type(name: &str) -> bool {
@@ -740,6 +762,7 @@ pub fn resolve_all(modules: &[Module]) -> (Resolved, Vec<Diagnostic>) {
         expr_types: HashMap::new(),
         local_types: HashMap::new(),
         expected: HashMap::new(),
+        lambda_names: HashMap::new(),
         global_types: HashMap::new(),
         out: Resolved::default(),
         diags: Vec::new(),
@@ -902,8 +925,8 @@ struct Resolver {
     funcs: Vec<FnScope>,
     /// Set while resolving a fn or lambda body.
     fn_ctx: Option<FnCtx>,
-    /// Literals bound by a `_` partial (`$a0`), for E0401.
-    literals: HashMap<BindingId, (Value, Span)>,
+    /// Constants bound by a `_` partial (`$a0`), for E0401.
+    literals: HashMap<BindingId, (Value, Expr)>,
     /// Where the expression being resolved stands (S31).
     pos: Pos,
     /// The fields of each record, with their types.
@@ -922,6 +945,9 @@ struct Resolver {
     /// The types that lambdas and calls should have, where they are written
     /// (S32); set before the expression is resolved.
     expected: HashMap<NodeId, Type>,
+    /// The name of the `let` that a lambda is written in, for its R0204
+    /// subject (plan D23).
+    lambda_names: HashMap<NodeId, String>,
     out: Resolved,
     diags: Vec<Diagnostic>,
 }
@@ -2036,6 +2062,16 @@ impl Resolver {
     /// `let`: annotation and initialiser first (the initialiser sees the
     /// *previous* binding of the same name), then the new binding.
     fn binding(&mut self, b: &Binding, top_level: bool) {
+        // Its name in R0204 messages, as `codegen.rs` shows it: `json::limit`.
+        let shown = match self.all_lets.get(self.lets_done) {
+            Some((_, _, g)) if top_level && b.name != "_" => {
+                self.out.globals[g.0 as usize].name.clone()
+            }
+            _ => b.name.clone(),
+        };
+        if matches!(&b.init.kind, ExprKind::Lambda(l) if l.origin == LambdaOrigin::Source) {
+            self.lambda_names.insert(b.init.id, shown.clone());
+        }
         if let Some(t) = &b.ann {
             self.check_type(t);
             self.expect_ann(&b.init, t);
@@ -2046,6 +2082,12 @@ impl Resolver {
             Used::by(b.name_span, "by this `let`")
         };
         self.used(&b.init, used);
+        // A literal initialiser is checked by `codegen.rs` (E0401).
+        if let Some(t) = &b.ann {
+            let want = self.out.types().lower(t);
+            let what = format!("binding {shown}");
+            self.value_fits(&what, &want, Some(t.span), &b.init, false);
+        }
         // `let g = f` gives `g` the signature of `f`; `let g = x => …` and
         // `let g = f(1, _)` the lambda's.
         let sig = self.sig_of(&b.init, b);
@@ -2067,8 +2109,10 @@ impl Resolver {
         } else {
             let id = self.new_local(&b.name, b.name_span, b.ann.as_ref(), false);
             self.local_is(id, ty);
-            if let (true, Some(v)) = (b.name.starts_with('$'), literal_value(&b.init)) {
-                self.literals.insert(id, (v, b.init.span));
+            if b.name.starts_with('$')
+                && let Some(v) = constant_value(&b.init)
+            {
+                self.literals.insert(id, (v, b.init.clone()));
             }
             self.scope().names.push((b.name.clone(), id));
             Res::Local(id)
@@ -2146,11 +2190,24 @@ impl Resolver {
         // The type of one without an annotation stays unknown: the start value
         // says nothing about the later ones.
         self.params(&d.accs, "accumulator", &d.name);
+        // Its name in R0204 messages: `json::new`, `point->moved`.
+        let shown = match self.out.lets.get(&d.id) {
+            Some(Some(Res::Global(g))) => self.out.globals[g.0 as usize].name.clone(),
+            _ => d.name.clone(),
+        };
+        self.defaults_fit(&d.params, "parameter", &shown);
+        self.defaults_fit(&d.accs, "accumulator", &shown);
         if let Some(t) = &d.ret {
             self.check_type(t);
             self.expect_ann(&d.body, t);
         }
         self.expr_at(&d.body, Pos::Tail);
+        // (The body of a built-in is a placeholder.)
+        if let Some(t) = d.ret.as_ref().filter(|_| !d.native) {
+            let want = self.out.types().lower(t);
+            let what = format!("return value of {shown}");
+            self.value_fits(&what, &want, Some(t.span), &d.body, true);
+        }
         let f = self.funcs.pop().expect("pushed above");
         if local.is_some() {
             self.out.captures.insert(
@@ -2196,6 +2253,10 @@ impl Resolver {
         self.funcs.push(FnScope::default());
         self.func().scopes.push(Scope::default());
         self.params(params, what, &d.name);
+        if let Some(Some(Res::Global(g))) = self.out.lets.get(&d.id) {
+            let shown = self.out.globals[g.0 as usize].name.clone();
+            self.defaults_fit(params, what, &shown);
+        }
         self.funcs.pop();
         self.fn_ctx = saved_ctx;
         let own = self
@@ -2433,6 +2494,10 @@ impl Resolver {
             // A slice (S34).
             ExprKind::Call { callee, args, .. } if is_slice(callee) => {
                 slice_type(self.type_of(args.first()?.value()?)?, table)?
+            }
+            // Checked against the alias when it runs (§7.1).
+            ExprKind::Call { .. } if self.out.alias_calls.contains_key(&e.id) => {
+                self.out.types().named(self.out.alias_calls[&e.id].ty)
             }
             ExprKind::Call { callee, .. } => {
                 let sig = match callee.kind {
@@ -3150,6 +3215,16 @@ impl Resolver {
             self.expect(&l.body, ret);
         }
         self.expr_at(&l.body, Pos::Tail);
+        // Its result is checked when it returns, like that of a fn: there is
+        // no annotation to point at but the expected type's.
+        let name = self.lambda_names.remove(&e.id);
+        if let (Some((_, ret)), LambdaOrigin::Source) = (&inherited, &l.origin) {
+            let what = match name {
+                Some(n) => format!("return value of {n}"),
+                None => "return value of the lambda".to_string(),
+            };
+            self.value_fits(&what, ret, None, &l.body, true);
+        }
         let f = self.funcs.pop().expect("pushed above");
         let of_callee = match l.origin {
             LambdaOrigin::Partial(_) => self.partial_types(l),
@@ -3496,10 +3571,15 @@ impl Resolver {
     /// onto the parameters (`Resolved::calls`); otherwise only positional
     /// arguments are allowed (E0422).
     fn call(&mut self, e: &Expr, callee: &Expr, args: &[Arg]) {
-        match &callee.kind {
+        match (&callee.kind, self.alias_called(callee)) {
+            (_, Some(id)) => {
+                if !self.alias_call(e, callee, args, id) {
+                    return;
+                }
+            }
             // Not `self.expr`: a constructor is no value otherwise.
-            ExprKind::Name(n) => self.name(callee, n),
-            ExprKind::Path(p) => self.path(callee, p),
+            (ExprKind::Name(n), None) => self.name(callee, n),
+            (ExprKind::Path(p), None) => self.path(callee, p),
             _ => self.expr(callee),
         }
         self.plain_inside(callee);
@@ -3573,6 +3653,10 @@ impl Resolver {
                 // imported name.
                 let mut sig = self.out.sigs[i].clone();
                 match &callee.kind {
+                    // The built-in that an alias calls (§7.1).
+                    _ if self.out.alias_calls.contains_key(&e.id) => {
+                        sig.name = self.out.alias_calls[&e.id].shown.clone();
+                    }
                     ExprKind::Path(p) => sig.name = p.to_string(),
                     ExprKind::Name(n) if self.is_imported(n, callee.id) => sig.name = n.clone(),
                     _ => {}
@@ -3607,6 +3691,112 @@ impl Resolver {
         if let Some(params) = declared {
             self.check_declared(callee, &params, args);
         }
+    }
+
+    /// The alias that `callee` names, if it is called (§7.1): `pair(x)`,
+    /// `m::pair(x)`, where no value has that name.
+    fn alias_called(&mut self, callee: &Expr) -> Option<TypeId> {
+        let id = match &callee.kind {
+            ExprKind::Name(n) => {
+                if self.lookup(n, callee.span).is_some() {
+                    return None;
+                }
+                self.lookup_type(n)?
+            }
+            ExprKind::Path(p) => {
+                let ns = self.namespaces.iter().find(|ns| ns.name == p.namespace)?;
+                if ns.members.iter().any(|(n, _)| *n == p.name) {
+                    return None;
+                }
+                ns.types.iter().find(|(n, _)| *n == p.name)?.1
+            }
+            _ => return None,
+        };
+        let alias = matches!(self.out.types[id.0 as usize].body, TypeBody::Alias(_));
+        alias.then_some(id)
+    }
+
+    /// A call of the alias `id` (§7.1). Of an alias of `int`, `float`, `str`
+    /// or `dict` (also through other aliases), it calls that built-in: the
+    /// callee is resolved to it, and the caller checks the call like one of
+    /// it (true). Of any other, it is a checked cast of its one argument,
+    /// resolved here (false). Either way, codegen checks the result against
+    /// the alias, and `infer` knows it is one.
+    fn alias_call(&mut self, e: &Expr, callee: &Expr, args: &[Arg], id: TypeId) -> bool {
+        let shown = match &callee.kind {
+            ExprKind::Path(p) => p.to_string(),
+            ExprKind::Name(n) => n.clone(),
+            _ => unreachable!("only names call an alias"),
+        };
+        // The editor shows the type under the name.
+        self.out.type_names.insert(callee.span, id);
+        let ty = self.out.types().named(id);
+        let made_by = builtin_name(head(&ty, &self.out.types)).filter(|n| CONVERSIONS.contains(n));
+        let builtin = made_by.and_then(|b| self.prelude.iter().find(|(n, _)| n == b));
+        let builtin = builtin.map(|(_, g)| *g);
+        self.out.alias_calls.insert(
+            e.id,
+            AliasCall {
+                ty: id,
+                shown: shown.clone(),
+                forwards: builtin.is_some(),
+            },
+        );
+        if let Some(g) = builtin {
+            self.out.names.insert(callee.id, Res::Global(g));
+            return true;
+        }
+        // Like an annotation, it gives a lambda its types (S32).
+        if let [Arg::Positional(x)] = args {
+            self.expect(x, &ty);
+        }
+        self.args(args, callee.span);
+        let def = self.out.type_defs[id.0 as usize].span;
+        let help = format!("an alias checks one value, passed by position: `{shown}(x)`");
+        for a in args {
+            match a {
+                Arg::Keyword {
+                    name, name_span, ..
+                } => self.diags.push(
+                    Diagnostic::new(
+                        "E0424",
+                        format!("`{shown}` has no parameter named `{name}`"),
+                        *name_span,
+                    )
+                    .label("unknown keyword")
+                    .with(def, "defined here")
+                    .help(help.clone()),
+                ),
+                Arg::Spread { span, .. } => self.diags.push(
+                    Diagnostic::new(
+                        "E0205",
+                        format!("`{shown}` takes 1 value, not the fields of a record"),
+                        *span,
+                    )
+                    .label("`**` here")
+                    .with(def, "defined here")
+                    .help(help.clone()),
+                ),
+                Arg::Positional(_) | Arg::Placeholder(_) => {}
+            }
+        }
+        let given = args
+            .iter()
+            .filter(|a| matches!(a, Arg::Positional(_)))
+            .count();
+        if given != 1 && given == args.len() {
+            self.diags.push(
+                Diagnostic::new(
+                    "E0205",
+                    format!("`{shown}` takes 1 argument but {given} were given"),
+                    e.span,
+                )
+                .label(format!("called with {given} arguments"))
+                .with(def, "defined here")
+                .help(help),
+            );
+        }
+        false
     }
 
     /// The signature of a callee that is known by name.
@@ -3661,17 +3851,23 @@ impl Resolver {
         }
     }
 
+    /// The constant that the argument `x` is, or that it stands for: `f(1, _)`
+    /// passes the 1 through a hidden binding. With the expression written.
+    fn constant<'a>(&'a self, x: &'a Expr) -> Option<(Value, &'a Expr)> {
+        if let Some(v) = constant_value(x) {
+            return Some((v, x));
+        }
+        let bound = self.out.names.get(&x.id).and_then(|r| r.binding())?;
+        self.literals.get(&bound).map(|(v, e)| (v.clone(), e))
+    }
+
     /// E0401, E0404: the arguments of a call through a function type (S32).
     fn check_declared(&mut self, callee: &Expr, params: &[Type], args: &[Arg]) {
         for (i, (a, want)) in args.iter().zip(params).enumerate() {
             let Arg::Positional(x) = a else { return };
             let what = format!("argument {} of {}", i + 1, callee_text(callee));
-            let bound = self.out.names.get(&x.id).and_then(|r| r.binding());
-            let literal = literal_value(x)
-                .map(|v| (v, x.span))
-                .or_else(|| self.literals.get(&bound?).cloned());
-            let d = match literal {
-                Some((v, span)) => type_mismatch(&v, span, want, &what, &self.out.types),
+            let d = match self.constant(x) {
+                Some((v, e)) => type_mismatch(&v, e, want, &what, &self.out.types),
                 None => self.disjoint(&what, want, x, false),
             };
             if let Some(d) = d {
@@ -3796,9 +3992,12 @@ impl Resolver {
         let mut params = vec![Type::Any; l.params.len()];
         if let Some(sig) = sig {
             let plan = self.out.calls.get(&l.body.id)?;
-            let ret = match sig.overloads.is_empty() {
-                true => self.result_type(sig)?,
-                false => return None,
+            let alias = self.out.alias_calls.get(&l.body.id);
+            let ret = match (alias, sig.overloads.is_empty()) {
+                // The built-in that an alias calls (§7.1).
+                (Some(a), _) => self.out.types().named(a.ty),
+                (None, true) => self.result_type(sig)?,
+                (None, false) => return None,
             };
             let types = match sig.native {
                 Some(_) => Types::BUILTIN,
@@ -3887,7 +4086,8 @@ impl Resolver {
         Some(sig.as_type(if count { params.len() } else { required }))
     }
 
-    /// E0404, if `x` has no value in common with `want`.
+    /// E0404, if `x` has no value in common with `want`: by its kind, or, for
+    /// a list, tuple or dict literal, by one of its entries (`misfit`).
     fn disjoint(&self, what: &str, want: &Type, x: &Expr, native: bool) -> Option<Diagnostic> {
         if let Some(d) = self.generic_call(want, x, native) {
             return Some(d);
@@ -3904,7 +4104,15 @@ impl Resolver {
             false => t.clone(),
         };
         if wrong.is_none() && !Kinds::of(want, table).disjoint(&Kinds::of(&got, table)) {
-            return None;
+            // The header of a built-in says what it takes on the outside
+            // only: it checks its own arguments (R0206).
+            if native {
+                return None;
+            }
+            let m = self.misfit(want, x)?;
+            if !m.path.is_empty() {
+                return Some(entry_misfit(what, x, m));
+            }
         }
         let d = Diagnostic::new("E0404", format!("{what}: expected {want}, got {t}"), x.span)
             .label(format!("this is {t}"));
@@ -3982,7 +4190,11 @@ impl Resolver {
             {
                 continue;
             }
-            let d = (self.disjoint(&what, &param, a, inner))
+            // A built-in takes a class for what it wraps, but not where the
+            // value itself is what it gives back (`ok(json(d))` for a
+            // `json ! err`: `T` must be a `json`).
+            let unwrap = inner && !matches!(declared, Type::Var(_));
+            let d = (self.disjoint(&what, &param, a, unwrap))
                 .or_else(|| self.literal_never(&what, &param, a));
             if let Some(d) = d {
                 let shown = match head(want, table) {
@@ -3999,48 +4211,162 @@ impl Resolver {
         None
     }
 
-    /// E0404 if `x` is a list, dict or tuple literal whose items can never be
-    /// those of a `want`.
+    /// E0404 if an entry of `x`, a list, dict or tuple literal, can never be
+    /// one of a `want` (`misfit`). Also for a built-in's argument: the types
+    /// here come from the expected type, not from its header.
     fn literal_never(&self, what: &str, want: &Type, x: &Expr) -> Option<Diagnostic> {
-        if !self.items_never(want, x) {
+        // (The kind of anything else is checked by `disjoint`.)
+        if !matches!(
+            x.kind,
+            ExprKind::List(_) | ExprKind::Tuple(_) | ExprKind::Dict(_)
+        ) {
             return None;
         }
-        let t = self.type_of(x)?;
+        let m = self.misfit(want, x)?;
+        if !m.path.is_empty() {
+            return Some(entry_misfit(what, x, m));
+        }
+        let t = &m.got;
         let d = Diagnostic::new("E0404", format!("{what}: expected {want}, got {t}"), x.span);
         Some(d.label(format!("this is {t}")))
     }
 
-    /// Whether an item of literal `x` has no value in common with what the
-    /// items of a `want` are. A list or dict literal with items is not empty.
-    fn items_never(&self, want: &Type, x: &Expr) -> bool {
+    /// Where the value of `x` can never be a `want`, as the run-time check
+    /// (M10) would find it: `x` as a whole, by its kind, or an entry of a
+    /// list, tuple or dict literal against the type of its elements, keys or
+    /// values. Only what is certain: an empty literal fits every list or
+    /// dict, an unknown type everything, a union if one member may fit.
+    fn misfit<'e>(&self, want: &Type, x: &'e Expr) -> Option<Misfit<'e>> {
         let table = &self.out.types[..];
-        let never = |want: &Type, x: &Expr| {
-            let kinds = self.type_of(x).map(|t| Kinds::of(t, table));
-            kinds.is_some_and(|k| Kinds::of(want, table).disjoint(&k)) || self.items_never(want, x)
+        let all = |want: &Type, x: &'e Expr| -> Option<Misfit<'e>> {
+            Some(Misfit {
+                path: Vec::new(),
+                entry: x,
+                want: want.clone(),
+                got: self.type_of(x)?.clone(),
+            })
         };
-        match &x.kind {
-            ExprKind::List(items) => match only_member(want, table, |t| matches!(t, Type::List(_)))
-            {
-                Some(Type::List(t)) => items.iter().any(|x| never(&t, x)),
-                _ => false,
-            },
-            ExprKind::Tuple(items) => {
-                match only_member(want, table, |t| matches!(t, Type::Tuple(_))) {
-                    // (`tuple` without types is every tuple.)
-                    Some(Type::Tuple(ts)) if ts.len() == items.len() => {
-                        items.iter().zip(&ts).any(|(x, t)| never(t, x))
+        let by_kind = |want: &Type, x: &'e Expr| {
+            let got = self.type_of(x)?;
+            let never = Kinds::of(want, table).disjoint(&Kinds::of(got, table));
+            if never { all(want, x) } else { None }
+        };
+        match (&x.kind, head(want, table)) {
+            (_, Type::Union(ts)) => {
+                let mut inside = Vec::new();
+                for t in ts {
+                    let m = self.misfit(t, x)?;
+                    if !m.path.is_empty() {
+                        inside.push(m);
                     }
-                    _ => false,
+                }
+                // As at run time: if only one member fits `x` from the
+                // outside (`list<int>` in `list<int> | none`), what is wrong
+                // inside it.
+                match inside.len() {
+                    1 => inside.pop(),
+                    _ => all(want, x),
                 }
             }
-            ExprKind::Dict(entries) => {
-                match only_member(want, table, |t| matches!(t, Type::Dict(..))) {
-                    Some(Type::Dict(k, v)) => {
-                        entries.iter().any(|(a, b)| never(&k, a) || never(&v, b))
-                    }
-                    _ => false,
-                }
+            (ExprKind::List(items), Type::List(t)) => {
+                let mut items = items.iter().enumerate();
+                items.find_map(|(i, x)| Some(self.misfit(t, x)?.inside(Step::Index(i))))
             }
+            // `tuple`, in the header of a built-in, is any tuple.
+            (ExprKind::Tuple(items), Type::Tuple(ts)) if !ts.is_empty() => {
+                if items.len() != ts.len() {
+                    return all(want, x);
+                }
+                let mut pairs = items.iter().zip(ts).enumerate();
+                pairs.find_map(|(i, (x, t))| Some(self.misfit(t, x)?.inside(Step::Index(i))))
+            }
+            (ExprKind::Dict(entries), Type::Dict(kt, vt)) => {
+                for (i, (k, v)) in entries.iter().enumerate() {
+                    if let Some(m) = by_kind(kt, k) {
+                        return Some(m.inside(Step::Key));
+                    }
+                    // A later equal key replaces the value: unless both are
+                    // literals, they may be equal.
+                    let replaced = entries[i + 1..].iter().any(|(later, _)| {
+                        let both = constant_value(k).zip(constant_value(later));
+                        both.is_none_or(|(a, b)| a == b)
+                    });
+                    if replaced {
+                        continue;
+                    }
+                    if let Some(m) = self.misfit(vt, v) {
+                        return Some(m.inside(Step::Entry(key_text(k))));
+                    }
+                }
+                None
+            }
+            _ => by_kind(want, x),
+        }
+    }
+
+    /// E0401, E0404: the value of `e` must be a `want`, the type of the
+    /// annotation at `ann` (M10). Each result of an `if`, a `match` or a
+    /// block is checked on its own. `what`: the subject, as in R0204
+    /// messages (`binding x`, `return value of f`). `literal`: whether a
+    /// literal `e` is checked here; `codegen.rs` checks the literal
+    /// initialiser of a `let` and a literal default itself.
+    fn value_fits(&mut self, what: &str, want: &Type, ann: Option<Span>, e: &Expr, literal: bool) {
+        if want.accepts_all() {
+            return;
+        }
+        let mut found = Vec::new();
+        results(e, &mut found);
+        for x in found {
+            if self.never_returns(x) {
+                continue;
+            }
+            let d = match constant_value(x) {
+                Some(_) if !literal && std::ptr::eq(x, e) => continue,
+                Some(v) => type_mismatch(&v, x, want, what, &self.out.types),
+                None => self.disjoint(what, want, x, false),
+            };
+            let Some(mut d) = d else { continue };
+            // As in R0204: no auto-wrap in `ok` (Q29).
+            let result = |t: &Type| matches!(t, Type::Result(..));
+            let wrapped = self
+                .type_of(x)
+                .is_some_and(|t| result(head(t, &self.out.types)));
+            if !wrapped && may_be(head(want, &self.out.types), result) {
+                d = d.help("wrap the value in ok(...)");
+            }
+            self.diags.push(match ann {
+                Some(span) => d.with(span, "annotation"),
+                None => d,
+            });
+        }
+    }
+
+    /// E0401, E0404: the defaults of `params` (`what`: parameter, field or
+    /// accumulator; of `shown`), which are resolved. A literal default is
+    /// checked by `codegen.rs`.
+    fn defaults_fit(&mut self, params: &[Param], what: &str, shown: &str) {
+        for p in params {
+            if let (Some(ann), Some(default)) = (&p.ann, &p.default) {
+                let want = self.out.types().lower(ann);
+                let what = format!("{what} {} of {shown}", p.name);
+                self.value_fits(&what, &want, Some(ann.span), default, false);
+            }
+        }
+    }
+
+    /// Whether `x` is a call that ends the program (`env::exit`): what it
+    /// would return does not matter.
+    fn never_returns(&self, x: &Expr) -> bool {
+        let ExprKind::Call { callee, .. } = &x.kind else {
+            return false;
+        };
+        let g = match (&callee.kind, self.out.names.get(&callee.id)) {
+            (ExprKind::Builtin(i), _) => GlobalId(u32::from(*i)),
+            (_, Some(Res::Global(g))) => *g,
+            _ => return false,
+        };
+        match self.out.globals.get(g.0 as usize).map(|g| &g.slot) {
+            Some(GlobalSlot::Native(i)) => NATIVES[*i as usize].name == "env::exit",
             _ => false,
         }
     }
@@ -4524,12 +4850,7 @@ impl Resolver {
             let (Arg::Positional(x) | Arg::Keyword { value: x, .. }) = &args[*i] else {
                 continue;
             };
-            // `f(1, _)` passes the 1 through a hidden binding.
-            let bound = self.out.names.get(&x.id).and_then(|r| r.binding());
-            let Some((v, span)) = literal_value(x)
-                .map(|v| (v, x.span))
-                .or_else(|| self.literals.get(&bound?).cloned())
-            else {
+            let Some((v, e)) = self.constant(x) else {
                 self.never_fits(sig, noun, p, ann, x);
                 continue;
             };
@@ -4538,7 +4859,7 @@ impl Resolver {
                 Some(_) => Types::BUILTIN,
                 None => self.out.types(),
             };
-            if let Some(d) = literal_mismatch(&v, span, ann, &what, types) {
+            if let Some(d) = literal_mismatch(&v, e, ann, &what, types) {
                 // A built-in's annotation is not in any source file.
                 self.diags.push(match sig.native {
                     Some(_) => d,
@@ -4664,11 +4985,10 @@ impl Resolver {
         let Some(ns) = self.namespace(p) else { return };
         let Some((_, g)) = ns.members.iter().find(|(n, _)| *n == p.name) else {
             let prefix = format!("{}::", p.namespace);
-            if ns.types.iter().any(|(n, _)| *n == p.name) {
-                self.diags.push(
-                    Diagnostic::new("E0503", format!("`{p}` is a type, not a value"), e.span)
-                        .label("used as a value"),
-                );
+            if let Some(&(_, id)) = ns.types.iter().find(|(n, _)| *n == p.name) {
+                let d = Diagnostic::new("E0503", format!("`{p}` is a type, not a value"), e.span)
+                    .label("used as a value");
+                self.diags.push(self.alias_help(d, id, &p.to_string()));
                 return;
             }
             let exports = Exports {
@@ -4824,6 +5144,17 @@ impl Resolver {
         })
     }
 
+    /// What to write instead of the alias `shown` (type `id`) as a value
+    /// (§7.1): a call, or an annotation.
+    fn alias_help(&self, d: Diagnostic, id: TypeId, shown: &str) -> Diagnostic {
+        if !matches!(self.out.types[id.0 as usize].body, TypeBody::Alias(_)) {
+            return d;
+        }
+        d.help(format!(
+            "call it to check a value against the alias: `{shown}(x)`, as a function `x => {shown}(x)`; or annotate a binding: `let v: {shown} = x`"
+        ))
+    }
+
     /// E0203 if a top-level `let` of this name comes later; E0204/E0201 if
     /// a local fn of an enclosing block comes later; else E0201.
     fn undefined(&mut self, span: Span, name: &str) {
@@ -4888,11 +5219,10 @@ impl Resolver {
             self.diags.push(d);
             return;
         }
-        if self.lookup_type(name).is_some() {
-            self.diags.push(
-                Diagnostic::new("E0201", format!("`{name}` is a type, not a value"), span)
-                    .label("used as a value"),
-            );
+        if let Some(id) = self.lookup_type(name) {
+            let d = Diagnostic::new("E0201", format!("`{name}` is a type, not a value"), span)
+                .label("used as a value");
+            self.diags.push(self.alias_help(d, id, name));
             return;
         }
         let visible_lets = self.fn_ctx.as_ref().map_or(self.lets_done, |c| c.top_len);
@@ -5283,6 +5613,98 @@ fn short_call(name: &str, e: &Expr, args: &[Arg], more: &str) -> String {
         .collect();
     list.push(more.to_string());
     format!("{callee}({})", list.join(", "))
+}
+
+/// Where an argument can never fit its type (E0404, `Resolver::misfit`).
+struct Misfit<'e> {
+    /// From the argument to `entry`, outermost first; empty for the argument.
+    path: Vec<Step>,
+    entry: &'e Expr,
+    /// What it should be.
+    want: Type,
+    /// What it is.
+    got: Type,
+}
+
+/// One step into a container literal.
+enum Step {
+    /// An element of a list or tuple.
+    Index(usize),
+    /// The value of a dict at this key, as written.
+    Entry(String),
+    /// A key of a dict (always the last step).
+    Key,
+}
+
+impl Misfit<'_> {
+    /// The same, one `step` further out.
+    fn inside(mut self, step: Step) -> Self {
+        self.path.insert(0, step);
+        self
+    }
+}
+
+/// How a path into a literal names a key: `'a'`, `name` or `…`.
+fn key_text(k: &Expr) -> String {
+    match (constant_value(k), &k.kind) {
+        (Some(v), _) => v.repr(),
+        (None, ExprKind::Name(n)) => n.to_string(),
+        _ => "…".to_string(),
+    }
+}
+
+/// E0404 for an entry of argument `x`, named as in R0204: `element ['a']`,
+/// `a key of element [0]`.
+fn entry_misfit(what: &str, x: &Expr, m: Misfit<'_>) -> Diagnostic {
+    let mut at = String::new();
+    for step in &m.path {
+        match step {
+            Step::Index(i) => at.push_str(&format!("[{i}]")),
+            Step::Entry(k) => at.push_str(&format!("[{k}]")),
+            Step::Key => {}
+        }
+    }
+    let entry = match m.path.last() {
+        Some(Step::Key) if at.is_empty() => "a key".to_string(),
+        Some(Step::Key) => format!("a key of element {at}"),
+        _ => format!("element {at}"),
+    };
+    let (want, got) = (&m.want, &m.got);
+    let d = Diagnostic::new(
+        "E0404",
+        format!("{what}, {entry}: expected {want}, got {got}"),
+        m.entry.span,
+    )
+    .label(format!("this is {got}"))
+    .with(x.span, "in this value");
+    match (want, got, &m.entry.kind) {
+        (Type::Float, Type::Int, ExprKind::Int(n)) => d.help(format!("write it as a float: {n}.0")),
+        (Type::Float, Type::Int, _) => d.help("annotations never convert; use float(x)"),
+        (_, Type::Result(..), _) => d.help("this is a result; handle it with `?`"),
+        _ => d,
+    }
+}
+
+/// The expressions whose values are that of `e`: the results of both
+/// branches of an `if`, of every arm of a `match`, of a block. An `assert`
+/// that ends a branch marks it as not to be reached: it is left out.
+fn results<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
+    match &e.kind {
+        ExprKind::Block(items) => {
+            if let Some(Item::Expr(x)) = items.last() {
+                results(x, out);
+            }
+        }
+        ExprKind::If {
+            then_br, else_br, ..
+        } => {
+            results(then_br, out);
+            results(else_br, out);
+        }
+        ExprKind::Match(m) => m.arms.iter().for_each(|a| results(&a.body, out)),
+        ExprKind::Assert(_) => {}
+        _ => out.push(e),
+    }
 }
 
 /// The only member of `t` (an alias, a union, or a single type) that `fits`.
@@ -5728,6 +6150,91 @@ mod tests {
         assert!(resolve_src("print(1, end='')").is_ok());
     }
 
+    /// E0404 looks into list, tuple and dict literals; only what never fits.
+    #[test]
+    fn literal_entries() {
+        let pre = "def m as dict<str, bool>\ndef rec as\n    x: int\n\
+                   def cls as dict<str, int>\n    fn n() -> int = 1\n\
+                   fn g(x: dict<str, bool>) -> int = 1\nfn h(x: m) -> int = 1\n\
+                   fn nest(x: dict<str, dict<str, int>>) -> int = 1\n\
+                   fn fl(x: list<float>) -> int = 1\nfn tu(x: (int, str)) -> int = 1\n\
+                   fn un(x: dict<str, int> | list<str> | none) -> int = 1\n\
+                   fn opt(x: dict<str, int | none>) -> int = 1\n\
+                   fn an(x: dict<str, any>) -> int = 1\nfn gen<T>(x: list<T>) -> int = 1\n\
+                   fn recs(x: list<rec>) -> int = 1\nfn cs(x: list<cls>) -> int = 1\n\
+                   let s = 'a'\nlet c = cls({'a': 1})\n";
+        let with = |src: &str| {
+            let all = format!("{pre}{src}");
+            resolve_src(&all).err().unwrap_or_default()
+        };
+        for (src, code) in [
+            // A constant is checked whole (E0401); with any other expression
+            // in it, entry by entry (E0404).
+            ("g({'a': 3})", "E0401"),
+            ("g({'a': len(s)})", "E0404"),
+            ("g({1: true})", "E0401"),
+            ("g({len(s): true})", "E0404"),
+            ("h({'a': 3})", "E0401"),
+            ("h({'a': len(s)})", "E0404"),
+            ("g({s: 3})", "E0404"),
+            ("g({'a': s})", "E0404"),
+            ("let d = [1]\ng({'a': true, 'b': d})", "E0404"),
+            ("nest({'a': {'b': 'c'}})", "E0401"),
+            ("nest({'a': {'b': s}})", "E0404"),
+            ("nest({'a': {'b': 1}, 'c': [1]})", "E0401"),
+            ("nest({'a': {'b': 1}, s: [1]})", "E0404"),
+            ("fl([1.0, 2])", "E0401"),
+            ("fl([1.0, len(s)])", "E0404"),
+            ("tu((1, 2))", "E0401"),
+            ("tu((1, len(s)))", "E0404"),
+            ("tu((1, 'a', 2))", "E0401"),
+            ("tu((1, s, 2))", "E0404"),
+            ("un({'a': 'b'})", "E0401"),
+            ("un({'a': s})", "E0404"),
+            ("un(['a', 1])", "E0401"),
+            ("un([s, 1])", "E0404"),
+            ("recs([rec(x=1), 2])", "E0404"),
+            ("cs([c, {'a': 1}])", "E0404"),
+            ("let f: dict<str, bool> -> int = g\nf({'a': 1})", "E0401"),
+            (
+                "let f: dict<str, bool> -> int = g\nf({'a': len(s)})",
+                "E0404",
+            ),
+            ("g({})\nh({})\nfl([])\nnest({'a': {}})", ""),
+            ("g({'a': true, s: false})\ntu((1, s))\nfl([1.0, 2.0])", ""),
+            ("an({'a': 1, 'b': [1], 'c': none})\ngen([1, 'a'])", ""),
+            (
+                "opt({'a': none, 'b': 2})\nun(none)\nun({'a': 1})\nun(['a'])",
+                "",
+            ),
+            ("recs([rec(x=1)])\ncs([c])", ""),
+            // A later equal key replaces the value; `s` may be 'b'.
+            ("g({'a': 1, 'a': true})\ng({s: 1, 'b': true})", ""),
+            // Unknown types fit everything.
+            ("let k = v => g({'a': v})", ""),
+            // Built-ins check their own arguments (a constant one: E0401).
+            ("dict([('a', 1), [s, 2]])", ""),
+            ("dict([('a', 1), ['b', 2]])", "E0401"),
+        ] {
+            let want: Vec<&str> = (!code.is_empty()).then_some(code).into_iter().collect();
+            assert_eq!(with(src), want, "{src}");
+        }
+    }
+
+    #[test]
+    fn alias_calls() {
+        let defs = "def num as int | float\ndef flags as dict<str, bool>\n";
+        let codes = |s: &str| resolve_src(&format!("{defs}{s}")).unwrap_err();
+        assert!(resolve_src(&format!("{defs}num(1)\nflags([('a', true)])")).is_ok());
+        // A value of the same name comes first.
+        assert!(resolve_src(&format!("{defs}fn num(x: any) -> int = 1\nnum('a')")).is_ok());
+        assert_eq!(codes("num"), ["E0201"]);
+        assert_eq!(codes("num(1, 2)"), ["E0205"]);
+        assert_eq!(codes("num(x=1)"), ["E0424"]);
+        assert_eq!(codes("flags(1)"), ["E0401"]);
+        assert_eq!(codes("flags([], [])"), ["E0205"]);
+    }
+
     #[test]
     fn function_errors() {
         let codes = |s| resolve_src(s).unwrap_err();
@@ -5789,7 +6296,9 @@ mod tests {
             ),
             ("let f = (v: d) => v->no()", "E0703"),
             ("d(x=1)->m('a')", "E0401"),
-            ("d(x=1)->m([1])", "E0404"),
+            // A constant list is checked as a literal.
+            ("d(x=1)->m([1])", "E0401"),
+            ("d(x=1)->m([1 + 1])", "E0404"),
             ("d(x=1)->m(1, k=1.0 + 1.0)", "E0404"),
             ("[d(x=1)] |> map(v => v->m(1, k=2))", "E0422"),
             ("any_of(1)->m(1, k=2)", "E0422"),
@@ -5893,6 +6402,106 @@ mod tests {
             ("len(wrap(c([1])))\nlen(id(c([1])))\ntwo(id('a'))", ""),
         ] {
             let want: Vec<&str> = (!code.is_empty()).then_some(code).into_iter().collect();
+            assert_eq!(with(src), want, "{src}");
+        }
+    }
+
+    #[test]
+    fn values_that_never_fit_their_annotation() {
+        // E0404 (E0401 for a literal) where a `let`, a declared result or a
+        // default has a known type that can never match (M10).
+        let pre = "def m as dict<str, int>\ndef c as dict<str, int>\n    fn n() -> int = 1\n\
+                   def r as\n    x: int\n@state\ndef s as\n    n: int = 0\n\
+                   fn name() -> str = 'x'\nfn any_of(x: any) -> any = x\n\
+                   fn id<T>(x: T) -> T = x\nfn first<T>(xs: list<T>) -> T | none = none\n\
+                   fn p(t: str) -> int ! err = ok(1)\nlet l: list<int> = [1]\n";
+        let with = |src: &str| {
+            let all = format!("{pre}{src}");
+            resolve_src(&all).err().unwrap_or_default()
+        };
+        for (src, want) in [
+            // Bindings.
+            ("let d: dict<str, int> = l", &["E0404"][..]),
+            ("let d: m = l", &["E0404"]),
+            ("let d: m = name()", &["E0404"]),
+            ("let d: int = if true then 1 else name()", &["E0404"]),
+            ("let d: int = if true then 1 else 'a'", &["E0401"]),
+            (
+                "let d: int = match 1:\n    1 ~> name()\n    _ ~> 2",
+                &["E0404"],
+            ),
+            ("let d: int -> int = name", &["E0404"]),
+            ("fn f() -> int\n    let d: str = len(l)\n    1", &["E0404"]),
+            ("let d: dict<str, int> = c({})", &["E0404"]),
+            // (`{'a': 1}`, a constant, is E0401 in `codegen.rs`.)
+            ("let d: c = {'a': len(l)}", &["E0404"]),
+            ("let d: r = s()", &["E0404"]),
+            // Results.
+            ("fn f() -> m = l", &["E0404"]),
+            ("fn f() -> int = 'a'", &["E0401"]),
+            (
+                "fn f(b: bool) -> int\n    if b: 1\n    else: name()",
+                &["E0404"],
+            ),
+            (
+                "fn f(b: bool) -> int = if b then name() else name()",
+                &["E0404", "E0404"],
+            ),
+            (
+                "fn f(n: int) -> int\n    | 0 ~> name()\n    | _ ~> n",
+                &["E0404"],
+            ),
+            ("fn f() -> int ! err = len(l)", &["E0404"]),
+            ("fn f() -> int ! err = p('1')?", &["E0404"]),
+            ("fn f() -> int = p('1')", &["E0404"]),
+            ("fn f() -> int = err('no')", &["E0404"]),
+            (
+                "fn f() -> int\n    fn g() -> str = len(l)\n    1",
+                &["E0404"],
+            ),
+            (
+                "def e as\n    x: int\n    fn f() -> int = name()",
+                &["E0404"],
+            ),
+            ("fn a(f: int -> int) -> int = 1\na(x => name())", &["E0404"]),
+            ("let f: int -> str = x => x + 1", &["E0404"]),
+            // Defaults.
+            ("fn f(x: int = name()) -> int = x", &["E0404"]),
+            ("def e as\n    x: int = name()", &["E0404"]),
+            ("@acc(t: int = name())\nfn f(n: int) -> int = t", &["E0404"]),
+            // What may fit.
+            (
+                "let d: dict<str, int> = {}\nlet e: m = d\nlet f: dict<str, int> = e",
+                &[],
+            ),
+            ("let d: c = c({})\nlet e: r = r(x=1)", &[]),
+            (
+                "let d: int = any_of(1)\nlet e: int = id(1)\nlet f: int | none = first(l)",
+                &[],
+            ),
+            (
+                "let d: str | none = none\nlet e: int | none = if true then 1 else none",
+                &[],
+            ),
+            ("fn f() -> int ! err\n    let n = p('1')?\n    ok(n)", &[]),
+            ("fn f() -> int ! err = p('1')", &[]),
+            (
+                "fn f(b: bool) -> int ! err = if b then err('no') else ok(1)",
+                &[],
+            ),
+            ("fn f(b: bool) -> int | none = if b then 1 else none", &[]),
+            (
+                "fn f<T>(x: T) -> T = x\nfn g<T>(x: list<T>) -> T = x[0]",
+                &[],
+            ),
+            ("fn f() -> c = c({})\nfn g(x: c) -> int = x->n()", &[]),
+            (
+                "fn f(b: bool) -> int\n    if b: 1\n    else: assert false",
+                &[],
+            ),
+            ("fn f(x: int = len(l), y: str = name()) -> int = x", &[]),
+            ("let f: int -> int = x => x + 1\nlet g: any = x => x", &[]),
+        ] {
             assert_eq!(with(src), want, "{src}");
         }
     }
