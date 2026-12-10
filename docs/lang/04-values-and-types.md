@@ -482,11 +482,16 @@ print(mean([1, 2]))           # error[R0204]: parameter xs of mean: expected lis
 ```
 
 Where the compiler can see that a value never fits, it says so before the program
-runs: a literal that cannot match (E0401) and an argument whose known type has
-nothing in common with the parameter (E0404).
+runs: a literal that cannot match (E0401) and a value whose known type has nothing
+in common with its annotation (E0404) — an argument and its parameter, a `let`, a
+default, and the result of a function (every branch of an `if` or a `match` on its
+own).
 
 ```valo
 let ratio: float = 1          # error[E0401]: binding ratio: expected float, got int (1)
+fn name() -> str = 'ann'
+let n: int = name()           # error[E0404]: binding n: expected int, got str
+fn three() -> int ! err = len('abc')   # error[E0404]: return value of three: expected int ! err, got int
 ```
 
 ---

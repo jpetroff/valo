@@ -1,0 +1,17 @@
+# E0404: a `let` whose value has a known type that can never match the
+# annotation. Each result of an `if` or `match` is checked on its own.
+def m as dict<str, int>
+fn name() -> str = 'x'
+let s: list<int> = [1]
+let d: dict<str, int> = s
+let a: m = s
+let n: int = name()
+let r: float = len(s)
+let k: int = if len(s) > 0 then 1 else 'one'
+let w: int = match len(s):
+    0 ~> name()
+    c ~> c
+let f: int -> int = name
+fn local() -> int
+    let x: str = len('ab')
+    len(x)

@@ -74,7 +74,8 @@
 //!   E0425 keyword given twice, E0503 unknown or private name of a module,
 //!   E0504 import collision, E0505 module as a value, E0506 statement in an
 //!   imported file, E0507 unknown name before `::`,
-//!   E0601–E0603 overload families, E0604 unreachable arm, E0204 local fn uses a later local fn, E0401 literal argument of the wrong type, E0208
+//!   E0601–E0603 overload families, E0604 unreachable arm, E0204 local fn uses a later local fn, E0401 literal argument or result of the wrong type,
+//!   E0404 argument, `let`, result or default of a type that can never match, E0208
 //!   `?` inside a comprehension (M8), E0301 more than 255 captures, E0801 own
 //!   call that is no tail call in a `@tail` fn, E0802 one that does not name
 //!   every accumulator (S31).
@@ -740,6 +741,7 @@ pub fn resolve_all(modules: &[Module]) -> (Resolved, Vec<Diagnostic>) {
         expr_types: HashMap::new(),
         local_types: HashMap::new(),
         expected: HashMap::new(),
+        lambda_names: HashMap::new(),
         global_types: HashMap::new(),
         out: Resolved::default(),
         diags: Vec::new(),
@@ -922,6 +924,9 @@ struct Resolver {
     /// The types that lambdas and calls should have, where they are written
     /// (S32); set before the expression is resolved.
     expected: HashMap<NodeId, Type>,
+    /// The name of the `let` that a lambda is written in, for its R0204
+    /// subject (plan D23).
+    lambda_names: HashMap<NodeId, String>,
     out: Resolved,
     diags: Vec<Diagnostic>,
 }
@@ -2036,6 +2041,16 @@ impl Resolver {
     /// `let`: annotation and initialiser first (the initialiser sees the
     /// *previous* binding of the same name), then the new binding.
     fn binding(&mut self, b: &Binding, top_level: bool) {
+        // Its name in R0204 messages, as `codegen.rs` shows it: `json::limit`.
+        let shown = match self.all_lets.get(self.lets_done) {
+            Some((_, _, g)) if top_level && b.name != "_" => {
+                self.out.globals[g.0 as usize].name.clone()
+            }
+            _ => b.name.clone(),
+        };
+        if matches!(&b.init.kind, ExprKind::Lambda(l) if l.origin == LambdaOrigin::Source) {
+            self.lambda_names.insert(b.init.id, shown.clone());
+        }
         if let Some(t) = &b.ann {
             self.check_type(t);
             self.expect_ann(&b.init, t);
@@ -2046,6 +2061,12 @@ impl Resolver {
             Used::by(b.name_span, "by this `let`")
         };
         self.used(&b.init, used);
+        // A literal initialiser is checked by `codegen.rs` (E0401).
+        if let Some(t) = &b.ann {
+            let want = self.out.types().lower(t);
+            let what = format!("binding {shown}");
+            self.value_fits(&what, &want, Some(t.span), &b.init, false);
+        }
         // `let g = f` gives `g` the signature of `f`; `let g = x => …` and
         // `let g = f(1, _)` the lambda's.
         let sig = self.sig_of(&b.init, b);
@@ -2146,11 +2167,24 @@ impl Resolver {
         // The type of one without an annotation stays unknown: the start value
         // says nothing about the later ones.
         self.params(&d.accs, "accumulator", &d.name);
+        // Its name in R0204 messages: `json::new`, `point->moved`.
+        let shown = match self.out.lets.get(&d.id) {
+            Some(Some(Res::Global(g))) => self.out.globals[g.0 as usize].name.clone(),
+            _ => d.name.clone(),
+        };
+        self.defaults_fit(&d.params, "parameter", &shown);
+        self.defaults_fit(&d.accs, "accumulator", &shown);
         if let Some(t) = &d.ret {
             self.check_type(t);
             self.expect_ann(&d.body, t);
         }
         self.expr_at(&d.body, Pos::Tail);
+        // (The body of a built-in is a placeholder.)
+        if let Some(t) = d.ret.as_ref().filter(|_| !d.native) {
+            let want = self.out.types().lower(t);
+            let what = format!("return value of {shown}");
+            self.value_fits(&what, &want, Some(t.span), &d.body, true);
+        }
         let f = self.funcs.pop().expect("pushed above");
         if local.is_some() {
             self.out.captures.insert(
@@ -2196,6 +2230,10 @@ impl Resolver {
         self.funcs.push(FnScope::default());
         self.func().scopes.push(Scope::default());
         self.params(params, what, &d.name);
+        if let Some(Some(Res::Global(g))) = self.out.lets.get(&d.id) {
+            let shown = self.out.globals[g.0 as usize].name.clone();
+            self.defaults_fit(params, what, &shown);
+        }
         self.funcs.pop();
         self.fn_ctx = saved_ctx;
         let own = self
@@ -3150,6 +3188,16 @@ impl Resolver {
             self.expect(&l.body, ret);
         }
         self.expr_at(&l.body, Pos::Tail);
+        // Its result is checked when it returns, like that of a fn: there is
+        // no annotation to point at but the expected type's.
+        let name = self.lambda_names.remove(&e.id);
+        if let (Some((_, ret)), LambdaOrigin::Source) = (&inherited, &l.origin) {
+            let what = match name {
+                Some(n) => format!("return value of {n}"),
+                None => "return value of the lambda".to_string(),
+            };
+            self.value_fits(&what, ret, None, &l.body, true);
+        }
         let f = self.funcs.pop().expect("pushed above");
         let of_callee = match l.origin {
             LambdaOrigin::Partial(_) => self.partial_types(l),
@@ -3910,6 +3958,70 @@ impl Resolver {
             (_, Type::Result(..)) => d.help("this is a result; handle it with `?`"),
             _ => d,
         })
+    }
+
+    /// E0401, E0404: the value of `e` must be a `want`, the type of the
+    /// annotation at `ann` (M10). Each result of an `if`, a `match` or a
+    /// block is checked on its own. `what`: the subject, as in R0204
+    /// messages (`binding x`, `return value of f`). `literal`: whether a
+    /// literal `e` is checked here; `codegen.rs` checks the literal
+    /// initialiser of a `let` and a literal default itself.
+    fn value_fits(&mut self, what: &str, want: &Type, ann: Option<Span>, e: &Expr, literal: bool) {
+        if want.accepts_all() {
+            return;
+        }
+        let mut found = Vec::new();
+        results(e, &mut found);
+        for x in found {
+            if self.never_returns(x) {
+                continue;
+            }
+            let d = match literal_value(x) {
+                Some(_) if !literal && std::ptr::eq(x, e) => continue,
+                Some(v) => type_mismatch(&v, x.span, want, what, &self.out.types),
+                None => self.disjoint(what, want, x, false),
+            };
+            let Some(mut d) = d else { continue };
+            // As in R0204: no auto-wrap in `ok` (Q29).
+            let result = |t: &Type| matches!(t, Type::Result(..));
+            if may_be(head(want, &self.out.types), result) {
+                d = d.help("wrap the value in ok(...)");
+            }
+            self.diags.push(match ann {
+                Some(span) => d.with(span, "annotation"),
+                None => d,
+            });
+        }
+    }
+
+    /// E0401, E0404: the defaults of `params` (`what`: parameter, field or
+    /// accumulator; of `shown`), which are resolved. A literal default is
+    /// checked by `codegen.rs`.
+    fn defaults_fit(&mut self, params: &[Param], what: &str, shown: &str) {
+        for p in params {
+            if let (Some(ann), Some(default)) = (&p.ann, &p.default) {
+                let want = self.out.types().lower(ann);
+                let what = format!("{what} {} of {shown}", p.name);
+                self.value_fits(&what, &want, Some(ann.span), default, false);
+            }
+        }
+    }
+
+    /// Whether `x` is a call that ends the program (`env::exit`): what it
+    /// would return does not matter.
+    fn never_returns(&self, x: &Expr) -> bool {
+        let ExprKind::Call { callee, .. } = &x.kind else {
+            return false;
+        };
+        let g = match (&callee.kind, self.out.names.get(&callee.id)) {
+            (ExprKind::Builtin(i), _) => GlobalId(u32::from(*i)),
+            (_, Some(Res::Global(g))) => *g,
+            _ => return false,
+        };
+        match self.out.globals.get(g.0 as usize).map(|g| &g.slot) {
+            Some(GlobalSlot::Native(i)) => NATIVES[*i as usize].name == "env::exit",
+            _ => false,
+        }
     }
 
     /// What its own calls need to know about fn `d` (S31). The members of an
@@ -5147,6 +5259,28 @@ fn short_call(name: &str, e: &Expr, args: &[Arg], more: &str) -> String {
     format!("{callee}({})", list.join(", "))
 }
 
+/// The expressions whose values are that of `e`: the results of both
+/// branches of an `if`, of every arm of a `match`, of a block. An `assert`
+/// that ends a branch marks it as not to be reached: it is left out.
+fn results<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
+    match &e.kind {
+        ExprKind::Block(items) => {
+            if let Some(Item::Expr(x)) = items.last() {
+                results(x, out);
+            }
+        }
+        ExprKind::If {
+            then_br, else_br, ..
+        } => {
+            results(then_br, out);
+            results(else_br, out);
+        }
+        ExprKind::Match(m) => m.arms.iter().for_each(|a| results(&a.body, out)),
+        ExprKind::Assert(_) => {}
+        _ => out.push(e),
+    }
+}
+
 /// The only member of `t` (an alias, a union, or a single type) that `fits`.
 fn only_member(t: &Type, table: &[TypeDesc], fits: fn(&Type) -> bool) -> Option<Type> {
     match head(t, table) {
@@ -5707,5 +5841,104 @@ mod tests {
             resolve_src("fn f<T>(x: T, d: dict<str, list<T>>) -> (T, any) ! err = ok((x, d))")
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn values_that_never_fit_their_annotation() {
+        // E0404 (E0401 for a literal) where a `let`, a declared result or a
+        // default has a known type that can never match (M10).
+        let pre = "def m as dict<str, int>\ndef c as dict<str, int>\n    fn n() -> int = 1\n\
+                   def r as\n    x: int\n@state\ndef s as\n    n: int = 0\n\
+                   fn name() -> str = 'x'\nfn any_of(x: any) -> any = x\n\
+                   fn id<T>(x: T) -> T = x\nfn first<T>(xs: list<T>) -> T | none = none\n\
+                   fn p(t: str) -> int ! err = ok(1)\nlet l: list<int> = [1]\n";
+        let with = |src: &str| {
+            let all = format!("{pre}{src}");
+            resolve_src(&all).err().unwrap_or_default()
+        };
+        for (src, want) in [
+            // Bindings.
+            ("let d: dict<str, int> = l", &["E0404"][..]),
+            ("let d: m = l", &["E0404"]),
+            ("let d: m = name()", &["E0404"]),
+            ("let d: int = if true then 1 else name()", &["E0404"]),
+            ("let d: int = if true then 1 else 'a'", &["E0401"]),
+            (
+                "let d: int = match 1:\n    1 ~> name()\n    _ ~> 2",
+                &["E0404"],
+            ),
+            ("let d: int -> int = name", &["E0404"]),
+            ("fn f() -> int\n    let d: str = len(l)\n    1", &["E0404"]),
+            ("let d: dict<str, int> = c({})", &["E0404"]),
+            ("let d: c = {'a': 1}", &["E0404"]),
+            ("let d: r = s()", &["E0404"]),
+            // Results.
+            ("fn f() -> m = l", &["E0404"]),
+            ("fn f() -> int = 'a'", &["E0401"]),
+            (
+                "fn f(b: bool) -> int\n    if b: 1\n    else: name()",
+                &["E0404"],
+            ),
+            (
+                "fn f(b: bool) -> int = if b then name() else name()",
+                &["E0404", "E0404"],
+            ),
+            (
+                "fn f(n: int) -> int\n    | 0 ~> name()\n    | _ ~> n",
+                &["E0404"],
+            ),
+            ("fn f() -> int ! err = len(l)", &["E0404"]),
+            ("fn f() -> int ! err = p('1')?", &["E0404"]),
+            ("fn f() -> int = p('1')", &["E0404"]),
+            ("fn f() -> int = err('no')", &["E0404"]),
+            (
+                "fn f() -> int\n    fn g() -> str = len(l)\n    1",
+                &["E0404"],
+            ),
+            (
+                "def e as\n    x: int\n    fn f() -> int = name()",
+                &["E0404"],
+            ),
+            ("fn a(f: int -> int) -> int = 1\na(x => name())", &["E0404"]),
+            ("let f: int -> str = x => x + 1", &["E0404"]),
+            // Defaults.
+            ("fn f(x: int = name()) -> int = x", &["E0404"]),
+            ("def e as\n    x: int = name()", &["E0404"]),
+            ("@acc(t: int = name())\nfn f(n: int) -> int = t", &["E0404"]),
+            // What may fit.
+            (
+                "let d: dict<str, int> = {}\nlet e: m = d\nlet f: dict<str, int> = e",
+                &[],
+            ),
+            ("let d: c = c({})\nlet e: r = r(x=1)", &[]),
+            (
+                "let d: int = any_of(1)\nlet e: int = id(1)\nlet f: int | none = first(l)",
+                &[],
+            ),
+            (
+                "let d: str | none = none\nlet e: int | none = if true then 1 else none",
+                &[],
+            ),
+            ("fn f() -> int ! err\n    let n = p('1')?\n    ok(n)", &[]),
+            ("fn f() -> int ! err = p('1')", &[]),
+            (
+                "fn f(b: bool) -> int ! err = if b then err('no') else ok(1)",
+                &[],
+            ),
+            ("fn f(b: bool) -> int | none = if b then 1 else none", &[]),
+            (
+                "fn f<T>(x: T) -> T = x\nfn g<T>(x: list<T>) -> T = x[0]",
+                &[],
+            ),
+            ("fn f() -> c = c({})\nfn g(x: c) -> int = x->n()", &[]),
+            (
+                "fn f(b: bool) -> int\n    if b: 1\n    else: assert false",
+                &[],
+            ),
+            ("fn f(x: int = len(l), y: str = name()) -> int = x", &[]),
+            ("let f: int -> int = x => x + 1\nlet g: any = x => x", &[]),
+        ] {
+            assert_eq!(with(src), want, "{src}");
+        }
     }
 }

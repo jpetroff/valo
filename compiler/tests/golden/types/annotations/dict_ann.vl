@@ -1,2 +1,3 @@
-fn load(path: str) -> dict<str, int> = none
-load('x')
+# What `get` finds is checked when the program runs.
+fn load(path: str, cache: any) -> dict<str, int> = get(cache, path)
+load('x', {})
