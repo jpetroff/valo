@@ -1,0 +1,78 @@
+error[E0404]: binding d: expected dict<str, int>, got list<int>
+   ╭─[ never_binding.vl:6:25 ]
+   │
+ 6 │ let d: dict<str, int> = s
+   │        ───────┬──────   ┬  
+   │               ╰──────────── annotation
+   │                         │  
+   │                         ╰── this is list<int>
+───╯
+error[E0404]: binding a: expected m, got list<int>
+   ╭─[ never_binding.vl:7:12 ]
+   │
+ 7 │ let a: m = s
+   │        ┬   ┬  
+   │        ╰────── annotation
+   │            │  
+   │            ╰── this is list<int>
+───╯
+error[E0404]: binding n: expected int, got str
+   ╭─[ never_binding.vl:8:14 ]
+   │
+ 8 │ let n: int = name()
+   │        ─┬─   ───┬──  
+   │         ╰──────────── annotation
+   │                 │    
+   │                 ╰──── this is str
+───╯
+error[E0404]: binding r: expected float, got int
+   ╭─[ never_binding.vl:9:16 ]
+   │
+ 9 │ let r: float = len(s)
+   │        ──┬──   ───┬──  
+   │          ╰───────────── annotation
+   │                   │    
+   │                   ╰──── this is int
+   │ 
+   │ Help: annotations never convert; use float(x)
+───╯
+error[E0401]: binding k: expected int, got str ('one')
+    ╭─[ never_binding.vl:10:40 ]
+    │
+ 10 │ let k: int = if len(s) > 0 then 1 else 'one'
+    │        ─┬─                             ──┬──  
+    │         ╰───────────────────────────────────── annotation
+    │                                          │    
+    │                                          ╰──── this is str
+────╯
+error[E0404]: binding w: expected int, got str
+    ╭─[ never_binding.vl:12:10 ]
+    │
+ 12 │     0 ~> name()
+    │          ───┬──  
+    │             ╰──── this is str
+    │
+    ├─[ never_binding.vl:12:10 ]
+    │
+ 11 │ let w: int = match len(s):
+    │        ─┬─  
+    │         ╰─── annotation
+────╯
+error[E0404]: binding f: expected int -> int, got () -> str
+    ╭─[ never_binding.vl:14:21 ]
+    │
+ 14 │ let f: int -> int = name
+    │        ─────┬────   ──┬─  
+    │             ╰───────────── annotation
+    │                       │   
+    │                       ╰─── this is () -> str
+────╯
+error[E0404]: binding x: expected str, got int
+    ╭─[ never_binding.vl:16:18 ]
+    │
+ 16 │     let x: str = len('ab')
+    │            ─┬─   ────┬────  
+    │             ╰─────────────── annotation
+    │                      │      
+    │                      ╰────── this is int
+────╯

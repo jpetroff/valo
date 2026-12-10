@@ -1,0 +1,55 @@
+# Values that may match their annotations: no E0404, whatever the position.
+import env
+
+def m as dict<str, int>
+def scores as dict<str, int>
+    fn best() -> int = reduce(self->values(), 0, (a, b) => if a > b then a else b)
+def point as
+    x: int = len('ab')
+@state
+def counter as
+    n: int = 0
+
+fn any_value(x: any) -> any = x
+fn id<T>(x: T) -> T = x
+fn first<T>(xs: list<T>) -> T | none = if len(xs) == 0 then none else xs[0]
+fn wrap<T>(x: T) -> list<T> = [x]
+fn parse(s: str) -> int ! err
+    match int::parse(s):
+        none ~> err('not a number: {s}')
+        n ~> ok(n)
+fn next(s: str) -> int ! err
+    let n = parse(s)?
+    ok(n + 1)
+fn same(s: str) -> int ! err = parse(s)
+fn maybe(b: bool) -> int | none = if b then 1 else none
+fn named(d: m) -> m = d
+fn wrapped(d: dict<str, int>) -> scores = scores(d)
+fn best(s: scores) -> int = s->best()
+fn fresh() -> state<counter> = counter()
+fn port(s: str) -> int
+    match int::parse(s):
+        none ~> env::exit(2)
+        n ~> n
+fn positive(n: int) -> int
+    if n > 0: n
+    else: assert false
+fn greet(name: str = str(len('abc')), times: int = id(1)) -> str = name * times
+@acc(total: int = len([]))
+fn sum(xs: list<int>) -> int = if len(xs) == 0 then total else sum(xs[1:], total=total + xs[0])
+
+let d: m = {'a': 1}
+let e: dict<str, int> = named(d)
+let s: scores = wrapped(e)
+let p: point = point()
+let a: int = any_value(3)
+let i: int = id(4)
+let f: int | none = first([5])
+let l: list<int> = wrap(6)
+let r: int ! err = next('6')
+let o: int | none = maybe(false)
+let c: state<counter> = fresh()
+let inc: int -> int = x => x + 1
+let twice: (int -> int, int) -> int = (g, x) => g(g(x))
+print([d, e, s, s->best(), best(s), p.x, a, i, f, l, r, o, c.current.n])
+print([inc(1), twice(inc, 1), same('7'), port('8'), positive(9), greet(), sum([1, 2, 3])])

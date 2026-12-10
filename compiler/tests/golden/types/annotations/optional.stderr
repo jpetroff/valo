@@ -1,9 +1,9 @@
 error[R0204]: binding c: expected int | none, got str ('x')
-   ╭─[ optional.vl:6:21 ]
+   ╭─[ optional.vl:8:21 ]
    │
- 6 │ let c: int | none = ' x '->trim()
-   │                     ──────┬──────  
-   │                           ╰──────── does not match the annotation
+ 8 │ let c: int | none = t->trim()
+   │                     ────┬────  
+   │                         ╰────── does not match the annotation
 ───╯
 stack trace (most recent call first):
-  0: <main> at optional.vl:6:21
+  0: <main> at optional.vl:8:21

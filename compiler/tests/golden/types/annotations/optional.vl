@@ -3,4 +3,6 @@ let a: int | none = lookup('a')
 let b: int | none = lookup('b')
 print(a)
 print(b)
-let c: int | none = ' x '->trim()
+# Of unknown type: a str would be E0404 while compiling.
+let t: any = ' x '
+let c: int | none = t->trim()

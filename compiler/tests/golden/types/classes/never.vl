@@ -20,7 +20,7 @@ len(1 + 2)
 disk(**{'host': s})
 disk(**s)
 f(len(s))
-fn g(x: int | str | none, y: any, z: list<int>, r: int ! err) -> int
+fn g(x: int | str | none, y: any, z: list<int>, r: int ! err) -> str
     f(x)
     f(y)
     f(z)
