@@ -86,7 +86,7 @@ function <main> arity=0 regs=2 consts=0 protos=0   ; ex.vl:1:1
 constants: (none)
 ```
 
-`valo run ex.vl --echo` additionally emits `ECHO 0` after each expression
+`valo ex.vl --echo` additionally emits `ECHO 0` after each expression
 line; `--trace-exec` prints one line per executed instruction to stderr
 (`[<main>] 0002 ADD 0 0 1 | R[0]=3`).
 

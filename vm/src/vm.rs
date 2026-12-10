@@ -97,7 +97,7 @@ pub const VM_STACK_BYTES: usize = 64 << 20;
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
     /// Print every executed instruction and the register it wrote to stderr
-    /// (`valo run --trace-exec`). Debugging aid only.
+    /// (`valo --trace-exec`). Debugging aid only.
     pub trace_exec: bool,
 }
 

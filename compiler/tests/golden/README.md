@@ -1,6 +1,6 @@
 # Golden tests
 
-End-to-end programs run by `compiler/tests/golden.rs` with the real `valo run`; stdout, stderr and exit code are compared with files next to the program.
+End-to-end programs run by `compiler/tests/golden.rs` with the real `valo FILE`; stdout, stderr and exit code are compared with files next to the program.
 Layout: `golden/<area>/<topic>/<name>.vl`. The harness recurses, so a deeper level is fine when a topic grows (e.g. `types/function-types/*`).
 Steps (`1.3`, `2.4`, …) refer to `notes/` (`notes/README.md`); old milestone folder names (`m4`, `c3`, …) map to these folders in `notes/golden-map.tsv`.
 

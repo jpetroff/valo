@@ -55,7 +55,7 @@ changes: `INSTA_UPDATE=always cargo test --workspace`, then review the
 ## 10.4 Golden tests
 
 Each `compiler/tests/golden/<area>/<topic>/<name>.vl` is run through the real
-`valo run` binary in a fresh scratch directory under `target/` (with a
+`valo` binary in a fresh scratch directory under `target/` (with a
 copy of the program and its fixtures, so paths in messages are stable and
 written files stay contained). Folders are grouped by language area (`basics`, `collections`,
 `diagnostics`, `functions`, `libs`, `match`, `modules`, `recursion`,
@@ -68,11 +68,11 @@ written files stay contained). Folders are grouped by language area (`basics`, `
 | `.stdout` | expected stdout (required) |
 | `.stderr` | expected stderr (absent = empty) |
 | `.exit` | expected exit code (absent = 0) |
-| `.args` | extra `valo run` flags |
+| `.args` | extra `valo` flags |
 | `.stdin` | input |
 | `.env` | `KEY=VALUE` sets, bare `KEY` removes a variable |
 | `.files/` | fixtures copied next to the program (data files, imported modules) |
-| `.events` | timed keys and window sizes on a virtual clock (`<ms> key <name>`, `<ms> resize <c> <r>`), and HTTP clients (`<ms> request GET /p [body]`, `socket /p`, `message <n> <text>`, `close <n>`; 11.5), passed as `valo run --events` (10.1) |
+| `.events` | timed keys and window sizes on a virtual clock (`<ms> key <name>`, `<ms> resize <c> <r>`), and HTTP clients (`<ms> request GET /p [body]`, `socket /p`, `message <n> <text>`, `close <n>`; 11.5), passed as `valo --events` (10.1) |
 
 Environment normalisation (`compiler/tests/common/mod.rs`, `set_env`):
 `NO_COLOR=1`; terminal-describing variables (`TERM`, `LANG`, `COLUMNS`, …)

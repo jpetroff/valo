@@ -121,7 +121,7 @@ use crate::types::{Types, constant_value, literal_mismatch, literal_value};
 /// Code generation options.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
-    /// Emit `ECHO` after every top-level expression (`valo run --echo`).
+    /// Emit `ECHO` after every top-level expression (`valo --echo`).
     pub echo: bool,
 }
 

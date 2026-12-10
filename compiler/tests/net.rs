@@ -1,6 +1,6 @@
 //! # HTTP servers and WebSockets, over real sockets (`tests/net.rs`, 11.4)
 //!
-//! Starts `valo run` on server programs and talks to them with a plain
+//! Starts `valo FILE` on server programs and talks to them with a plain
 //! `TcpStream`: requests with a query, JSON and form bodies, keep-alive,
 //! wrong requests (400, 411, 413), HEAD, a handler's err through
 //! `http::serve`, a closed server (503), and a WebSocket (handshake, messages
@@ -18,7 +18,7 @@ use std::path::Path;
 use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
 use std::time::Duration;
 
-/// A program running `valo run`, killed when dropped.
+/// A program running `valo FILE`, killed when dropped.
 struct Server {
     child: Child,
     port: u16,
@@ -45,7 +45,7 @@ fn start(test: &str, program: &str, on_stderr: bool) -> Server {
     fs::write(dir.join("main.vl"), program).expect("write the program");
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_valo"));
     common::set_env(&mut cmd);
-    cmd.args(["run", "main.vl"])
+    cmd.args(["main.vl"])
         .current_dir(&dir)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

@@ -103,7 +103,7 @@ pub struct Program {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
     /// An expression evaluated for its effect; its value is discarded
-    /// (shown with `valo run --echo`).
+    /// (shown with `valo --echo`).
     Expr(Expr),
     /// An immutable binding (syntax.md S5).
     Let(Binding),

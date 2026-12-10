@@ -1,7 +1,7 @@
 //! # The program thread and its debug hook (`program.rs`)
 //!
 //! **What this file is:** everything that runs on the thread of the valo
-//! program. `run_program` compiles and runs it like `valo run`; when
+//! program. `run_program` compiles and runs it like `valo FILE`; when
 //! debugging, it attaches `DapHook` to the VM. The VM calls the hook at
 //! every line start (`valo_vm::debug`); the hook checks for breakpoints and
 //! pause requests, and to *stop* it tells the session (`Input::Stopped`) and
@@ -178,7 +178,7 @@ pub struct Shared {
 pub struct Exception {
     /// The error code, `R0102`.
     pub id: String,
-    /// The message as `valo run` prints it, with notes (`left: …`).
+    /// The message as `valo FILE` prints it, with notes (`left: …`).
     pub description: String,
 }
 
@@ -197,7 +197,7 @@ pub struct Launch {
     pub stop_on_entry: bool,
 }
 
-/// Compile and run the program, as `valo run` does, with output going to
+/// Compile and run the program, as `valo FILE` does, with output going to
 /// the Debug Console. Returns the exit code.
 ///
 /// It compiles again (`launch` compiled once to report errors early): a
@@ -351,7 +351,7 @@ impl DebugHook for DapHook<'_> {
 }
 
 impl DapHook<'_> {
-    /// The error as `valo run` prints its first lines: a failed `assert`
+    /// The error as `valo FILE` prints its first lines: a failed `assert`
     /// quotes its source text (the span of the failing instruction), and
     /// notes such as `left: 4` follow on their own lines.
     fn exception(&self, vm: &VmView<'_>, err: &RuntimeError) -> Exception {
@@ -479,7 +479,7 @@ impl DapHook<'_> {
 
     /// A `stackTrace` response body. Frame `i` (innermost first) gets id
     /// `2i`; a frame that replaced others through tail calls is followed by
-    /// a grey label frame (id `2i + 1`), as `valo run` prints
+    /// a grey label frame (id `2i + 1`), as `valo FILE` prints
     /// "(... N tail calls elided ...)".
     fn stack_trace(&self, vm: &VmView<'_>, start: usize, levels: usize) -> Value {
         let want = if levels == 0 {
@@ -493,7 +493,7 @@ impl DapHook<'_> {
         for i in 0..vm.depth() {
             let Some(f) = vm.frame(i) else { break };
             // Built-ins between a callback and its caller (M8), as grey
-            // labels like `valo run`'s `<native map>` trace lines.
+            // labels like `valo FILE`'s `<native map>` trace lines.
             for name in vm.natives_called_by(i) {
                 total += 1;
                 if shown.len() < want {

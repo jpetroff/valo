@@ -757,7 +757,7 @@ fn stops_at_a_runtime_error_with_frames_and_variables_intact() {
             .contains("division by zero")
     );
 
-    // Continuing lets the error end the program, as `valo run` would.
+    // Continuing lets the error end the program, as `valo FILE` would.
     c.resume();
     assert_eq!(c.event("exited")["body"]["exitCode"], 1);
     assert!(c.output("stderr").contains("error[R0102]"));

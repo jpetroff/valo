@@ -1,6 +1,6 @@
 # A stopwatch: space starts and stops it, q quits (S38).
 #
-#   valo run examples/stopwatch.vl
+#   valo examples/stopwatch.vl
 #
 # The ticking is a child loop: a `with` inside the body. It is mounted when
 # the body first reaches it (when the watch starts) and closed, with its

@@ -18,7 +18,7 @@
 //!   ended. On Unix it also writes a byte into a pipe, so a `poll` on the
 //!   keyboard wakes up when a task ends.
 //! - **Script:** timed events for tests (`<name>.events` in goldens,
-//!   `valo run --events FILE`), on a **virtual clock**: waiting moves the
+//!   `valo --events FILE`), on a **virtual clock**: waiting moves the
 //!   clock instead of sleeping, so tests run at once and the same every time.
 //!   Tasks take no virtual time: while one runs, the clock stands still and
 //!   the wait blocks (in real time) until it ends.
@@ -180,7 +180,7 @@ impl Notifier {
     }
 }
 
-/// Timed events on a virtual clock (tests, `valo run --events`).
+/// Timed events on a virtual clock (tests, `valo --events`).
 #[derive(Debug, Clone, Default)]
 pub struct Script {
     /// Seconds since the start of the run.

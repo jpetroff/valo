@@ -1,6 +1,6 @@
 # Count the words of every Markdown file in a folder, one task per file.
 #
-#   DIR=docs/lang valo run examples/parallel_files.vl
+#   DIR=docs/lang valo examples/parallel_files.vl
 #
 # Each task reads its file, counts, and writes `<file>.count` next to it in
 # OUT (default: a fresh folder under /tmp). Tasks run in parallel on their

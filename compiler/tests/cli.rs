@@ -19,7 +19,7 @@ fn valo() -> Command {
 #[test]
 fn unreadable_file_is_a_usage_error() {
     let out = valo()
-        .args(["run", "definitely-missing.vl"])
+        .args(["definitely-missing.vl"])
         .output()
         .expect("spawn");
     assert_eq!(out.status.code(), Some(64));
@@ -29,9 +29,13 @@ fn unreadable_file_is_a_usage_error() {
 #[test]
 fn bad_arguments_exit_64_help_exits_0() {
     assert_eq!(
-        valo().arg("run").output().expect("spawn").status.code(),
+        valo().arg("--bogus").output().expect("spawn").status.code(),
         Some(64)
     );
+    // The old spelling `valo run FILE` says what replaced it.
+    let old = valo().args(["run", "x.vl"]).output().expect("spawn");
+    assert_eq!(old.status.code(), Some(64));
+    assert!(String::from_utf8_lossy(&old.stderr).contains("valo FILE"));
     assert_eq!(
         valo().arg("--help").output().expect("spawn").status.code(),
         Some(0)
@@ -39,6 +43,55 @@ fn bad_arguments_exit_64_help_exits_0() {
     let v = valo().arg("--version").output().expect("spawn");
     assert_eq!(v.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&v.stdout).contains(valo_compiler::VERSION));
+}
+
+/// `-v` and `--version`: version, build date, branch and commit (build.rs).
+#[test]
+fn version_shows_build_information() {
+    for flag in ["-v", "--version"] {
+        let out = valo().arg(flag).output().expect("spawn");
+        assert_eq!(out.status.code(), Some(0), "{flag}");
+        let text = String::from_utf8_lossy(&out.stdout);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[0], format!("valo {}", valo_compiler::VERSION));
+        assert!(
+            lines[1].starts_with("built:  ") && lines[1].ends_with(" UTC"),
+            "{text}"
+        );
+        assert!(lines[2].starts_with("branch: "), "{text}");
+        assert!(lines[3].starts_with("commit: "), "{text}");
+    }
+}
+
+/// `valo FILE ARGS…`: everything after the file goes to the program, even
+/// words that name a subcommand or a flag of valo; a file can be called
+/// like a subcommand when given as a path.
+#[test]
+fn file_then_program_arguments() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli-args");
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    let program = "import env\nprint(env::args())\n";
+    std::fs::write(dir.join("a.vl"), program).expect("write");
+    std::fs::write(dir.join("check"), program).expect("write");
+    let run = |args: &[&str]| {
+        let out = valo().args(args).current_dir(&dir).output().expect("spawn");
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    assert_eq!(
+        run(&["a.vl", "check", "-v", "--echo"]),
+        (Some(0), "['check', '-v', '--echo']\n".into())
+    );
+    assert_eq!(
+        run(&["--color", "never", "a.vl", "--", "x"]),
+        (Some(0), "['x']\n".into())
+    );
+    assert_eq!(run(&["./check", "y"]), (Some(0), "['y']\n".into()));
+    // `check` itself is the subcommand; flags of a run do not go with it.
+    assert_eq!(run(&["--color", "never", "check", "a.vl"]).0, Some(0));
+    assert_eq!(run(&["--echo", "check", "a.vl"]).0, Some(64));
 }
 
 #[test]
@@ -69,7 +122,7 @@ fn write_failure_is_r0501() {
         .open("/dev/full")
         .expect("open /dev/full");
     let out = valo()
-        .args(["run", "p.vl"])
+        .args(["p.vl"])
         .current_dir(&dir)
         .stdout(full)
         .output()
@@ -146,12 +199,12 @@ fn libraries_from_another_folder() {
     assert_eq!(code, Some(2));
     assert!(err.contains("vendor/far.vl:1:13"), "{err}");
     std::fs::write(dir.join("vendor/far.vl"), "pub let x = 1 // 0\n").expect("write");
-    let (code, err) = check(&["run", "--lib", "vendor", "app/src/main.vl"]);
+    let (code, err) = check(&["--lib", "vendor", "app/src/main.vl"]);
     assert_eq!(code, Some(1));
     assert!(err.contains("vendor/far.vl:1:13"), "{err}");
     // `libs` in a folder above the program's.
     std::fs::write(dir.join("app/libs/near.vl"), "pub let x = nope\n").expect("write");
-    let (code, err) = check(&["run", "--lib", "vendor", "app/src/main.vl"]);
+    let (code, err) = check(&["--lib", "vendor", "app/src/main.vl"]);
     assert_eq!(code, Some(2));
     assert!(err.contains("[ app/libs/near.vl:1:13 ]"), "{err}");
 }
@@ -171,7 +224,7 @@ fn libraries_of_a_symlinked_program() {
     let out = valo()
         .env_remove("VALO_PATH")
         .current_dir(&dir)
-        .args(["run", "bin/tool"])
+        .args(["bin/tool"])
         .output()
         .expect("spawn");
     let err = String::from_utf8_lossy(&out.stderr);

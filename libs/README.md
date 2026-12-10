@@ -58,7 +58,7 @@ A bare name is searched in this order; the first hit wins:
 1. standard modules (`fs`, `io`, `json`, `env`, `tty`, `tree`, `task`, `time`, `proc`). They and the names of
    built-in types (`str`, `list`, …) always win;
 2. the folders of `--lib DIR`, in the order given:
-   `valo run main.vl --lib vendor --lib ../shared` (also `valo check`);
+   `valo main.vl --lib vendor --lib ../shared` (also `valo check`);
 3. the folders of the environment variable `VALO_PATH`, a list like `PATH`
    (separated by `:`, on Windows by `;`);
 4. `libs/` in the folder of the **main file** and in every folder above it.
@@ -784,7 +784,7 @@ ignores keys, and its view is one line. `view` fits the prompt itself; call `fit
 - If the program is suspended from outside (SIGTSTP, SIGSTOP), the cursor stays hidden.
 - `◉` and `◯` take two columns in some terminals with East Asian fonts.
 - No search, no disabled items, no colours of its own choice.
-- In `x=$(valo run …)` the list of numbers and the question go into `x`, and nothing is seen.
+- In `x=$(valo …)` the list of numbers and the question go into `x`, and nothing is seen.
 
 ## Limits of all programs
 

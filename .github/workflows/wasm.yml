@@ -49,7 +49,7 @@ jobs:
             import { readFile } from "node:fs/promises";
             import { WASI } from "node:wasi";
             const [wasm, dir] = process.argv.slice(1);
-            const wasi = new WASI({ version: "preview1", args: ["valo", "run", "/w/smoke.vl"],
+            const wasi = new WASI({ version: "preview1", args: ["valo", "/w/smoke.vl"],
                                     preopens: { "/w": dir }, returnOnExit: true });
             const module = await WebAssembly.compile(await readFile(wasm));
             const instance = await WebAssembly.instantiate(module, wasi.getImportObject());

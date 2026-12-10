@@ -57,9 +57,9 @@ register bytecode → VM with call frames and stack traces).
 
 ```sh
 printf 'fn fact(n: int) -> int\n    if n <= 1: 1\n    else: n * fact(n - 1)\n\n20 |> fact |> print\n' > demo.vl
-cargo run -q --bin valo -- run demo.vl                 # 2432902008176640000
+cargo run -q --bin valo -- demo.vl                     # 2432902008176640000
 cargo run -q --bin valo -- check demo.vl --dump bytecode
-cargo run -q --bin valo -- run examples/rich.vl        # colours, tables and prompts
+cargo run -q --bin valo -- examples/rich.vl            # colours, tables and prompts
 ```
 
 ## Documentation
@@ -70,6 +70,13 @@ cargo run -q --bin valo -- run examples/rich.vl        # colours, tables and pro
 `docs/` is a textbook on how this compiler and VM are built, chapter by chapter, with
 references to the code — start at [docs/README.md](docs/README.md). Every source file
 opens with a guide comment (what it does, where to change things, Rust features used).
+
+## Download
+
+Prebuilt `valo` binaries for Linux x86-64 and macOS on Apple silicon are on the
+[releases page](https://github.com/jpetroff/valo/releases). `valo --version`
+shows the version, build date, branch and commit. Releases are built by
+[.github/workflows/release.yml](.github/workflows/release.yml) when a `v*` tag is pushed.
 
 ## Building and testing
 

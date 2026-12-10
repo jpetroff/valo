@@ -12,7 +12,7 @@ is described in the [implementation docs](../impl/README.md).
 |---|---------|----------------|
 | 1 | [Core syntax](01-core-syntax.md) | source text, lines and indentation, comments, names and keywords, literals, string interpolation and formats, operators and precedence |
 | 2 | [Formal grammar](02-grammar.md) | the normative specification: lexical grammar, layout algorithm, EBNF, binding powers, desugaring, static rules |
-| 3 | [Running and compiling](03-running-and-tooling.md) | `valo run`, `check`, `fmt`; flags, exit codes, environment variables; VS Code, language server, debugger, Prettier |
+| 3 | [Running and compiling](03-running-and-tooling.md) | `valo FILE`, `check`, `fmt`; flags, exit codes, environment variables; VS Code, language server, debugger, Prettier |
 | 4 | [Values and types](04-values-and-types.md) | int, float, bool, none, str, regex, list, tuple, dict, comprehensions, functions as values, type annotations, equality and order, function types |
 | 5 | [Bindings and functions](05-bindings-and-functions.md) | `let`, scope and globals, `fn`, generics, keyword arguments and defaults, lambdas, closures, partials with `_`, the pipe, tail calls, `@acc`, `@tail`, overloads |
 | 6 | [Control flow and errors](06-control-flow-and-errors.md) | `if`, blocks, `match` and patterns, clauses, `ok`/`err` and `?`, unhandled errors, `assert`, runtime errors, repetition |

@@ -73,7 +73,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// EXTEND: compiler flags (e.g. optimisation switches) go here.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CompileOptions {
-    /// Print the value of every top-level expression (`valo run --echo`).
+    /// Print the value of every top-level expression (`valo --echo`).
     pub echo: bool,
 }
 

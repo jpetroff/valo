@@ -154,7 +154,7 @@ pub fn run(op: NetOp<'_>, servers: &Servers) -> io::Result<NetOut> {
     }
 }
 
-/// The network of a script (11.5, `valo run --events`, goldens): clients
+/// The network of a script (11.5, `valo --events`, goldens): clients
 /// are the script's `request`, `socket`, `message` and `close` lines, on its
 /// virtual clock; what the program answers is written to its output as
 /// `[http] …` lines. One queue serves every server.
