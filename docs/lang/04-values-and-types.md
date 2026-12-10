@@ -483,10 +483,14 @@ print(mean([1, 2]))           # error[R0204]: parameter xs of mean: expected lis
 
 Where the compiler can see that a value never fits, it says so before the program
 runs: a literal that cannot match (E0401) and an argument whose known type has
-nothing in common with the parameter (E0404).
+nothing in common with the parameter (E0404). Of a list, tuple or dict literal, each
+entry is checked too, against the type of the elements, keys or values.
 
 ```valo
 let ratio: float = 1          # error[E0401]: binding ratio: expected float, got int (1)
+fn count(flags: dict<str, bool>) -> int = len(flags)
+let name = 'verbose'
+count({name: 3})              # error[E0404]: parameter flags of count, element [name]: expected bool, got int
 ```
 
 ---

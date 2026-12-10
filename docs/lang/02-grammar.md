@@ -997,7 +997,7 @@ partial. Calls to known signatures are checked statically; others at runtime.
 | E0425 | The same keyword or field given twice. |
 | E0801 | An own call in a `@tail` fn that is not a tail call. |
 | E0802 | An own call that is no tail call and does not name every accumulator of the fn. |
-| E0404 | An argument whose known type has no value in common with the type of the parameter, or a known function that does not fit its function type (§7.4). |
+| E0404 | An argument whose known type has no value in common with the type of the parameter, or a known function that does not fit its function type (§7.4). Of a list, tuple or dict literal, each entry is checked the same way against the type of the elements, keys or values. |
 | E0702 | `self` outside of a method, or declared as a parameter. |
 | E0703 | A field or method that values of the (known) type never have. |
 | E0704 | The constructor of a record: a field passed by position, unknown or missing; `**` not first or twice; the constructor used as a value. |

@@ -1,0 +1,120 @@
+error[E0404]: parameter x of g, element ['a']: expected bool, got int
+   ╭─[ literal_entries.vl:9:9 ]
+   │
+ 9 │ g({'a': 3})
+   │   ────┬─┬─  
+   │       ╰───── in this argument
+   │         │   
+   │         ╰─── this is int
+   │
+   ├─[ literal_entries.vl:9:9 ]
+   │
+ 3 │ fn g(x: dict<str, bool>) -> int = len(x)
+   │         ───────┬───────  
+   │                ╰───────── annotation
+───╯
+error[E0404]: parameter x of g, a key: expected str, got int
+    ╭─[ literal_entries.vl:10:4 ]
+    │
+ 10 │ g({1: true})
+    │   ─┬──┬────  
+    │    ╰───────── this is int
+    │       │      
+    │       ╰────── in this argument
+    │
+    ├─[ literal_entries.vl:10:4 ]
+    │
+  3 │ fn g(x: dict<str, bool>) -> int = len(x)
+    │         ───────┬───────  
+    │                ╰───────── annotation
+────╯
+error[E0404]: parameter x of h, element ['b']: expected bool, got str
+    ╭─[ literal_entries.vl:11:20 ]
+    │
+ 11 │ h({'a': true, 'b': 'no'})
+    │   ───────────┬───────┬──  
+    │              ╰──────────── in this argument
+    │                      │    
+    │                      ╰──── this is str
+    │
+    ├─[ literal_entries.vl:11:20 ]
+    │
+  4 │ fn h(x: flags) -> int = len(x)
+    │         ──┬──  
+    │           ╰──── annotation
+────╯
+error[E0404]: parameter x of g, element [name]: expected bool, got int
+    ╭─[ literal_entries.vl:12:10 ]
+    │
+ 12 │ g({name: 3})
+    │   ────┬──┬─  
+    │       ╰────── in this argument
+    │          │   
+    │          ╰─── this is int
+    │
+    ├─[ literal_entries.vl:12:10 ]
+    │
+  3 │ fn g(x: dict<str, bool>) -> int = len(x)
+    │         ───────┬───────  
+    │                ╰───────── annotation
+────╯
+error[E0404]: parameter x of nest, element ['c']['d']: expected int, got str
+    ╭─[ literal_entries.vl:13:33 ]
+    │
+ 13 │ nest({'a': {'b': 1}, 'c': {'d': name}})
+    │      ────────────────┬────────────┬───  
+    │                      ╰────────────────── in this argument
+    │                                   │     
+    │                                   ╰───── this is str
+    │
+    ├─[ literal_entries.vl:13:33 ]
+    │
+  5 │ fn nest(x: dict<str, dict<str, int>>) -> int = len(x)
+    │            ────────────┬────────────  
+    │                        ╰────────────── annotation
+────╯
+error[E0404]: parameter xs of total, element [1]: expected float, got int
+    ╭─[ literal_entries.vl:14:13 ]
+    │
+ 14 │ total([1.0, 2])
+    │       ────┬─┬─  
+    │           ╰───── in this argument
+    │             │   
+    │             ╰─── this is int
+    │
+    ├─[ literal_entries.vl:14:13 ]
+    │
+  6 │ fn total(xs: list<float>) -> float = sum(xs)
+    │              ─────┬─────  
+    │                   ╰─────── annotation
+    │ 
+    │ Help: write it as a float: 2.0
+────╯
+error[E0404]: parameter p of pair, element [1]: expected str, got int
+    ╭─[ literal_entries.vl:15:10 ]
+    │
+ 15 │ pair((1, 2))
+    │      ───┬┬─  
+    │         ╰──── in this argument
+    │          │   
+    │          ╰─── this is int
+    │
+    ├─[ literal_entries.vl:15:10 ]
+    │
+  7 │ fn pair(p: (int, str)) -> int = p[0]
+    │            ─────┬────  
+    │                 ╰────── annotation
+────╯
+error[E0404]: parameter p of pair: expected tuple<int, str>, got tuple<int, str, int>
+    ╭─[ literal_entries.vl:16:6 ]
+    │
+ 16 │ pair((1, 'a', 2))
+    │      ─────┬─────  
+    │           ╰─────── this is tuple<int, str, int>
+    │
+    ├─[ literal_entries.vl:16:6 ]
+    │
+  7 │ fn pair(p: (int, str)) -> int = p[0]
+    │            ─────┬────  
+    │                 ╰────── annotation
+────╯
