@@ -38,6 +38,7 @@ use valo_vm::vm::{Step, find_mismatch};
 
 use crate::ast::{BinOp, Expr, ExprKind, TypeExpr, TypeKind, UnaryOp};
 use crate::diagnostic::Diagnostic;
+use crate::overload::Kinds;
 use crate::span::Span;
 
 /// The types of a program.
@@ -385,6 +386,98 @@ pub fn type_mismatch(
         (Type::Float, Value::Int(n)) => d.help(format!("write it as a float: {n}.0")),
         _ => d,
     })
+}
+
+/// What the type variables `vars` of a declared result `ret` stand for, if
+/// that value must be a `want` (S20): `dict<K, V>` as a `dict<str, bool>` is
+/// `K = str, V = bool`. A union is followed only when one member fits. A
+/// variable that `want` does not reach, or that would be two types, is `None`.
+pub fn bind_vars(
+    ret: &Type,
+    want: &Type,
+    vars: &[Rc<str>],
+    table: &[TypeDesc],
+) -> Vec<Option<Type>> {
+    let mut out = vec![None; vars.len()];
+    let mut twice = vec![false; vars.len()];
+    bind(ret, want, vars, table, &mut out, &mut twice);
+    for (t, twice) in out.iter_mut().zip(twice) {
+        if twice {
+            *t = None;
+        }
+    }
+    out
+}
+
+fn bind(
+    ret: &Type,
+    want: &Type,
+    vars: &[Rc<str>],
+    table: &[TypeDesc],
+    out: &mut [Option<Type>],
+    twice: &mut [bool],
+) {
+    let want = head(want, table);
+    let mut each = |r: &Type, w: &Type| bind(r, w, vars, table, out, twice);
+    match head(ret, table) {
+        Type::Var(v) => {
+            let Some(i) = vars.iter().position(|x| x == v) else {
+                return;
+            };
+            match &out[i] {
+                Some(t) => twice[i] |= t != want,
+                None => out[i] = Some(want.clone()),
+            }
+        }
+        // `T | none`: the one member with type variables is at most a `want`.
+        Type::Union(rs) => {
+            let mut open = rs.iter().filter(|r| mentions_vars(r, vars));
+            if let (Some(r), None) = (open.next(), open.next()) {
+                each(r, want);
+            }
+        }
+        ret => {
+            let want = match want {
+                Type::Union(ws) => {
+                    let kinds = Kinds::of(ret, table);
+                    let mut fit = ws.iter().filter(|w| !Kinds::of(w, table).disjoint(&kinds));
+                    match (fit.next(), fit.next()) {
+                        (Some(w), None) => head(w, table),
+                        _ => return,
+                    }
+                }
+                w => w,
+            };
+            match (ret, want) {
+                (Type::List(r), Type::List(w)) | (Type::Result(r, _), Type::Result(w, _)) => {
+                    each(r, w);
+                }
+                (Type::Dict(rk, rv), Type::Dict(wk, wv)) => {
+                    each(rk, wk);
+                    each(rv, wv);
+                }
+                (Type::Tuple(rs), Type::Tuple(ws)) if rs.len() == ws.len() => {
+                    rs.iter().zip(ws).for_each(|(r, w)| each(r, w));
+                }
+                // (Not through a function type: its parameters go the other
+                // way round.)
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Whether one of the type variables `vars` is part of `t`.
+pub fn mentions_vars(t: &Type, vars: &[Rc<str>]) -> bool {
+    let any = |ts: &[Type]| ts.iter().any(|t| mentions_vars(t, vars));
+    match t {
+        Type::Var(v) => vars.contains(v),
+        Type::List(t) => mentions_vars(t, vars),
+        Type::Dict(a, b) | Type::Result(a, b) => mentions_vars(a, vars) || mentions_vars(b, vars),
+        Type::Tuple(ts) | Type::Union(ts) => any(ts),
+        Type::Fn(ps, r) => any(ps) || mentions_vars(r, vars),
+        _ => false,
+    }
 }
 
 /// Where in the constant `e` the part that `path` leads to is written: `bad`,

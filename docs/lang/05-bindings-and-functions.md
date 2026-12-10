@@ -116,6 +116,22 @@ Type variables are not checked against each other when the program runs:
 `first_or(['a'], 1)` is accepted. A name in a type that is neither a known type nor
 a declared type variable is E0402.
 
+Where the result of a generic call is passed as an argument, the compiler takes its
+type variables from the type of that parameter, and checks the arguments of the call
+with them: an argument that can never fit is E0404. Only what is known counts:
+literals (also the items of list, dict and tuple literals), annotations and declared
+results. Callbacks, comprehensions, `any` and type variables of the fn around the
+call are not checked.
+
+```valo
+fn flags(x: dict<str, bool>) -> int = len(x)
+fn wrap<T>(x: T) -> list<T> = [x]
+fn total(xs: list<int>) -> int = sum(xs)
+flags(dict([('a', true)]))      # K = str, V = bool: fits
+flags(dict([('a', 3)]))         # error[E0404]: parameter pairs of dict: expected list<tuple<str, bool>>, got list<tuple<str, int>>
+total(wrap('a'))                # error[E0404]: parameter x of wrap: expected int, got str
+```
+
 ---
 
 ## 5.4 Calls and keyword arguments

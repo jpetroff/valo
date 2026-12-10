@@ -1,0 +1,49 @@
+error[E0404]: parameter pairs of dict, element [0][1]: expected bool, got int
+   ╭─[ expected_call.vl:8:15 ]
+   │
+ 8 │ g(dict([('a', 3)]))
+   │   ──┬─ ─────┬─┬──  
+   │     ╰────────────── K = str, V = bool: inferred from the expected type dict<str, bool>
+   │             │ │    
+   │             ╰────── in this value
+   │               │    
+   │               ╰──── this is int
+   │
+   ├─[ expected_call.vl:8:15 ]
+   │
+ 4 │ fn g(x: dict<str, bool>) -> int = len(x)
+   │         ───────┬───────  
+   │                ╰───────── annotation
+───╯
+error[E0404]: parameter pairs of dict, element [0][1]: expected bool, got int
+   ╭─[ expected_call.vl:9:15 ]
+   │
+ 9 │ h(dict([('a', 3)]))
+   │   ──┬─ ─────┬─┬──  
+   │     ╰────────────── K = str, V = bool: inferred from the expected type flags (dict<str, bool>)
+   │             │ │    
+   │             ╰────── in this value
+   │               │    
+   │               ╰──── this is int
+   │
+   ├─[ expected_call.vl:9:15 ]
+   │
+ 5 │ fn h(x: flags) -> int = len(x)
+   │         ──┬──  
+   │           ╰──── annotation
+───╯
+error[E0404]: parameter x of wrap: expected int, got str
+    ╭─[ expected_call.vl:10:8 ]
+    │
+ 10 │ k(wrap('a'))
+    │   ──┬─ ─┬─  
+    │     ╰─────── T = int: inferred from the expected type list<int>
+    │         │   
+    │         ╰─── this is str
+    │
+    ├─[ expected_call.vl:10:8 ]
+    │
+  7 │ fn k(xs: list<int>) -> int = len(xs)
+    │          ────┬────  
+    │              ╰────── annotation
+────╯
