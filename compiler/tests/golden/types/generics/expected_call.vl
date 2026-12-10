@@ -1,0 +1,10 @@
+# E0404: the type variables of a generic call are what the expected type
+# makes them, and its arguments are checked with them (S20).
+def flags as dict<str, bool>
+fn g(x: dict<str, bool>) -> int = len(x)
+fn h(x: flags) -> int = len(x)
+fn wrap<T>(x: T) -> list<T> = [x]
+fn k(xs: list<int>) -> int = len(xs)
+g(dict([('a', 3)]))
+h(dict([('a', 3)]))
+k(wrap('a'))

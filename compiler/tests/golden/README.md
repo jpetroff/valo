@@ -68,7 +68,7 @@ Each program runs alone in a fresh directory (`name.vl:1:1` in messages), with `
 | `types/builtin-methods` | methods of built-in types (`s->trim()`), removed flat helpers | 2.4 |
 | `types/operators` | operator methods `fn +` … `fn <=`, their lookup and errors | 2.4 |
 | `types/special-methods` | hooks called by built-ins: `str`, `len` (2.4), `iter contains [] slice get int float head last json`, `fn -()`, E0705, `head last sort min max` (7.1) | 2.4, 7.1 |
-| `types/generics` | generic `def name<T> as`, `module::type<…>` | 7.2 |
+| `types/generics` | generic `def name<T> as`, `module::type<…>`, generic calls checked with the expected type (E0404) | 7.2 |
 | `modules/paths` | `::` paths, `int::parse`, E0507 | 2.1 |
 | `modules/imports` | `import`, `from … import`, short form, privacy, cycles, E0501–E0506 | 2.1 |
 | `modules/std-headers` | std headers, `int::is` …, literal arguments (E0401), body-less `fn` | 2.1 |

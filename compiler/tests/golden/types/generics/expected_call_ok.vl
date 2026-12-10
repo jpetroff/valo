@@ -1,0 +1,17 @@
+# Generic calls whose arguments fit the expected type, or are not known (S20).
+def flags as dict<str, bool>
+def box as
+    v: int
+fn g(x: dict<str, bool>) -> int = len(x)
+fn h(x: flags) -> int = len(x)
+fn wrap<T>(x: T) -> list<T> = [x]
+fn k(xs: list<int>) -> int = len(xs)
+fn boxes(xs: list<box>) -> int = len(xs)
+fn any_values(x: any) -> int = g(dict([('a', x)]))
+print(g(dict([('a', true), ('b', false)])))
+print(h(dict([('a', true)])))
+print(g(dict([])))
+print(k(wrap(1)))
+print(boxes(wrap(box(v=1))))
+print(k(map([1, 2], x => x * 2)))
+print(any_values(true))

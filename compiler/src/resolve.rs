@@ -123,7 +123,7 @@ pub use valo_vm::chunk::TypeId;
 use valo_vm::chunk::{
     FnSig, NativeId, RecordType, STATE_FIELDS, StateType, Type, TypeBody, TypeDesc,
 };
-use valo_vm::signature::fn_fits;
+use valo_vm::signature::{fn_fits, mentions_function};
 use valo_vm::suggest::suggest;
 use valo_vm::text::HoleType;
 use valo_vm::value::Value;
@@ -141,8 +141,8 @@ use crate::overload::{Kinds, Relation, dispatch_order, relation};
 use crate::pattern::covered_by;
 use crate::span::{SourceMap, Span};
 use crate::types::{
-    Member, Types, binary_type, builtin_name, head, index_type, literal_mismatch, literal_value,
-    member, type_mismatch, unguarded_cycle, unwrapped,
+    Member, Types, binary_type, bind_vars, builtin_name, head, index_type, literal_mismatch,
+    literal_value, member, substitute, type_mismatch, unguarded_cycle, unwrapped,
 };
 
 /// Index of a local binding (unique per program; codegen maps it to a register).
@@ -3889,6 +3889,9 @@ impl Resolver {
 
     /// E0404, if `x` has no value in common with `want`.
     fn disjoint(&self, what: &str, want: &Type, x: &Expr, native: bool) -> Option<Diagnostic> {
+        if let Some(d) = self.generic_call(want, x, native) {
+            return Some(d);
+        }
         let table = &self.out.types[..];
         let wrong = self.wrong_function(want, x);
         let t = match &wrong {
@@ -3910,6 +3913,136 @@ impl Resolver {
             (_, Type::Result(..)) => d.help("this is a result; handle it with `?`"),
             _ => d,
         })
+    }
+
+    /// E0404 in the arguments of `x`, if it is a call of a generic fn whose
+    /// result must be a `want` (S20): its type variables are what `want` makes
+    /// them (`dict<K, V>` as a `dict<str, bool>`), and each argument must have
+    /// a value in common with its parameter with them put in. Not if a
+    /// built-in takes the result (`native`): it may call a method of it
+    /// (S36), or take a class for what it wraps.
+    fn generic_call(&self, want: &Type, x: &Expr, native: bool) -> Option<Diagnostic> {
+        let ExprKind::Call { callee, args, .. } = &x.kind else {
+            return None;
+        };
+        if native {
+            return None;
+        }
+        let sig = &self.out.sigs[self.known_sig(callee)?];
+        // (Not a family, nor a constructor: a record or class.)
+        let generic = sig.overloads.is_empty() && sig.makes.is_none();
+        let (Some(ret), Some(plan)) = (&sig.ret_ann, self.out.calls.get(&x.id)) else {
+            return None;
+        };
+        if !generic || sig.type_params.is_empty() {
+            return None;
+        }
+        let types = match sig.native {
+            Some(_) => Types::BUILTIN,
+            None => self.out.types(),
+        };
+        let table = &self.out.types[..];
+        let vars: Vec<Rc<str>> = sig.type_params.iter().map(|v| v.as_str().into()).collect();
+        // `any`, or a type variable of the fn around the call, says nothing.
+        let bound: Vec<Option<Type>> = bind_vars(&types.lower(ret), want, &vars, table)
+            .into_iter()
+            .map(|t| t.filter(|t| !t.accepts_all()))
+            .collect();
+        if bound.iter().all(Option::is_none) {
+            return None;
+        }
+        let found: Vec<String> = (vars.iter().zip(&bound))
+            .filter_map(|(v, t)| Some(format!("{v} = {}", t.as_ref()?)))
+            .collect();
+        let put: Vec<Type> = (vars.iter().zip(&bound))
+            .map(|(v, t)| t.clone().unwrap_or_else(|| Type::Var(v.clone())))
+            .collect();
+        let name = match &callee.kind {
+            ExprKind::Path(p) => p.to_string(),
+            ExprKind::Name(n) => n.clone(),
+            _ => sig.name.clone(),
+        };
+        let inner = sig.native.is_some();
+        for (p, slot) in sig.params.iter().zip(&plan.slots) {
+            let (Some(ann), Slot::Arg(i)) = (&p.ann, slot) else {
+                continue;
+            };
+            let (Arg::Positional(a) | Arg::Keyword { value: a, .. }) = &args[*i] else {
+                continue;
+            };
+            let declared = types.lower(ann);
+            let param = substitute(&declared, &vars, &put);
+            // Nothing new; a callback, whose types are not always known; or
+            // reported already, by the check of the call itself.
+            let what = format!("parameter {} of {name}", p.name);
+            if param == declared
+                || mentions_function(&param, table, 4)
+                || self.hooked(sig, p, a)
+                || self.disjoint(&what, &declared, a, inner).is_some()
+            {
+                continue;
+            }
+            let d = (self.disjoint(&what, &param, a, inner))
+                .or_else(|| self.literal_never(&what, &param, a));
+            if let Some(d) = d {
+                let shown = match head(want, table) {
+                    t if t == want => want.to_string(),
+                    t => format!("{want} ({t})"),
+                };
+                let from = format!(
+                    "{}: inferred from the expected type {shown}",
+                    found.join(", ")
+                );
+                return Some(d.with(callee.span, from));
+            }
+        }
+        None
+    }
+
+    /// E0404 if `x` is a list, dict or tuple literal whose items can never be
+    /// those of a `want`.
+    fn literal_never(&self, what: &str, want: &Type, x: &Expr) -> Option<Diagnostic> {
+        if !self.items_never(want, x) {
+            return None;
+        }
+        let t = self.type_of(x)?;
+        let d = Diagnostic::new("E0404", format!("{what}: expected {want}, got {t}"), x.span);
+        Some(d.label(format!("this is {t}")))
+    }
+
+    /// Whether an item of literal `x` has no value in common with what the
+    /// items of a `want` are. A list or dict literal with items is not empty.
+    fn items_never(&self, want: &Type, x: &Expr) -> bool {
+        let table = &self.out.types[..];
+        let never = |want: &Type, x: &Expr| {
+            let kinds = self.type_of(x).map(|t| Kinds::of(t, table));
+            kinds.is_some_and(|k| Kinds::of(want, table).disjoint(&k)) || self.items_never(want, x)
+        };
+        match &x.kind {
+            ExprKind::List(items) => match only_member(want, table, |t| matches!(t, Type::List(_)))
+            {
+                Some(Type::List(t)) => items.iter().any(|x| never(&t, x)),
+                _ => false,
+            },
+            ExprKind::Tuple(items) => {
+                match only_member(want, table, |t| matches!(t, Type::Tuple(_))) {
+                    // (`tuple` without types is every tuple.)
+                    Some(Type::Tuple(ts)) if ts.len() == items.len() => {
+                        items.iter().zip(&ts).any(|(x, t)| never(t, x))
+                    }
+                    _ => false,
+                }
+            }
+            ExprKind::Dict(entries) => {
+                match only_member(want, table, |t| matches!(t, Type::Dict(..))) {
+                    Some(Type::Dict(k, v)) => {
+                        entries.iter().any(|(a, b)| never(&k, a) || never(&v, b))
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
     }
 
     /// What its own calls need to know about fn `d` (S31). The members of an
@@ -4418,15 +4551,8 @@ impl Resolver {
     /// E0404: an argument whose type is known, and has no value in common with
     /// the type of the parameter.
     fn never_fits(&mut self, sig: &Sig, noun: &str, p: &SigParam, ann: &TypeExpr, x: &Expr) {
-        // `len(x)` calls a method `len`, `map(x, f)` one called `iter` (S36).
-        let first = sig.params.first().is_some_and(|q| std::ptr::eq(p, q));
-        if let Some(i) = sig.native.filter(|_| first) {
-            let hooks = hooks_of(NATIVES[i as usize].name);
-            if let Some(t) = self.type_of(x) {
-                if hooks.iter().any(|h| self.has_own_method(t, h)) {
-                    return;
-                }
-            }
+        if self.hooked(sig, p, x) {
+            return;
         }
         let what = format!("{noun} {} of {}", p.name, sig.name);
         let native = sig.native.is_some();
@@ -4440,6 +4566,18 @@ impl Resolver {
                 false => d.with(ann.span, "annotation"),
             });
         }
+    }
+
+    /// Whether built-in `sig` calls a method of argument `x` for parameter `p`
+    /// instead: `len(x)` calls a method `len`, `map(x, f)` one called `iter`
+    /// (S36).
+    fn hooked(&self, sig: &Sig, p: &SigParam, x: &Expr) -> bool {
+        let first = sig.params.first().is_some_and(|q| std::ptr::eq(p, q));
+        let (Some(i), Some(t)) = (sig.native.filter(|_| first), self.type_of(x)) else {
+            return false;
+        };
+        let hooks = hooks_of(NATIVES[i as usize].name);
+        hooks.iter().any(|h| self.has_own_method(t, h))
     }
 
     /// E0205: wrong number of positional arguments to a known callee.
@@ -5707,5 +5845,55 @@ mod tests {
             resolve_src("fn f<T>(x: T, d: dict<str, list<T>>) -> (T, any) ! err = ok((x, d))")
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn generic_call_expected_type() {
+        // E0404: the type variables of a generic call are what the expected
+        // type makes them (S20).
+        let pre = "def m as dict<str, bool>\ndef b as\n    v: int\n\
+                   def c as list<int>\n    fn n() -> int = 1\n\
+                   fn g(x: dict<str, bool>) -> int = 1\nfn h(x: m) -> int = 1\n\
+                   fn k(xs: list<int>) -> int = 1\nfn kb(xs: list<b>) -> int = 1\n\
+                   fn r(x: int ! err) -> int = 1\nfn o(x: int | none) -> int = 1\n\
+                   fn wrap<T>(x: T) -> list<T> = [x]\nfn id<T>(x: T) -> T = x\n\
+                   fn two(x: int) -> int = x\noverload fn two(x: str) -> int = 0\n";
+        let with = |src: &str| {
+            let all = format!("{pre}{src}");
+            resolve_src(&all).err().unwrap_or_default()
+        };
+        for (src, code) in [
+            ("g(dict([('a', 3)]))", "E0404"),
+            ("g(dict([(1, true)]))", "E0404"),
+            ("h(dict([('a', 3)]))", "E0404"),
+            ("k(wrap('a'))", "E0404"),
+            ("k(wrap(wrap(1)))", "E0404"),
+            ("k(id(wrap('a')))", "E0404"),
+            ("r(ok('a'))", "E0404"),
+            ("o(get({'a': 'x'}, 'a'))", "E0404"),
+            ("g(id({'a': 1}))", "E0404"),
+            // Unknown or partly known: accepted.
+            (
+                "g(dict([('a', true)]))\nh(dict([('a', false)]))\ng(dict([]))",
+                "",
+            ),
+            ("let ps = [('a', 1)]\ng(dict(ps))", ""),
+            ("g(dict([(s, 1) for s in ['a']]))", ""),
+            ("fn f(x: any) -> int = g(dict([('a', x)]))", ""),
+            (
+                "fn f<V>(x: dict<str, V>) -> int = 1\nf(dict([('a', 3)]))",
+                "",
+            ),
+            ("fn f<V>(v: V) -> int = g(dict([('a', v)]))", ""),
+            ("k(wrap(1))\nkb(wrap(b(v=1)))\no(get({'a': 1}, 'a'))", ""),
+            (
+                "k(map([1], x => x))\nk(map([1], two))\nk(map([1], str))",
+                "",
+            ),
+            ("len(wrap(c([1])))\nlen(id(c([1])))\ntwo(id('a'))", ""),
+        ] {
+            let want: Vec<&str> = (!code.is_empty()).then_some(code).into_iter().collect();
+            assert_eq!(with(src), want, "{src}");
+        }
     }
 }

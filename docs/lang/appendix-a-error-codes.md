@@ -65,7 +65,7 @@ E0202 is retired: rebinding a name in the same scope is allowed.
 | E0401 | a literal that does not match its annotation (`let x: int = none`, `s->split(5)`) |
 | E0402 | an unknown type name |
 | E0403 | a malformed type: the wrong number of type arguments (`list<int, int>`, `tree` without `<T>`) |
-| E0404 | an argument whose type is known and can never match the parameter, or a function that does not fit a function type |
+| E0404 | an argument whose type is known and can never match the parameter, or a function that does not fit a function type; also an argument of a generic call whose type variables the expected type fixes (`f(dict([('a', 3)]))` where `f` takes a `dict<str, bool>`, §5.3) |
 | E0410 | a `fn` parameter or result, or a field, without a type annotation |
 | E0421 | a parameter with a default passed by position (defaults are keyword-only) |
 | E0422 | keyword arguments to a function whose signature is not known at compile time |
