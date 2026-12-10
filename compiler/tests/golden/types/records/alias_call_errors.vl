@@ -1,0 +1,15 @@
+import ./lib/units as u
+def num as int | float
+def arg_struct as dict<str, bool>
+let f = num
+let g = u::units
+print(map([1], num))
+print(num(1, 2))
+print(num())
+print(num(x=1))
+print(arg_struct(5))
+print(arg_struct([('a', true)], 2))
+# The result is known to be of the alias.
+print(arg_struct([('a', true)])->kyes())
+fn name(x: str) -> str = x
+print(name(num(1)))

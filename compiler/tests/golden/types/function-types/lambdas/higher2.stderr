@@ -1,11 +1,11 @@
-error[R0204]: return value of <lambda@2:41>: expected int, got str ('no')
-   ╭─[ higher2.vl:2:46 ]
+error[R0204]: return value of <lambda@3:41>: expected int, got str ('no')
+   ╭─[ higher2.vl:3:46 ]
    │
- 2 │ fn h(g: (int -> int) -> int) -> int = g(x => 'no')
-   │                                              ──┬─  
-   │                                                ╰─── does not match the annotation
+ 3 │ fn h(g: (int -> int) -> int) -> int = g(x => no)
+   │                                              ─┬  
+   │                                               ╰── does not match the annotation
 ───╯
 stack trace (most recent call first):
-  0: <lambda@2:41> at higher2.vl:2:46
+  0: <lambda@3:41> at higher2.vl:3:46
      (... 2 tail calls elided ...)
-  1: <main>        at higher2.vl:3:7
+  1: <main>        at higher2.vl:4:7

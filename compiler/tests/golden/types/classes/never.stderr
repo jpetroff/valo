@@ -11,12 +11,12 @@ error[E0404]: parameter n of f: expected int, got str
    │         ─┬─  
    │          ╰─── annotation
 ───╯
-error[E0404]: parameter n of f: expected int, got list<int>
+error[E0401]: parameter n of f: expected int, got list ([1, 2])
    ╭─[ never.vl:8:3 ]
    │
  8 │ f([1, 2])
    │   ───┬──  
-   │      ╰──── this is list<int>
+   │      ╰──── this is list
    │
    ├─[ never.vl:8:3 ]
    │

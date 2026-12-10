@@ -64,6 +64,8 @@ error[E0503]: `shape::shape` is a type, not a value
  8 │ let c = shape::shape
    │         ──────┬─────  
    │               ╰─────── used as a value
+   │ 
+   │ Help: call it to check a value against the alias: `shape::shape(x)`, as a function `x => shape::shape(x)`; or annotate a binding: `let v: shape::shape = x`
 ───╯
 error[E0503]: `shape` has no type `area`
    ╭─[ module_errors.vl:9:15 ]

@@ -30,10 +30,11 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use valo_vm::chunk::{Type, TypeBody, TypeDesc, TypeId};
+use valo_vm::error::mismatch_text;
 use valo_vm::signature::TypeEnv;
 use valo_vm::text::Re;
-use valo_vm::value::Value;
-use valo_vm::vm::find_mismatch;
+use valo_vm::value::{Dict, Key, Value};
+use valo_vm::vm::{Step, find_mismatch};
 
 use crate::ast::{BinOp, Expr, ExprKind, TypeExpr, TypeKind, UnaryOp};
 use crate::diagnostic::Diagnostic;
@@ -307,7 +308,7 @@ pub fn unguarded_cycle(id: TypeId, table: &[TypeDesc]) -> Option<Vec<TypeId>> {
 }
 
 /// The value of a literal initialiser (`3`, `-2.5`, `'a'`, `none`, `()`,
-/// `true`), for the compile-time annotation check E0401.
+/// `true`): a literal pattern, or a part of a constant (`constant_value`).
 pub fn literal_value(e: &Expr) -> Option<Value> {
     Some(match &e.kind {
         ExprKind::Int(n) => Value::Int(*n),
@@ -329,22 +330,45 @@ pub fn literal_value(e: &Expr) -> Option<Value> {
     })
 }
 
-/// E0401 if the literal `v` at `span` does not match an annotation. `what`:
-/// the subject of the check, as in R0204 messages.
+/// The value of a constant initialiser, for E0401: a literal
+/// (`literal_value`), or a list, tuple or dict literal whose parts all are
+/// constants (`{'a': [1, 2]}`). Built as `NEWLIST`, `NEWTUPLE` and `NEWDICT`
+/// build it: a dict keeps the order of its keys, and a later equal key
+/// replaces the value (C0). Only for checking: the code still builds the
+/// container when it runs.
+pub fn constant_value(e: &Expr) -> Option<Value> {
+    let all = |items: &[Expr]| items.iter().map(constant_value).collect::<Option<Vec<_>>>();
+    Some(match &e.kind {
+        ExprKind::List(items) => Value::List(Rc::new(all(items)?)),
+        ExprKind::Tuple(items) => Value::Tuple(all(items)?.into()),
+        ExprKind::Dict(entries) => {
+            let mut d = Dict::with_capacity(entries.len());
+            for (k, v) in entries {
+                // Not a key: R0206 when it runs.
+                d.insert(Key::new(constant_value(k)?).ok()?, constant_value(v)?);
+            }
+            Value::Dict(Rc::new(d))
+        }
+        _ => literal_value(e)?,
+    })
+}
+
+/// E0401 if the constant `v` (`constant_value(e)`) does not match an
+/// annotation. `what`: the subject of the check, as in R0204 messages.
 pub fn literal_mismatch(
     v: &Value,
-    span: Span,
+    e: &Expr,
     ann: &TypeExpr,
     what: &str,
     types: Types<'_>,
 ) -> Option<Diagnostic> {
-    type_mismatch(v, span, &types.lower(ann), what, types.table)
+    type_mismatch(v, e, &types.lower(ann), what, types.table)
 }
 
 /// The same for a type.
 pub fn type_mismatch(
     v: &Value,
-    span: Span,
+    e: &Expr,
     ty: &Type,
     what: &str,
     table: &[TypeDesc],
@@ -353,14 +377,42 @@ pub fn type_mismatch(
     let bad = find_mismatch(v, ty, TypeEnv::of(table), &mut path)?;
     let d = Diagnostic::new(
         "E0401",
-        format!("{what}: expected {ty}, got {}", bad.describe()),
-        span,
+        mismatch_text(what, ty, bad, &path),
+        part_span(e, &path, bad),
     )
     .label(format!("this is {}", bad.type_name()));
     Some(match (ty, v) {
         (Type::Float, Value::Int(n)) => d.help(format!("write it as a float: {n}.0")),
         _ => d,
     })
+}
+
+/// Where in the constant `e` the part that `path` leads to is written: `bad`,
+/// as `find_mismatch` gives them.
+fn part_span(e: &Expr, path: &[Step<'_>], bad: &Value) -> Span {
+    let key = |x: &Expr| constant_value(x).and_then(|k| Key::new(k).ok());
+    let mut e = e;
+    for step in path {
+        let part = match (step, &e.kind) {
+            (Step::Index(i), ExprKind::List(items) | ExprKind::Tuple(items)) => items.get(*i),
+            // The value that stayed: that of the last equal key.
+            (Step::Entry(k), ExprKind::Dict(entries)) => entries
+                .iter()
+                .rev()
+                .find(|(x, _)| key(x).as_ref() == Some(*k))
+                .map(|(_, v)| v),
+            (Step::Key, ExprKind::Dict(entries)) => entries
+                .iter()
+                .find(|(x, _)| key(x).is_some_and(|k| k.value() == bad))
+                .map(|(k, _)| k),
+            _ => None,
+        };
+        match part {
+            Some(part) => e = part,
+            None => break,
+        }
+    }
+    e.span
 }
 
 /// `t` with the type variables `vars` replaced by `args` (S36).

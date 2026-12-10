@@ -1,0 +1,6 @@
+# An alias of a type without a built-in conversion checks its one argument
+# and returns it unchanged.
+def num as int | float
+let values: list<any> = [12, 'x']
+print(num(values[0]))
+print(num(values[1]))

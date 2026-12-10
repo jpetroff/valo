@@ -1,0 +1,11 @@
+# E0401, E0404: a default that can never match its annotation (a literal
+# default alone is E0401 when compiled).
+def m as dict<str, int>
+fn name() -> str = 'x'
+fn greet(n: int = name()) -> int = n
+fn pick(n: int = if len('a') > 0 then 1 else 'one') -> int = n
+fn table(d: m = [len('a')]) -> int = len(d)
+def config as
+    port: int = name()
+@acc(total: int = name())
+fn sum(xs: list<int>) -> int = total

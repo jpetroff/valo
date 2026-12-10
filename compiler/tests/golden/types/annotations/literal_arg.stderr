@@ -1,0 +1,26 @@
+error[E0401]: parameter opts of count: expected flags, but element ['a'] is int (1)
+   ╭─[ literal_arg.vl:4:13 ]
+   │
+ 4 │ count({'a': 1}, 0)
+   │             ┬  
+   │             ╰── this is int
+   │
+   ├─[ literal_arg.vl:4:13 ]
+   │
+ 3 │ fn count(opts: flags, n: int) -> int = len(opts) + n
+   │                ──┬──  
+   │                  ╰──── annotation
+───╯
+error[E0401]: parameter opts of count: expected flags, but element ['b'] is list ([true])
+   ╭─[ literal_arg.vl:5:25 ]
+   │
+ 5 │ let later = count({'b': [true]}, _)
+   │                         ───┬──  
+   │                            ╰──── this is list
+   │
+   ├─[ literal_arg.vl:5:25 ]
+   │
+ 3 │ fn count(opts: flags, n: int) -> int = len(opts) + n
+   │                ──┬──  
+   │                  ╰──── annotation
+───╯

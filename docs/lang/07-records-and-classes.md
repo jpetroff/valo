@@ -49,6 +49,37 @@ print(v.a[1].b)                     # → none
 let w: value = {'a': [1, print]}    # error[R0204]: binding w: expected value, but element ['a'][1] is function (<native print/2>)
 ```
 
+### Calling an alias
+
+An alias can be called: the result is checked against the alias when the call runs
+(R0204), and the compiler knows it is one, for later checks and `->` methods.
+
+- An alias of `dict`, `int`, `float` or `str` (also through another alias) calls that
+  built-in with the same arguments, which are checked as for the built-in.
+- Any other alias takes exactly one value, by position, and returns it unchanged: a
+  **checked cast**. A lambda passed to it takes its types from the alias, as with an
+  annotation. Other arguments are E0205 or E0424.
+
+```valo
+def arg_struct as dict<str, bool>
+def num as int | float
+def handler as int -> int
+let a = arg_struct([('one', true), ('--two', false)])
+print(a)                            # → {'one': true, '--two': false}
+print(num(2.5))                     # → 2.5
+print(handler(x => x * 2)(4))       # → 8
+print(arg_struct([(k, true) for k in ['a', 'b']])->keys())   # → ['a', 'b']
+let values: list<any> = [1, 'x']
+print(num(values[1]))               # error[R0204]: value of num(…): expected num, got str ('x')
+```
+
+- `module::alias(x)` and an imported `alias(x)` work the same way. A type variable
+  of a generic alias (`def items<T> as list<T>`) accepts any value here.
+- A value of the same name comes first: with `fn size(…)` next to `def size as int`,
+  `size(x)` calls the fn.
+- Without a call, an alias is not a value (E0201): write `x => num(x)` for a
+  function.
+
 ---
 
 ## 7.2 Records

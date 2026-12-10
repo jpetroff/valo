@@ -1,1 +1,2 @@
-let d: dict<str, list<int>> = {'a': [1], 'b': [2, len('x'), '3']}
+let three: any = '3'
+let d: dict<str, list<int>> = {'a': [1], 'b': [2, len('x'), three]}

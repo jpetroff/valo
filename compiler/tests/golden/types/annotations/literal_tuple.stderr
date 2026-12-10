@@ -1,0 +1,9 @@
+error[E0401]: binding pair: expected tuple<int, str>, but element [1] is int (2)
+   ╭─[ literal_tuple.vl:1:28 ]
+   │
+ 1 │ let pair: (int, str) = (1, 2)
+   │           ─────┬────       ┬  
+   │                ╰────────────── annotation
+   │                            │  
+   │                            ╰── this is int
+───╯

@@ -1,9 +1,9 @@
 error[R0204]: binding d: expected dict<str, list<int>>, but element ['b'][2] is str ('3')
-   ╭─[ ann_value.vl:1:31 ]
+   ╭─[ ann_value.vl:2:31 ]
    │
- 1 │ let d: dict<str, list<int>> = {'a': [1], 'b': [2, len('x'), '3']}
-   │                               ─────────────────┬─────────────────  
-   │                                                ╰─────────────────── does not match the annotation
+ 2 │ let d: dict<str, list<int>> = {'a': [1], 'b': [2, len('x'), three]}
+   │                               ──────────────────┬──────────────────  
+   │                                                 ╰──────────────────── does not match the annotation
 ───╯
 stack trace (most recent call first):
-  0: <main> at ann_value.vl:1:31
+  0: <main> at ann_value.vl:2:31

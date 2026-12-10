@@ -1,0 +1,131 @@
+error[E0404]: return value of as_dict: expected dict<str, int>, got str
+   ╭─[ never_return.vl:5:40 ]
+   │
+ 5 │ fn as_dict(x: str) -> dict<str, int> = x
+   │                       ───────┬──────   ┬  
+   │                              ╰──────────── annotation
+   │                                        │  
+   │                                        ╰── this is str
+───╯
+error[E0404]: return value of as_alias: expected m, got str
+   ╭─[ never_return.vl:6:22 ]
+   │
+ 6 │ fn as_alias() -> m = name()
+   │                  ┬   ───┬──  
+   │                  ╰─────────── annotation
+   │                         │    
+   │                         ╰──── this is str
+───╯
+error[E0401]: return value of literal: expected int, got str ('one')
+   ╭─[ never_return.vl:7:23 ]
+   │
+ 7 │ fn literal() -> int = 'one'
+   │                 ─┬─   ──┬──  
+   │                  ╰─────────── annotation
+   │                         │    
+   │                         ╰──── this is str
+───╯
+error[E0404]: return value of branches: expected int, got str
+   ╭─[ never_return.vl:9:11 ]
+   │
+ 9 │     if b: name()
+   │           ───┬──  
+   │              ╰──── this is str
+   │
+   ├─[ never_return.vl:9:11 ]
+   │
+ 8 │ fn branches(b: bool) -> int
+   │                         ─┬─  
+   │                          ╰─── annotation
+───╯
+error[E0401]: return value of arms: expected int, got str ('zero')
+    ╭─[ never_return.vl:13:14 ]
+    │
+ 13 │         0 ~> 'zero'
+    │              ───┬──  
+    │                 ╰──── this is str
+    │
+    ├─[ never_return.vl:13:14 ]
+    │
+ 11 │ fn arms(n: int) -> int
+    │                    ─┬─  
+    │                     ╰─── annotation
+────╯
+error[E0404]: return value of clauses: expected int, got str
+    ╭─[ never_return.vl:16:12 ]
+    │
+ 16 │     | 0 ~> name()
+    │            ───┬──  
+    │               ╰──── this is str
+    │
+    ├─[ never_return.vl:16:12 ]
+    │
+ 15 │ fn clauses(n: int) -> int
+    │                       ─┬─  
+    │                        ╰─── annotation
+────╯
+error[E0404]: return value of plain: expected int ! err, got int
+    ╭─[ never_return.vl:18:33 ]
+    │
+ 18 │ fn plain(s: str) -> int ! err = len(s)
+    │                     ────┬────   ───┬──  
+    │                         ╰─────────────── annotation
+    │                                    │    
+    │                                    ╰──── this is int
+    │ 
+    │ Help: wrap the value in ok(...)
+────╯
+error[E0404]: return value of tried: expected int ! err, got int
+    ╭─[ never_return.vl:19:39 ]
+    │
+ 19 │ fn tried(r: int ! err) -> int ! err = r?
+    │                           ────┬────   ─┬  
+    │                               ╰─────────── annotation
+    │                                        │  
+    │                                        ╰── this is int
+    │ 
+    │ Help: wrap the value in ok(...)
+────╯
+error[E0404]: return value of errs: expected int, got any ! err
+    ╭─[ never_return.vl:20:20 ]
+    │
+ 20 │ fn errs() -> int = err('no')
+    │              ─┬─   ────┬────  
+    │               ╰─────────────── annotation
+    │                        │      
+    │                        ╰────── this is any ! err
+    │ 
+    │ Help: this is a result; handle it with `?`
+────╯
+error[E0404]: return value of inner: expected str, got int
+    ╭─[ never_return.vl:22:31 ]
+    │
+ 22 │     fn inner(n: int) -> str = n
+    │                         ─┬─   ┬  
+    │                          ╰─────── annotation
+    │                               │  
+    │                               ╰── this is int
+────╯
+error[E0404]: return value of point->label: expected int, got str
+    ╭─[ never_return.vl:26:25 ]
+    │
+ 26 │     fn label() -> int = '{self.x}'
+    │                   ─┬─   ─────┬────  
+    │                    ╰──────────────── annotation
+    │                              │      
+    │                              ╰────── this is str
+────╯
+error[E0404]: return value of the lambda: expected int, got str
+    ╭─[ never_return.vl:28:20 ]
+    │
+ 28 │ let one = app(x => name(), 1)
+    │                    ───┬──  
+    │                       ╰──── this is str
+────╯
+error[E0404]: return value of g: expected str, got int
+    ╭─[ never_return.vl:29:26 ]
+    │
+ 29 │ let g: int -> str = x => x + 1
+    │                          ──┬──  
+    │                            ╰──── this is int
+────╯

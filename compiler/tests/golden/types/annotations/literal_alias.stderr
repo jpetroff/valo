@@ -1,0 +1,27 @@
+error[E0401]: binding a: expected flags, but element ['two'] is str ('yes')
+   ╭─[ literal_alias.vl:5:37 ]
+   │
+ 5 │ let a: flags = {'one': true, 'two': 'yes'}
+   │        ──┬──                        ──┬──  
+   │          ╰───────────────────────────────── annotation
+   │                                       │    
+   │                                       ╰──── this is str
+───╯
+error[E0401]: binding b: expected config, but element ['y']['on'] is none
+   ╭─[ literal_alias.vl:6:49 ]
+   │
+ 6 │ let b: config = {'x': {'on': true}, 'y': {'on': none}}
+   │        ───┬──                                   ──┬─  
+   │           ╰─────────────────────────────────────────── annotation
+   │                                                   │   
+   │                                                   ╰─── this is none
+───╯
+error[E0401]: binding c: expected value, but element ['a'][2]['b'] is float (2.5)
+   ╭─[ literal_alias.vl:7:38 ]
+   │
+ 7 │ let c: value = {'a': [1, none, {'b': 2.5}]}
+   │        ──┬──                         ─┬─  
+   │          ╰──────────────────────────────── annotation
+   │                                       │   
+   │                                       ╰─── this is float
+───╯

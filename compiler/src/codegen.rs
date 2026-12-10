@@ -51,6 +51,7 @@
 //! | change register limits                      | `MAX_REGS`, `FuncState::alloc`                   |
 //! | change debug info for locals (debugger, D3)  | `FuncState::declare_local`, `close_locals`        |
 //! | change annotation checks (M10)              | `Types::lower`, `FuncState::check_annotation` (`CHECKTYPE`, E0401), `Proto::ret_type` in `compile_function` |
+//! | change calls of an alias (§7.1)             | `FuncState::alias_call` (`CHECKTYPE` after the call or the value) |
 //!
 //! ## Functions and calls (M4)
 //!
@@ -115,7 +116,7 @@ use crate::resolve::{
     StateSet,
 };
 use crate::span::{SourceMap, Span};
-use crate::types::{Types, literal_mismatch, literal_value};
+use crate::types::{Types, constant_value, literal_mismatch, literal_value};
 
 /// Code generation options.
 #[derive(Debug, Clone, Copy, Default)]
@@ -983,6 +984,10 @@ impl<'r> FuncState<'r> {
             return self.expr(e, dst);
         }
         match &e.kind {
+            // Its result is checked after the call (§7.1): no tail call.
+            ExprKind::Call { .. } if self.resolved.alias_calls.contains_key(&e.id) => {
+                self.expr(e, dst)
+            }
             ExprKind::Call {
                 callee,
                 args,
@@ -1016,6 +1021,13 @@ impl<'r> FuncState<'r> {
                 self.emit(Instr::abc(OpCode::LOADBOOL, dst, u8::from(*b), 0), e.span)
             }
             ExprKind::Unit => self.emit(Instr::abc(OpCode::LOADUNIT, dst, 0, 0), e.span),
+            ExprKind::Call {
+                callee,
+                args,
+                piped,
+            } if self.resolved.alias_calls.contains_key(&e.id) => {
+                self.alias_call(e, callee, args, *piped, dst)
+            }
             ExprKind::Call {
                 callee,
                 args,
@@ -1458,20 +1470,22 @@ impl<'r> FuncState<'r> {
         }
         if let Some(ann) = &b.ann {
             let what = format!("binding {shown}");
-            // A literal is fully checked at compile time.
+            // A constant is fully checked at compile time: it is still built
+            // above, but it cannot be anything else when it runs.
             if !self.check_literal(ann, &what, Some(&b.init)) {
                 self.check_annotation(ann, &what, dst, b.init.span);
             }
         }
     }
 
-    /// If `init` is a literal, check it against `ann` now (M10): a
-    /// mismatch is E0401. Returns whether `init` was a literal.
+    /// If `init` is a constant (`3`, `{'a': [1, 2]}`), check it against
+    /// `ann` now (M10): a mismatch is E0401. Returns whether `init` was a
+    /// constant.
     fn check_literal(&mut self, ann: &TypeExpr, what: &str, init: Option<&Expr>) -> bool {
-        let Some((e, v)) = init.and_then(|e| Some((e, literal_value(e)?))) else {
+        let Some((e, v)) = init.and_then(|e| Some((e, constant_value(e)?))) else {
             return false;
         };
-        if let Some(d) = literal_mismatch(&v, e.span, ann, what, self.resolved.types()) {
+        if let Some(d) = literal_mismatch(&v, e, ann, what, self.resolved.types()) {
             self.diags.push(d.with(ann.span, "annotation"));
         }
         true
@@ -1555,6 +1569,28 @@ impl<'r> FuncState<'r> {
         }
         let k = self.child(p, span);
         self.emit(Instr::abx(OpCode::CLOSURE, dst, k), span);
+    }
+
+    /// A call of an alias (§7.1): the call of the built-in it stands for, or
+    /// its one argument, then `CHECKTYPE` against the alias.
+    ///
+    /// ```text
+    /// <dict(pairs) → dst>   ; or <x → dst>
+    /// CHECKTYPE dst k       ; k: the alias, "value of arg_struct(…)"
+    /// ```
+    fn alias_call(&mut self, e: &Expr, callee: &Expr, args: &[Arg], piped: Option<usize>, dst: u8) {
+        let alias = &self.resolved.alias_calls[&e.id];
+        match args {
+            _ if alias.forwards => {
+                self.call(e, &Callee::Value(callee), args, piped, dst, false);
+            }
+            [Arg::Positional(x)] => self.expr(x, dst),
+            // (The resolver has reported it.)
+            _ => self.emit(Instr::abc(OpCode::LOADUNIT, dst, 0, 0), e.span),
+        }
+        let what = format!("value of {}(…)", alias.shown);
+        let k = self.check(self.resolved.types().named(alias.ty), &what, e.span);
+        self.emit(Instr::abx(OpCode::CHECKTYPE, dst, k), e.span);
     }
 
     /// A call (see the module docs). The window `[base, base+n]` is reserved

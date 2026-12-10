@@ -482,15 +482,23 @@ print(mean([1, 2]))           # error[R0204]: parameter xs of mean: expected lis
 ```
 
 Where the compiler can see that a value never fits, it says so before the program
-runs: a literal that cannot match (E0401) and an argument whose known type has
-nothing in common with the parameter (E0404). Of a list, tuple or dict literal, each
-entry is checked too, against the type of the elements, keys or values.
+runs: a literal that cannot match (E0401) and a value whose known type has nothing
+in common with its annotation (E0404) — an argument and its parameter, a `let`, a
+default, and the result of a function (every branch of an `if` or a `match` on its
+own). A list, tuple or dict literal whose elements are all literals, at any depth,
+is a literal too. Of one with any other expression in it, each entry is checked
+against the type of the elements, keys or values (E0404); the rest when it runs.
 
 ```valo
 let ratio: float = 1          # error[E0401]: binding ratio: expected float, got int (1)
+let flags: dict<str, bool> = {'one': 3}
+# error[E0401]: binding flags: expected dict<str, bool>, but element ['one'] is int (3)
 fn count(flags: dict<str, bool>) -> int = len(flags)
-let name = 'verbose'
-count({name: 3})              # error[E0404]: parameter flags of count, element [name]: expected bool, got int
+let key = 'verbose'
+count({key: 3})               # error[E0404]: parameter flags of count, element [key]: expected bool, got int
+fn name() -> str = 'ann'
+let n: int = name()           # error[E0404]: binding n: expected int, got str
+fn three() -> int ! err = len('abc')   # error[E0404]: return value of three: expected int ! err, got int
 ```
 
 ---

@@ -1,0 +1,18 @@
+error[E0401]: binding flags: expected dict<str, bool>, but element ['one'] is int (3)
+   ╭─[ literal_dict.vl:2:38 ]
+   │
+ 2 │ let flags: dict<str, bool> = {'one': 3}
+   │            ───────┬───────           ┬  
+   │                   ╰───────────────────── annotation
+   │                                      │  
+   │                                      ╰── this is int
+───╯
+error[E0401]: binding named: expected dict<str, bool>, but a key is int (1)
+   ╭─[ literal_dict.vl:3:31 ]
+   │
+ 3 │ let named: dict<str, bool> = {1: true}
+   │            ───────┬───────    ┬  
+   │                   ╰────────────── annotation
+   │                               │  
+   │                               ╰── this is int
+───╯

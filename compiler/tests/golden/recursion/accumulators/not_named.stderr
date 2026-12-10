@@ -69,6 +69,17 @@ error[E0802]: this call of `tried` must name the accumulator `r`
     │ 
     │ Help: only a tail call keeps what it does not name: write `r=r` to carry on, or start values to start over
 ────╯
+error[E0404]: return value of tried: expected int ! err, got int
+    ╭─[ not_named.vl:17:59 ]
+    │
+ 17 │ fn tried(n: int) -> int ! err = if n == 0 then ok(r) else tried(n - 1)?
+    │                     ────┬────                             ──────┬──────  
+    │                         ╰──────────────────────────────────────────────── annotation
+    │                                                                 │        
+    │                                                                 ╰──────── this is int
+    │ 
+    │ Help: wrap the value in ok(...)
+────╯
 error[E0802]: this call of `t->m` must name the accumulator `sum`
     ╭─[ not_named.vl:22:29 ]
     │

@@ -38,7 +38,8 @@ print('{host}:{port}')                 # → nas:8080
   (E0203); use `fn` for recursion.
 - `let _ = expr` evaluates `expr` and discards the value.
 - An annotation is checked when the binding is made (R0204,
-  [§4.9](04-values-and-types.md#49-type-annotations)).
+  [§4.9](04-values-and-types.md#49-type-annotations)); a value whose known type
+  can never match it is an error while compiling (E0401 for a literal, E0404).
 
 ```valo
 let text = '  hello  '
