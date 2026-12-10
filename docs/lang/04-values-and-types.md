@@ -485,10 +485,14 @@ Where the compiler can see that a value never fits, it says so before the progra
 runs: a literal that cannot match (E0401) and a value whose known type has nothing
 in common with its annotation (E0404) — an argument and its parameter, a `let`, a
 default, and the result of a function (every branch of an `if` or a `match` on its
-own).
+own). A list, tuple or dict literal whose elements are all literals, at any depth,
+is a literal too; one with any other expression in it (`{'a': x}`) is checked when
+it runs.
 
 ```valo
 let ratio: float = 1          # error[E0401]: binding ratio: expected float, got int (1)
+let flags: dict<str, bool> = {'one': 3}
+# error[E0401]: binding flags: expected dict<str, bool>, but element ['one'] is int (3)
 fn name() -> str = 'ann'
 let n: int = name()           # error[E0404]: binding n: expected int, got str
 fn three() -> int ! err = len('abc')   # error[E0404]: return value of three: expected int ! err, got int

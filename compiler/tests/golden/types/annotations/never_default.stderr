@@ -19,11 +19,11 @@ error[E0401]: parameter n of pick: expected int, got str ('one')
 error[E0404]: parameter d of table: expected m, got list<int>
    ╭─[ never_default.vl:7:17 ]
    │
- 7 │ fn table(d: m = [1]) -> int = len(d)
-   │             ┬   ─┬─  
-   │             ╰──────── annotation
-   │                  │   
-   │                  ╰─── this is list<int>
+ 7 │ fn table(d: m = [len('a')]) -> int = len(d)
+   │             ┬   ─────┬────  
+   │             ╰─────────────── annotation
+   │                      │      
+   │                      ╰────── this is list<int>
 ───╯
 error[E0404]: field port of config: expected int, got str
    ╭─[ never_default.vl:9:17 ]

@@ -62,7 +62,7 @@ E0202 is retired: rebinding a name in the same scope is allowed.
 
 | Code | Meaning |
 |------|---------|
-| E0401 | a literal that does not match its annotation (`let x: int = none`, `s->split(5)`, `fn f() -> int = 'a'`) |
+| E0401 | a literal that does not match its annotation (`let x: int = none`, `s->split(5)`, `fn f() -> int = 'a'`), also a list, tuple or dict literal made only of literals (`let d: dict<str, bool> = {'one': 3}`) |
 | E0402 | an unknown type name |
 | E0403 | a malformed type: the wrong number of type arguments (`list<int, int>`, `tree` without `<T>`) |
 | E0404 | a value whose type is known and can never match its annotation: an argument and its parameter, a `let` and its type, a result of a fn or lambda and its declared result, a default and its parameter; or a function that does not fit a function type |

@@ -143,7 +143,7 @@ use crate::overload::{Kinds, Relation, dispatch_order, relation};
 use crate::pattern::covered_by;
 use crate::span::{SourceMap, Span};
 use crate::types::{
-    Member, Types, binary_type, builtin_name, head, index_type, literal_mismatch, literal_value,
+    Member, Types, binary_type, builtin_name, constant_value, head, index_type, literal_mismatch,
     member, type_mismatch, unguarded_cycle, unwrapped,
 };
 
@@ -925,8 +925,8 @@ struct Resolver {
     funcs: Vec<FnScope>,
     /// Set while resolving a fn or lambda body.
     fn_ctx: Option<FnCtx>,
-    /// Literals bound by a `_` partial (`$a0`), for E0401.
-    literals: HashMap<BindingId, (Value, Span)>,
+    /// Constants bound by a `_` partial (`$a0`), for E0401.
+    literals: HashMap<BindingId, (Value, Expr)>,
     /// Where the expression being resolved stands (S31).
     pos: Pos,
     /// The fields of each record, with their types.
@@ -2109,8 +2109,10 @@ impl Resolver {
         } else {
             let id = self.new_local(&b.name, b.name_span, b.ann.as_ref(), false);
             self.local_is(id, ty);
-            if let (true, Some(v)) = (b.name.starts_with('$'), literal_value(&b.init)) {
-                self.literals.insert(id, (v, b.init.span));
+            if b.name.starts_with('$')
+                && let Some(v) = constant_value(&b.init)
+            {
+                self.literals.insert(id, (v, b.init.clone()));
             }
             self.scope().names.push((b.name.clone(), id));
             Res::Local(id)
@@ -3849,17 +3851,23 @@ impl Resolver {
         }
     }
 
+    /// The constant that the argument `x` is, or that it stands for: `f(1, _)`
+    /// passes the 1 through a hidden binding. With the expression written.
+    fn constant<'a>(&'a self, x: &'a Expr) -> Option<(Value, &'a Expr)> {
+        if let Some(v) = constant_value(x) {
+            return Some((v, x));
+        }
+        let bound = self.out.names.get(&x.id).and_then(|r| r.binding())?;
+        self.literals.get(&bound).map(|(v, e)| (v.clone(), e))
+    }
+
     /// E0401, E0404: the arguments of a call through a function type (S32).
     fn check_declared(&mut self, callee: &Expr, params: &[Type], args: &[Arg]) {
         for (i, (a, want)) in args.iter().zip(params).enumerate() {
             let Arg::Positional(x) = a else { return };
             let what = format!("argument {} of {}", i + 1, callee_text(callee));
-            let bound = self.out.names.get(&x.id).and_then(|r| r.binding());
-            let literal = literal_value(x)
-                .map(|v| (v, x.span))
-                .or_else(|| self.literals.get(&bound?).cloned());
-            let d = match literal {
-                Some((v, span)) => type_mismatch(&v, span, want, &what, &self.out.types),
+            let d = match self.constant(x) {
+                Some((v, e)) => type_mismatch(&v, e, want, &what, &self.out.types),
                 None => self.disjoint(&what, want, x, false),
             };
             if let Some(d) = d {
@@ -4119,9 +4127,9 @@ impl Resolver {
             if self.never_returns(x) {
                 continue;
             }
-            let d = match literal_value(x) {
+            let d = match constant_value(x) {
                 Some(_) if !literal && std::ptr::eq(x, e) => continue,
-                Some(v) => type_mismatch(&v, x.span, want, what, &self.out.types),
+                Some(v) => type_mismatch(&v, x, want, what, &self.out.types),
                 None => self.disjoint(what, want, x, false),
             };
             let Some(mut d) = d else { continue };
@@ -4646,12 +4654,7 @@ impl Resolver {
             let (Arg::Positional(x) | Arg::Keyword { value: x, .. }) = &args[*i] else {
                 continue;
             };
-            // `f(1, _)` passes the 1 through a hidden binding.
-            let bound = self.out.names.get(&x.id).and_then(|r| r.binding());
-            let Some((v, span)) = literal_value(x)
-                .map(|v| (v, x.span))
-                .or_else(|| self.literals.get(&bound?).cloned())
-            else {
+            let Some((v, e)) = self.constant(x) else {
                 self.never_fits(sig, noun, p, ann, x);
                 continue;
             };
@@ -4660,7 +4663,7 @@ impl Resolver {
                 Some(_) => Types::BUILTIN,
                 None => self.out.types(),
             };
-            if let Some(d) = literal_mismatch(&v, span, ann, &what, types) {
+            if let Some(d) = literal_mismatch(&v, e, ann, &what, types) {
                 // A built-in's annotation is not in any source file.
                 self.diags.push(match sig.native {
                     Some(_) => d,
@@ -5951,7 +5954,9 @@ mod tests {
             ),
             ("let f = (v: d) => v->no()", "E0703"),
             ("d(x=1)->m('a')", "E0401"),
-            ("d(x=1)->m([1])", "E0404"),
+            // A constant list is checked as a literal.
+            ("d(x=1)->m([1])", "E0401"),
+            ("d(x=1)->m([1 + 1])", "E0404"),
             ("d(x=1)->m(1, k=1.0 + 1.0)", "E0404"),
             ("[d(x=1)] |> map(v => v->m(1, k=2))", "E0422"),
             ("any_of(1)->m(1, k=2)", "E0422"),
@@ -6036,7 +6041,8 @@ mod tests {
             ("let d: int -> int = name", &["E0404"]),
             ("fn f() -> int\n    let d: str = len(l)\n    1", &["E0404"]),
             ("let d: dict<str, int> = c({})", &["E0404"]),
-            ("let d: c = {'a': 1}", &["E0404"]),
+            // (`{'a': 1}`, a constant, is E0401 in `codegen.rs`.)
+            ("let d: c = {'a': len(l)}", &["E0404"]),
             ("let d: r = s()", &["E0404"]),
             // Results.
             ("fn f() -> m = l", &["E0404"]),

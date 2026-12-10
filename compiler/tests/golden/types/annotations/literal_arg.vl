@@ -1,0 +1,5 @@
+# Constant arguments, also through a partial, are checked like literals.
+def flags as dict<str, bool>
+fn count(opts: flags, n: int) -> int = len(opts) + n
+count({'a': 1}, 0)
+let later = count({'b': [true]}, _)

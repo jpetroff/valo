@@ -1,0 +1,1 @@
+fn run(opts: dict<str, bool> = {'verbose': 1}) -> int = len(opts)

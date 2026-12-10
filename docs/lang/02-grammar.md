@@ -1008,7 +1008,7 @@ partial. Calls to known signatures are checked statically; others at runtime.
 
 | Code  | Rule |
 |-------|------|
-| E0401 | A literal initialiser, default, result, or argument of a call with a known signature that cannot match its annotation (`let x: int = none`, `s->split(5)`, `fn f() -> int = 'a'`). |
+| E0401 | A literal initialiser, default, result, or argument of a call with a known signature that cannot match its annotation (`let x: int = none`, `s->split(5)`, `fn f() -> int = 'a'`). A list, tuple or dict literal whose elements are all literals counts as one (`let d: dict<str, bool> = {'one': 3}`). |
 | E0402 | Unknown type name (not built-in and not a declared type variable). |
 | E0403 | Wrong number of type arguments (`list<int, int>`). |
 | E0701 | A type that is itself, or a union with itself (`def a as a \| int`), not inside a list, dict, tuple, result, function or record. |

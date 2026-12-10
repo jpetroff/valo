@@ -1,0 +1,7 @@
+# Through aliases, nested and recursive ones too.
+def flags as dict<str, bool>
+def config as dict<str, flags>
+def value as none | bool | int | list<value> | dict<str, value>
+let a: flags = {'one': true, 'two': 'yes'}
+let b: config = {'x': {'on': true}, 'y': {'on': none}}
+let c: value = {'a': [1, none, {'b': 2.5}]}

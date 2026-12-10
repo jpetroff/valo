@@ -1,0 +1,9 @@
+error[E0401]: binding rows: expected list<list<int>>, but element [2][2] is str ('6')
+   ╭─[ literal_list.vl:1:50 ]
+   │
+ 1 │ let rows: list<list<int>> = [[1, 2], [3], [4, 5, '6']]
+   │           ───────┬───────                        ─┬─  
+   │                  ╰──────────────────────────────────── annotation
+   │                                                   │   
+   │                                                   ╰─── this is str
+───╯

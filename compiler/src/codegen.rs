@@ -116,7 +116,7 @@ use crate::resolve::{
     StateSet,
 };
 use crate::span::{SourceMap, Span};
-use crate::types::{Types, literal_mismatch, literal_value};
+use crate::types::{Types, constant_value, literal_mismatch, literal_value};
 
 /// Code generation options.
 #[derive(Debug, Clone, Copy, Default)]
@@ -1470,20 +1470,22 @@ impl<'r> FuncState<'r> {
         }
         if let Some(ann) = &b.ann {
             let what = format!("binding {shown}");
-            // A literal is fully checked at compile time.
+            // A constant is fully checked at compile time: it is still built
+            // above, but it cannot be anything else when it runs.
             if !self.check_literal(ann, &what, Some(&b.init)) {
                 self.check_annotation(ann, &what, dst, b.init.span);
             }
         }
     }
 
-    /// If `init` is a literal, check it against `ann` now (M10): a
-    /// mismatch is E0401. Returns whether `init` was a literal.
+    /// If `init` is a constant (`3`, `{'a': [1, 2]}`), check it against
+    /// `ann` now (M10): a mismatch is E0401. Returns whether `init` was a
+    /// constant.
     fn check_literal(&mut self, ann: &TypeExpr, what: &str, init: Option<&Expr>) -> bool {
-        let Some((e, v)) = init.and_then(|e| Some((e, literal_value(e)?))) else {
+        let Some((e, v)) = init.and_then(|e| Some((e, constant_value(e)?))) else {
             return false;
         };
-        if let Some(d) = literal_mismatch(&v, e.span, ann, what, self.resolved.types()) {
+        if let Some(d) = literal_mismatch(&v, e, ann, what, self.resolved.types()) {
             self.diags.push(d.with(ann.span, "annotation"));
         }
         true
