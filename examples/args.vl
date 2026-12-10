@@ -6,11 +6,7 @@ let input = 'one --param 1 2 --second --third'
 def arg_struct as dict<str, str | dict<str, str | bool | none> | none | bool>
 
 fn join_arg(first: arg_struct, second: arg_struct) -> arg_struct
-  dict([
-    (k,first[k]) for k in first->keys()
-  ] + [
-    (k, second[k]) for k in second->keys()
-  ])
+  first->merge(second)
 
 @acc(
   pos=0, 

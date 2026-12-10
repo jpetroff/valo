@@ -67,7 +67,7 @@ expected output, 12 match; the other two run a process and open a server.
 ## Components: the Spark UI registry
 
 `components.json` is the shadcn-svelte config. Components come from the Spark UI
-registry, by URL:
+registry (index at `/r/registry.json`), by URL:
 
 ```bash
 npx shadcn-svelte@latest add https://5173--main--spark-ui--eugene.coder.intranet/r/button-svelte.json
@@ -87,16 +87,23 @@ variables (`--background`, `--primary`, …) at Spark tokens, so components adde
 later from the shadcn-svelte registry match. Tailwind utilities are layered
 above Spark's layers, so a class on a Spark component overrides it.
 
-Notes on the registry, as of this setup:
+Notes on the registry (checked 2026-12-09):
 
-- **Only `button-svelte` is a Svelte component.** The other 60-odd items
-  (`dialog-react`, `tabs-react`, …) are React only, so the site's other controls
-  are plain Svelte with Spark tokens.
-- **Its dependency links point at `http://localhost:5173`** (the registry's
-  `homepage`), so `add` fails with `ECONNREFUSED 127.0.0.1:5173` on any machine
-  other than spark-ui. `button-svelte` was installed through a temporary local
-  forwarder from `localhost:5173` to the public URL. Building the registry with
-  its public URL as `homepage` would fix this.
+- **Only `button-svelte` is a Svelte component.** The other 63 items
+  (`select-react`, `field-react`, `dialog-react`, …) are React only, so the site's
+  other controls are plain Svelte with Spark tokens. The React items do install
+  cleanly: each is a `registry:lib` item, and it and its `source-*` dependencies
+  land together under `src/lib/@ui/<name>` (plus shared code in
+  `src/lib/@ui/_spark`), with every import resolving. Using one would need `react`,
+  `react-dom` and the item's other npm dependencies (`add --no-deps` skips them),
+  and a way to mount React inside Svelte.
+- **Links use the public URL** (the registry's `homepage`), so `add` works from any
+  machine that can reach it.
+- **Items that bring `spark-styles` stop at an "overwrite existing files?"
+  prompt**, since it is already installed. `--yes` does not answer it; pass
+  `--overwrite`. The registry's copy matched ours, so this changed nothing.
+- The CLI's log says dependencies were "installed at `src/lib/<item-name>`". That
+  line is wrong: files go where their registry `target` says, under `src/lib/@ui/`.
 - The registry must stay publicly shared in Coder: a private port redirects to
   the Coder login page, and the CLI cannot send credentials.
 
