@@ -1,0 +1,9 @@
+error[E0401]: binding opts: expected dict<str, dict<str, bool>>, but element ['--param']['2'] is int (5)
+   ╭─[ literal_nested.vl:1:69 ]
+   │
+ 1 │ let opts: dict<str, dict<str, bool>> = {'--param': {'1': true, '2': 5}}
+   │           ─────────────┬────────────                                ┬  
+   │                        ╰─────────────────────────────────────────────── annotation
+   │                                                                     │  
+   │                                                                     ╰── this is int
+───╯
