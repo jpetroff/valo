@@ -1,0 +1,23 @@
+@layer spark.base {
+  :where([data-scope='toc'][hidden]:not([hidden='until-found'])) {
+    display: none !important;
+  }
+  /*
+   * The list positions the active-entry marker. Zag measures it relative to the list and
+   * sets --top/--height on Root (inherited here); it sets hidden when nothing is active.
+   */
+  :where([data-scope='toc'][data-part='list']) {
+    position: relative;
+  }
+  :where([data-scope='toc'][data-part='indicator']) {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: var(--top);
+    block-size: var(--height);
+  }
+  /* Content is the observed scroll container when the document renders inside Toc. */
+  :where([data-scope='toc'][data-part='content']) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}

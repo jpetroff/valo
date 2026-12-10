@@ -1,0 +1,54 @@
+import type { Optional } from "../../../_spark/svelte/ark/types.ts";
+import { type RenderStrategyProps } from "../../../_spark/svelte/ark/utils/render-strategy.ts";
+import { splitRenderStrategyProps } from "../../../_spark/svelte/ark/utils/render-strategy.ts";
+import * as presence from '../../common/zag/presence/index.ts'
+import { normalizeProps, useMachine } from '../../../_spark/svelte/zag/index.ts'
+import { type MaybeFunction, runIfFn } from '../../../_spark/common/zag/utils/index.ts'
+
+export interface UsePresenceProps extends Optional<presence.Props, 'present'>, RenderStrategyProps {
+  /**
+   * Whether to allow the initial presence animation.
+   * @default false
+   */
+  skipAnimationOnMount?: boolean
+}
+export interface UsePresenceReturn extends ReturnType<typeof usePresence> {}
+
+export const usePresence = (props: MaybeFunction<UsePresenceProps>) => {
+  const resolvedProps = $derived(runIfFn(props))
+  const [renderStrategyProps, machineProps] = $derived(splitRenderStrategyProps(resolvedProps))
+
+  const service = useMachine(presence.machine, () => machineProps)
+  const api = $derived(presence.connect(service, normalizeProps))
+
+  let wasEverPresent = $state(false)
+
+  $effect(() => {
+    if (api.present) {
+      wasEverPresent = true
+    }
+  })
+
+  const setNode = (node: Element | null) => {
+    if (!node) return
+    service.send({ type: 'NODE.SET', node })
+  }
+
+  const unmounted = $derived(
+    (!api.present && !wasEverPresent && renderStrategyProps.lazyMount) ||
+      (renderStrategyProps.unmountOnExit && !api.present && wasEverPresent),
+  )
+
+  const result = $derived({
+    getPresenceProps: () => ({
+      'data-state':
+        api.skip && resolvedProps.skipAnimationOnMount ? undefined : resolvedProps.present ? 'open' : 'closed',
+      hidden: !api.present,
+    }),
+    present: api.present,
+    setNode,
+    unmounted,
+  })
+
+  return () => result
+}

@@ -10,7 +10,7 @@
 </script>
 
 <script lang="ts">
-  import { cn } from '../../utils/spark-utils.ts'
+  import { cn } from '../../_spark/utils/spark-utils.ts'
   import { baseClass, variants, sizes } from '../common/variants.ts'
 
   let {

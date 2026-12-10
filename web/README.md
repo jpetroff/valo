@@ -6,8 +6,8 @@ and every ```` ```valo ```` block in them is an editable example that runs in th
 browser. The compiler and VM come from [`tooling/web`](../tooling/web), built to
 WebAssembly. There is also a playground at `/playground`.
 
-Stack: Svelte 5, Vite, Tailwind v4 and shadcn-svelte, with components and the theme
-from the Spark UI registry.
+Stack: Svelte 5, Vite and Tailwind v4, with components and the theme from the
+Spark UI registry, installed with the shadcn CLI.
 
 ## Run it
 
@@ -66,53 +66,47 @@ expected output, 12 match; the other two run a process and open a server.
 
 ## Components: the Spark UI registry
 
-`components.json` is the shadcn-svelte config. Components come from the Spark UI
-registry (index at `/r/registry.json`), by URL:
+Components and the theme come from the Spark UI registry, installed with the
+`shadcn` CLI. `components.json` names the registry as `@spark`; add items by name:
 
 ```bash
-npx shadcn-svelte@latest add https://5173--main--spark-ui--eugene.coder.intranet/r/button-svelte.json
+npm run ui -- @spark/toast-svelte          # Svelte components are <name>-svelte
+npm run ui -- @spark/spark-theme-default
 ```
 
-Installed so far:
+Add `--overwrite` to update files that already exist (shared `_spark/` code is
+skipped when identical).
 
-| Item | Where | What |
-|------|-------|------|
-| `spark-styles` | `src/lib/@ui/styles`, and `src/lib/components/ui/styles` (copy pulled in by the button) | cascade layers and functional tokens |
-| `spark-theme-default` | `src/lib/@ui/themes/default` | dark theme: palette, semantic tokens, per-component CSS, Tailwind adapter |
-| `button-svelte` | `src/lib/components/ui/button` | `Button` / `Button.Root` |
+Where items land (the registry's `@ui/...` and `@components/...` targets follow the
+`ui` and `components` aliases):
 
-`src/app.css` imports the theme and its Tailwind adapter, so utilities like
-`bg-spark-surface` and `text-spark-text-muted` work. It also points shadcn's
-variables (`--background`, `--primary`, …) at Spark tokens, so components added
-later from the shadcn-svelte registry match. Tailwind utilities are layered
-above Spark's layers, so a class on a Spark component overrides it.
+| Item | Where |
+|------|-------|
+| `*-svelte` components, `spark-styles`, shared `_spark/` code | `src/lib/components/ui/` |
+| `spark-theme-default` | `src/lib/components/css/default/` |
 
-Notes on the registry (checked 2026-12-09):
+`src/app.css` imports the functional foundation, the theme and its Tailwind adapter,
+so utilities like `bg-spark-surface` and `text-spark-text-muted` work. Tailwind
+utilities are layered above Spark's layers, so a class on a Spark component
+overrides it.
 
-- **Only `button-svelte` is a Svelte component.** The other 63 items
-  (`select-react`, `field-react`, `dialog-react`, …) are React only, so the site's
-  other controls are plain Svelte with Spark tokens. The React items do install
-  cleanly: each is a `registry:lib` item, and it and its `source-*` dependencies
-  land together under `src/lib/@ui/<name>` (plus shared code in
-  `src/lib/@ui/_spark`), with every import resolving. Using one would need `react`,
-  `react-dom` and the item's other npm dependencies (`add --no-deps` skips them),
-  and a way to mount React inside Svelte.
-- **Links use the public URL** (the registry's `homepage`), so `add` works from any
-  machine that can reach it.
-- **Items that bring `spark-styles` stop at an "overwrite existing files?"
-  prompt**, since it is already installed. `--yes` does not answer it; pass
-  `--overwrite`. The registry's copy matched ours, so this changed nothing.
-- The CLI's log says dependencies were "installed at `src/lib/<item-name>`". That
-  line is wrong: files go where their registry `target` says, under `src/lib/@ui/`.
-- The registry must stay publicly shared in Coder: a private port redirects to
-  the Coder login page, and the CLI cannot send credentials.
+Only the Spark registry is ever contacted:
+
+- `tailwind.baseColor` is `""`. With a base color set, shadcn fetches
+  `ui.shadcn.com/r/colors/<color>.json` on every add.
+- `style` is `""`. It only matters for bare-name dependencies, which Spark items do
+  not use.
+- The `ui` script sets `REGISTRY_URL` to the Spark registry, so anything that would
+  fall back to shadcn's default registry asks Spark instead and fails there.
+- The registry must stay publicly shared in Coder: a private port redirects to the
+  Coder login page, and the CLI cannot send credentials.
 
 ## Layout
 
 ```text
 src/
 ├── App.svelte               header, sidebar, routes
-├── app.css                  Tailwind + Spark theme, shadcn variables, .doc prose styles
+├── app.css                  Tailwind + Spark theme, .doc prose styles
 └── lib/
     ├── router.svelte.ts     history routing, link interception
     ├── highlight.ts         Shiki with the valo grammar
@@ -120,6 +114,5 @@ src/
     ├── docs/                content.ts (pages from ../docs), markdown.ts (segments)
     ├── valo/                runtime.ts, worker.ts, runner.svelte.ts, pkg/ (generated)
     ├── pages/               Home, DocPage, Playground
-    ├── components/          CodeEditor, Example, OutputView; ui/ from the registry
-    └── @ui/                 Spark styles and theme from the registry
+    └── components/          CodeEditor, Example, OutputView; ui/ and css/ from the registry
 ```

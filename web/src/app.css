@@ -8,91 +8,30 @@
 @layer theme, base, spark, components, utilities;
 
 @import 'tailwindcss';
-@import 'tw-animate-css';
-@import 'shadcn-svelte/tailwind.css';
-
-/* Spark UI (custom registry): functional foundation, default theme, Tailwind adapter. */
-@import './lib/@ui/styles/index.css';
-@import './lib/@ui/themes/default/index.css';
-@import './lib/@ui/themes/default/tailwind.css';
-
-@custom-variant dark (&:is(.dark *));
 
 /*
- * shadcn-svelte variables, pointed at Spark's semantic tokens so components
- * added later with `shadcn-svelte add` match the Spark theme (dark only).
+ * Spark UI, installed from the @spark registry with `npm run ui -- @spark/<item>`:
+ * functional foundation (spark-styles), default theme (spark-theme-default), Tailwind adapter.
  */
-:root {
-	--background: var(--color-background-layer-0);
-	--foreground: var(--color-text-primary);
-	--card: var(--color-background-layer-1);
-	--card-foreground: var(--color-text-primary);
-	--popover: var(--color-background-layer-3);
-	--popover-foreground: var(--color-text-primary);
-	--primary: var(--color-background-action);
-	--primary-foreground: var(--color-text-on-strong);
-	--secondary: var(--color-background-neutral);
-	--secondary-foreground: var(--color-text-primary);
-	--muted: var(--color-background-layer-1);
-	--muted-foreground: var(--color-text-secondary);
-	--accent: var(--color-background-neutral-hover);
-	--accent-foreground: var(--color-text-primary);
-	--destructive: var(--color-text-danger);
-	--border: var(--color-border-control);
-	--input: var(--color-border-control);
-	--ring: var(--color-outline-focus);
-	--radius: var(--radius-control);
-	--sidebar: var(--color-background-layer-1);
-	--sidebar-foreground: var(--color-text-primary);
-	--sidebar-primary: var(--color-background-action);
-	--sidebar-primary-foreground: var(--color-text-on-strong);
-	--sidebar-accent: var(--color-background-neutral-hover);
-	--sidebar-accent-foreground: var(--color-text-primary);
-	--sidebar-border: var(--color-border-control);
-	--sidebar-ring: var(--color-outline-focus);
-}
+@import './lib/components/ui/styles/index.css';
+@import './lib/components/css/default/index.css';
+@import './lib/components/css/default/tailwind.css';
 
+/* Tailwind's font-sans / font-mono follow the theme's fonts. */
 @theme inline {
 	--font-sans: var(--font-family-ui);
 	--font-mono: var(--font-family-mono);
-	--color-sidebar-ring: var(--sidebar-ring);
-	--color-sidebar-border: var(--sidebar-border);
-	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-	--color-sidebar-accent: var(--sidebar-accent);
-	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-	--color-sidebar-primary: var(--sidebar-primary);
-	--color-sidebar-foreground: var(--sidebar-foreground);
-	--color-sidebar: var(--sidebar);
-	--color-ring: var(--ring);
-	--color-input: var(--input);
-	--color-border: var(--border);
-	--color-destructive: var(--destructive);
-	--color-accent-foreground: var(--accent-foreground);
-	--color-accent: var(--accent);
-	--color-muted-foreground: var(--muted-foreground);
-	--color-muted: var(--muted);
-	--color-secondary-foreground: var(--secondary-foreground);
-	--color-secondary: var(--secondary);
-	--color-primary-foreground: var(--primary-foreground);
-	--color-primary: var(--primary);
-	--color-popover-foreground: var(--popover-foreground);
-	--color-popover: var(--popover);
-	--color-card-foreground: var(--card-foreground);
-	--color-card: var(--card);
-	--color-foreground: var(--foreground);
-	--color-background: var(--background);
-	--radius-sm: calc(var(--radius) * 0.6);
-	--radius-md: calc(var(--radius) * 0.8);
-	--radius-lg: var(--radius);
-	--radius-xl: calc(var(--radius) * 1.4);
 }
 
 @layer base {
 	* {
-		@apply border-border outline-ring/50;
+		border-color: var(--color-border-control);
+		outline-color: color-mix(in srgb, var(--color-outline-focus) 50%, transparent);
 	}
 	body {
-		@apply bg-background text-foreground font-sans antialiased;
+		@apply font-sans antialiased;
+		background-color: var(--color-background-layer-0);
+		color: var(--color-text-primary);
 	}
 }
 
