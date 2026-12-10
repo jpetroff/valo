@@ -1,0 +1,3 @@
+## Aliases of another module.
+pub def units as dict<str, int>
+pub def num as int | float

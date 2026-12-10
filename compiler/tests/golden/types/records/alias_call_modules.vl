@@ -1,0 +1,10 @@
+# Aliases of another module are called like those of this file.
+import ./lib/units
+import ./lib/units as u
+from ./lib/units import num
+# The short form: the module exports a type of its own name.
+print(units([('m', 1), ('km', 1000)]))
+print(units::units([('s', 1)]))
+print((u::num(1), num(2.5)))
+fn twice(x: str) -> u::num = u::num(x + x)
+print(twice('1'))

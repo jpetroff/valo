@@ -1,0 +1,108 @@
+error[E0201]: `num` is a type, not a value
+   ╭─[ alias_call_errors.vl:4:9 ]
+   │
+ 4 │ let f = num
+   │         ─┬─  
+   │          ╰─── used as a value
+   │ 
+   │ Help: call it to check a value against the alias: `num(x)`, as a function `x => num(x)`; or annotate a binding: `let v: num = x`
+───╯
+error[E0503]: `u::units` is a type, not a value
+   ╭─[ alias_call_errors.vl:5:9 ]
+   │
+ 5 │ let g = u::units
+   │         ────┬───  
+   │             ╰───── used as a value
+   │ 
+   │ Help: call it to check a value against the alias: `u::units(x)`, as a function `x => u::units(x)`; or annotate a binding: `let v: u::units = x`
+───╯
+error[E0201]: `num` is a type, not a value
+   ╭─[ alias_call_errors.vl:6:16 ]
+   │
+ 6 │ print(map([1], num))
+   │                ─┬─  
+   │                 ╰─── used as a value
+   │ 
+   │ Help: call it to check a value against the alias: `num(x)`, as a function `x => num(x)`; or annotate a binding: `let v: num = x`
+───╯
+error[E0205]: `num` takes 1 argument but 2 were given
+   ╭─[ alias_call_errors.vl:7:7 ]
+   │
+ 7 │ print(num(1, 2))
+   │       ────┬────  
+   │           ╰────── called with 2 arguments
+   │
+   ├─[ alias_call_errors.vl:7:7 ]
+   │
+ 2 │ def num as int | float
+   │     ─┬─  
+   │      ╰─── defined here
+   │ 
+   │ Help: an alias checks one value, passed by position: `num(x)`
+───╯
+error[E0205]: `num` takes 1 argument but 0 were given
+   ╭─[ alias_call_errors.vl:8:7 ]
+   │
+ 8 │ print(num())
+   │       ──┬──  
+   │         ╰──── called with 0 arguments
+   │
+   ├─[ alias_call_errors.vl:8:7 ]
+   │
+ 2 │ def num as int | float
+   │     ─┬─  
+   │      ╰─── defined here
+   │ 
+   │ Help: an alias checks one value, passed by position: `num(x)`
+───╯
+error[E0424]: `num` has no parameter named `x`
+   ╭─[ alias_call_errors.vl:9:11 ]
+   │
+ 9 │ print(num(x=1))
+   │           ┬  
+   │           ╰── unknown keyword
+   │
+   ├─[ alias_call_errors.vl:9:11 ]
+   │
+ 2 │ def num as int | float
+   │     ─┬─  
+   │      ╰─── defined here
+   │ 
+   │ Help: an alias checks one value, passed by position: `num(x)`
+───╯
+error[E0401]: parameter pairs of arg_struct: expected list<tuple<K, V>>, got int (5)
+    ╭─[ alias_call_errors.vl:10:18 ]
+    │
+ 10 │ print(arg_struct(5))
+    │                  ┬  
+    │                  ╰── this is int
+────╯
+error[E0205]: `arg_struct` takes 1 argument but 2 were given
+    ╭─[ alias_call_errors.vl:11:7 ]
+    │
+ 11 │ print(arg_struct([('a', true)], 2))
+    │       ──────────────┬─────────────  
+    │                     ╰─────────────── called with 2 arguments
+────╯
+error[E0703]: arg_struct has no method `kyes`
+    ╭─[ alias_call_errors.vl:13:34 ]
+    │
+ 13 │ print(arg_struct([('a', true)])->kyes())
+    │                                  ──┬─  
+    │                                    ╰─── unknown method
+    │ 
+    │ Help: did you mean `keys`?
+────╯
+error[E0404]: parameter x of name: expected str, got num
+    ╭─[ alias_call_errors.vl:15:12 ]
+    │
+ 15 │ print(name(num(1)))
+    │            ───┬──  
+    │               ╰──── this is num
+    │
+    ├─[ alias_call_errors.vl:15:12 ]
+    │
+ 14 │ fn name(x: str) -> str = x
+    │            ─┬─  
+    │             ╰─── annotation
+────╯

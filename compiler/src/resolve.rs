@@ -101,6 +101,7 @@
 //! | change what is known of a function        | `Sig` (built-ins: `headers.rs`)              |
 //! | change the rules of overload families     | `Resolver::declare_families`, `family`; `overload.rs` |
 //! | change argument checks of calls           | `Resolver::call`, `plan_call`, `wrong_count` |
+//! | change calls of an alias (§7.1)           | `Resolver::alias_called`, `alias_call`; `Resolved::alias_calls` |
 //! | add a builtin type name                   | `SCALAR_TYPES`, `GENERIC_TYPES`, `Resolver::check_type` |
 //! | change the `--dump resolved` format       | `dump`                                       |
 //!
@@ -326,6 +327,22 @@ pub struct Resolved {
     /// The names of open states (S38): the states of a `with`, in its
     /// condition, body and deferred work. For hovers.
     pub open_states: HashSet<BindingId>,
+    /// Calls of an alias (S8, §7.1), by the `Call` node: their result is
+    /// checked against the alias when they run.
+    pub alias_calls: HashMap<NodeId, AliasCall>,
+}
+
+/// A call of an alias: `name(…)` or `module::name(…)` (§7.1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AliasCall {
+    /// The alias.
+    pub ty: TypeId,
+    /// As the call writes it: `pair`, `m::pair`.
+    pub shown: String,
+    /// The callee is the built-in that makes values of what the alias stands
+    /// for (`dict`, `int`, `float`, `str`), resolved like a call of it.
+    /// Otherwise the call is a checked cast of its one argument.
+    pub forwards: bool,
 }
 
 /// A change of a state: `s->set(a = x, b = y)` or `s->set(**v)` (S38).
@@ -436,6 +453,10 @@ const SCALAR_TYPES: &[&str] = &["int", "float", "bool", "str", "regex", "none", 
 /// Generic type names and their number of type arguments (`None` = one or more).
 const GENERIC_TYPES: &[(&str, Option<usize>)] =
     &[("list", Some(1)), ("dict", Some(2)), ("tuple", None)];
+
+/// The built-in functions that make a value of a built-in type, which a call
+/// of an alias of that type calls (§7.1). (`list` and `bool` have none.)
+const CONVERSIONS: &[&str] = &["int", "float", "str", "dict"];
 
 /// Whether `name` is a built-in type, which no module may be called (S27).
 pub fn is_builtin_type(name: &str) -> bool {
@@ -2434,6 +2455,10 @@ impl Resolver {
             ExprKind::Call { callee, args, .. } if is_slice(callee) => {
                 slice_type(self.type_of(args.first()?.value()?)?, table)?
             }
+            // Checked against the alias when it runs (§7.1).
+            ExprKind::Call { .. } if self.out.alias_calls.contains_key(&e.id) => {
+                self.out.types().named(self.out.alias_calls[&e.id].ty)
+            }
             ExprKind::Call { callee, .. } => {
                 let sig = match callee.kind {
                     ExprKind::Builtin(i) => self.out.sig(Res::Global(GlobalId(u32::from(i)))),
@@ -3496,10 +3521,15 @@ impl Resolver {
     /// onto the parameters (`Resolved::calls`); otherwise only positional
     /// arguments are allowed (E0422).
     fn call(&mut self, e: &Expr, callee: &Expr, args: &[Arg]) {
-        match &callee.kind {
+        match (&callee.kind, self.alias_called(callee)) {
+            (_, Some(id)) => {
+                if !self.alias_call(e, callee, args, id) {
+                    return;
+                }
+            }
             // Not `self.expr`: a constructor is no value otherwise.
-            ExprKind::Name(n) => self.name(callee, n),
-            ExprKind::Path(p) => self.path(callee, p),
+            (ExprKind::Name(n), None) => self.name(callee, n),
+            (ExprKind::Path(p), None) => self.path(callee, p),
             _ => self.expr(callee),
         }
         self.plain_inside(callee);
@@ -3573,6 +3603,10 @@ impl Resolver {
                 // imported name.
                 let mut sig = self.out.sigs[i].clone();
                 match &callee.kind {
+                    // The built-in that an alias calls (§7.1).
+                    _ if self.out.alias_calls.contains_key(&e.id) => {
+                        sig.name = self.out.alias_calls[&e.id].shown.clone();
+                    }
                     ExprKind::Path(p) => sig.name = p.to_string(),
                     ExprKind::Name(n) if self.is_imported(n, callee.id) => sig.name = n.clone(),
                     _ => {}
@@ -3607,6 +3641,112 @@ impl Resolver {
         if let Some(params) = declared {
             self.check_declared(callee, &params, args);
         }
+    }
+
+    /// The alias that `callee` names, if it is called (§7.1): `pair(x)`,
+    /// `m::pair(x)`, where no value has that name.
+    fn alias_called(&mut self, callee: &Expr) -> Option<TypeId> {
+        let id = match &callee.kind {
+            ExprKind::Name(n) => {
+                if self.lookup(n, callee.span).is_some() {
+                    return None;
+                }
+                self.lookup_type(n)?
+            }
+            ExprKind::Path(p) => {
+                let ns = self.namespaces.iter().find(|ns| ns.name == p.namespace)?;
+                if ns.members.iter().any(|(n, _)| *n == p.name) {
+                    return None;
+                }
+                ns.types.iter().find(|(n, _)| *n == p.name)?.1
+            }
+            _ => return None,
+        };
+        let alias = matches!(self.out.types[id.0 as usize].body, TypeBody::Alias(_));
+        alias.then_some(id)
+    }
+
+    /// A call of the alias `id` (§7.1). Of an alias of `int`, `float`, `str`
+    /// or `dict` (also through other aliases), it calls that built-in: the
+    /// callee is resolved to it, and the caller checks the call like one of
+    /// it (true). Of any other, it is a checked cast of its one argument,
+    /// resolved here (false). Either way, codegen checks the result against
+    /// the alias, and `infer` knows it is one.
+    fn alias_call(&mut self, e: &Expr, callee: &Expr, args: &[Arg], id: TypeId) -> bool {
+        let shown = match &callee.kind {
+            ExprKind::Path(p) => p.to_string(),
+            ExprKind::Name(n) => n.clone(),
+            _ => unreachable!("only names call an alias"),
+        };
+        // The editor shows the type under the name.
+        self.out.type_names.insert(callee.span, id);
+        let ty = self.out.types().named(id);
+        let made_by = builtin_name(head(&ty, &self.out.types)).filter(|n| CONVERSIONS.contains(n));
+        let builtin = made_by.and_then(|b| self.prelude.iter().find(|(n, _)| n == b));
+        let builtin = builtin.map(|(_, g)| *g);
+        self.out.alias_calls.insert(
+            e.id,
+            AliasCall {
+                ty: id,
+                shown: shown.clone(),
+                forwards: builtin.is_some(),
+            },
+        );
+        if let Some(g) = builtin {
+            self.out.names.insert(callee.id, Res::Global(g));
+            return true;
+        }
+        // Like an annotation, it gives a lambda its types (S32).
+        if let [Arg::Positional(x)] = args {
+            self.expect(x, &ty);
+        }
+        self.args(args, callee.span);
+        let def = self.out.type_defs[id.0 as usize].span;
+        let help = format!("an alias checks one value, passed by position: `{shown}(x)`");
+        for a in args {
+            match a {
+                Arg::Keyword {
+                    name, name_span, ..
+                } => self.diags.push(
+                    Diagnostic::new(
+                        "E0424",
+                        format!("`{shown}` has no parameter named `{name}`"),
+                        *name_span,
+                    )
+                    .label("unknown keyword")
+                    .with(def, "defined here")
+                    .help(help.clone()),
+                ),
+                Arg::Spread { span, .. } => self.diags.push(
+                    Diagnostic::new(
+                        "E0205",
+                        format!("`{shown}` takes 1 value, not the fields of a record"),
+                        *span,
+                    )
+                    .label("`**` here")
+                    .with(def, "defined here")
+                    .help(help.clone()),
+                ),
+                Arg::Positional(_) | Arg::Placeholder(_) => {}
+            }
+        }
+        let given = args
+            .iter()
+            .filter(|a| matches!(a, Arg::Positional(_)))
+            .count();
+        if given != 1 && given == args.len() {
+            self.diags.push(
+                Diagnostic::new(
+                    "E0205",
+                    format!("`{shown}` takes 1 argument but {given} were given"),
+                    e.span,
+                )
+                .label(format!("called with {given} arguments"))
+                .with(def, "defined here")
+                .help(help),
+            );
+        }
+        false
     }
 
     /// The signature of a callee that is known by name.
@@ -3796,9 +3936,12 @@ impl Resolver {
         let mut params = vec![Type::Any; l.params.len()];
         if let Some(sig) = sig {
             let plan = self.out.calls.get(&l.body.id)?;
-            let ret = match sig.overloads.is_empty() {
-                true => self.result_type(sig)?,
-                false => return None,
+            let alias = self.out.alias_calls.get(&l.body.id);
+            let ret = match (alias, sig.overloads.is_empty()) {
+                // The built-in that an alias calls (§7.1).
+                (Some(a), _) => self.out.types().named(a.ty),
+                (None, true) => self.result_type(sig)?,
+                (None, false) => return None,
             };
             let types = match sig.native {
                 Some(_) => Types::BUILTIN,
@@ -4526,11 +4669,10 @@ impl Resolver {
         let Some(ns) = self.namespace(p) else { return };
         let Some((_, g)) = ns.members.iter().find(|(n, _)| *n == p.name) else {
             let prefix = format!("{}::", p.namespace);
-            if ns.types.iter().any(|(n, _)| *n == p.name) {
-                self.diags.push(
-                    Diagnostic::new("E0503", format!("`{p}` is a type, not a value"), e.span)
-                        .label("used as a value"),
-                );
+            if let Some(&(_, id)) = ns.types.iter().find(|(n, _)| *n == p.name) {
+                let d = Diagnostic::new("E0503", format!("`{p}` is a type, not a value"), e.span)
+                    .label("used as a value");
+                self.diags.push(self.alias_help(d, id, &p.to_string()));
                 return;
             }
             let exports = Exports {
@@ -4686,6 +4828,17 @@ impl Resolver {
         })
     }
 
+    /// What to write instead of the alias `shown` (type `id`) as a value
+    /// (§7.1): a call, or an annotation.
+    fn alias_help(&self, d: Diagnostic, id: TypeId, shown: &str) -> Diagnostic {
+        if !matches!(self.out.types[id.0 as usize].body, TypeBody::Alias(_)) {
+            return d;
+        }
+        d.help(format!(
+            "call it to check a value against the alias: `{shown}(x)`, as a function `x => {shown}(x)`; or annotate a binding: `let v: {shown} = x`"
+        ))
+    }
+
     /// E0203 if a top-level `let` of this name comes later; E0204/E0201 if
     /// a local fn of an enclosing block comes later; else E0201.
     fn undefined(&mut self, span: Span, name: &str) {
@@ -4750,11 +4903,10 @@ impl Resolver {
             self.diags.push(d);
             return;
         }
-        if self.lookup_type(name).is_some() {
-            self.diags.push(
-                Diagnostic::new("E0201", format!("`{name}` is a type, not a value"), span)
-                    .label("used as a value"),
-            );
+        if let Some(id) = self.lookup_type(name) {
+            let d = Diagnostic::new("E0201", format!("`{name}` is a type, not a value"), span)
+                .label("used as a value");
+            self.diags.push(self.alias_help(d, id, name));
             return;
         }
         let visible_lets = self.fn_ctx.as_ref().map_or(self.lets_done, |c| c.top_len);
@@ -5588,6 +5740,20 @@ mod tests {
         // Built-ins go through the same signature check.
         assert_eq!(codes("print(1, sep=2)"), ["E0424"]);
         assert!(resolve_src("print(1, end='')").is_ok());
+    }
+
+    #[test]
+    fn alias_calls() {
+        let defs = "def num as int | float\ndef flags as dict<str, bool>\n";
+        let codes = |s: &str| resolve_src(&format!("{defs}{s}")).unwrap_err();
+        assert!(resolve_src(&format!("{defs}num(1)\nflags([('a', true)])")).is_ok());
+        // A value of the same name comes first.
+        assert!(resolve_src(&format!("{defs}fn num(x: any) -> int = 1\nnum('a')")).is_ok());
+        assert_eq!(codes("num"), ["E0201"]);
+        assert_eq!(codes("num(1, 2)"), ["E0205"]);
+        assert_eq!(codes("num(x=1)"), ["E0424"]);
+        assert_eq!(codes("flags(1)"), ["E0401"]);
+        assert_eq!(codes("flags([], [])"), ["E0205"]);
     }
 
     #[test]
