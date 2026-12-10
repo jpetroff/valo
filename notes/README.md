@@ -19,6 +19,7 @@ Language and tooling docs for users live in `docs/`; this folder is the *why* an
 | `considerations/reactive-state.md` | S33 `with` blocks: locked L1–L7, model, 20 decisions, VM mechanism (archived on branch `isolate-consideration-docs`; superseded in part by S38) |
 | `considerations/concurrency.md` | Rust concurrency survey, integration levels L0–L3, verdicts on RS/LO decisions |
 | `considerations/feasibility.md` | founding feasibility report and where valo deviated |
+| `releasing.md` | releases: checklist for the next one, `release.yml` workflow, `valo --version` build info, decisions R1–R8, release log |
 | `legacy-ids.md` | every old ID and file name → new place; ID collision warnings |
 | `golden-map.tsv` | old golden path → new golden path (restructure of 2026-12-05) |
 
