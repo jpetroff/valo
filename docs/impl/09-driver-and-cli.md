@@ -12,12 +12,12 @@ File: [`compiler/src/main.rs`](../../compiler/src/main.rs).
 ## 9.1 Synopsis
 
 ```text
-valo run   [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode] <file> [args]…
+valo [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode] <file> [args]…
 valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
 valo fmt   <file|dir>… [--check] [--indent 2|4|tab]     rewrite in place; dir = every .vl below it
 valo fmt   --stdin [--check] [--indent 2|4|tab]         stdin → stdout
 valo build <file> [-o|--out FILE]                       not implemented (M11): error, exit 64
-valo --help | --version
+valo -h|--help | -v|--version                           version, build date (UTC), git branch and commit
 global: --color auto|always|never                       (default auto)
 ```
 
@@ -50,7 +50,7 @@ Environment: `VALO_PATH` (library folders, `PATH` syntax, after `--lib`),
 flowchart TD
     A["main: Cli::try_parse()"] -->|usage error| X64["exit 64 (help/version: 0)"]
     A --> T["spawn thread with VM_STACK_BYTES (64 MiB)"] --> CMD["command(cli)"]
-    CMD --> RUN["run"]
+    CMD -->|no subcommand| RUN["run"]
     RUN --> LD["load(path): read main file"] -->|unreadable| X64b["error: cannot read …; exit 64"]
     LD --> DMP["dump_text (optional) → stderr"]
     DMP --> CP["compile_program"] -->|"Err(diags)"| X2["render → stderr; exit 2"]
@@ -69,7 +69,7 @@ flowchart TD
   repeatable; `--color` is `global = true`.
 - `args` (11.1) is `trailing_var_arg` + `allow_hyphen_values`: everything
   after the file goes to the program (`StdHost::with_program`, read by
-  `env::args`/`env::script`); a flag of `valo run` right after the file is
+  `env::args`/`env::script`); a flag of `valo FILE` right after the file is
   still the driver's, so `--` passes one through.
 - `env::exit(code)` is the runtime error R0802 (`ErrorKind::Exit`); `run`
   treats it like a normal end (flush, then that exit code) and never

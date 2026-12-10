@@ -399,7 +399,7 @@ print(tty::raw(key))
     let before = t.settings();
     let mut cmd = std::process::Command::new("sh");
     let valo_cmd = valo("redirected_input", program);
-    cmd.args(["-c", "exec \"$0\" run main.vl </dev/null"])
+    cmd.args(["-c", "exec \"$0\" main.vl </dev/null"])
         .arg(valo_cmd.get_program())
         .current_dir(valo_cmd.get_current_dir().unwrap());
     t.spawn(&mut cmd);
@@ -413,7 +413,7 @@ print(tty::raw(key))
     let valo_cmd = valo("redirected_output", program);
     let dir = valo_cmd.get_current_dir().unwrap();
     let mut cmd = std::process::Command::new("sh");
-    cmd.args(["-c", "exec \"$0\" run main.vl >out.txt"])
+    cmd.args(["-c", "exec \"$0\" main.vl >out.txt"])
         .arg(valo_cmd.get_program())
         .current_dir(dir);
     t.spawn(&mut cmd);

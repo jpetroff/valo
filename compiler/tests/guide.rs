@@ -119,7 +119,7 @@ fn programs_print_what_the_guide_says() {
         modules.clear();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_valo"));
         example.set_env(&mut cmd);
-        cmd.args(["run", "main.vl"]).current_dir(&dir);
+        cmd.args(["main.vl"]).current_dir(&dir);
         let out = cmd.stdin(Stdio::null()).output().expect("run valo");
         let line = example.line;
         let errors = String::from_utf8_lossy(&out.stderr);
@@ -138,8 +138,7 @@ fn rich() -> (PathBuf, Command) {
     set_env(&mut cmd);
     // It finds `libs/` in the folder above its own.
     cmd.env_remove("VALO_PATH").env("LANG", "C.UTF-8");
-    cmd.args(["run", "examples/rich.vl"])
-        .current_dir(&repository);
+    cmd.args(["examples/rich.vl"]).current_dir(&repository);
     (repository, cmd)
 }
 
@@ -169,13 +168,8 @@ fn chat_example() {
     let repository = libs().parent().expect("a folder").to_path_buf();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_valo"));
     set_env(&mut cmd);
-    cmd.args([
-        "run",
-        "--events",
-        "examples/chat.events",
-        "examples/chat.vl",
-    ])
-    .current_dir(&repository);
+    cmd.args(["--events", "examples/chat.events", "examples/chat.vl"])
+        .current_dir(&repository);
     let out = cmd.stdin(Stdio::null()).output().expect("run valo");
     let errors = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{errors}");

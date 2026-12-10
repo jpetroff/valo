@@ -20,7 +20,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 cargo doc --workspace --no-deps --open
-cargo run -q --bin valo -- run file.vl --echo
+cargo run -q --bin valo -- file.vl --echo
 ```
 
 ## Modules and use

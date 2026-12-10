@@ -6,7 +6,7 @@ indentation, comments, names, literals and operators. What the values *mean* is 
 [formal grammar](02-grammar.md).
 
 Every block marked `valo` in this manual is a complete program that you can save
-and run with `valo run file.vl` ([chapter 3](03-running-and-tooling.md)). A
+and run with `valo file.vl` ([chapter 3](03-running-and-tooling.md)). A
 comment `# → text` shows what the line prints; a block below a program, without
 the arrow, is all that the program prints.
 

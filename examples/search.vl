@@ -1,7 +1,7 @@
 # A search box with a debounce: type to search a word list, ctrl-u clears,
 # esc quits (S38).
 #
-#   valo run examples/search.vl
+#   valo examples/search.vl
 #
 # Keys change the query at once; the lookup runs 0.3 s after the last key
 # (`defer(after=…, key=…)`: a newer key replaces the waiting lookup), in a

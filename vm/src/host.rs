@@ -80,7 +80,7 @@ pub trait Host {
     fn set_env(&mut self, _name: &str, _value: Option<&str>) -> io::Result<()> {
         Err(unsupported("this host cannot change the environment"))
     }
-    /// The file the program runs, as it was named to `valo run` (11.1);
+    /// The file the program runs, as it was named to `valo FILE` (11.1);
     /// `None` when the host runs no file.
     fn main_file(&self) -> Option<String> {
         None
@@ -321,7 +321,7 @@ pub struct StdHost {
     seen_size: Option<Option<(u16, u16)>>,
     /// The input ended while reading keys.
     input_ended: bool,
-    /// The file and arguments of `valo run` (11.1), shared with tasks.
+    /// The file and arguments of `valo FILE` (11.1), shared with tasks.
     program: Arc<Invocation>,
     /// Environment variables the program set or removed (`env::set`,
     /// 11.1), shared with tasks; they go to every command it runs.
@@ -996,7 +996,7 @@ impl Host for TestHost {
 }
 
 /// The real output with scripted keys, window size and time
-/// (`valo run --events FILE`, 10.1): for golden tests of programs that wait.
+/// (`valo --events FILE`, 10.1): for golden tests of programs that wait.
 /// Writing, files, the environment, commands and tasks go to a `StdHost`;
 /// the terminal (80 × 24 until a `resize`), keys, `time::now`,
 /// `time::sleep` and `next_event` to a `TestHost` with the script. Tasks run

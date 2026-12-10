@@ -1,7 +1,7 @@
 #!/usr/bin/env valo
 # Colours, boxes, tables and prompts, with the libraries of `libs/`:
 #
-#   cargo run -q --bin valo -- run examples/rich.vl
+#   cargo run -q --bin valo -- examples/rich.vl
 #
 # Without colours (`NO_COLOR=1`, `TERM=dumb`, `| cat`) it prints plain text, and
 # without a terminal the prompts read numbers. Guide: libs/README.md.

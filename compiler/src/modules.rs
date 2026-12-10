@@ -169,7 +169,7 @@ impl DiskLoader {
 impl Loader for DiskLoader {
     fn resolve(&self, from: &Located, rel: &str) -> Located {
         // The key is canonical, so `..` never steps out of a symlink; the
-        // name follows how the program was started (`valo run main.vl`
+        // name follows how the program was started (`valo main.vl`
         // gives `lib/json.vl`).
         let name = import_path(Path::new(&from.name), rel);
         let path = import_path(Path::new(&from.key), rel);

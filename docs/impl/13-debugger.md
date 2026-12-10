@@ -29,7 +29,7 @@ wire protocols (JDWP, CDP) or interpreter trace hooks (`sys.settrace`,
 `lua_sethook`). valo uses the last, in-process: the adapter calls the VM
 directly, all effects already go through `Host` (`DapHost`), and
 `program::run_program` is the CLI's `run` with a different host, so the
-debugger executes exactly what `valo run` executes.
+debugger executes exactly what `valo FILE` executes.
 
 ## 13.2 Protocol
 
@@ -189,7 +189,7 @@ Stack shows a `<native map>` label frame.
 unwinding with all frames and registers intact; the editor shows
 `exceptionInfo` (`R0102 division by zero: 7 // 0`; for R0601 also the
 `err`'s context and origin). Continue lets the error end the program as
-`valo run` would.
+`valo FILE` would.
 
 ## 13.6 Status and roadmap
 

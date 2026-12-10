@@ -8,7 +8,7 @@ diagnostics rendered with source snippets.
 
 The `valo` binary is the main CLI:
 
-- `valo run <file> [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode]`
+- `valo <file> [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode]`
 - `valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]`
 - `valo build <file> [-o out]` (not implemented yet; bytecode files come after the MVP)
 

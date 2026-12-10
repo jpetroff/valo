@@ -41,7 +41,7 @@ check: ## Type-check every crate and test without building binaries
 	$(CARGO) check --workspace --all-targets
 
 run: ## Run a program: make run FILE=path/to/file.vl
-	$(CARGO) run -q --bin valo -- run $(FILE)
+	$(CARGO) run -q --bin valo -- $(FILE)
 
 install: ## cargo install valo, valo-vm, valo-lsp, valo-dap into ~/.cargo/bin
 	$(CARGO) install --locked --path compiler

@@ -181,7 +181,7 @@ A **library** is a module imported by a bare name. `import term` takes the first
 1. a standard module of that name; standard modules and the names of built-in types
    always win;
 2. `term.vl` in a folder given with `--lib DIR`, in the order given
-   (`valo run --lib vendor --lib ../shared main.vl`, also `valo check`);
+   (`valo --lib vendor --lib ../shared main.vl`, also `valo check`);
 3. `term.vl` in a folder of the environment variable `VALO_PATH`, a list like `PATH`
    (separated by `:`, on Windows by `;`);
 4. `libs/term.vl` in the folder of the **main file**, or in any folder above it. If the

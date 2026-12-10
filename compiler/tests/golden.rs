@@ -1,7 +1,7 @@
 //! # Golden tests (`tests/golden.rs`)
 //!
 //! **What this file is:** an end-to-end test runner. Every
-//! `tests/golden/**/<name>.vl` program is run with the real `valo run` binary
+//! `tests/golden/**/<name>.vl` program is run with the real `valo` binary
 //! and its stdout, stderr and exit code are compared with files next to it:
 //!
 //! | file              | meaning                                              |
@@ -15,7 +15,7 @@
 //! | `<name>.stdin`    | standard input to feed (optional)                    |
 //! | `<name>.env`      | environment, one `KEY=VALUE` per line; `KEY` alone removes it (optional, L1) |
 //! | `<name>.files/`   | fixtures copied next to the program (optional, M7)  |
-//! | `<name>.events`   | timed keys, window sizes and HTTP clients on a virtual clock: `valo run --events` (optional, 10.1, 11.5) |
+//! | `<name>.events`   | timed keys, window sizes and HTTP clients on a virtual clock: `valo --events` (optional, 10.1, 11.5) |
 //!
 //! **How to add a test:** create `tests/golden/<area>/<topic>/<name>.vl` (folders:
 //! `tests/golden/README.md`) and a
@@ -96,7 +96,7 @@ fn run_case(vl: &Path, scratch: &Path) -> Outcome {
     }
 
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_valo"));
-    cmd.arg("run").current_dir(&dir);
+    cmd.current_dir(&dir);
     if let Some(args) = read_opt(&vl.with_extension("args")) {
         cmd.args(args.split_whitespace());
     }

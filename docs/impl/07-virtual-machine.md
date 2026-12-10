@@ -393,7 +393,7 @@ those flags of a new server's state in frame 0 (`Loop::not_changed`).
 Closing the state (`close_group`, `VmLoop::close`) closes the server.
 `NetOut::Ended` (from `net::Fake` only) ends the source.
 
-*Scripted* (`net::Fake`): the network of `ScriptHost` (`valo run
+*Scripted* (`net::Fake`): the network of `ScriptHost` (`valo
 --events`) and of a `TestHost` whose `net` is set. `Script::parse` puts
 `request`/`socket`/`message`/`close` lines into `Script::net`; `Fake`
 hands them out on the virtual clock (`Script::next_net`), numbers requests
@@ -406,7 +406,7 @@ returns a line `[http] …` for each answer, which the host prints.
 | `TestHost` | in-memory stdout/stderr, scripted stdin lines and keys, variables, window size, in-memory file system; with `net` set, the script's network (`net::Fake`) |
 | `DapHost` (`tooling/dap/src/host.rs`) | output → DAP `output` events; stdin at EOF; no terminal; adapter's environment; `next_event` sees tasks and time, no keys |
 | `BrowserHost` (`tooling/web/src/lib.rs`, wasm32-unknown-unknown) | a `TestHost` inside for files, variables, arguments and stdin (seeded from and returned to JavaScript); output also to JS callbacks; `now` = `Date.now()`; `sleep`/`next_event` spin (no keys, no tasks); `platform` = `browser`; `js` via `Reflect`/`JSON`/`eval`. Its `MemLoader` reads imports from the `files` option, and libraries from `libs/` there or built in (`term`, `layout`, `prompt` by `include_str!`) |
-| `ScriptHost` (`valo run --events FILE`) | `StdHost` output with `TestHost` keys, size, virtual clock and scripted network: golden tests of programs that wait |
+| `ScriptHost` (`valo --events FILE`) | `StdHost` output with `TestHost` keys, size, virtual clock and scripted network: golden tests of programs that wait |
 
 **JavaScript** (11.6). `Host::js(JsOp) -> io::Result<String>`: `Get`,
 `Set`, `Call` (the function's object is `this`) and `Eval`, with values as

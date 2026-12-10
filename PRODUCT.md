@@ -10,7 +10,7 @@ D1–D29, Q1–Q30) · milestone ids `M0–M10, I0–I4, O1–O3, C0–C4, A0–
 - A **strict, immutable, expression-oriented, indentation-based scripting language** (Python-like surface, Pydantic-strict annotations)
   for text/JSON/ops scripting. Source `.vl` → hand-written lexer → Pratt parser → desugar → resolver → **register bytecode** → VM.
   Guiding model: **Lua 5.x** (`lvm.c`, `lcode.c` FuncState/freereg, `ldo.c`); every deviation is listed as a D-decision.
-- Crates: `valo-compiler` (`compiler/`, bin `valo run|check|fmt`), `valo-vm` (`vm/`, bin `valo-vm`; **never depends on the compiler**,
+- Crates: `valo-compiler` (`compiler/`, bin `valo FILE`, `valo check|fmt`), `valo-vm` (`vm/`, bin `valo-vm`; **never depends on the compiler**,
   for WASM and future `.vlc` files), `valo-lsp`, `valo-dap`, VS Code extension, `prettier-plugin-valo` (`tooling/`), libraries in `libs/`.
 - The original pitch (feasibility report): typed results, argv-safe commands, and **every OS effect through one door** (dry-run, trace,
   record/replay). Keep list from it: result errors, argv-safe commands, effect handler, text+JSON built-ins, good error messages.

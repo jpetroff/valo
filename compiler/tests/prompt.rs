@@ -232,7 +232,7 @@ fn input_ends() {
     let path = ptsname(&keys, Vec::new()).expect("ptsname");
     let valo = valo("input_ends", &program_with_imports(HOSTS));
     let mut cmd = Command::new("sh");
-    cmd.args(["-c", "exec \"$0\" run main.vl <\"$KEYS\""])
+    cmd.args(["-c", "exec \"$0\" main.vl <\"$KEYS\""])
         .arg(valo.get_program())
         .current_dir(valo.get_current_dir().unwrap())
         .env("KEYS", path.to_str().unwrap());
@@ -703,7 +703,7 @@ fn without_keys() {
     for redirected in ["</dev/null", "| cat"] {
         let valo = valo("without_keys", &program_with_imports(HOSTS));
         let mut cmd = Command::new("sh");
-        cmd.args(["-c", &format!("\"$0\" run main.vl {redirected}")])
+        cmd.args(["-c", &format!("\"$0\" main.vl {redirected}")])
             .arg(valo.get_program())
             .current_dir(valo.get_current_dir().unwrap());
         set_env(&mut cmd);

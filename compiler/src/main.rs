@@ -6,18 +6,19 @@
 //! VM (`valo_vm::vm::Vm`) and turns the outcome into output and an exit code.
 //!
 //! **Built as:** `target/debug/valo` (`[[bin]]` in `compiler/Cargo.toml`).
-//! Run without installing: `cargo run -q --bin valo -- run file.vl`.
+//! Run without installing: `cargo run -q --bin valo -- file.vl`.
 //!
 //! **Textbook chapter:** `docs/impl/09-driver-and-cli.md`.
 //!
 //! ## Commands
 //!
 //! ```text
-//! valo run   [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode] <file> [args]…
+//! valo [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode] <file> [args]…
 //! valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
 //! valo fmt   <file|dir>… [--check] [--indent 2|4|tab]   (rewrite in place; `--check` only lists)
 //! valo fmt   --stdin [--check] [--indent 2|4|tab]       (stdin → stdout, for editors and Prettier)
 //! valo build <file> [-o out]          (not implemented yet)
+//! valo -v | --version                 (version, build date, git branch and commit; see build.rs)
 //! ```
 //!
 //! Every command takes `--color auto|always|never` (default `auto`: colour
@@ -60,7 +61,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::error::ErrorKind as ClapErrorKind;
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
 use valo_compiler::diagnostic::{self, ColorChoice, Diagnostic};
 use valo_compiler::format::{FormatError, FormatOptions, IndentUnit, format};
 use valo_compiler::modules::{self, DiskLoader};
@@ -79,17 +80,51 @@ const EXIT_UNFORMATTED: u8 = 1;
 const EXIT_INTERNAL: u8 = 70;
 
 /// The valo language: compile and run `.vl` source files.
+///
+/// `valo FILE` runs a program; the subcommands check, format or build one.
 // RUST: `#[derive(Parser)]` (from clap) generates `Cli::try_parse()`, which
 // reads `std::env::args()`. The `///` comments become `--help` text.
+// `subcommand_negates_reqs`: a subcommand, or the flags and the file of a
+// run (whose FILE is then required). A first word that names a subcommand
+// (`check`, `fmt`, …) is that subcommand: run a file with such a name as
+// `valo ./check`.
 #[derive(Debug, Parser)]
-#[command(name = "valo", version, about)]
+#[command(
+    name = "valo",
+    version = VERSION,
+    disable_version_flag = true,
+    about,
+    subcommand_negates_reqs = true,
+    arg_required_else_help = true,
+    override_usage = "valo [OPTIONS] <FILE> [ARGS]...\n       valo <COMMAND> [OPTIONS]"
+)]
 struct Cli {
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
+    /// Running a file: what `valo FILE` takes when no subcommand is given.
+    #[command(flatten)]
+    run: RunArgs,
     /// When to colour error messages.
     #[arg(long, value_enum, global = true, default_value = "auto")]
     color: Color,
+    /// Print the version, the date of the build, its branch and commit.
+    // RUST: `ArgAction::Version` makes clap print `VERSION` and stop
+    // (`ErrorKind::DisplayVersion`); the field itself holds nothing.
+    #[arg(short = 'v', long, action = ArgAction::Version, value_parser = clap::value_parser!(bool))]
+    version: (),
 }
+
+/// `valo --version`: the package version and what `build.rs` found out about
+/// the build (UTC date and time, git branch and commit).
+const VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION"),
+    "\nbuilt:  ",
+    env!("VALO_BUILD_DATE"),
+    "\nbranch: ",
+    env!("VALO_BUILD_BRANCH"),
+    "\ncommit: ",
+    env!("VALO_BUILD_COMMIT"),
+);
 
 /// `--color` values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -102,43 +137,60 @@ enum Color {
     Never,
 }
 
+/// `valo [flags] FILE [args]…`: compile and run a source file.
+#[derive(Debug, Args)]
+struct RunArgs {
+    /// Print the value of every top-level expression.
+    #[arg(long)]
+    echo: bool,
+    /// Search this folder for imported libraries (may be repeated; comes
+    /// before the folders of `VALO_PATH`).
+    #[arg(long, value_name = "DIR")]
+    lib: Vec<PathBuf>,
+    /// Trace every executed instruction to stderr (debugging aid).
+    #[arg(long)]
+    trace_exec: bool,
+    /// Print an intermediate representation to stderr before running.
+    #[arg(long, value_enum)]
+    dump: Option<Dump>,
+    /// Play keys, window sizes and HTTP clients from FILE on a virtual
+    /// clock instead of reading the terminal and the network (tests;
+    /// `<ms> key <name>`, `<ms> resize <columns> <rows>`, `<ms> request
+    /// <METHOD> <path> [body]`, `socket <path>`, `message <n> <text>`,
+    /// `close <n>` per line, 10.1, 11.5).
+    #[arg(long, value_name = "FILE", hide = true)]
+    events: Option<PathBuf>,
+    /// Source file (`.vl`) to run, then arguments for the program
+    /// (`env::args()`, 11.1). Flags of valo go before the file; everything
+    /// after it belongs to the program.
+    // RUST: one list, not `file` + `args`: after its first value clap takes
+    // every word as another value, so a program argument that names a
+    // subcommand (`valo tool.vl check`) stays an argument. `required` (with
+    // `subcommand_negates_reqs` above) demands a file unless a subcommand
+    // is given.
+    #[arg(
+        required = true,
+        num_args = 1..,
+        trailing_var_arg = true,
+        value_names = ["FILE", "ARGS"]
+    )]
+    program: Vec<String>,
+}
+
+impl RunArgs {
+    /// Whether any flag of a run was given (they mean nothing to a subcommand).
+    fn any_flag(&self) -> bool {
+        self.echo
+            || self.trace_exec
+            || !self.lib.is_empty()
+            || self.dump.is_some()
+            || self.events.is_some()
+    }
+}
+
 /// Subcommands. EXTEND: a new subcommand is a new variant here.
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Compile and run a source file.
-    Run {
-        /// Source file (`.vl`).
-        file: PathBuf,
-        /// Print the value of every top-level expression.
-        #[arg(long)]
-        echo: bool,
-        /// Search this folder for imported libraries (may be repeated; comes
-        /// before the folders of `VALO_PATH`).
-        #[arg(long, value_name = "DIR")]
-        lib: Vec<PathBuf>,
-        /// Trace every executed instruction to stderr (debugging aid).
-        #[arg(long)]
-        trace_exec: bool,
-        /// Print an intermediate representation to stderr before running.
-        #[arg(long, value_enum)]
-        dump: Option<Dump>,
-        /// Play keys, window sizes and HTTP clients from FILE on a virtual
-        /// clock instead of reading the terminal and the network (tests;
-        /// `<ms> key <name>`, `<ms> resize <columns> <rows>`, `<ms> request
-        /// <METHOD> <path> [body]`, `socket <path>`, `message <n> <text>`,
-        /// `close <n>` per line, 10.1, 11.5).
-        #[arg(long, value_name = "FILE", hide = true)]
-        events: Option<PathBuf>,
-        /// Arguments for the program (`env::args()`, 11.1). Flags of
-        /// `valo run` go before the file; put `--` before a first argument
-        /// that looks like one of them.
-        #[arg(
-            trailing_var_arg = true,
-            allow_hyphen_values = true,
-            value_name = "ARGS"
-        )]
-        args: Vec<String>,
-    },
     /// Compile a source file to bytecode (not implemented yet).
     Build {
         /// Source file (`.vl`).
@@ -257,25 +309,43 @@ fn command(cli: Cli) -> ExitCode {
         Color::Never => ColorChoice::Never,
     }
     .stderr();
-    match cli.command {
-        Command::Run {
-            file,
+    let Some(command) = cli.command else {
+        let RunArgs {
             echo,
             lib,
             trace_exec,
             dump,
             events,
-            args,
-        } => {
-            let flags = RunFlags {
-                echo,
-                trace_exec,
-                dump,
-                events,
-                args,
-            };
-            run(&file, &DiskLoader::new(lib), flags, color)
+            program,
+        } = cli.run;
+        let mut program = program.into_iter().peekable();
+        // `required = true`: clap has already refused a run without a file.
+        let Some(file) = program.next() else {
+            return ExitCode::from(EXIT_USAGE);
+        };
+        // `valo file.vl -- --echo`: a `--` right after the file only
+        // separates; the program's arguments start after it.
+        program.next_if_eq("--");
+        if file == "run" && !Path::new(&file).exists() {
+            eprintln!("error: there is no `valo run` any more: run a program with `valo FILE`");
+            return ExitCode::from(EXIT_USAGE);
         }
+        let flags = RunFlags {
+            echo,
+            trace_exec,
+            dump,
+            events,
+            args: program.collect(),
+        };
+        return run(Path::new(&file), &DiskLoader::new(lib), flags, color);
+    };
+    if cli.run.any_flag() {
+        eprintln!(
+            "error: --echo, --lib, --trace-exec and --dump before a subcommand belong to running a file; put the subcommand's own flags after its name"
+        );
+        return ExitCode::from(EXIT_USAGE);
+    }
+    match command {
         Command::Check { file, lib, dump } => check(&file, &DiskLoader::new(lib), dump, color),
         Command::Fmt {
             files,
@@ -380,7 +450,7 @@ fn check(path: &Path, loader: &DiskLoader, dump: Option<Dump>, color: bool) -> E
     }
 }
 
-/// The flags of `valo run`.
+/// The flags of `valo FILE`.
 struct RunFlags {
     echo: bool,
     trace_exec: bool,
@@ -390,7 +460,7 @@ struct RunFlags {
     args: Vec<String>,
 }
 
-/// The host of `valo run`: the real one, or one playing an events file.
+/// The host of `valo FILE`: the real one, or one playing an events file.
 /// The program runs `file` with `args` (`env::script`, `env::args`).
 fn host_for(
     events: Option<&Path>,
@@ -414,7 +484,7 @@ fn host_for(
     }
 }
 
-/// `valo run`: compile, then execute on the VM. Dumps go to stderr so that
+/// `valo FILE`: compile, then execute on the VM. Dumps go to stderr so that
 /// stdout contains only the program's own output.
 fn run(path: &Path, loader: &DiskLoader, flags: RunFlags, color: bool) -> ExitCode {
     let RunFlags {

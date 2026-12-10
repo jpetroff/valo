@@ -591,8 +591,8 @@ A program that reads standard input to its end is in
 | `env::get(name: str) -> str \| none` | the environment variable `name`, or `none` when it is not set; an empty one is `''` |
 | `env::vars() -> dict<str, str>` | every environment variable, sorted by name |
 | `env::set(name: str, value: str \| none) -> () ! err` | sets a variable, or removes it with `none`, for the program and every command it runs (`$(…)`, `proc::run`, `$&(…)`) and its tasks. The process's own environment does not change. An err for a name that is empty or holds `=` |
-| `env::args() -> list<str>` | the program's arguments: what follows the file in `valo run file.vl a b` ([§3.2](03-running-and-tooling.md#32-valo-run)) |
-| `env::script() -> str` | the file the program runs, as it was named to `valo run` |
+| `env::args() -> list<str>` | the program's arguments: what follows the file in `valo file.vl a b` ([§3.2](03-running-and-tooling.md#32-valo-file)) |
+| `env::script() -> str` | the file the program runs, as it was named to `valo FILE` |
 | `env::pid() -> int` | the id of the program's process (0 under WASM) |
 | `env::cwd() -> str ! err` | the working directory |
 | `env::platform() -> str` | the operating system: `linux`, `macos`, `windows`, `wasi`, … |
@@ -871,7 +871,7 @@ with http::incoming(8080)? as srv, room() as r:
         r->set(people = filter(r.current.people, p => p.id != srv.current.closed.id))
 ```
 
-**Testing without a network.** Under `valo run --events FILE` (and in golden
+**Testing without a network.** Under `valo --events FILE` (and in golden
 tests) the network is the script's: lines `<ms> request GET /path?q=1 [body]`,
 `<ms> socket /path` (a request that asks for a WebSocket), `<ms> message <n>
 <text>` and `<ms> close <n>` (`n`: the number of the request that became the

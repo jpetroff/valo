@@ -1,0 +1,157 @@
+# Release: builds the `valo` CLI for Linux x86-64 and macOS on Apple silicon
+# and publishes a GitHub release with the archives attached.
+#
+# To release: set `version` in the root Cargo.toml ([workspace.package]),
+# merge it to main, then tag that commit and push the tag:
+#
+#   git tag -a v0.1.0 -m "valo 0.1.0" && git push origin v0.1.0
+#
+# The tag must be `v` + the Cargo version, or the build stops. Running the
+# workflow by hand (Actions → release → Run workflow) with an existing tag
+# rebuilds that release's archives and replaces them.
+#
+# Archives are named without a version, so the newest one is always at
+# https://github.com/<owner>/<repo>/releases/latest/download/valo-<platform>.tar.gz
+
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build, e.g. v0.1.0"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build ${{ matrix.platform }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          # The oldest supported Ubuntu runner: the binary needs a glibc at
+          # least as new as the one it was linked against (2.35 here), so an
+          # older build system runs on more Linux systems. (A static musl
+          # build runs everywhere but is ~60% slower: musl's allocator.)
+          - platform: linux-x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - platform: macos-aarch64
+            os: macos-latest
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      # Full history: build.rs and the branch step below read git.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Tag matches the Cargo version
+        shell: bash
+        run: |
+          version=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -r '.packages[] | select(.name == "valo-compiler") | .version')
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::tag $TAG does not match the Cargo version $version (expected v$version)"
+            exit 1
+          fi
+
+      # A tag checkout has no branch (detached HEAD): name the branch that
+      # contains the tagged commit, preferring the default branch.
+      - name: Branch of the tagged commit
+        shell: bash
+        run: |
+          default='${{ github.event.repository.default_branch }}'
+          branches=$(git branch -r --contains HEAD --format='%(refname:lstrip=3)' | grep -vx HEAD || true)
+          if printf '%s\n' "$branches" | grep -qx "$default"; then
+            branch=$default
+          else
+            branch=$(printf '%s\n' "$branches" | head -n1)
+          fi
+          echo "VALO_BUILD_BRANCH=${branch:-$TAG}" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: cargo build --release --locked -p valo-compiler --bin valo --target ${{ matrix.target }}
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          valo=target/${{ matrix.target }}/release/valo
+          "$valo" --version
+          printf "print('hello from valo')\n" > smoke.vl
+          test "$("$valo" smoke.vl)" = "hello from valo"
+
+      - name: Package
+        id: package
+        shell: bash
+        run: |
+          name=valo-${{ matrix.platform }}
+          mkdir -p dist "staging/$name"
+          cp target/${{ matrix.target }}/release/valo LICENSE README.md "staging/$name/"
+          tar -C "staging/$name" -czf "dist/$name.tar.gz" valo LICENSE README.md
+          (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
+          cat "dist/$name.tar.gz.sha256"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: valo-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          ls -l dist
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            exit 0
+          fi
+          cat > notes.md <<EOF
+          ## Install
+
+          Download the archive for your platform, unpack it and put \`valo\` on your \`PATH\`:
+
+          | Platform | Archive |
+          |----------|---------|
+          | Linux x86-64 (glibc 2.35+) | \`valo-linux-x64.tar.gz\` |
+          | macOS, Apple silicon | \`valo-macos-aarch64.tar.gz\` |
+
+          \`\`\`sh
+          curl -L https://github.com/$GH_REPO/releases/download/$TAG/valo-linux-x64.tar.gz | tar xz
+          ./valo --version
+          \`\`\`
+
+          The macOS binary is not signed: if Finder or a browser downloaded it, clear the
+          quarantine flag with \`xattr -d com.apple.quarantine valo\`. Each archive has a
+          \`.sha256\` file next to it.
+
+          EOF
+          gh release create "$TAG" dist/* --verify-tag --generate-notes --notes-file notes.md --title "valo ${TAG#v}"

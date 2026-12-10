@@ -147,7 +147,7 @@ opcodes! {
     POW = 10, ABC;
     /// `R[A] = -R[B]`.
     NEG = 11, AB;
-    /// Debug aid for `valo run --echo`: print `R[A]`.
+    /// Debug aid for `valo --echo`: print `R[A]`.
     ECHO = 12, A;
     /// `R[A] = R[B]` (M2).
     MOVE = 13, AB;

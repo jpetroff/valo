@@ -1,6 +1,6 @@
 # A counter driven by keys: a `with` loop over the keys and one state (S38).
 #
-#   valo run examples/counter.vl        (up/down change it, q quits)
+#   valo examples/counter.vl        (up/down change it, q quits)
 #
 # Each key is a frame: the `on` lines react to it, `set` queues the change,
 # and the next frame shows it. The terminal is in raw mode while the loop

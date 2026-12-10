@@ -271,7 +271,7 @@ with tty::keys()? as keys, search() as s key=0 while keys.current.key != 'esc':
         print('{tick.current.count}: {s.current.query} → {s.previous}')
 
 # --- the system std library (phase 11): no new syntax, only calls ----------------
-let argv = env::args()                         # valo run f.vl a b → ['a', 'b']
+let argv = env::args()                         # valo f.vl a b → ['a', 'b']
 let logs = fs::list('/var/log', recursive=true)? |> filter(p => fs::ext(p) == 'log')
 let by_host = group_by(full, d => d.host)->map_values(ds => len(ds))
 let deep = get_in(cfg, ['server', 'ports', 0], default=8080)

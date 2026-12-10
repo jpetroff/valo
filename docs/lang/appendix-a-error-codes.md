@@ -1,7 +1,7 @@
 # Appendix A. Error codes
 
 Every error message starts with a stable code: `error[E0201]: undefined name …`.
-**E** codes are found while compiling (`valo run` and `valo check` exit with 2, and
+**E** codes are found while compiling (`valo FILE` and `valo check` exit with 2, and
 nothing runs); **R** codes stop a running program (exit code 1). Codes never change
 meaning once used. The message itself, its labels and its `help:` lines say more than
 the one-line summaries below.

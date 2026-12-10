@@ -173,14 +173,14 @@ pub struct Proto { /* … */ pub locals: Vec<LocalInfo> }
   `setExceptionBreakpoints` turns the two `Shared` flags on or off. A
   client that never sends it gets no exception stops.
 - **Adapter** (`program.rs`): `DapHook::on_error` checks the flag, builds
-  an `Exception` (code + message as `valo run` prints it, with the asserted
+  an `Exception` (code + message as `valo FILE` prints it, with the asserted
   source text and `left:`/`right:` notes) and stops with reason
   `exception`. The `stopped` event carries it as `text`; `exceptionInfo`
   answers the editor's exception widget (`breakMode: "unhandled"`: valo has
   no try/catch).
 - **After the stop**: Continue, a step or Stop all let the error go on: the
   program ends with exit code 1 and the error in the Debug Console, as with
-  `valo run`. (Continuing *past* an error would need a way to recover; with
+  `valo FILE`. (Continuing *past* an error would need a way to recover; with
   `Result` and `?` in M7, errors that are values never stop here at all.)
 - Stack overflow (R0301) stops with 200 000 frames: `stackTrace` paging
   keeps that cheap.

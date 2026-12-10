@@ -10,7 +10,7 @@
 //! (`sys.settrace`).
 //!
 //! **Pipeline position:** used by `vm.rs` (`Vm::set_hook`, `Vm::debug_line`)
-//! when a hook is installed; never used by `valo run`.
+//! when a hook is installed; never used by `valo FILE`.
 //!
 //! **Textbook chapter:** `docs/impl/13-debugger.md` (§13.5).
 //!

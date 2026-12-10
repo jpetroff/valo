@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! let mut t = Pty::open(80, 24);
-//! t.valo("name", "import tty\n…");   // `valo run` with this program
+//! t.valo("name", "import tty\n…");   // `valo FILE` with this program
 //! t.expect("ready");                  // fails after TIMEOUT
 //! t.send("\x1b[A");
 //! assert_eq!(t.wait(), Some(0));      // the exit code
@@ -103,7 +103,7 @@ impl Pty {
         cmd.stderr(std::process::Stdio::null());
     }
 
-    /// Start `valo run` with this program, in a folder of its own.
+    /// Start `valo FILE` with this program, in a folder of its own.
     pub fn valo(&mut self, test: &str, program: &str) {
         let mut cmd = valo(test, program);
         self.spawn(&mut cmd);
@@ -214,7 +214,7 @@ impl Drop for Pty {
     }
 }
 
-/// `valo run` with this program, in a folder of its own.
+/// `valo FILE` with this program, in a folder of its own.
 pub fn valo(test: &str, program: &str) -> Command {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("pty")
@@ -225,6 +225,6 @@ pub fn valo(test: &str, program: &str) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_valo"));
     set_env(&mut cmd);
     cmd.env("TERM", "xterm-256color");
-    cmd.args(["run", "main.vl"]).current_dir(&dir);
+    cmd.args(["main.vl"]).current_dir(&dir);
     cmd
 }

@@ -1,6 +1,6 @@
 # Download several files at once and show each one as it finishes.
 #
-#   URLS='https://example.com https://example.org' valo run examples/downloads.vl
+#   URLS='https://example.com https://example.org' valo examples/downloads.vl
 #
 # Each download is a background command `$&(curl …)`; the main program stays
 # free and looks at them every tenth of a second. Without URLS it downloads
