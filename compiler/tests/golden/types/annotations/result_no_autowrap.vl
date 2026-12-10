@@ -1,2 +1,3 @@
-fn three() -> int ! err = 3
-print(three())
+# `x` is of unknown type: the literal 3 would be E0401 while compiling.
+fn three(x: any) -> int ! err = x
+print(three(3))

@@ -285,7 +285,8 @@ print(load('http'))                            # → err('not a number: http')
 - `?` cannot be used directly inside a comprehension (E0208).
 - A function that uses `?` must itself return a result: declare `-> T ! err` and
   end with `ok(…)`. A plain value is *not* wrapped in `ok` for you (R0204 when the
-  function returns).
+  function returns; E0404 while compiling if the value is known not to be a result,
+  as `x?` or `len(s)` is).
 - An err remembers where it was made and every `?` that passed it on; this is shown
   when it reaches the top level.
 

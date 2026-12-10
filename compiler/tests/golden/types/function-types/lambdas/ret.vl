@@ -1,2 +1,4 @@
 fn app(f: int -> int, n: int) -> int = f(n)
-print(app(x => 'a', 3))
+# Of unknown type: the literal 'a' would be E0401 while compiling.
+let a: any = 'a'
+print(app(x => a, 3))

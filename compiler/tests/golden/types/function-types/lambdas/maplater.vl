@@ -1,3 +1,4 @@
 fn app(f: int -> int, n: int) -> int = f(n)
 fn all(f: int -> int) -> list<int> = map([1], f)
-print(all(x => 'q'))
+let q: any = 'q'
+print(all(x => q))

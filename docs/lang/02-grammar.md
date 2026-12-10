@@ -997,7 +997,7 @@ partial. Calls to known signatures are checked statically; others at runtime.
 | E0425 | The same keyword or field given twice. |
 | E0801 | An own call in a `@tail` fn that is not a tail call. |
 | E0802 | An own call that is no tail call and does not name every accumulator of the fn. |
-| E0404 | An argument whose known type has no value in common with the type of the parameter, or a known function that does not fit its function type (§7.4). |
+| E0404 | A value whose known type has no value in common with its annotation: an argument and its parameter, a `let` initialiser, a result of a fn or of a lambda with an expected type (each branch of an `if` or `match` on its own), a default; or a known function that does not fit its function type (§7.4). |
 | E0702 | `self` outside of a method, or declared as a parameter. |
 | E0703 | A field or method that values of the (known) type never have. |
 | E0704 | The constructor of a record: a field passed by position, unknown or missing; `**` not first or twice; the constructor used as a value. |
@@ -1008,7 +1008,7 @@ partial. Calls to known signatures are checked statically; others at runtime.
 
 | Code  | Rule |
 |-------|------|
-| E0401 | A literal initialiser, default, or argument of a call with a known signature that cannot match its annotation (`let x: int = none`, `s->split(5)`). A list, tuple or dict literal whose elements are all literals counts as one (`let d: dict<str, bool> = {'one': 3}`). |
+| E0401 | A literal initialiser, default, result, or argument of a call with a known signature that cannot match its annotation (`let x: int = none`, `s->split(5)`, `fn f() -> int = 'a'`). A list, tuple or dict literal whose elements are all literals counts as one (`let d: dict<str, bool> = {'one': 3}`). |
 | E0402 | Unknown type name (not built-in and not a declared type variable). |
 | E0403 | Wrong number of type arguments (`list<int, int>`). |
 | E0701 | A type that is itself, or a union with itself (`def a as a \| int`), not inside a list, dict, tuple, result, function or record. |

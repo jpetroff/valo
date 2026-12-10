@@ -1,3 +1,4 @@
-fn count(xs: list<int>) -> int = len(xs)
+# The result of `count` is not known while compiling (E0404 otherwise).
+fn count(xs: list<int>) -> any = len(xs)
 let n: float = count([1, 2, 3])
 print(n)

@@ -45,7 +45,7 @@ the one-line summaries below.
 | E0201 | an undefined name |
 | E0203 | a top-level name used before its `let`, or a `let` that uses its own name |
 | E0204 | a local `fn` that uses a later local `fn` of its block |
-| E0205 | the wrong number of arguments to a function known at compile time |
+| E0205 | the wrong number of arguments to a function known at compile time, or anything but one value to an alias ([§7.1](07-records-and-classes.md#calling-an-alias)) |
 | E0206 | `_` used as a value |
 | E0207 | a name defined twice: two top-level `fn`s or types, two fields, parameters, accumulators or type variables of one name, a name bound twice in a pattern |
 | E0208 | `?` directly inside a comprehension |
@@ -62,15 +62,15 @@ E0202 is retired: rebinding a name in the same scope is allowed.
 
 | Code | Meaning |
 |------|---------|
-| E0401 | a literal that does not match its annotation (`let x: int = none`, `s->split(5)`), also a list, tuple or dict literal made only of literals (`let d: dict<str, bool> = {'one': 3}`) |
+| E0401 | a literal that does not match its annotation (`let x: int = none`, `s->split(5)`, `fn f() -> int = 'a'`), also a list, tuple or dict literal made only of literals (`let d: dict<str, bool> = {'one': 3}`) |
 | E0402 | an unknown type name |
 | E0403 | a malformed type: the wrong number of type arguments (`list<int, int>`, `tree` without `<T>`) |
-| E0404 | an argument whose type is known and can never match the parameter, or a function that does not fit a function type |
+| E0404 | a value whose type is known and can never match its annotation: an argument and its parameter, a `let` and its type, a result of a fn or lambda and its declared result, a default and its parameter; or a function that does not fit a function type |
 | E0410 | a `fn` parameter or result, or a field, without a type annotation |
 | E0421 | a parameter with a default passed by position (defaults are keyword-only) |
 | E0422 | keyword arguments to a function whose signature is not known at compile time |
 | E0423 | a required parameter after one with a default |
-| E0424 | an unknown keyword argument, or a required parameter or accumulator passed by name |
+| E0424 | an unknown keyword argument (also to an alias), or a required parameter or accumulator passed by name |
 | E0425 | the same keyword argument or field given twice |
 
 ### Modules (E05xx)

@@ -1,0 +1,10 @@
+error[R0204]: value of u::num(…): expected units::num, got str ('11')
+   ╭─[ alias_call_modules.vl:9:30 ]
+   │
+ 9 │ fn twice(x: str) -> u::num = u::num(x + x)
+   │                              ──────┬──────  
+   │                                    ╰──────── does not match the annotation
+───╯
+stack trace (most recent call first):
+  0: twice  at alias_call_modules.vl:9:30
+  1: <main> at alias_call_modules.vl:10:7

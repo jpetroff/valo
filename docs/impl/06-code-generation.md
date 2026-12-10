@@ -92,7 +92,8 @@ Rules:
 - Known types (`Resolver::infer`): a forward-only, sound
   under-approximation of each expression's type from annotations, fields,
   declared results and operator semantics ("unknown" is always valid).
-  Used to choose static method calls, report E0703/E0404, and record
+  Used to choose static method calls, report E0703/E0404 (arguments,
+  annotated `let`s, declared results, defaults), and record
   special-method calls (`hooks`). One flow is inward: `Resolver::expect`
   passes the type required by the context to lambdas
   (`Resolved::lambda_types`, S32).
