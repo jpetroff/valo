@@ -51,6 +51,7 @@
 //! | change register limits                      | `MAX_REGS`, `FuncState::alloc`                   |
 //! | change debug info for locals (debugger, D3)  | `FuncState::declare_local`, `close_locals`        |
 //! | change annotation checks (M10)              | `Types::lower`, `FuncState::check_annotation` (`CHECKTYPE`, E0401), `Proto::ret_type` in `compile_function` |
+//! | change calls of an alias (§7.1)             | `FuncState::alias_call` (`CHECKTYPE` after the call or the value) |
 //!
 //! ## Functions and calls (M4)
 //!
@@ -983,6 +984,10 @@ impl<'r> FuncState<'r> {
             return self.expr(e, dst);
         }
         match &e.kind {
+            // Its result is checked after the call (§7.1): no tail call.
+            ExprKind::Call { .. } if self.resolved.alias_calls.contains_key(&e.id) => {
+                self.expr(e, dst)
+            }
             ExprKind::Call {
                 callee,
                 args,
@@ -1016,6 +1021,13 @@ impl<'r> FuncState<'r> {
                 self.emit(Instr::abc(OpCode::LOADBOOL, dst, u8::from(*b), 0), e.span)
             }
             ExprKind::Unit => self.emit(Instr::abc(OpCode::LOADUNIT, dst, 0, 0), e.span),
+            ExprKind::Call {
+                callee,
+                args,
+                piped,
+            } if self.resolved.alias_calls.contains_key(&e.id) => {
+                self.alias_call(e, callee, args, *piped, dst)
+            }
             ExprKind::Call {
                 callee,
                 args,
@@ -1555,6 +1567,28 @@ impl<'r> FuncState<'r> {
         }
         let k = self.child(p, span);
         self.emit(Instr::abx(OpCode::CLOSURE, dst, k), span);
+    }
+
+    /// A call of an alias (§7.1): the call of the built-in it stands for, or
+    /// its one argument, then `CHECKTYPE` against the alias.
+    ///
+    /// ```text
+    /// <dict(pairs) → dst>   ; or <x → dst>
+    /// CHECKTYPE dst k       ; k: the alias, "value of arg_struct(…)"
+    /// ```
+    fn alias_call(&mut self, e: &Expr, callee: &Expr, args: &[Arg], piped: Option<usize>, dst: u8) {
+        let alias = &self.resolved.alias_calls[&e.id];
+        match args {
+            _ if alias.forwards => {
+                self.call(e, &Callee::Value(callee), args, piped, dst, false);
+            }
+            [Arg::Positional(x)] => self.expr(x, dst),
+            // (The resolver has reported it.)
+            _ => self.emit(Instr::abc(OpCode::LOADUNIT, dst, 0, 0), e.span),
+        }
+        let what = format!("value of {}(…)", alias.shown);
+        let k = self.check(self.resolved.types().named(alias.ty), &what, e.span);
+        self.emit(Instr::abx(OpCode::CHECKTYPE, dst, k), e.span);
     }
 
     /// A call (see the module docs). The window `[base, base+n]` is reserved

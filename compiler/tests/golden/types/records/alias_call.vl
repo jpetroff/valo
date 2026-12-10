@@ -1,0 +1,29 @@
+# Calling an alias (§7.1). An alias of a type with a built-in conversion
+# (`dict`, `int`, `float`, `str`) calls it, then checks the result.
+def arg_struct as dict<str, bool>
+def amount as int
+def label as str
+def flags as arg_struct
+let a = arg_struct([('one', true), ('--two', false)])
+print(a)
+print(a->keys())
+print((amount(2.9), label(42), flags([('x', true)])))
+# Any other alias checks its one argument and returns it unchanged.
+def num as int | float
+def pair as (str, int)
+def ids as list<int>
+def handler as int -> int
+print((num(3), num(2.5), pair(('a', 1)), ids([1, 2])))
+let h = handler(x => x + 1)
+print(h(1))
+# The result is known to be of the alias.
+fn half(x: int) -> num = num(x / 2)
+print(half(3))
+print(pair(('b', 2))[1] + 1)
+# Through a lambda and a partial.
+print([1, 2.5] |> map(x => num(x)))
+print([3, 4] |> map(amount(_)))
+# A type variable of a generic alias accepts anything.
+def table<V> as dict<str, V>
+def items<T> as list<T>
+print((table([('k', [1])]), items([1, 'a'])))
