@@ -1,25 +1,35 @@
 <script lang="ts">
-  import Example from '$lib/components/Example.svelte'
-  import { findPage, pageHref, sections } from '$lib/docs/content'
-  import { renderPage } from '$lib/docs/markdown'
-  import { highlighterReady } from '$lib/highlight'
   import { ArrowRight, BookOpen, Cpu, SquareTerminal } from '@lucide/svelte'
+  import Example from '$lib/components/Example.svelte'
+  import { collections, docHref, findVersion } from '$lib/docs/versioned/registry.svelte'
 
-  // The "At a glance" program of the language manual, so the front page shows
-  // the same code the docs do.
-  let ready = $state(false)
-  highlighterReady.then(() => (ready = true))
-  const glance = $derived.by(() => {
-    void ready
-    const readme = findPage('lang', '')!
-    return renderPage(readme.markdown, readme.path).segments.find((s) => s.kind === 'example')
-  })
+  // A short program that shows the language at work; it runs in the page.
+  const glance = String.raw`import json
+
+def disk as
+  host: str
+  used: int
+  fn level() -> str
+    if self.used > 90: 'crit'
+    elif self.used > 80: 'warn'
+    else: 'ok'
+
+fn parse_line(line: str) -> disk ! err
+  match line:
+    '{host} {used: int}%' ~> ok(disk(host=host, used=used))
+    _ ~> err('cannot read: {line}')
+
+let disks = 'nas 93%\npi 41%\nmac 85%'->lines() |> map(parse_line) |> map(unwrap)
+each(disks, d => print('{d.host:<4} {d.used:>3}% {d->level()}'))
+print(json::encode({'worst': max(disks, key=d => d.used).host}))
+`
+  const expected = 'nas   93% crit\npi    41% ok\nmac   85% warn\n{"worst":"nas"}\n'
+
+  const icons: Record<string, typeof BookOpen> = { docs: BookOpen, implementation: Cpu }
 
   $effect(() => {
     document.title = 'valo · a functional scripting language'
   })
-
-  const icons = { lang: BookOpen, impl: Cpu }
 </script>
 
 <div class="mx-auto max-w-6xl px-6 pt-16 pb-24 lg:pt-24">
@@ -36,33 +46,36 @@
         WebAssembly. Edit one and run it again.
       </p>
       <div class="mt-8 flex flex-wrap gap-3">
-        <a href="/docs/lang" class="spark-button">Read the manual <span data-slot="icon"><ArrowRight /></span></a>
+        <a href="/docs" class="spark-button">Read the docs <span data-slot="icon"><ArrowRight /></span></a>
         <a href="/playground" class="spark-button spark-button-outline"><span data-slot="icon"><SquareTerminal /></span> Open the playground</a>
       </div>
     </div>
     <div class="min-w-0">
-      {#if glance?.kind === 'example'}
-        <Example code={glance.code} stdin={glance.stdin} expected={glance.expected} />
-      {/if}
+      <Example code={glance} {expected} />
     </div>
   </div>
 
   <div class="mt-20 grid gap-6 md:grid-cols-2">
-    {#each sections as s (s.id)}
-      {@const Icon = icons[s.id as keyof typeof icons]}
-      {@const chapters = s.pages.filter((p) => !p.hidden && p.slug)}
-      <section class="rounded-spark-control border border-spark-border p-6" data-spark-layer="1">
-        <a href={pageHref({ section: s.id, slug: '' })} class="group flex items-center gap-3">
-          <Icon class="size-5 text-spark-text-muted" />
-          <h2 class="text-lg font-semibold group-hover:underline">{s.title}</h2>
-        </a>
-        <p class="mt-2 text-sm leading-relaxed text-spark-text-muted">{s.blurb}</p>
-        <ul class="mt-4 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
-          {#each chapters as p (p.slug)}
-            <li><a href={pageHref(p)} class="text-spark-text-muted hover:text-spark-text">{p.label}</a></li>
-          {/each}
-        </ul>
-      </section>
+    {#each collections() as c (c.id)}
+      {@const Icon = icons[c.id] ?? BookOpen}
+      {@const root = findVersion(c.id, c.defaultVersion)?.root}
+      {#if root}
+        <section class="rounded-spark-control border border-spark-border p-6" data-spark-layer="1">
+          <a href={docHref(root)} class="group flex items-center gap-3">
+            <Icon class="size-5 text-spark-text-muted" />
+            <h2 class="text-lg font-semibold group-hover:underline">{c.title}</h2>
+            <span class="ml-auto font-mono text-xs text-spark-text-muted">{findVersion(c.id, c.defaultVersion)?.label}</span>
+          </a>
+          {#if c.description}<p class="mt-2 text-sm leading-relaxed text-spark-text-muted">{c.description}</p>{/if}
+          <ul class="mt-4 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
+            {#each root.children.filter((n) => !n.hidden) as n (n.id)}
+              <li>
+                {#if n.page}<a href={docHref(n)} class="text-spark-text-muted hover:text-spark-text">{n.nav}</a>{:else}<span class="text-spark-text-muted">{n.nav}</span>{/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
     {/each}
   </div>
 </div>

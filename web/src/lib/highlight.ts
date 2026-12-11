@@ -7,8 +7,32 @@ import valoGrammar from '$valo/tooling/vscode/syntaxes/valo.tmLanguage.json'
 
 export const THEME = 'github-dark-default'
 
-/** Fence names in the docs mapped to a loaded grammar; others render as plain text. */
-const ALIASES: Record<string, string> = { valo: 'valo', vl: 'valo', bash: 'bash', sh: 'bash', shell: 'bash' }
+/** Language names mapped to a grammar; others render as plain text. */
+const ALIASES: Record<string, string> = {
+  valo: 'valo',
+  vl: 'valo',
+  bash: 'bash',
+  sh: 'bash',
+  shell: 'bash',
+  rust: 'rust',
+  rs: 'rust',
+  toml: 'toml',
+  json: 'json',
+  ts: 'typescript',
+  typescript: 'typescript',
+  js: 'javascript',
+  javascript: 'javascript',
+}
+
+/** Grammars loaded only when a page needs them; valo and bash are always there. */
+const LAZY: Record<string, () => Promise<unknown>> = {
+  rust: () => import('shiki/langs/rust.mjs'),
+  toml: () => import('shiki/langs/toml.mjs'),
+  json: () => import('shiki/langs/json.mjs'),
+  typescript: () => import('shiki/langs/typescript.mjs'),
+  javascript: () => import('shiki/langs/javascript.mjs'),
+}
+const loading = new Map<string, Promise<void>>()
 
 let highlighter: HighlighterCore | undefined
 
@@ -34,4 +58,19 @@ export function highlight(code: string, lang = 'valo'): string {
     }
   }
   return `<pre class="shiki plain"><code>${escape(code)}</code></pre>`
+}
+
+/** Resolves when `lang` can be highlighted (at once for valo and bash, and for unknown names). */
+export function languageReady(lang: string): Promise<void> {
+  const grammar = ALIASES[lang]
+  const lazy = grammar && LAZY[grammar]
+  if (!lazy) return highlighterReady.then(() => {})
+  let p = loading.get(grammar)
+  if (!p) {
+    p = highlighterReady.then(async (h) => {
+      if (!h.getLoadedLanguages().includes(grammar)) await h.loadLanguage((await lazy()) as never)
+    })
+    loading.set(grammar, p)
+  }
+  return p
 }

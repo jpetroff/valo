@@ -121,12 +121,20 @@
 		background: var(--color-background-neutral-hover);
 		overflow-wrap: anywhere;
 	}
-	.doc pre:not(figure.example pre) {
+	/* Widgets marked .not-prose (examples, code blocks) style their own <pre>. */
+	.doc pre:not(.not-prose pre) {
 		font-size: 0.85rem;
 		line-height: 1.55;
 		padding: 0.9rem 1rem;
 		border-radius: var(--radius-control);
 		border: 1px solid var(--color-border-control);
+		background: var(--color-background-layer-1) !important;
+		overflow-x: auto;
+	}
+	.code-block pre {
+		font-size: 0.85rem;
+		line-height: 1.55;
+		padding: 0.9rem 1rem;
 		background: var(--color-background-layer-1) !important;
 		overflow-x: auto;
 	}

@@ -1,27 +1,51 @@
 <script lang="ts">
-  import { route } from '$lib/router.svelte'
-  import { findPage, pageHref, REPO_URL, sections } from '$lib/docs/content'
-  import DocPage from '$lib/pages/DocPage.svelte'
+  import { Menu, X } from '@lucide/svelte'
+  import { Button } from '$lib/components/ui/button'
+  import {
+    collections,
+    docHref,
+    findCollection,
+    findNode,
+    findVersion,
+  } from '$lib/docs/versioned/registry.svelte'
+  import NavTree from '$lib/docs/versioned/NavTree.svelte'
+  import VersionedDocPage from '$lib/docs/versioned/VersionedDocPage.svelte'
+  import VersionMenu from '$lib/docs/versioned/VersionMenu.svelte'
   import Home from '$lib/pages/Home.svelte'
   import Playground from '$lib/pages/Playground.svelte'
-  import { Button } from '$lib/components/ui/button'
-  import { Menu, X } from '@lucide/svelte'
+  import { navigate, route } from '$lib/router.svelte'
+  import { REPO_URL } from '$lib/site'
 
-  type View = { kind: 'home' } | { kind: 'playground' } | { kind: 'doc'; section: string; slug: string } | { kind: 'missing' }
+  // Routes: /, /playground, and /<collection>[/<version>[/<page path>]] for every
+  // folder of src/content (docs, implementation); `latest` is the default version.
+  type View =
+    | { kind: 'home' }
+    | { kind: 'playground' }
+    | { kind: 'page'; collection: string; version: string; slug: string }
+    | { kind: 'missing'; collection?: string; version?: string }
 
   const view = $derived.by((): View => {
-    const parts = route.path.replace(/\/+$/, '').split('/').filter(Boolean)
+    const parts = route.path.replace(/\/+$/, '').split('/').filter(Boolean).map(decodeURIComponent)
     if (parts.length === 0) return { kind: 'home' }
     if (parts[0] === 'playground' && parts.length === 1) return { kind: 'playground' }
-    if (parts[0] === 'docs') {
-      const section = parts[1] ?? 'lang'
-      const slug = parts[2] ?? ''
-      if (parts.length <= 3 && findPage(section, slug)) return { kind: 'doc', section, slug }
-    }
-    return { kind: 'missing' }
+    const c = findCollection(parts[0])
+    if (!c) return { kind: 'missing' }
+    const version = parts[1] ?? c.defaultVersion
+    const slug = parts.slice(2).join('/')
+    if (findNode(c.id, version, slug)?.page) return { kind: 'page', collection: c.id, version, slug }
+    return { kind: 'missing', collection: c.id, version: findVersion(c.id, version)?.id }
   })
 
-  const page = $derived(view.kind === 'doc' ? findPage(view.section, view.slug) : undefined)
+  const node = $derived(view.kind === 'page' ? findNode(view.collection, view.version, view.slug) : undefined)
+  const root = $derived(node ? findVersion(node.collection, node.version)?.root : undefined)
+
+  // `/<collection>` alone opens its default version.
+  $effect(() => {
+    const parts = route.path.split('/').filter(Boolean)
+    const c = parts.length === 1 ? findCollection(parts[0]) : undefined
+    if (c?.defaultVersion) navigate(`/${c.id}/${c.defaultVersion}${route.hash}`, { replace: true })
+  })
+
   let menuOpen = $state(false)
   $effect(() => {
     void route.path
@@ -34,19 +58,20 @@
 
 <header class="sticky top-0 z-30 h-14 border-b border-spark-border bg-spark-surface/85 backdrop-blur" data-spark-layer="0">
   <div class="flex h-full items-center gap-2 px-4">
-    {#if view.kind === 'doc'}
+    {#if view.kind === 'page'}
       <span class="lg:hidden">
-        <Button.Root variant="ghost" size="icon" aria-label="Chapters" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>
+        <Button.Root variant="ghost" size="icon" aria-label="Pages" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>
           <span data-slot="icon">{#if menuOpen}<X />{:else}<Menu />{/if}</span>
         </Button.Root>
       </span>
     {/if}
-    <a href="/" class="mr-2 flex shrink-0 items-baseline sm:mr-4 gap-1.5 font-mono text-lg font-semibold tracking-tight">
+    <a href="/" class="mr-2 flex shrink-0 items-baseline gap-1.5 font-mono text-lg font-semibold tracking-tight sm:mr-4">
       valo<span class="text-xs font-normal text-spark-text-muted">docs</span>
     </a>
     <nav class="-mx-1 flex min-w-0 items-center gap-1 overflow-x-auto px-1 whitespace-nowrap [scrollbar-width:none]">
-      <a href="/docs/lang" class={navLink(view.kind === 'doc' && view.section === 'lang')}>Manual</a>
-      <a href="/docs/impl" class={navLink(view.kind === 'doc' && view.section === 'impl')}>Implementation</a>
+      {#each collections() as c (c.id)}
+        <a href="/{c.id}" class={navLink((view.kind === 'page' || view.kind === 'missing') && view.collection === c.id)}>{c.title}</a>
+      {/each}
       <a href="/playground" class={navLink(view.kind === 'playground')}>Playground</a>
     </nav>
     <a href={REPO_URL} target="_blank" rel="noreferrer" class="ml-auto hidden text-sm text-spark-text-muted hover:text-spark-text sm:block">GitHub</a>
@@ -57,39 +82,39 @@
   <Home />
 {:else if view.kind === 'playground'}
   <Playground />
-{:else if view.kind === 'doc' && page}
+{:else if view.kind === 'page' && node && root}
   <div class="mx-auto flex max-w-[90rem]">
     <aside
-      class="fixed inset-y-0 top-14 z-20 w-72 shrink-0 overflow-y-auto border-r border-spark-border px-4 py-6 text-sm
-        lg:sticky lg:block lg:h-[calc(100vh-3.5rem)] {menuOpen ? 'block' : 'hidden'}"
+      class="fixed inset-y-0 top-14 z-20 w-72 shrink-0 overflow-y-auto border-r border-spark-border bg-spark-surface px-4 py-6 text-sm
+        lg:sticky lg:block lg:h-[calc(100vh-3.5rem)] lg:bg-transparent {menuOpen ? 'block' : 'hidden'}"
       data-spark-layer="1"
     >
-      {#each sections as s (s.id)}
-        <p class="mt-6 mb-2 px-2 text-xs font-medium tracking-wide text-spark-text-muted uppercase first:mt-0">{s.title}</p>
-        <ul class="space-y-px">
-          {#each s.pages.filter((p) => !p.hidden) as p (p.path)}
-            {@const current = p === page}
-            <li>
-              <a
-                href={pageHref(p)}
-                aria-current={current ? 'page' : undefined}
-                class="block rounded-spark-control px-2 py-1.5 leading-snug transition-colors
-                  {current ? 'bg-spark-secondary-active text-spark-text' : 'text-spark-text-muted hover:bg-spark-secondary-hover hover:text-spark-text'}"
-                >{p.label}</a
-              >
-            </li>
-          {/each}
-        </ul>
-      {/each}
+      <div class="mb-6"><VersionMenu collection={node.collection} version={node.version} slug={node.slug} /></div>
+      <a
+        href={docHref(root)}
+        aria-current={node.id === root.id ? 'page' : undefined}
+        class="mb-4 block rounded-spark-control px-2 py-1.5 leading-snug transition-colors
+          {node.id === root.id ? 'bg-spark-secondary-active text-spark-text' : 'text-spark-text-muted hover:bg-spark-secondary-hover hover:text-spark-text'}"
+        >{root.nav}</a
+      >
+      <NavTree nodes={root.children} current={node} />
     </aside>
     <main class="min-w-0 flex-1 px-6 pt-10 lg:px-12">
-      <DocPage {page} />
+      <VersionedDocPage {node} />
     </main>
   </div>
+{:else if view.kind === 'missing' && view.collection && view.version}
+  {@const v = findVersion(view.collection, view.version)!}
+  {@const c = findCollection(view.collection)!}
+  <main class="mx-auto max-w-xl px-6 py-24 text-center">
+    <h1 class="text-2xl font-semibold">Not in {c.title} {v.label}</h1>
+    <p class="mt-3 text-spark-text-muted">There is no page at <code class="font-mono">{route.path}</code>.</p>
+    <p class="mt-6"><a class="spark-button spark-button-outline" href={docHref(v.root)}>Go to {c.title} {v.label}</a></p>
+  </main>
 {:else}
   <main class="mx-auto max-w-xl px-6 py-24 text-center">
     <h1 class="text-2xl font-semibold">Page not found</h1>
     <p class="mt-3 text-spark-text-muted">There is no page at <code class="font-mono">{route.path}</code>.</p>
-    <p class="mt-6"><a class="spark-button spark-button-outline" href={pageHref({ section: 'lang', slug: '' })}>Go to the manual</a></p>
+    <p class="mt-6"><a class="spark-button spark-button-outline" href="/docs">Go to the docs</a></p>
   </main>
 {/if}

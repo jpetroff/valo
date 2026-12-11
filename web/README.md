@@ -1,9 +1,19 @@
 # web: the valo documentation site
 
-Interactive documentation for valo. The pages are the markdown of
-[`docs/lang`](../docs/lang) and [`docs/impl`](../docs/impl), read at build time,
-and every ```` ```valo ```` block in them is an editable example that runs in the
-browser. The compiler and VM come from [`tooling/web`](../tooling/web), built to
+Interactive documentation for valo, in two collections of versioned pages written
+by hand as Svelte components, with text and widgets (runnable examples, diagrams,
+callouts, steps, tabs, cards). See [Content](#content).
+
+- **Docs** (`/docs/<version>/…`, [`src/content/docs`](src/content/docs)): getting
+  started, a tour of the language, and a reference.
+- **Implementation** (`/implementation/<version>/…`,
+  [`src/content/implementation`](src/content/implementation)): how the compiler,
+  the VM and the editor tools are built, chapter by chapter.
+
+The markdown manual in [`docs/lang`](../docs/lang) is not part of the site; pages
+link to it on GitHub.
+
+Examples run in the browser. The compiler and VM come from [`tooling/web`](../tooling/web), built to
 WebAssembly. There is also a playground at `/playground`.
 
 Stack: Svelte 5, Vite and Tailwind v4, with components and the theme from the
@@ -27,8 +37,109 @@ The script uses rustup's toolchain even when another Rust comes first on `PATH`
 and stops with the install command when `wasm-bindgen` is missing or not the
 version in `Cargo.lock`.
 
-The site routes by path (`/docs/lang/05-bindings-and-functions`), so a static host
+The site routes by path (`/docs/v0.1/language/functions`), so a static host
 must serve `index.html` for unknown paths (SPA fallback).
+
+## Content
+
+Each folder of `src/content` is a collection: a header link and a part of the site
+at `/<folder>`. Its `collection.json` gives the header title, a description (on the
+home page) and the order of the header links:
+
+```json
+{ "title": "Implementation", "description": "How the compiler … is built.", "order": 2 }
+```
+
+Each folder of a collection named like a version (`v0.1`, `v1.2.3`, `v2.0-beta`)
+is one version of it, with its own version menu. Its tree of `.svelte` files is
+the tree of pages:
+
+```text
+src/content/docs/v0.1/
+├── version.json                 label, status, release date
+├── index.svelte                 /docs/v0.1
+├── getting-started/
+│   ├── index.svelte             /docs/v0.1/getting-started (the section's page)
+│   └── install.svelte           /docs/v0.1/getting-started/install
+└── language/functions/
+    ├── index.svelte             /docs/v0.1/language/functions
+    └── recursion.svelte         /docs/v0.1/language/functions/recursion
+```
+
+- `name.svelte` is a page; `name/index.svelte` is a page whose children are the
+  other pages in `name/`. A folder without `index.svelte` is a group in the
+  sidebar with no page of its own.
+- Files and folders starting with `_` are not pages: put widgets or partials used
+  by one version there.
+- Every page names itself in its module script. Only literal values are allowed,
+  since the server reads them without running the page:
+
+  ```svelte
+  <script module lang="ts">
+    import type { DocMeta } from '$lib/docs/widgets'
+    export const meta = {
+      title: 'Recursion and accumulators',  // the h1 and the default sidebar label
+      nav: 'Recursion',                     // optional shorter sidebar label
+      description: 'Loops without loop statements.',  // under the title, on cards
+      order: 1,                             // among siblings; without it: after, by title
+      // hidden: true                       // routable but not listed
+      // badge: 'new'                       // a tag in the sidebar
+    } satisfies DocMeta
+  </script>
+
+  <script lang="ts">
+    import { Example, Callout, DocLink } from '$lib/docs/widgets'
+  </script>
+
+  <h2>Tail calls</h2>
+  <p>Plain HTML is prose; h2 and h3 get anchors and make the table of contents.</p>
+  <Example code={`print('hi')`} expected="hi" />
+  ```
+
+- `version.json`: `{ "label": "v0.1", "status": "current", "released": "2026-12-10" }`.
+  `status` is `current` (released), `next` (unreleased) or `archived`. The newest
+  `current` version is the default: `/docs` and `/docs/latest/…` open it, and the
+  other versions show a banner that points to it. Each collection has its own
+  versions.
+
+To add a collection, create `src/content/<name>/collection.json` and a version
+folder; the header, the home page and the routes pick it up.
+
+`plugins/docs-manifest.ts` (a Vite plugin) scans the tree and serves it as
+`virtual:valo-docs`: each collection's versions, their page trees, and a lazy
+import per page. The dev
+server watches the tree: a page or folder added or removed rebuilds the sidebar,
+and a change to a page's `meta` updates it in place, without a reload. The build
+and the dev server warn about links (`<DocLink to>`, `<Card to>`) to pages that do
+not exist.
+
+Widgets in `src/lib/docs/widgets` (import them from `$lib/docs/widgets`):
+
+| Widget | What it is |
+|--------|------------|
+| `Example` | a runnable, editable program: `code`, `expected`, `stdin`, `files`; indentation in the markup is removed |
+| `Code` | a highlighted block that does not run (`lang`: `valo`, `bash`, `rust`, `toml`, `json`, `ts`, `text`; optional `title`). Grammars other than valo and bash load when a page needs them |
+| `Diagram` | a [Mermaid](https://mermaid.js.org) diagram from `code`; optional `caption`. Mermaid loads only on pages with a diagram; wide diagrams scroll |
+| `CodeTabs` | one code block per tab: `items={[{ label, code, lang }]}` |
+| `Callout` | `kind`: `note`, `tip`, `warning`, `planned` (not in this version); optional `title` |
+| `Steps`, `Step` | numbered steps, each with a `title` |
+| `Cards`, `Card` | link cards; `Card to=…` shows the target's title and description unless given |
+| `ChildPages` | cards for the pages below this one, so a section lists new pages by itself |
+| `DocLink` | a link within the version: `to="language/errors"` from the version root, `to="./install"` or `to="../records"` from the page's folder, `to="implementation:pipeline/lexical-analysis"` in another collection (same version, else its default), `#anchor` allowed |
+| `FormatPlayground` | try format specifications live |
+| `Kbd` | a key |
+
+Write code in attributes as template literals; use ``String.raw`…` `` when it has
+backslashes (`'a\n'`), so they reach valo as written.
+
+```bash
+npm run docs:new -- docs/v0.1/language/strings "Strings"   # a new page (a trailing / makes a section)
+npm run docs:version -- docs v0.2                          # a new version: a copy of the newest, marked unreleased
+npm run docs:check                                         # run every Example with the wasm build, compare with expected
+```
+
+`docs:check` reports each example whose output differs from its `expected`, and
+lists the exit code of those without one (errors shown on purpose).
 
 ## How examples run
 
@@ -40,29 +151,18 @@ One spare worker is kept warm. Programs that `import dom` need the page's
 while typing come from `check` in a long-lived worker and appear as squiggles in
 the editor.
 
-`src/lib/docs/markdown.ts` turns a page into HTML and examples, keeping the
-manual's conventions:
-
-- a ```` ```stdin ```` block right before a program is its standard input;
-- a plain or ```` ```text ```` block right after a program without `# →` comments
-  is its expected output. The example shows it before the first run, then says
-  whether the real output matches;
-- a block whose first line names a file (`# lib/shapes.vl`) is that file, and every
-  example on the page can import it.
-
-Links between doc files become site links; links to other repository files go to
-GitHub. Highlighting uses Shiki with the VS Code extension's grammar
+Highlighting uses Shiki with the VS Code extension's grammar
 (`tooling/vscode/syntaxes/valo.tmLanguage.json`).
 
 Libraries work as on disk: `import layout` finds `libs/layout.vl` among the
-page's files, else the built-in `term`, `layout` and `prompt` (`tooling/web`
+example's `files`, else the built-in `term`, `layout` and `prompt` (`tooling/web`
 embeds the repository's `libs/`). Programs get `LANG=C.UTF-8` by default
 (`runtime.ts`), so `term` and `layout` draw Unicode, as in a UTF-8 terminal.
 
 What the browser host cannot do: processes (`$(…)`), network, tasks and keys.
-Examples that use these show the error. Of the 128 examples in the docs, 99
-exit with code 0 and most of the rest show an error on purpose. Of the 14 with
-expected output, 12 match; the other two run a process and open a server.
+Examples that use these show the error. `npm run docs:check` runs all of them:
+of the 54 examples in v0.1, 49 have expected output and match it, and the other
+5 show an error on purpose.
 
 ## Components: the Spark UI registry
 
@@ -106,13 +206,17 @@ Only the Spark registry is ever contacted:
 ```text
 src/
 ├── App.svelte               header, sidebar, routes
+├── content/                 collections: docs/, implementation/; <version>/… Svelte pages
 ├── app.css                  Tailwind + Spark theme, .doc prose styles
 └── lib/
     ├── router.svelte.ts     history routing, link interception
     ├── highlight.ts         Shiki with the valo grammar
     ├── share.ts             programs in playground URLs (#code=…)
-    ├── docs/                content.ts (pages from ../docs), markdown.ts (segments)
+    ├── site.ts              REPO_URL
+    ├── docs/
+    │   ├── versioned/       registry, page shell, sidebar tree, version menu
+    │   └── widgets/         Example, Diagram, Callout, DocLink, … for content pages
     ├── valo/                runtime.ts, worker.ts, runner.svelte.ts, pkg/ (generated)
-    ├── pages/               Home, DocPage, Playground
+    ├── pages/               Home, Playground
     └── components/          CodeEditor, Example, OutputView; ui/ and css/ from the registry
 ```

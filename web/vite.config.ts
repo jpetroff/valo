@@ -2,9 +2,10 @@ import path from 'node:path'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
+import { docsManifest } from './plugins/docs-manifest.ts'
 
 export default defineConfig({
-  plugins: [tailwindcss(), svelte()],
+  plugins: [tailwindcss(), svelte(), docsManifest()],
   resolve: {
     alias: {
       $lib: path.resolve('./src/lib'),

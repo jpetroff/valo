@@ -1,0 +1,40 @@
+<!-- A link to another page, with a title and a line about it. `to` is a page of
+     this version (see DocLink); `href` any address. Without a body the card shows
+     the target page's description. -->
+<script lang="ts">
+  import type { Component, Snippet } from 'svelte'
+  import { ArrowRight } from '@lucide/svelte'
+  import { currentPage } from '$lib/docs/versioned/context'
+  import { linkFrom } from '$lib/docs/versioned/registry.svelte'
+
+  interface Props {
+    to?: string
+    href?: string
+    title?: string
+    icon?: Component
+    children?: Snippet
+  }
+  let { to, href, title, icon: Icon, children }: Props = $props()
+
+  const page = currentPage()
+  const link = $derived(to !== undefined ? linkFrom(page, to) : undefined)
+  const target = $derived(link?.href ?? href ?? '#')
+  const heading = $derived(title ?? link?.node?.title ?? to ?? href)
+  const broken = $derived(to !== undefined && !link?.node?.page)
+</script>
+
+<a
+  href={target}
+  class="group flex flex-col rounded-spark-control border border-spark-border p-4 !no-underline transition-colors hover:bg-spark-secondary-hover
+    {broken ? 'border-dashed !border-spark-error-border' : ''}"
+  title={broken ? `Missing page: ${to}` : undefined}
+>
+  <span class="flex items-center gap-2 font-semibold text-spark-text">
+    {#if Icon}<Icon class="size-4 text-spark-text-muted" />{/if}
+    {heading}
+    <ArrowRight class="ml-auto size-4 text-spark-text-muted transition-transform group-hover:translate-x-0.5" />
+  </span>
+  <span class="mt-1 text-sm leading-relaxed text-spark-text-muted">
+    {#if children}{@render children()}{:else}{link?.node?.description ?? ''}{/if}
+  </span>
+</a>

@@ -1,0 +1,5 @@
+{
+  "title": "Implementation",
+  "description": "How the compiler, the virtual machine and the editor tools are built, chapter by chapter, with references to the code.",
+  "order": 2
+}
