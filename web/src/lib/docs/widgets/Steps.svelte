@@ -32,7 +32,7 @@
     font-size: 0.85rem;
     font-weight: 600;
     background: var(--color-background-layer-2);
-    border: 1px solid var(--color-border-control);
+    border: 1px solid var(--color-border-divider);
   }
   .steps :global(> li:not(:last-child)::after) {
     content: '';
@@ -40,6 +40,6 @@
     left: 0.95rem;
     top: 2.2rem;
     bottom: 0.3rem;
-    border-left: 1px solid var(--color-border-control);
+    border-left: 1px solid var(--color-border-divider);
   }
 </style>

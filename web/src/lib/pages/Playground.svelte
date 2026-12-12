@@ -76,7 +76,7 @@ print('sum: {reduce(squares, 0, (a, b) => a + b)}')
 </script>
 
 <div data-layout="frame" class="h-[calc(100vh-3.5rem)]">
-  <div data-layout="wide row wrap" class="border-b border-spark-border-4" data-spark-layer="1">
+  <div data-layout="wide row wrap" class="border-b border-spark-divider" data-spark-layer="1">
     <h1 class="mr-2 text-spark-body font-spark-title">Playground</h1>
     <label data-layout="row" class="text-spark-body text-spark-text-muted">
       <span class="sr-only sm:not-sr-only">Example</span>
@@ -110,7 +110,7 @@ print('sum: {reduce(squares, 0, (a, b) => a + b)}')
 
   <div data-layout="grow" class="grid grid-rows-2 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-1">
     <CodeEditor
-      class="min-h-0 border-spark-border-4 max-lg:border-b lg:border-r"
+      class="min-h-0 border-spark-divider max-lg:border-b lg:border-r"
       bind:value={runner.source}
       diagnostics={runner.diagnostics}
       onrun={() => runner.run()}
@@ -118,7 +118,7 @@ print('sum: {reduce(squares, 0, (a, b) => a + b)}')
     <div data-layout="frame" class="min-h-0">
       <OutputView class="min-h-0 flex-1" chunks={runner.chunks} outcome={runner.outcome} running={runner.running} />
       {#if runner.diagnostics.length}
-        <ul data-layout="wide" class="max-h-40 overflow-auto border-t border-spark-border-4 font-mono text-spark-caption">
+        <ul data-layout="wide" class="max-h-40 overflow-auto border-t border-spark-divider font-mono text-spark-caption">
           {#each runner.diagnostics as d, i (i)}
             <li class="py-0.5">
               <span class="text-spark-error-text">{d.code}</span>
@@ -128,7 +128,7 @@ print('sum: {reduce(squares, 0, (a, b) => a + b)}')
           {/each}
         </ul>
       {/if}
-      <div data-layout="wide column" class="gap-spark-list border-t border-spark-border-4">
+      <div data-layout="wide column" class="gap-spark-list border-t border-spark-divider">
         <div data-layout="row between">
           <label for="stdin" class="text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">Input (stdin)</label>
           {#if runner.chunks.length}

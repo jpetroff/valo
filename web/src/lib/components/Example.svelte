@@ -44,8 +44,8 @@
   })
 </script>
 
-<figure bind:this={root} data-layout="frame" class="example not-prose my-6 rounded-spark-control border border-spark-border-4">
-  <div data-layout="wide oneline row" class="gap-spark-list border-b border-spark-border-4 pr-1.5" data-spark-layer="1">
+<figure bind:this={root} data-layout="frame" class="example not-prose my-6 rounded-spark-control border border-spark-divider">
+  <div data-layout="wide oneline row" class="gap-spark-list border-b border-spark-divider pr-1.5" data-spark-layer="1">
     <span class="text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">valo</span>
     {#if runner.modified}<span class="text-spark-caption text-spark-text-muted">· edited</span>{/if}
     <span data-layout="row push" class="gap-spark-list">
@@ -75,14 +75,14 @@
   </div>
   <CodeEditor bind:value={runner.source} diagnostics={runner.diagnostics} onrun={() => runner.run()} />
   {#if stdin}
-    <div data-layout="wide column" class="gap-spark-list border-t border-spark-border-4 text-spark-caption" data-spark-layer="1">
+    <div data-layout="wide column" class="gap-spark-list border-t border-spark-divider text-spark-caption" data-spark-layer="1">
       <span class="font-spark-label tracking-spark-caps text-spark-text-muted uppercase">Input</span>
       <pre class="font-mono text-[13px] leading-5 whitespace-pre-wrap">{stdin.trimEnd()}</pre>
     </div>
   {/if}
   {#if runner.running || runner.outcome || expected !== undefined}
     <OutputView
-      class="border-t border-spark-border-4"
+      class="border-t border-spark-divider"
       chunks={runner.chunks}
       outcome={runner.outcome}
       running={runner.running}
