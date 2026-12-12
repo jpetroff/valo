@@ -4,6 +4,6 @@
 </script>
 
 <li>
-  <p class="!mt-0 pt-0.5 font-semibold">{title}</p>
+  <p class="!mt-0 pt-0.5 font-spark-title">{title}</p>
   <div class="mt-2 [&>*+*]:mt-3">{@render children()}</div>
 </li>

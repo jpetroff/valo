@@ -14,7 +14,7 @@
   import { Code } from '$lib/docs/widgets'
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>vm/src/task.rs</code>, <code>portable.rs</code>, <code>process.rs</code></p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>vm/src/task.rs</code>, <code>portable.rs</code>, <code>process.rs</code></p>
 
 <p>Phase 9 (decision S37) added three things to a VM that is single-threaded by design
 (<code>Value</code> holds <code>Rc</code>, so it is <code>!Send</code>): <strong>tasks</strong> (<code>import task</code>), which run valo

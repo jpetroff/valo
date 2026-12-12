@@ -14,7 +14,7 @@
   import { Code, Diagram } from '$lib/docs/widgets'
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>parser.rs</code>, <code>ast.rs</code>, <code>desugar.rs</code>, <code>modules.rs</code></p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>parser.rs</code>, <code>ast.rs</code>, <code>desugar.rs</code>, <code>modules.rs</code></p>
 
 <p><strong>Abstract.</strong> A hand-written recursive-descent parser handles items,
 blocks, types and patterns; expressions use Pratt parsing with a single

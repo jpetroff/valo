@@ -14,7 +14,7 @@
   import { Code } from '$lib/docs/widgets'
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>compiler/tests/</code>, <code>#[cfg(test)]</code> modules</p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>compiler/tests/</code>, <code>#[cfg(test)]</code> modules</p>
 
 <p><strong>Abstract.</strong> Correctness is established by five complementary test
 layers: unit tests beside the code, insta snapshot tests of intermediate

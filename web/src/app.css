@@ -7,7 +7,13 @@
  */
 @layer theme, base, spark, components, utilities;
 
-@import 'tailwindcss';
+/*
+ * Tailwind without its default theme: preflight (the element reset) and the utility engine
+ * only. Every color, size, weight, radius and shadow comes from the Spark adapter below,
+ * so classes such as bg-blue-500, text-sm or rounded-lg generate nothing.
+ */
+@import 'tailwindcss/preflight.css' layer(base);
+@import 'tailwindcss/utilities.css' layer(utilities);
 
 /*
  * Spark UI, installed from the @spark registry with `npm run ui -- @spark/<item>`:
@@ -17,10 +23,72 @@
 @import './lib/components/css/default/index.css';
 @import './lib/components/css/default/tailwind.css';
 
+/*
+ * Self-hosted fonts. Both families ship upright only; the browser synthesizes italics.
+ *
+ * PT Root UI is variable: one file covers the whole weight axis, so --font-weight-*
+ * tokens (body 400, label 500, title …) pick any value in range.
+ */
+@font-face {
+	font-family: 'PT Root UI';
+	src: url('./lib/fonts/pt-root-ui_vf.woff2') format('woff2-variations'),
+		url('./lib/fonts/pt-root-ui_vf.woff2') format('woff2');
+	font-weight: 300 700;
+	font-style: normal;
+	font-display: swap;
+}
+
+/*
+ * JetBrains Mono is two static cuts: Light renders regular text (400) and SemiBold renders
+ * bold (600). Each face claims a weight range so nearby weights snap to it instead of the
+ * browser faking a weight: 100–500 → Light, 600–900 → SemiBold (so `bold`/700 too).
+ */
+@font-face {
+	font-family: 'JetBrains Mono';
+	src: url('./lib/fonts/JetBrainsMono-Light.woff2') format('woff2');
+	font-weight: 100 500;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'JetBrains Mono';
+	src: url('./lib/fonts/JetBrainsMono-SemiBold.woff2') format('woff2');
+	font-weight: 600 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+/*
+ * Ligatures on for both families: standard (liga) and contextual (calt) alternates.
+ * JetBrains Mono's code ligatures (=>, !=, ->, …) live in calt. Set on the root and on
+ * form controls, which don't inherit font settings from the page.
+ */
+@layer base {
+	:root,
+	button,
+	input,
+	select,
+	textarea {
+		font-variant-ligatures: common-ligatures contextual;
+		font-feature-settings:
+			'liga' 1,
+			'calt' 1;
+	}
+}
+
 /* Tailwind's font-sans / font-mono follow the theme's fonts. */
 @theme inline {
 	--font-sans: var(--font-family-ui);
 	--font-mono: var(--font-family-mono);
+}
+
+/* App layout: the responsive breakpoints for sm:, md:, lg: and xl: variants. */
+@theme {
+	--breakpoint-sm: 40rem;
+	--breakpoint-md: 48rem;
+	--breakpoint-lg: 64rem;
+	--breakpoint-xl: 80rem;
 }
 
 @layer base {
@@ -75,13 +143,14 @@
 		font-weight: 600;
 		margin-top: 1.5rem;
 	}
-	.doc a {
+	/* Real links only; an <a> without href (a pseudolink) is not underlined. */
+	.doc a:where([href]) {
 		color: var(--color-text-link);
 		text-decoration: underline;
 		text-underline-offset: 3px;
 		text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
 	}
-	.doc a:hover {
+	.doc a:where([href]):hover {
 		color: var(--color-text-link-hover);
 	}
 	.doc .anchor {

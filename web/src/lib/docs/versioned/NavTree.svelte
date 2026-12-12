@@ -15,7 +15,7 @@
   const isOpen = (n: DocNode) => toggled[n.id] ?? holds(n)
 
   const item = (active: boolean) =>
-    `flex min-w-0 flex-1 items-center gap-2 rounded-spark-control px-2 py-1.5 leading-snug transition-colors ${
+    `flex min-w-0 flex-1 items-center gap-2 rounded-spark-control px-2 py-1.5 leading-spark-control transition-colors ${
       active
         ? 'bg-spark-secondary-active text-spark-text'
         : 'text-spark-text-muted hover:bg-spark-secondary-hover hover:text-spark-text'
@@ -25,7 +25,7 @@
 {#snippet label(n: DocNode)}
   <span class="min-w-0 flex-1">{n.nav}</span>
   {#if n.badge}
-    <span class="rounded-full border border-spark-border px-1.5 text-[10px] font-medium tracking-wide uppercase">{n.badge}</span>
+    <span class="rounded-full border border-spark-border-4 px-1.5 text-[10px] font-spark-label tracking-spark-caps uppercase">{n.badge}</span>
   {/if}
 {/snippet}
 
@@ -37,11 +37,11 @@
           <a
             href={docHref(n)}
             aria-current={current?.id === n.id ? 'page' : undefined}
-            class="mb-1 block rounded-spark-control px-2 py-1 text-xs font-medium tracking-wide uppercase transition-colors
+            class="mb-1 block rounded-spark-control px-2 py-1 text-spark-caption font-spark-label tracking-spark-caps uppercase transition-colors
               {current?.id === n.id ? 'text-spark-text' : 'text-spark-text-muted hover:text-spark-text'}">{n.nav}</a
           >
         {:else}
-          <p class="mb-1 px-2 py-1 text-xs font-medium tracking-wide text-spark-text-muted uppercase">{n.nav}</p>
+          <p class="mb-1 px-2 py-1 text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">{n.nav}</p>
         {/if}
         <NavTree nodes={n.children} {current} depth={1} />
       </div>
@@ -52,7 +52,7 @@
     {/if}
   {/each}
 {:else}
-  <ul class="space-y-px {depth > 1 ? 'ml-3 border-l border-spark-border pl-2' : ''}">
+  <ul class="space-y-px {depth > 1 ? 'ml-3 border-l border-spark-border-4 pl-2' : ''}">
     {#each visible as n (n.id)}
       {@const branch = n.children.some((c) => !c.hidden)}
       {@const open = branch && isOpen(n)}

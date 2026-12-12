@@ -12,9 +12,9 @@
   const html = $derived((void ready, highlight(dedent(code).trimEnd(), lang)))
 </script>
 
-<figure class="code-block not-prose overflow-hidden rounded-spark-control border border-spark-border">
+<figure class="code-block not-prose overflow-hidden rounded-spark-control border border-spark-border-4">
   {#if title}
-    <figcaption class="border-b border-spark-border px-4 py-1.5 font-mono text-xs text-spark-text-muted" data-spark-layer="1">{title}</figcaption>
+    <figcaption class="border-b border-spark-border-4 px-4 py-1.5 font-mono text-spark-caption text-spark-text-muted" data-spark-layer="1">{title}</figcaption>
   {/if}
   {@html html}
 </figure>

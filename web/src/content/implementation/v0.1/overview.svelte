@@ -14,7 +14,7 @@
   import { Code, Diagram } from '$lib/docs/widgets'
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>compiler/src/lib.rs</code></p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>compiler/src/lib.rs</code></p>
 
 <p><strong>Abstract.</strong> valo is a strict, immutable, expression-oriented scripting
 language with Python-like layout and Rust-like error values. It is

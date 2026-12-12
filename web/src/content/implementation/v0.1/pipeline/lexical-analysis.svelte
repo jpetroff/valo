@@ -14,7 +14,7 @@
   import { Code, Diagram } from '$lib/docs/widgets'
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>compiler/src/lexer.rs</code>, <code>token.rs</code></p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>compiler/src/lexer.rs</code>, <code>token.rs</code></p>
 
 <p><strong>Abstract.</strong> A hand-written, single-pass scanner converts source text into
 a token vector that already encodes block structure (<code>NEWLINE</code>, <code>INDENT</code>,

@@ -10,7 +10,7 @@
   } satisfies DocMeta
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>.memory/plan-stage-*.md</code></p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>.memory/plan-stage-*.md</code></p>
 
 <p><strong>Abstract.</strong> The implementation grew by milestones, each widening the
 same pipeline without replacing a stage. This section maps each completed

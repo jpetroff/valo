@@ -14,7 +14,7 @@
   import { Code, Diagram, DocLink } from '$lib/docs/widgets'
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>vm/src/vm.rs</code>, <code>value.rs</code>, <code>builtins.rs</code>, <code>host.rs</code>, <code>tty.rs</code></p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>vm/src/vm.rs</code>, <code>value.rs</code>, <code>builtins.rs</code>, <code>host.rs</code>, <code>tty.rs</code></p>
 
 <p><strong>Abstract.</strong> The VM is a fetch–decode–execute loop over a single growable
 value stack partitioned into per-frame register windows. Calls between

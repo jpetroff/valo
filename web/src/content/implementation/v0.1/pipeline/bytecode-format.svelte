@@ -14,7 +14,7 @@
   import { Code, Diagram } from '$lib/docs/widgets'
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>vm/src/opcode.rs</code>, <code>chunk.rs</code>, <code>disasm.rs</code></p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>vm/src/opcode.rs</code>, <code>chunk.rs</code>, <code>disasm.rs</code></p>
 
 <p><strong>Abstract.</strong> Compiled code is a tree of prototypes (<code>Proto</code>), each a
 vector of fixed-width 32-bit instructions with a parallel span table, a

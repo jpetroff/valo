@@ -14,7 +14,7 @@
   import { Code, Diagram, DocLink } from '$lib/docs/widgets'
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>tooling/dap/</code>, <code>vm/src/debug.rs</code></p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>tooling/dap/</code>, <code>vm/src/debug.rs</code></p>
 
 <p><strong>Abstract.</strong> <code>valo-dap</code> implements the Debug Adapter Protocol by linking
 the compiler and the VM and running the debuggee on a thread inside the

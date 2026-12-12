@@ -10,7 +10,7 @@
   } satisfies DocMeta
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>vm/src/state_loop.rs</code>, <code>vm/src/state.rs</code>, <code>compiler/src/codegen.rs</code> (<code>with_loop</code>)</p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>vm/src/state_loop.rs</code>, <code>vm/src/state.rs</code>, <code>compiler/src/codegen.rs</code> (<code>with_loop</code>)</p>
 
 <p>Phase 10 (decision S38) added states and loops: <code>@state</code> types whose values
 remember older values, and <code>with</code> loops that run code over states in <strong>frames</strong>,

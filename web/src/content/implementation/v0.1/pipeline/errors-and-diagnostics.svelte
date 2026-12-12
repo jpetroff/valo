@@ -14,7 +14,7 @@
   import { Code, Diagram } from '$lib/docs/widgets'
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>compiler/src/diagnostic.rs</code>, <code>vm/src/error.rs</code></p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>compiler/src/diagnostic.rs</code>, <code>vm/src/error.rs</code></p>
 
 <p><strong>Abstract.</strong> Compile-time errors are <code>Diagnostic</code> values collected by
 every stage without stopping; the pipeline halts after the first stage

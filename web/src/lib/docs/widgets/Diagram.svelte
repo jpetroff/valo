@@ -50,12 +50,12 @@
   })
 </script>
 
-<figure class="diagram not-prose my-6 overflow-x-auto rounded-spark-control border border-spark-border p-4" data-spark-layer="1">
+<figure class="diagram not-prose my-6 overflow-x-auto rounded-spark-control border border-spark-border-4 p-4" data-spark-layer="1">
   {#if svg}
     <div class="flex w-max min-w-full justify-center">{@html svg}</div>
   {:else}
-    <pre class="font-mono text-xs leading-5 text-spark-text-muted">{source}</pre>
-    {#if error}<p class="mt-2 text-xs text-spark-error-text">This diagram could not be drawn: {error}</p>{/if}
+    <pre class="font-mono text-spark-caption leading-5 text-spark-text-muted">{source}</pre>
+    {#if error}<p class="mt-2 text-spark-caption text-spark-error-text">This diagram could not be drawn: {error}</p>{/if}
   {/if}
-  {#if caption}<figcaption class="mt-3 text-center text-sm text-spark-text-muted">{caption}</figcaption>{/if}
+  {#if caption}<figcaption class="mt-3 text-center text-spark-body text-spark-text-muted">{caption}</figcaption>{/if}
 </figure>

@@ -14,7 +14,7 @@
   import { Code, Diagram } from '$lib/docs/widgets'
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>compiler/src/span.rs</code>, <code>vm/src/chunk.rs</code></p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>compiler/src/span.rs</code>, <code>vm/src/chunk.rs</code></p>
 
 <p><strong>Abstract.</strong> Every token, AST node and instruction carries a half-open
 byte range into a single position space shared by all files of a program.

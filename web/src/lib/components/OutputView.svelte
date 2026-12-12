@@ -26,12 +26,12 @@
   const showExpected = $derived(!running && !outcome && expected !== undefined)
 </script>
 
-<div class="flex min-h-0 flex-col {className}">
-  <div class="flex items-center gap-2 px-4 pt-2.5 pb-1 text-xs text-spark-text-muted">
-    <span class="font-medium tracking-wide uppercase">{showExpected ? 'Expected output' : 'Output'}</span>
-    <span class="ml-auto flex items-center gap-1.5">
+<div data-layout="column" class="min-h-0 {className}">
+  <div data-layout="inner oneline row" class="gap-spark-gap text-spark-caption text-spark-text-muted">
+    <span class="font-spark-label tracking-spark-caps uppercase">{showExpected ? 'Expected output' : 'Output'}</span>
+    <span data-layout="row" class="ml-auto gap-spark-gap">
       {#if running}
-        <LoaderCircle class="size-3.5 animate-spin" /> running…
+        <LoaderCircle class="size-3.5 animate-spark-spin" /> running…
       {:else if outcome}
         {#if outcome.status === 'timeout'}
           <Timer class="size-3.5 text-spark-warning-text" /> {outcome.message}

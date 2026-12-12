@@ -14,7 +14,7 @@
   import { Code, Diagram } from '$lib/docs/widgets'
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>tooling/lsp/</code>, <code>tooling/vscode/</code>, <code>compiler/src/format.rs</code>, <code>tooling/prettier-plugin-valo/</code></p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>tooling/lsp/</code>, <code>tooling/vscode/</code>, <code>compiler/src/format.rs</code>, <code>tooling/prettier-plugin-valo/</code></p>
 
 <p><strong>Abstract.</strong> Editor support has a syntactic layer (a TextMate grammar
 and language configuration, evaluated by the editor without valo code)

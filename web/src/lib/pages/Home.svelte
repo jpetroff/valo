@@ -32,16 +32,16 @@ print(json::encode({'worst': max(disks, key=d => d.used).host}))
   })
 </script>
 
-<div class="mx-auto max-w-6xl px-6 pt-16 pb-24 lg:pt-24">
+<div class="mx-auto max-w-[72rem] px-6 pt-16 pb-24 lg:pt-24">
   <div class="grid items-start gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
     <div class="lg:pt-6">
-      <p class="font-mono text-sm text-spark-text-muted">.vl · compiled to bytecode · runs in this page</p>
-      <h1 class="mt-3 text-5xl font-bold tracking-tight">valo</h1>
-      <p class="mt-5 text-lg leading-relaxed text-spark-text-muted">
+      <p class="font-mono text-spark-body text-spark-text-muted">.vl · compiled to bytecode · runs in this page</p>
+      <h1 class="mt-3 text-spark-h1 font-spark-title">valo</h1>
+      <p class="mt-5 text-spark-h5 text-spark-text-muted">
         A small, functional, indentation-based scripting language. Immutable values, type annotations
         checked as the program runs, errors as values, and a register-based VM written in Rust.
       </p>
-      <p class="mt-4 leading-relaxed text-spark-text-muted">
+      <p class="mt-4 leading-spark-body text-spark-text-muted">
         Every example in these docs runs here, in your browser: the compiler and VM are built to
         WebAssembly. Edit one and run it again.
       </p>
@@ -60,14 +60,14 @@ print(json::encode({'worst': max(disks, key=d => d.used).host}))
       {@const Icon = icons[c.id] ?? BookOpen}
       {@const root = findVersion(c.id, c.defaultVersion)?.root}
       {#if root}
-        <section class="rounded-spark-control border border-spark-border p-6" data-spark-layer="1">
+        <section data-layout="outer" class="rounded-spark-control border border-spark-border-4" data-spark-layer="1">
           <a href={docHref(root)} class="group flex items-center gap-3">
             <Icon class="size-5 text-spark-text-muted" />
-            <h2 class="text-lg font-semibold group-hover:underline">{c.title}</h2>
-            <span class="ml-auto font-mono text-xs text-spark-text-muted">{findVersion(c.id, c.defaultVersion)?.label}</span>
+            <h2 class="text-spark-h5 font-spark-title group-hover:underline">{c.title}</h2>
+            <span class="ml-auto font-mono text-spark-caption text-spark-text-muted">{findVersion(c.id, c.defaultVersion)?.label}</span>
           </a>
-          {#if c.description}<p class="mt-2 text-sm leading-relaxed text-spark-text-muted">{c.description}</p>{/if}
-          <ul class="mt-4 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
+          {#if c.description}<p class="mt-2 text-spark-body text-spark-text-muted">{c.description}</p>{/if}
+          <ul class="mt-4 grid gap-x-4 gap-y-1 text-spark-body sm:grid-cols-2">
             {#each root.children.filter((n) => !n.hidden) as n (n.id)}
               <li>
                 {#if n.page}<a href={docHref(n)} class="text-spark-text-muted hover:text-spark-text">{n.nav}</a>{:else}<span class="text-spark-text-muted">{n.nav}</span>{/if}

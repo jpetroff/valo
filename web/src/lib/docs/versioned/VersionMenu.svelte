@@ -29,9 +29,9 @@
 <Menu.Root positioning={{ placement: 'bottom-start', sameWidth: true }}>
   <Menu.Trigger class="w-full !justify-between" aria-label="Documentation version: {current?.label ?? version}">
     <span class="flex min-w-0 items-baseline gap-2">
-      <span class="text-xs text-spark-text-muted">Version</span>
-      <span class="font-mono font-medium">{current?.label ?? version}</span>
-      {#if current && tag(current)}<span class="text-xs text-spark-text-muted">{tag(current)}</span>{/if}
+      <span class="text-spark-caption text-spark-text-muted">Version</span>
+      <span class="font-mono font-spark-label">{current?.label ?? version}</span>
+      {#if current && tag(current)}<span class="text-spark-caption text-spark-text-muted">{tag(current)}</span>{/if}
     </span>
     <Menu.Indicator><ChevronsUpDown /></Menu.Indicator>
   </Menu.Trigger>
@@ -42,8 +42,8 @@
           <Menu.RadioItem value={v.id}>
             <Menu.ItemText class="flex min-w-0 flex-1 items-baseline gap-2">
               <span class="font-mono">{v.label}</span>
-              {#if tag(v)}<span class="text-xs text-spark-text-muted">{tag(v)}</span>{/if}
-              {#if v.released}<span class="ml-auto text-xs text-spark-text-muted">{v.released}</span>{/if}
+              {#if tag(v)}<span class="text-spark-caption text-spark-text-muted">{tag(v)}</span>{/if}
+              {#if v.released}<span class="ml-auto text-spark-caption text-spark-text-muted">{v.released}</span>{/if}
             </Menu.ItemText>
             <Menu.ItemIndicator><Check /></Menu.ItemIndicator>
           </Menu.RadioItem>

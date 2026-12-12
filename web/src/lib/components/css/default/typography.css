@@ -1,0 +1,159 @@
+/*
+ * Spark default theme: text elements
+ * ==================================
+ * Default look of running text and headings. Every size and line height comes from the
+ * density profile in tokens.css (section 15), so a subtree marked data-spark-density="sm",
+ * "default" or "lg" gets its own type scale:
+ *
+ *   body text   15px at sm and md, 17px at lg
+ *   caption     one step below body
+ *   h6 to h1    steps of about 1.125 up from body
+ *
+ * Selectors use :where() so they carry no specificity, and the rules sit in spark.base, so
+ * component rules and Tailwind utilities still win over them. Layout (margins, list
+ * markers) stays with the app; Tailwind's preflight resets it.
+ *
+ * Inline phrasing elements such as span, em, i, u, abbr and q set no size of their own:
+ * they inherit from the block they sit in, so a span inside an h2 stays h2-sized. To give
+ * any element one step of the scale, add .spark-text-caption, .spark-text-body or
+ * .spark-text-h1 to .spark-text-h6.
+ */
+@layer spark.base {
+  /* ─── Body ───────────────────────────────────────────────────────────────────────────
+     The page and every density scope reset to body text, so p, li, td, span and other
+     text inherit the size of the nearest density profile. Set on body, not :root, so rem
+     units stay at the browser default. */
+  :where(body, [data-spark-density], .spark-text-body) {
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+  }
+
+  /* Paragraphs avoid a single word on their last line. */
+  :where(p) {
+    text-wrap: pretty;
+  }
+
+  /* ─── Headings ───────────────────────────────────────────────────────────────────── */
+  :where(
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    .spark-text-h1,
+    .spark-text-h2,
+    .spark-text-h3,
+    .spark-text-h4,
+    .spark-text-h5,
+    .spark-text-h6
+  ) {
+    font-weight: var(--font-weight-title);
+    color: var(--color-text-primary);
+    text-wrap: balance;
+  }
+
+  :where(h1, .spark-text-h1) {
+    font-size: var(--font-size-heading-1);
+    line-height: var(--line-height-heading-1);
+    letter-spacing: var(--letter-spacing-heading);
+  }
+
+  :where(h2, .spark-text-h2) {
+    font-size: var(--font-size-heading-2);
+    line-height: var(--line-height-heading-2);
+    letter-spacing: var(--letter-spacing-heading);
+  }
+
+  :where(h3, .spark-text-h3) {
+    font-size: var(--font-size-heading-3);
+    line-height: var(--line-height-heading-3);
+  }
+
+  :where(h4, .spark-text-h4) {
+    font-size: var(--font-size-heading-4);
+    line-height: var(--line-height-heading-4);
+  }
+
+  :where(h5, .spark-text-h5) {
+    font-size: var(--font-size-heading-5);
+    line-height: var(--line-height-heading-5);
+  }
+
+  :where(h6, .spark-text-h6) {
+    font-size: var(--font-size-heading-6);
+    line-height: var(--line-height-heading-6);
+  }
+
+  /* ─── Small print ────────────────────────────────────────────────────────────────────
+     small keeps the color of its block; captions of figures and tables are quieter. */
+  :where(small, figcaption, caption, .spark-text-caption) {
+    font-size: var(--font-size-caption);
+    line-height: var(--line-height-caption);
+  }
+
+  :where(figcaption, caption) {
+    color: var(--color-text-secondary);
+  }
+
+  /* ─── Emphasis ───────────────────────────────────────────────────────────────────── */
+  :where(strong, b, dt) {
+    font-weight: var(--font-weight-strong);
+  }
+
+  :where(em, i, cite, dfn) {
+    font-style: italic;
+  }
+
+  :where(mark) {
+    background-color: var(--color-background-warning);
+    color: var(--color-text-primary);
+  }
+
+  :where(del, s) {
+    color: var(--color-text-secondary);
+  }
+
+  /* ─── Links ──────────────────────────────────────────────────────────────────────────
+     An anchor without href is a pseudolink (a script-driven trigger, or a named target),
+     so it never gets an underline by default, even inside an underlined parent. */
+  :where(a:not([href])) {
+    text-decoration: none;
+  }
+
+  /* Only real links inside text blocks get the link color and underline; navigation and
+     buttons built from <a> keep their own look. */
+  :where(p, li, dd, td, th, blockquote, figcaption, caption, small) :where(a[href]) {
+    color: var(--color-text-link);
+    text-decoration-line: underline;
+    text-decoration-thickness: from-font;
+    text-underline-offset: 0.2em;
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  }
+
+  :where(p, li, dd, td, th, blockquote, figcaption, caption, small) :where(a[href]:hover) {
+    color: var(--color-text-link-hover);
+    text-decoration-color: currentColor;
+  }
+
+  /* ─── Code ───────────────────────────────────────────────────────────────────────────
+     base.css sets the mono family. Mono runs large next to the UI font, so inline code
+     drops slightly; code inside pre keeps the pre size instead of shrinking twice. */
+  :where(code, kbd, samp) {
+    font-size: 0.9em;
+  }
+
+  :where(pre) {
+    font-size: var(--font-size-caption);
+    line-height: var(--line-height-body);
+  }
+
+  :where(pre) :where(code, kbd, samp) {
+    font-size: inherit;
+  }
+
+  /* ─── Quotes ─────────────────────────────────────────────────────────────────────── */
+  :where(blockquote) {
+    color: var(--color-text-secondary);
+  }
+}

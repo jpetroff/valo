@@ -85,7 +85,7 @@
   convention, types included. The single <code>_</code> discards a value and can never be read.
 </p>
 <p>Reserved words:</p>
-<p class="font-mono text-sm leading-7">
+<p class="font-mono text-spark-body leading-7">
   and as assert def elif else false fn for from if import in let match mock none not or overload pub self test then true
 </p>
 

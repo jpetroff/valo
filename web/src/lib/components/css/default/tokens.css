@@ -26,10 +26,10 @@
  *   Everything else:
  *    11  Shape                    corner radii
  *    12  Motion                   transition timing
- *    13  Typography               font families, title sizes, weights
+ *    13  Typography               font families, weights, heading tracking
  *    14  Fixed spacing            base unit and list inset
  *   Scoped rules, after the defaults:
- *    15  Density profiles         md (default), sm and lg sizes and spacing
+ *    15  Density profiles         md (default), sm and lg sizes, spacing and type scale
  *    16  Layer scopes             data-spark-layer="0" to "3"
  *    17  Accessibility overrides  reduced motion, forced colors
  *
@@ -70,6 +70,10 @@
        Used by: Dialog.Content, Menu.Content, Toast.Root, and every other overlay panel. */
     --shadow-overlay: 0 0.5rem 1.5rem
       color-mix(in srgb, var(--color-stone-neutral-950) 55%, transparent);
+    /* Blur behind a translucent surface, such as a sticky header over scrolling content.
+       No built-in component reads it yet.
+       Used by: app code through the Tailwind adapter (backdrop-blur-spark-surface). */
+    --blur-surface: 0.5rem;
 
     /* ─── 2. Text and icons ──────────────────────────────────────────────────────────────
        Default foregrounds. Text on the solid action fill is in section 5, disabled
@@ -77,22 +81,22 @@
 
     /* Body text, labels, values and titles.
        Used by: Field.Input value, Dialog.Content text, Menu.Content text; also the page root. */
-    --color-text-primary: var(--color-stone-neutral-25);
+    --color-text-primary: var(--color-stone-neutral-225);
     /* Supporting copy, one step quieter than primary.
        Used by: Field.HelperText, Dialog.Description, Menu.ItemGroupLabel. */
-    --color-text-secondary: var(--color-stone-neutral-175);
+    --color-text-secondary: var(--color-stone-neutral-375);
     /* Inline link text.
        Used by: HoverCard.Trigger. */
-    --color-text-link: var(--color-primary-125);
+    --color-text-link: var(--color-primary-225);
     /* Link text under the pointer.
        Used by: HoverCard.Trigger on hover. */
-    --color-text-link-hover: var(--color-primary-75);
+    --color-text-link-hover: var(--color-primary-175);
     /* Standard icon color, applied to every data-slot="icon" element.
        Used by: icons in Button and Field (base.css), Menu.ItemIndicator, Switch.Control. */
-    --color-icon-default: var(--color-stone-neutral-175);
+    --color-icon-default: var(--color-stone-neutral-225);
     /* Lower-emphasis icons and decorative chrome.
        Used by: TreeView.BranchIndicator, JsonTreeView.BranchIndicator, ScrollArea.Thumb. */
-    --color-icon-muted: var(--color-stone-neutral-275);
+    --color-icon-muted: var(--color-stone-neutral-375);
     /* Filled rating icons, such as the stars up to the chosen value.
        Used by: RatingGroup.Item when highlighted. */
     --color-icon-rating: var(--color-warning-175);
@@ -207,7 +211,7 @@
     --color-icon-disabled: var(--color-text-disabled);
     /* Border of a disabled control.
        Used by: Button, Field.Input, NumberInput.Input when disabled. */
-    --color-border-disabled: var(--color-stone-neutral-600);
+    --color-border-disabled: var(--color-stone-neutral-800);
 
     /* ─── 8. Edges ───────────────────────────────────────────────────────────────────────
        Use the control border where an edge identifies a target. Use the divider where an
@@ -221,7 +225,7 @@
     --size-track: 0.375rem;
     /* Edge that marks an interactive control.
        Used by: Button variant="outline", Field control box, Checkbox.Control. */
-    --color-border-control: var(--color-stone-neutral-275);
+    --color-border-control: var(--color-stone-neutral-375);
     /* Quiet separator between regions of content.
        Used by: Menu.Separator, Tabs.List bottom rule, Dialog.Content and Popover.Content
        outlines. */
@@ -286,10 +290,10 @@
 
     /* Corners of controls and rows.
        Used by: Button, Field.Input and the Field control box, Menu.Item. */
-    --radius-control: 0.375rem;
+    --radius-control: 0;
     /* Corners of floating panels.
        Used by: Dialog.Content, Popover.Content, Toast.Root. */
-    --radius-overlay: 0.5rem;
+    --radius-overlay: 0.125rem;
     /* Fully rounded ends.
        Used by: Switch.Control track, ScrollArea.Scrollbar and its thumb. */
     --radius-pill: 999px;
@@ -311,26 +315,34 @@
     --ease-overlay: cubic-bezier(0.32, 0.72, 0, 1);
 
     /* ─── 13. Typography ─────────────────────────────────────────────────────────────────
-       Sizes that change with density (control text and line height) are in section 15. */
+       Families, weights and tracking stay the same at every density. Every size and line
+       height (control text, caption, body, headings, title) changes with density and is in
+       section 15. typography.css applies them to text elements. */
 
     /* Interface font. Each components/<name>.css sets its font from it.
        Used by: the page root (base.css), Button, Field.Input. */
-    --font-family-ui: 'PT Root UI', 'PT Root UI Static', ui-sans-serif, system-ui, sans-serif;
+    --font-family-ui: 'PT Root UI', ui-sans-serif, system-ui, sans-serif;
     /* Code and data font.
        Used by: code, kbd, pre and samp elements (base.css), the whole JsonTreeView. */
-    --font-family-mono: 'Roboto Mono', ui-monospace, monospace;
-    /* Small print such as captions and counters. No built-in component reads it yet.
-       Used by: app code and the Storybook token pages. */
-    --font-size-caption: 0.75rem;
-    /* Heading size of a panel.
-       Used by: Dialog.Title, Popover.Title, DatePicker view title. */
-    --font-size-title: 1.125rem;
+    --font-family-mono: 'JetBrains Mono', ui-monospace, monospace;
+    /* Weight of running text, and of a quiet aside inside a heavier label.
+       Used by: body text (the browser default), the Tailwind adapter (font-spark-body). */
+    --font-weight-body: 400;
     /* Weight of labels and button text.
        Used by: Button label, Field.Label, Menu.ItemGroupLabel. */
     --font-weight-label: 500;
     /* Weight of titles and group headings.
        Used by: Dialog.Title, Fieldset.Legend, TreeView.Label. */
     --font-weight-title: 600;
+    /* Weight of emphasized words in running text.
+       Used by: strong and b elements, dt (typography.css). */
+    --font-weight-strong: 600;
+    /* Tracking of the two largest heading steps, which read loose at the default spacing.
+       Used by: h1 and h2 (typography.css). */
+    --letter-spacing-heading: -0.01em;
+    /* Tracking of short uppercase labels, which read cramped at the default spacing.
+       Used by: app code through the Tailwind adapter (tracking-spark-caps). */
+    --letter-spacing-caps: 0.025em;
 
     /* ─── 14. Fixed spacing ──────────────────────────────────────────────────────────────
        Spacing that stays the same at every density. Spacing that scales is in section 15. */
@@ -367,27 +379,48 @@
    *   space-stack-gap        2 units   3 units   4 units
    *   space-panel-inset      3 units   4 units   6 units
    *   space-section-gap      4 units   6 units   8 units
+   *   space-layout-inline        3 units   4 units   6 units
+   *   space-layout-inner-block   1 unit    2 units   3 units
+   *   space-layout-outer-block   3 units   4 units   6 units
+   *
+   * Layout boxes (layout.css): data-layout="inner" and "outer" share --space-layout-inline,
+   * so a bar lines up with the panel under it; they differ only in block padding.
+   *
+   * Type scale: body text is 15px at sm and md and 17px at lg. Each heading step is about
+   * 1.125 times the one below it, rounded to whole pixels; h1 skips a step so it stands
+   * clear of h2, and the caption is one step below body. sm keeps the md sizes with tighter
+   * line heights. Values below are size / line height in px at a 16px root.
+   *
+   *   step       token suffix   sm        md        lg
+   *   caption    caption        13 / 16   13 / 18   15 / 20
+   *   body       body           15 / 20   15 / 22   17 / 26
+   *   h6         heading-6      15 / 20   15 / 22   17 / 26
+   *   h5         heading-5      17 / 22   17 / 24   19 / 28
+   *   h4         heading-4      19 / 24   19 / 26   21 / 30
+   *   h3, title  heading-3      21 / 26   21 / 28   24 / 32
+   *   h2         heading-2      24 / 30   24 / 32   27 / 36
+   *   h1         heading-1      30 / 36   30 / 36   34 / 42
    */
 
   /* md: the default, also used to reset a compact or spacious subtree. */
-  :where(:root, [data-spark-density='md']) {
+  :where(:root, [data-spark-density='default']) {
     /* Minimum height of a control or row; the width of a square icon-only control.
        Used by: Button height and icon-only size, Select.Trigger, Menu.Item. */
-    --size-row-min: 2.25rem;
+    --size-row-min: 2rem;
     /* Box of an icon in the shared icon slot.
        Used by: data-slot="icon" in Button, Field and Select (base.css), Menu.Item icons,
        TreeView.BranchIndicator. */
-    --size-icon: 1rem;
+    --size-icon: 1.25rem;
     /* Box of a binary indicator. The switch track is two of these wide.
        Used by: Checkbox.Control, RadioGroup.ItemControl, Switch.Thumb. */
-    --size-indicator: 1.25rem;
+    --size-indicator: 1.125rem;
     /* Text size inside controls; each component file also uses it as its base font size.
        Used by: Button label, Field.Input, Menu.Item. */
-    --font-size-control: 0.875rem;
+    --font-size-control: 0.9375rem;
     /* Line height paired with the control text size.
        Used by: Button label, Field control icons beside a Field.Textarea, the base font of
        every component file. */
-    --line-height-control: 1.25rem;
+    --line-height-control: 1rem;
     /* Inline padding inside a control border; sets the icon column.
        Used by: Button, Field control box, Select.Trigger. */
     --space-row-inline: calc(3 * var(--space-unit));
@@ -409,14 +442,52 @@
     /* Indent per tree level, so a child's label lines up under its parent's label.
        Used by: TreeView.BranchContent, JsonTreeView.BranchContent. */
     --space-tree-indent: calc(var(--size-icon) + var(--space-content-gap));
+    /* Inline padding of a layout box, shared by inner and outer so their content columns
+       line up.
+       Used by: data-layout="inner" and "outer" (layout.css), Tailwind -mx-spark-inline. */
+    --space-layout-inline: calc(4 * var(--space-unit));
+    /* Block padding of a compact layout box, such as a toolbar or a strip under a bar.
+       Used by: data-layout="inner" (layout.css). */
+    --space-layout-inner-block: calc(2 * var(--space-unit));
+    /* Block padding of a roomy layout box, such as a card or panel.
+       Used by: data-layout="outer" (layout.css). */
+    --space-layout-outer-block: calc(4 * var(--space-unit));
+
+    /* Small print such as captions and counters, one scale step below body.
+       Used by: small, figcaption and table caption (typography.css), Slider.MarkerGroup,
+       Steps.Description. */
+    --font-size-caption: 0.8125rem;
+    --line-height-caption: 1.125rem;
+    /* Running text; the page and every density scope start at this size.
+       Used by: body and data-spark-density elements (typography.css), so p, li and spans
+       inherit it. */
+    --font-size-body: 0.9375rem;
+    --line-height-body: 1.375rem;
+    /* Heading scale, from h1 (largest) to h6 (body size, set apart by weight).
+       Used by: h1 to h6 and the .spark-text-h1 to .spark-text-h6 classes (typography.css). */
+    --font-size-heading-1: 1.875rem;
+    --line-height-heading-1: 2.25rem;
+    --font-size-heading-2: 1.5rem;
+    --line-height-heading-2: 2rem;
+    --font-size-heading-3: 1.3125rem;
+    --line-height-heading-3: 1.75rem;
+    --font-size-heading-4: 1.1875rem;
+    --line-height-heading-4: 1.625rem;
+    --font-size-heading-5: 1.0625rem;
+    --line-height-heading-5: 1.5rem;
+    --font-size-heading-6: 0.9375rem;
+    --line-height-heading-6: 1.375rem;
+    /* Heading size of a panel; the h3 step.
+       Used by: Dialog.Title, Popover.Title, DatePicker view title. */
+    --font-size-title: var(--font-size-heading-3);
   }
 
   /* sm: compact. Also loaded by Button size="sm". */
   :where([data-spark-density='sm'], .spark-button-sm) {
-    --size-row-min: 2rem;
+    --size-row-min: 1.625rem;
     --size-icon: 1rem;
-    --size-indicator: 1rem;
-    --font-size-control: 0.75rem;
+    --size-indicator: 0.875rem;
+    --font-size-control: 0.9375rem;
     --line-height-control: 1rem;
     --space-row-inline: calc(2 * var(--space-unit));
     --space-content-gap: var(--space-unit);
@@ -425,15 +496,35 @@
     --space-section-gap: calc(4 * var(--space-unit));
     --space-field-gap: var(--space-content-gap);
     --space-tree-indent: calc(var(--size-icon) + var(--space-content-gap));
+    --space-layout-inline: calc(3 * var(--space-unit));
+    --space-layout-inner-block: var(--space-unit);
+    --space-layout-outer-block: calc(3 * var(--space-unit));
+    --font-size-caption: 0.8125rem;
+    --line-height-caption: 1rem;
+    --font-size-body: 0.9375rem;
+    --line-height-body: 1.25rem;
+    --font-size-heading-1: 1.875rem;
+    --line-height-heading-1: 2.25rem;
+    --font-size-heading-2: 1.5rem;
+    --line-height-heading-2: 1.875rem;
+    --font-size-heading-3: 1.3125rem;
+    --line-height-heading-3: 1.625rem;
+    --font-size-heading-4: 1.1875rem;
+    --line-height-heading-4: 1.5rem;
+    --font-size-heading-5: 1.0625rem;
+    --line-height-heading-5: 1.375rem;
+    --font-size-heading-6: 0.9375rem;
+    --line-height-heading-6: 1.25rem;
+    --font-size-title: var(--font-size-heading-3);
   }
 
   /* lg: spacious. Also loaded by Button size="lg". */
   :where([data-spark-density='lg'], .spark-button-lg) {
-    --size-row-min: 2.75rem;
+    --size-row-min: 2.5rem;
     --size-icon: 1.25rem;
-    --size-indicator: 1.25rem;
-    --font-size-control: 1rem;
-    --line-height-control: 1.5rem;
+    --size-indicator: 1.125rem;
+    --font-size-control: 1.1875rem;
+    --line-height-control: 1.25rem;
     --space-row-inline: calc(4 * var(--space-unit));
     --space-content-gap: calc(2 * var(--space-unit));
     --space-stack-gap: calc(4 * var(--space-unit));
@@ -441,6 +532,26 @@
     --space-section-gap: calc(8 * var(--space-unit));
     --space-field-gap: var(--space-content-gap);
     --space-tree-indent: calc(var(--size-icon) + var(--space-content-gap));
+    --space-layout-inline: calc(6 * var(--space-unit));
+    --space-layout-inner-block: calc(3 * var(--space-unit));
+    --space-layout-outer-block: calc(6 * var(--space-unit));
+    --font-size-caption: 0.9375rem;
+    --line-height-caption: 1.25rem;
+    --font-size-body: 1.0625rem;
+    --line-height-body: 1.625rem;
+    --font-size-heading-1: 2.125rem;
+    --line-height-heading-1: 2.625rem;
+    --font-size-heading-2: 1.6875rem;
+    --line-height-heading-2: 2.25rem;
+    --font-size-heading-3: 1.5rem;
+    --line-height-heading-3: 2rem;
+    --font-size-heading-4: 1.3125rem;
+    --line-height-heading-4: 1.875rem;
+    --font-size-heading-5: 1.1875rem;
+    --line-height-heading-5: 1.75rem;
+    --font-size-heading-6: 1.0625rem;
+    --line-height-heading-6: 1.625rem;
+    --font-size-title: var(--font-size-heading-3);
   }
 
   /* ─── 16. Layer scopes ──────────────────────────────────────────────────────────────────
@@ -481,4 +592,7 @@
       --color-border-selected: Highlight;
     }
   }
+
+
+  /* Stops Button and Switch transitions and Drawer slides for people who ask for less motion. */
 }

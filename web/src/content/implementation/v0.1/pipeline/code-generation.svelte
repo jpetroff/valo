@@ -14,7 +14,7 @@
   import { Code, Diagram } from '$lib/docs/widgets'
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>resolve.rs</code>, <code>codegen.rs</code>, <code>types.rs</code>, <code>overload.rs</code>, <code>pattern.rs</code></p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>resolve.rs</code>, <code>codegen.rs</code>, <code>types.rs</code>, <code>overload.rs</code>, <code>pattern.rs</code></p>
 
 <p><strong>Abstract.</strong> Code is generated directly from the desugared AST in one
 pass per function (no IR, D1), after a resolver pass that binds every name

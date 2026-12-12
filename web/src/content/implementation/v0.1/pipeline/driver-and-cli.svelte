@@ -14,7 +14,7 @@
   import { Code, Diagram } from '$lib/docs/widgets'
 </script>
 
-<p class="text-sm text-spark-text-muted">Main code: <code>compiler/src/main.rs</code></p>
+<p class="text-spark-body text-spark-text-muted">Main code: <code>compiler/src/main.rs</code></p>
 
 <p><strong>Abstract.</strong> The <code>valo</code> binary is a thin driver over the
 <code>valo_compiler</code> library: it parses arguments with <code>clap</code>, reads the main

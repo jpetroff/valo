@@ -44,10 +44,10 @@
   })
 </script>
 
-<figure bind:this={root} class="example not-prose my-6 overflow-hidden rounded-spark-control border border-spark-border">
-  <div class="flex items-center gap-1 border-b border-spark-border py-1 pr-1.5 pl-4" data-spark-layer="1">
-    <span class="text-xs font-medium tracking-wide text-spark-text-muted uppercase">valo</span>
-    {#if runner.modified}<span class="text-xs text-spark-text-muted">· edited</span>{/if}
+<figure bind:this={root} data-layout="column" class="example not-prose my-6 overflow-hidden rounded-spark-control border border-spark-border-4">
+  <div data-layout="inner oneline row" class="gap-spark-list border-b border-spark-border-4 pr-1.5" data-spark-layer="1">
+    <span class="text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">valo</span>
+    {#if runner.modified}<span class="text-spark-caption text-spark-text-muted">· edited</span>{/if}
     <span class="ml-auto"></span>
     {#if runner.modified}
       <Button.Root variant="ghost" size="sm" onclick={() => runner.reset()} title="Restore the example" aria-label="Restore the example">
@@ -74,14 +74,14 @@
   </div>
   <CodeEditor bind:value={runner.source} diagnostics={runner.diagnostics} onrun={() => runner.run()} />
   {#if stdin}
-    <div class="border-t border-spark-border px-4 py-2 text-xs" data-spark-layer="1">
-      <span class="font-medium tracking-wide text-spark-text-muted uppercase">Input</span>
+    <div data-layout="inner" class="border-t border-spark-border-4 text-spark-caption" data-spark-layer="1">
+      <span class="font-spark-label tracking-spark-caps text-spark-text-muted uppercase">Input</span>
       <pre class="mt-1 font-mono text-[13px] leading-5 whitespace-pre-wrap">{stdin.trimEnd()}</pre>
     </div>
   {/if}
   {#if runner.running || runner.outcome || expected !== undefined}
     <OutputView
-      class="border-t border-spark-border"
+      class="border-t border-spark-border-4"
       chunks={runner.chunks}
       outcome={runner.outcome}
       running={runner.running}

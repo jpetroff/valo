@@ -1,15 +1,32 @@
 /*
  * Spark default theme: optional Tailwind v4 adapter
  * =================================================
- * Import this after tailwindcss and the theme index if your app styles its own markup with
+ * Import this after Tailwind and the theme index if your app styles its own markup with
  * Tailwind. Each alias below points at a semantic token from tokens.css, so utilities follow
  * the theme, its density profile and its layer scopes. Spark components do not use these
  * utilities; they read the tokens directly.
  *
+ * This file is meant to be the whole Tailwind theme. Import Tailwind's preflight and
+ * utilities without its default theme, so only spark-named colors, sizes and weights exist:
+ *
+ *   @import 'tailwindcss/preflight.css' layer(base);
+ *   @import 'tailwindcss/utilities.css' layer(utilities);
+ *
  * Tailwind turns each namespace into utilities:
- *   color-spark-<name>      bg-spark-<name>, text-spark-<name>, border-spark-<name>, and more
- *   spacing-spark-<name>    h-, w-, p-, m-, gap-spark-<name>, and more
- *   radius-spark-<name>     rounded-spark-<name>
+ *   color-spark-<name>        bg-spark-<name>, text-spark-<name>, border-spark-<name>, ...
+ *   spacing                   numeric p-4, gap-2, h-14, counted in --space-unit
+ *   spacing-spark-<name>      h-, w-, p-, m-, gap-spark-<name>, and more
+ *   text-spark-<step>         font size with its line height: caption, body, control, h1-h6
+ *   leading-spark-<name>      line height alone
+ *   font-weight-spark-<name>  font-spark-body, -label, -title, -strong
+ *   tracking-spark-<name>     letter spacing: heading, caps
+ *   radius-spark-<name>       rounded-spark-<name>
+ *   shadow-spark-<name>       shadow-spark-overlay
+ *   blur-spark-<name>         blur- and backdrop-blur-spark-surface
+ *   animate-spark-<name>      animate-spark-spin
+ *
+ * Breakpoints are app layout, not theme, so the app sets them in its own @theme block,
+ * along with any font-sans or font-mono aliases of --font-family-ui and --font-family-mono.
  *
  * Sections follow tokens.css. To change a value, edit the token in tokens.css; edit this file
  * only to add or rename a utility.
@@ -46,7 +63,11 @@
 
   /* Edges and focus (sections 8 and 9), such as border-spark-border to outline a custom
      control and outline-spark-focus for its keyboard ring. */
-  --color-spark-border: var(--color-border-control);
+  --color-spark-border-4: var(--color-border-control);
+  --color-spark-border-3: var(--color-stone-neutral-500);
+  --color-spark-border-2: var(--color-stone-neutral-600);
+  --color-spark-border-1: var(--color-stone-neutral-700);
+  --color-spark-border-0: var(--color-stone-neutral-800);
   --color-spark-focus: var(--color-outline-focus);
 
   /* Feedback (section 10). Each status has text, surface and border, matching the Toast
@@ -64,11 +85,74 @@
   --color-spark-error-surface: var(--color-background-danger);
   --color-spark-error-border: var(--color-border-danger);
 
-  /* Shape (section 11). rounded-spark-control matches Button and Field corners. */
+  /* Elevation (section 1). shadow-spark-overlay matches Dialog and Menu panels;
+     backdrop-blur-spark-surface frosts a translucent surface such as a sticky header. */
+  --shadow-spark-overlay: var(--shadow-overlay);
+  --blur-spark-surface: var(--blur-surface);
+
+  /* Shape (section 11). rounded-spark-control matches Button and Field corners,
+     rounded-spark-overlay matches Dialog and Popover panels. */
   --radius-spark-control: var(--radius-control);
+  --radius-spark-overlay: var(--radius-overlay);
+  --radius-spark-pill: var(--radius-pill);
+
+  /* Typography (sections 13 and 15). Each text-spark-<step> sets the size and line height of
+     one step of the type scale and follows data-spark-density, like the matching element
+     in typography.css. Weight is separate: pair a heading step with font-spark-title.
+     leading-spark-<name> sets only a line height, such as leading-spark-control for rows. */
+  --text-spark-caption: var(--font-size-caption);
+  --text-spark-caption--line-height: var(--line-height-caption);
+  --text-spark-body: var(--font-size-body);
+  --text-spark-body--line-height: var(--line-height-body);
+  --text-spark-control: var(--font-size-control);
+  --text-spark-control--line-height: var(--line-height-control);
+  --text-spark-h1: var(--font-size-heading-1);
+  --text-spark-h1--line-height: var(--line-height-heading-1);
+  --text-spark-h1--letter-spacing: var(--letter-spacing-heading);
+  --text-spark-h2: var(--font-size-heading-2);
+  --text-spark-h2--line-height: var(--line-height-heading-2);
+  --text-spark-h2--letter-spacing: var(--letter-spacing-heading);
+  --text-spark-h3: var(--font-size-heading-3);
+  --text-spark-h3--line-height: var(--line-height-heading-3);
+  --text-spark-h4: var(--font-size-heading-4);
+  --text-spark-h4--line-height: var(--line-height-heading-4);
+  --text-spark-h5: var(--font-size-heading-5);
+  --text-spark-h5--line-height: var(--line-height-heading-5);
+  --text-spark-h6: var(--font-size-heading-6);
+  --text-spark-h6--line-height: var(--line-height-heading-6);
+  --leading-spark-caption: var(--line-height-caption);
+  --leading-spark-body: var(--line-height-body);
+  --leading-spark-control: var(--line-height-control);
+  --font-weight-spark-body: var(--font-weight-body);
+  --font-weight-spark-label: var(--font-weight-label);
+  --font-weight-spark-title: var(--font-weight-title);
+  --font-weight-spark-strong: var(--font-weight-strong);
+  --tracking-spark-heading: var(--letter-spacing-heading);
+  --tracking-spark-caps: var(--letter-spacing-caps);
+
+  /* Spacing (section 14). Numeric spacing utilities such as p-4 and gap-2 count in
+     --space-unit steps, so p-4 is four units. */
+  --spacing: var(--space-unit);
 
   /* Density (section 15). These follow data-spark-density: h-spark-control matches the
      height of a Button or Select.Trigger, and gap-spark-gap matches the icon-to-label gap. */
   --spacing-spark-control: var(--size-row-min);
   --spacing-spark-gap: var(--space-content-gap);
+
+  /* Layout spacing (section 15, read by layout.css). gap-spark-stack spaces blocks inside a
+     panel, gap-spark-section spaces page sections, gap-spark-list packs list items, and
+     -mx-spark-inline lets a child bleed to the edges of an inner or outer box. */
+  --spacing-spark-stack: var(--space-stack-gap);
+  --spacing-spark-section: var(--space-section-gap);
+  --spacing-spark-list: var(--space-list-inset);
+  --spacing-spark-inline: var(--space-layout-inline);
+
+  /* Motion. animate-spark-spin turns a loading icon. */
+  --animate-spark-spin: spark-spin 1s linear infinite;
+
+  @keyframes spark-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 }

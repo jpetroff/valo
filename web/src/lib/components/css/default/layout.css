@@ -1,0 +1,76 @@
+/*
+ * Spark default theme: layout boxes
+ * =================================
+ * Padding, one-line height and flex direction for wrapper elements, set with keywords:
+ *
+ *   <div data-layout="inner oneline row">
+ *
+ *   keyword    effect
+ *   (none)     padding 0, so every data-layout box starts flush
+ *   inner      compact padding: --space-layout-inner-block / --space-layout-inline
+ *   outer      roomy padding:   --space-layout-outer-block / --space-layout-inline
+ *   oneline    at least one control row tall (--size-row-min: 26, 32 or 40px), no block
+ *              padding, content centered vertically
+ *   row        flex row, items centered
+ *   column     flex column
+ *
+ * inner and outer share their inline padding, so a bar lines up with the panel under it.
+ * Use only one of inner or outer, and only one of row or column; if both are set, the later
+ * rule wins (outer, column).
+ *
+ * Every value is a density token (tokens.css section 15), so a box follows the nearest
+ * data-spark-density="sm", "default" or "lg" scope. Everything else, such as gap, width,
+ * border, wrapping or alignment overrides, is a Tailwind class (tailwind.css). Rules use
+ * :where() in spark.base, so a utility such as py-0 or pr-1.5 always wins.
+ *
+ * Standard layouts
+ *   Bar        single-line header or status strip
+ *              data-layout="inner oneline row"   class="gap-spark-gap border-b"
+ *   Toolbar    controls that may wrap
+ *              data-layout="inner row"           class="flex-wrap gap-spark-gap"
+ *   Strip      block content above or below a bar
+ *              data-layout="inner"               class="border-t"
+ *   Panel      card or panel body
+ *              data-layout="outer column"        class="gap-spark-stack"
+ *   Form row   fields side by side
+ *              data-layout="outer row"           class="flex-wrap items-end gap-spark-stack"
+ *   Callout    icon beside a block of text
+ *              data-layout="inner row"           class="items-start gap-spark-stack"
+ *   Frame      bordered shell that holds bars, strips and panels
+ *              data-layout="column"              class="overflow-hidden border"
+ *   Stack      unpadded group, vertical or horizontal
+ *              data-layout="column" or "row"     class="gap-spark-*"
+ */
+@layer spark.base {
+  :where([data-layout]) {
+    padding: 0;
+  }
+
+  :where([data-layout~='inner']) {
+    padding-block: var(--space-layout-inner-block);
+    padding-inline: var(--space-layout-inline);
+  }
+
+  :where([data-layout~='outer']) {
+    padding-block: var(--space-layout-outer-block);
+    padding-inline: var(--space-layout-inline);
+  }
+
+  /* After inner and outer, so a one-line box takes its height from the row, not padding. */
+  :where([data-layout~='oneline']) {
+    min-block-size: var(--size-row-min);
+    padding-block: 0;
+    align-content: center;
+  }
+
+  :where([data-layout~='row']) {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  :where([data-layout~='column']) {
+    display: flex;
+    flex-direction: column;
+  }
+}
