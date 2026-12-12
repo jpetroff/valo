@@ -29,7 +29,7 @@
  *    13  Typography               font families, weights, heading tracking
  *    14  Fixed spacing            base unit and list inset
  *   Scoped rules, after the defaults:
- *    15  Density profiles         md (default), sm and lg sizes, spacing and type scale
+ *    15  Density profiles         default, sm and lg sizes, spacing and type scale
  *    16  Layer scopes             data-spark-layer="0" to "3"
  *    17  Accessibility overrides  reduced motion, forced colors
  *
@@ -356,42 +356,51 @@
   }
 
   /* ─── 15. Density profiles ──────────────────────────────────────────────────────────────
-   * Sizes and spacing that scale together. Set data-spark-density="sm", "md" or "lg" on any
-   * element to scope a profile to its subtree; md also applies at the root. Button's size
-   * prop adds the .spark-button-sm or .spark-button-lg class, which loads the same profile
-   * for that Button only.
+   * Sizes and spacing that scale together. Set data-density="default", "sm" or "lg" on any
+   * element to scope a profile to its subtree, or add the same word to its data-layout
+   * (layout.css), such as data-layout="outer column sm". default also applies at the root.
+   * Button's size prop adds the .spark-button-sm or .spark-button-lg class, which loads the
+   * same profile for that Button only.
    *
-   * The md rule describes each token. Keep the three rules in this order and give each
+   * The default rule describes each token. Keep the three rules in this order and give each
    * one every token. The Storybook token page checks this.
    *
    * Icon column: a leading icon starts --space-row-inline inside a control border. List rows
    * subtract their inset so their icons line up in the same column. --size-row-min is also
    * the edge of a square icon-only control.
    *
-   *   token                  sm        md        lg
-   *   size-row-min           2rem      2.25rem   2.75rem
-   *   size-icon              1rem      1rem      1.25rem
-   *   size-indicator         1rem      1.25rem   1.25rem
-   *   font-size-control      0.75rem   0.875rem  1rem
-   *   line-height-control    1rem      1.25rem   1.5rem
-   *   space-row-inline       2 units   3 units   4 units
-   *   space-content-gap      1 unit    2 units   2 units
-   *   space-stack-gap        2 units   3 units   4 units
-   *   space-panel-inset      3 units   4 units   6 units
-   *   space-section-gap      4 units   6 units   8 units
-   *   space-layout-inline        3 units   4 units   6 units
-   *   space-layout-inner-block   1 unit    2 units   3 units
-   *   space-layout-outer-block   3 units   4 units   6 units
+   *   token                  sm          default     lg
+   *   size-row-min (R)       1.625rem    2rem        2.5rem
+   *   size-icon              1rem        1.25rem     1.25rem
+   *   size-indicator         0.875rem    1.125rem    1.125rem
+   *   font-size-control      0.9375rem   0.9375rem   1.1875rem
+   *   line-height-control    1rem        1rem        1.25rem
+   *   space-row-inline       2 units     3 units     4 units
+   *   space-content-gap      1 unit      2 units     2 units
+   *   space-stack-gap        2 units     3 units     4 units
+   *   space-panel-inset      3 units     4 units     6 units
+   *   space-section-gap      4 units     6 units     8 units
+   *   space-layout-major     0.75rem     1rem        1.25rem     about R / 2
+   *   space-layout-minor     0.375rem    0.5rem      0.625rem    about R / 4
    *
-   * Layout boxes (layout.css): data-layout="inner" and "outer" share --space-layout-inline,
-   * so a bar lines up with the panel under it; they differ only in block padding.
+   * Layout boxes (layout.css) take their padding from the row height, so a box around one
+   * oneline row keeps the same proportion at every density. Values are rounded to 2px.
    *
-   * Type scale: body text is 15px at sm and md and 17px at lg. Each heading step is about
+   *   keyword   block   inline   box around one oneline row (sm / default / lg)
+   *   wide      minor   major    38 / 48 / 60px, about 1.5 R: bars, toolbars, strips
+   *   narrow    major   minor    50 / 64 / 80px, about 2 R: rails, tall thin columns
+   *   outer     major   major    50 / 64 / 80px, about 2 R: panels and cards
+   *
+   * wide and outer share the inline step, so a bar lines up with the panel under it; narrow
+   * and outer share the block step. In an outer box a square icon-only control (R) puts its
+   * icon major + (R - icon) / 2 from every edge: 17 / 22 / 30px on all four sides.
+   *
+   * Type scale: body text is 15px at sm and default and 17px at lg. Each heading step is about
    * 1.125 times the one below it, rounded to whole pixels; h1 skips a step so it stands
-   * clear of h2, and the caption is one step below body. sm keeps the md sizes with tighter
-   * line heights. Values below are size / line height in px at a 16px root.
+   * clear of h2, and the caption is one step below body. sm keeps the default sizes with tighter
+   * line heights than default. Values below are size / line height in px at a 16px root.
    *
-   *   step       token suffix   sm        md        lg
+   *   step       token suffix   sm        default   lg
    *   caption    caption        13 / 16   13 / 18   15 / 20
    *   body       body           15 / 20   15 / 22   17 / 26
    *   h6         heading-6      15 / 20   15 / 22   17 / 26
@@ -402,8 +411,8 @@
    *   h1         heading-1      30 / 36   30 / 36   34 / 42
    */
 
-  /* md: the default, also used to reset a compact or spacious subtree. */
-  :where(:root, [data-spark-density='default']) {
+  /* default: also used to reset a compact or spacious subtree. */
+  :where(:root, [data-density='default'], [data-layout~='default']) {
     /* Minimum height of a control or row; the width of a square icon-only control.
        Used by: Button height and icon-only size, Select.Trigger, Menu.Item. */
     --size-row-min: 2rem;
@@ -442,16 +451,15 @@
     /* Indent per tree level, so a child's label lines up under its parent's label.
        Used by: TreeView.BranchContent, JsonTreeView.BranchContent. */
     --space-tree-indent: calc(var(--size-icon) + var(--space-content-gap));
-    /* Inline padding of a layout box, shared by inner and outer so their content columns
-       line up.
-       Used by: data-layout="inner" and "outer" (layout.css), Tailwind -mx-spark-inline. */
-    --space-layout-inline: calc(4 * var(--space-unit));
-    /* Block padding of a compact layout box, such as a toolbar or a strip under a bar.
-       Used by: data-layout="inner" (layout.css). */
-    --space-layout-inner-block: calc(2 * var(--space-unit));
-    /* Block padding of a roomy layout box, such as a card or panel.
-       Used by: data-layout="outer" (layout.css). */
-    --space-layout-outer-block: calc(4 * var(--space-unit));
+    /* Long padding step of a layout box, about half the row height: every side of outer,
+       the inline sides of wide, the block sides of narrow.
+       Used by: data-layout="outer", "wide" and "narrow" (layout.css), the code column of
+       the app's editor, Tailwind p-spark-major. */
+    --space-layout-major: 1rem;
+    /* Short padding step of a layout box, about a quarter of the row height: the block
+       sides of wide, the inline sides of narrow.
+       Used by: data-layout="wide" and "narrow" (layout.css), Tailwind p-spark-minor. */
+    --space-layout-minor: 0.5rem;
 
     /* Small print such as captions and counters, one scale step below body.
        Used by: small, figcaption and table caption (typography.css), Slider.MarkerGroup,
@@ -459,7 +467,7 @@
     --font-size-caption: 0.8125rem;
     --line-height-caption: 1.125rem;
     /* Running text; the page and every density scope start at this size.
-       Used by: body and data-spark-density elements (typography.css), so p, li and spans
+       Used by: body and density scopes (typography.css), so p, li and spans
        inherit it. */
     --font-size-body: 0.9375rem;
     --line-height-body: 1.375rem;
@@ -483,7 +491,7 @@
   }
 
   /* sm: compact. Also loaded by Button size="sm". */
-  :where([data-spark-density='sm'], .spark-button-sm) {
+  :where([data-density='sm'], [data-layout~='sm'], .spark-button-sm) {
     --size-row-min: 1.625rem;
     --size-icon: 1rem;
     --size-indicator: 0.875rem;
@@ -496,9 +504,8 @@
     --space-section-gap: calc(4 * var(--space-unit));
     --space-field-gap: var(--space-content-gap);
     --space-tree-indent: calc(var(--size-icon) + var(--space-content-gap));
-    --space-layout-inline: calc(3 * var(--space-unit));
-    --space-layout-inner-block: var(--space-unit);
-    --space-layout-outer-block: calc(3 * var(--space-unit));
+    --space-layout-major: 0.75rem;
+    --space-layout-minor: 0.375rem;
     --font-size-caption: 0.8125rem;
     --line-height-caption: 1rem;
     --font-size-body: 0.9375rem;
@@ -519,7 +526,7 @@
   }
 
   /* lg: spacious. Also loaded by Button size="lg". */
-  :where([data-spark-density='lg'], .spark-button-lg) {
+  :where([data-density='lg'], [data-layout~='lg'], .spark-button-lg) {
     --size-row-min: 2.5rem;
     --size-icon: 1.25rem;
     --size-indicator: 1.125rem;
@@ -532,9 +539,8 @@
     --space-section-gap: calc(8 * var(--space-unit));
     --space-field-gap: var(--space-content-gap);
     --space-tree-indent: calc(var(--size-icon) + var(--space-content-gap));
-    --space-layout-inline: calc(6 * var(--space-unit));
-    --space-layout-inner-block: calc(3 * var(--space-unit));
-    --space-layout-outer-block: calc(6 * var(--space-unit));
+    --space-layout-major: 1.25rem;
+    --space-layout-minor: 0.625rem;
     --font-size-caption: 0.9375rem;
     --line-height-caption: 1.25rem;
     --font-size-body: 1.0625rem;
@@ -592,7 +598,4 @@
       --color-border-selected: Highlight;
     }
   }
-
-
-  /* Stops Button and Switch transitions and Drawer slides for people who ask for less motion. */
 }

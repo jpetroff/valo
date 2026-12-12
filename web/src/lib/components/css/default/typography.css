@@ -2,10 +2,10 @@
  * Spark default theme: text elements
  * ==================================
  * Default look of running text and headings. Every size and line height comes from the
- * density profile in tokens.css (section 15), so a subtree marked data-spark-density="sm",
- * "default" or "lg" gets its own type scale:
+ * density profile in tokens.css (section 15), so a subtree marked data-density="default",
+ * "sm" or "lg", or a data-layout box with the same keyword, gets its own type scale:
  *
- *   body text   15px at sm and md, 17px at lg
+ *   body text   15px at sm and default, 17px at lg
  *   caption     one step below body
  *   h6 to h1    steps of about 1.125 up from body
  *
@@ -23,7 +23,14 @@
      The page and every density scope reset to body text, so p, li, td, span and other
      text inherit the size of the nearest density profile. Set on body, not :root, so rem
      units stay at the browser default. */
-  :where(body, [data-spark-density], .spark-text-body) {
+  :where(
+    body,
+    [data-density],
+    [data-layout~='default'],
+    [data-layout~='sm'],
+    [data-layout~='lg'],
+    .spark-text-body
+  ) {
     font-size: var(--font-size-body);
     line-height: var(--line-height-body);
   }

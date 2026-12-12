@@ -117,10 +117,10 @@
   })
 </script>
 
-<div class="flex gap-10">
-  <article bind:this={article} class="min-w-0 flex-1 pb-24">
+<div data-layout="row start" class="gap-10">
+  <article bind:this={article} data-layout="grow" class="pb-24">
     {#if latest && latest.id !== node.version}
-      <div class="mb-6 flex items-start gap-3 rounded-spark-control border border-spark-warning-border bg-spark-warning-surface px-4 py-3 text-spark-body text-spark-warning-text">
+      <div data-layout="wide row start" class="mb-6 gap-spark-stack rounded-spark-control border border-spark-warning-border bg-spark-warning-surface text-spark-body text-spark-warning-text">
         <Info class="mt-0.5 size-4 shrink-0" />
         <p>
           These pages are for valo <strong>{version.label}</strong>{version.status === 'next' ? ', which is not released yet' : ''}.
@@ -129,7 +129,7 @@
       </div>
     {/if}
 
-    <nav aria-label="Breadcrumbs" class="mb-3 flex flex-wrap items-center gap-1 text-spark-body text-spark-text-muted">
+    <nav aria-label="Breadcrumbs" data-layout="row wrap" class="mb-3 gap-spark-list text-spark-body text-spark-text-muted">
       <a href={docHref(version.root)} class="hover:text-spark-text">{version.root.nav}</a>
       {#each crumbs as c (c.id)}
         <ChevronRight class="size-3.5" />
@@ -152,28 +152,28 @@
 
     <nav class="mt-16 grid grid-cols-2 gap-4 border-t border-spark-border-4 pt-6 text-spark-body">
       {#if prev}
-        <a href={docHref(prev)} class="rounded-spark-control border border-spark-border-4 p-4 hover:bg-spark-secondary-hover">
-          <span class="flex items-center gap-1 text-spark-text-muted"><ArrowLeft class="size-3.5" /> Previous</span>
+        <a href={docHref(prev)} data-layout="outer" class="rounded-spark-control border border-spark-border-4 hover:bg-spark-secondary-hover">
+          <span data-layout="row" class="gap-spark-list text-spark-text-muted"><ArrowLeft class="size-3.5" /> Previous</span>
           <span class="mt-1 block font-spark-label">{prev.nav}</span>
         </a>
       {:else}<span></span>{/if}
       {#if next}
-        <a href={docHref(next)} class="rounded-spark-control border border-spark-border-4 p-4 text-right hover:bg-spark-secondary-hover">
-          <span class="flex items-center justify-end gap-1 text-spark-text-muted">Next <ArrowRight class="size-3.5" /></span>
+        <a href={docHref(next)} data-layout="outer" class="rounded-spark-control border border-spark-border-4 text-right hover:bg-spark-secondary-hover">
+          <span data-layout="row" class="justify-end gap-spark-list text-spark-text-muted">Next <ArrowRight class="size-3.5" /></span>
           <span class="mt-1 block font-spark-label">{next.nav}</span>
         </a>
       {/if}
     </nav>
   </article>
 
-  <aside class="sticky top-20 hidden max-h-[calc(100vh-6rem)] w-56 shrink-0 self-start overflow-y-auto text-spark-body xl:block">
+  <aside class="sticky top-20 hidden max-h-[calc(100vh-6rem)] w-56 shrink-0 overflow-y-auto text-spark-body xl:block">
     {#if toc.length > 1}
       <!-- One current heading, measured below the sticky header. -->
       <Toc items={toc} parts={{ root: { multiple: false, rootMargin: '-80px 0px -70% 0px' } }} />
     {/if}
     {#if node.file}
       <div class="text-spark-caption text-spark-text-muted {toc.length > 1 ? 'mt-6 border-t border-spark-border-4 pt-4' : ''}">
-        <a class="flex items-center gap-1 hover:text-spark-text" href="{REPO_URL}/blob/main/web/{node.file}" target="_blank" rel="noreferrer">
+        <a data-layout="row" class="gap-spark-list hover:text-spark-text" href="{REPO_URL}/blob/main/web/{node.file}" target="_blank" rel="noreferrer">
           <Pencil class="size-3" /> Edit this page
         </a>
       </div>

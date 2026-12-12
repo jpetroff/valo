@@ -7,7 +7,7 @@
  *   tokens.css               semantic tokens; edit to retheme a role, density or layer
  *   base.css                 page surface, fonts and the shared icon slot
  *   typography.css           body text, headings, captions and other text elements
- *   layout.css               data-layout boxes: padding, one-line height, flex direction
+ *   layout.css               data-layout boxes: padding, direction, alignment, gaps, density
  *   components/<name>.css    look of one component; edit to restyle it alone
  *   tailwind.css             optional Tailwind v4 utilities, imported separately
  *

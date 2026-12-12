@@ -4,6 +4,6 @@
   let { cols = 2, children }: { cols?: 2 | 3; children: Snippet } = $props()
 </script>
 
-<div class="not-prose grid gap-4 {cols === 3 ? 'sm:grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-2'}">
+<div data-layout="grid" class="not-prose gap-spark-major" style:--layout-column-min={cols === 3 ? '13rem' : '18rem'}>
   {@render children()}
 </div>

@@ -15,7 +15,7 @@
   const isOpen = (n: DocNode) => toggled[n.id] ?? holds(n)
 
   const item = (active: boolean) =>
-    `flex min-w-0 flex-1 items-center gap-2 rounded-spark-control px-2 py-1.5 leading-spark-control transition-colors ${
+    `rounded-spark-control px-2 py-1.5 leading-spark-control transition-colors ${
       active
         ? 'bg-spark-secondary-active text-spark-text'
         : 'text-spark-text-muted hover:bg-spark-secondary-hover hover:text-spark-text'
@@ -23,7 +23,7 @@
 </script>
 
 {#snippet label(n: DocNode)}
-  <span class="min-w-0 flex-1">{n.nav}</span>
+  <span data-layout="grow">{n.nav}</span>
   {#if n.badge}
     <span class="rounded-full border border-spark-border-4 px-1.5 text-[10px] font-spark-label tracking-spark-caps uppercase">{n.badge}</span>
   {/if}
@@ -46,29 +46,29 @@
         <NavTree nodes={n.children} {current} depth={1} />
       </div>
     {:else}
-      <a href={docHref(n)} aria-current={current?.id === n.id ? 'page' : undefined} class="mb-1 {item(current?.id === n.id)}"
+      <a href={docHref(n)} aria-current={current?.id === n.id ? 'page' : undefined} data-layout="row" class="mb-1 {item(current?.id === n.id)}"
         >{@render label(n)}</a
       >
     {/if}
   {/each}
 {:else}
-  <ul class="space-y-px {depth > 1 ? 'ml-3 border-l border-spark-border-4 pl-2' : ''}">
+  <ul data-layout="column" class="gap-px {depth > 1 ? 'ml-3 border-l border-spark-border-4 pl-2' : ''}">
     {#each visible as n (n.id)}
       {@const branch = n.children.some((c) => !c.hidden)}
       {@const open = branch && isOpen(n)}
       <li>
-        <div class="flex items-center">
+        <div data-layout="row" class="gap-0.5">
           {#if n.page}
-            <a href={docHref(n)} aria-current={current?.id === n.id ? 'page' : undefined} class={item(current?.id === n.id)}
+            <a href={docHref(n)} aria-current={current?.id === n.id ? 'page' : undefined} data-layout="row grow" class={item(current?.id === n.id)}
               >{@render label(n)}</a
             >
           {:else}
-            <button type="button" class={item(false)} onclick={() => (toggled[n.id] = !open)}>{@render label(n)}</button>
+            <button type="button" data-layout="row grow" class={item(false)} onclick={() => (toggled[n.id] = !open)}>{@render label(n)}</button>
           {/if}
           {#if branch}
             <button
               type="button"
-              class="ml-0.5 rounded-spark-control p-1 text-spark-text-muted hover:bg-spark-secondary-hover hover:text-spark-text"
+              class="rounded-spark-control p-1 text-spark-text-muted hover:bg-spark-secondary-hover hover:text-spark-text"
               aria-label="{open ? 'Collapse' : 'Expand'} {n.nav}"
               aria-expanded={open}
               onclick={() => (toggled[n.id] = !open)}

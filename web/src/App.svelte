@@ -57,7 +57,7 @@
 </script>
 
 <header class="sticky max-w-[90rem] mx-auto top-0 z-30 h-14 border-b border-spark-border-1 bg-spark-surface/85 backdrop-blur-spark-surface" data-spark-layer="0">
-  <div class="flex h-full items-center gap-2 px-4">
+  <div data-layout="wide oneline row" class="h-full">
     {#if view.kind === 'page'}
       <span class="lg:hidden">
         <Button.Root variant="ghost" size="icon" aria-label="Pages" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>
@@ -65,16 +65,16 @@
         </Button.Root>
       </span>
     {/if}
-    <a href="/" class="mr-2 flex shrink-0 items-baseline gap-1.5 font-mono text-spark-h5 font-spark-title tracking-spark-heading sm:mr-4">
+    <a href="/" data-layout="row baseline" class="mr-2 shrink-0 gap-1.5 font-mono text-spark-h5 font-spark-title tracking-spark-heading sm:mr-4">
       valo<span class="text-spark-caption font-spark-body text-spark-text-muted">docs</span>
     </a>
-    <nav class="-mx-1 flex min-w-0 items-center gap-1 overflow-x-auto px-1 whitespace-nowrap [scrollbar-width:none]">
+    <nav data-layout="row" class="-mx-1 min-w-0 gap-spark-list overflow-x-auto px-1 whitespace-nowrap [scrollbar-width:none]">
       {#each collections() as c (c.id)}
         <a href="/{c.id}" class={navLink((view.kind === 'page' || view.kind === 'missing') && view.collection === c.id)}>{c.title}</a>
       {/each}
       <a href="/playground" class={navLink(view.kind === 'playground')}>Playground</a>
     </nav>
-    <a href={REPO_URL} target="_blank" rel="noreferrer" class="ml-auto hidden text-spark-body text-spark-text-muted hover:text-spark-text sm:block">GitHub</a>
+    <a href={REPO_URL} target="_blank" rel="noreferrer" data-layout="push" class="hidden text-spark-body text-spark-text-muted hover:text-spark-text sm:block">GitHub</a>
   </div>
 </header>
 
@@ -83,9 +83,10 @@
 {:else if view.kind === 'playground'}
   <Playground />
 {:else if view.kind === 'page' && node && root}
-  <div class="mx-auto flex max-w-[90rem]">
+  <div data-layout="row start" class="mx-auto max-w-[90rem] gap-0">
     <aside
-      class="fixed inset-y-0 top-14 z-20 w-72 shrink-0 overflow-y-auto border-r border-spark-border-4 bg-spark-surface px-4 py-6 text-spark-body
+      data-layout="narrow"
+      class="fixed inset-y-0 top-14 z-20 w-72 shrink-0 overflow-y-auto border-r border-spark-border-4 bg-spark-surface text-spark-body
         lg:sticky lg:block lg:h-[calc(100vh-3.5rem)] lg:bg-transparent {menuOpen ? 'block' : 'hidden'}"
       data-spark-layer="1"
     >
@@ -99,7 +100,7 @@
       >
       <NavTree nodes={root.children} current={node} />
     </aside>
-    <main class="min-w-0 flex-1 px-6 pt-10 lg:px-12">
+    <main data-layout="grow" class="px-6 pt-10 lg:px-12">
       <VersionedDocPage {node} />
     </main>
   </div>

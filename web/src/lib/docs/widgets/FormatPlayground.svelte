@@ -47,24 +47,24 @@
   $effect(() => warmUp())
 </script>
 
-<div data-layout="column" class="format-playground not-prose my-6 rounded-spark-control border border-spark-border-4" data-spark-layer="1">
-  <div data-layout="outer row" class="flex-wrap items-end gap-spark-stack border-b border-spark-border-4">
-    <label class="flex min-w-32 flex-1 flex-col gap-1 text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">
+<div data-layout="frame" class="format-playground not-prose my-6 rounded-spark-control border border-spark-border-4" data-spark-layer="1">
+  <div data-layout="outer row wrap end" class="gap-spark-stack border-b border-spark-border-4">
+    <label data-layout="column grow" class="min-w-32 gap-spark-list text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">
       Value
       <input bind:value class="rounded-spark-control border border-spark-border-4 bg-spark-surface px-2 py-1.5 font-mono text-spark-body normal-case text-spark-text" spellcheck="false" />
     </label>
-    <label class="flex w-36 flex-col gap-1 text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">
+    <label data-layout="column" class="w-36 gap-spark-list text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">
       Format
       <input bind:value={spec} class="rounded-spark-control border border-spark-border-4 bg-spark-surface px-2 py-1.5 font-mono text-spark-body normal-case text-spark-text" spellcheck="false" />
     </label>
-    <div class="min-w-40 flex-1">
+    <div data-layout="grow" class="min-w-40">
       <p class="text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">Result</p>
       <p class="mt-1 min-h-[2.1rem] rounded-spark-control px-2 py-1.5 font-mono text-spark-body whitespace-pre {busy ? 'opacity-60' : ''}" aria-live="polite">
         {#if error}<span class="text-spark-error-text whitespace-normal">{error}</span>{:else}{output}{/if}
       </p>
     </div>
   </div>
-  <div data-layout="inner row" class="flex-wrap gap-spark-gap text-spark-caption">
+  <div data-layout="wide row wrap" class="text-spark-caption">
     <span class="text-spark-text-muted">Try:</span>
     {#each presets as p (p.value + p.spec)}
       <button
@@ -75,5 +75,5 @@
       >
     {/each}
   </div>
-  <pre data-layout="inner" class="border-t border-spark-border-4 font-mono text-spark-caption text-spark-text-muted">{program}</pre>
+  <pre data-layout="wide" class="border-t border-spark-border-4 font-mono text-spark-caption text-spark-text-muted">{program}</pre>
 </div>

@@ -28,7 +28,7 @@
 
 <Menu.Root positioning={{ placement: 'bottom-start', sameWidth: true }}>
   <Menu.Trigger class="w-full !justify-between" aria-label="Documentation version: {current?.label ?? version}">
-    <span class="flex min-w-0 items-baseline gap-2">
+    <span data-layout="row baseline" class="min-w-0">
       <span class="text-spark-caption text-spark-text-muted">Version</span>
       <span class="font-mono font-spark-label">{current?.label ?? version}</span>
       {#if current && tag(current)}<span class="text-spark-caption text-spark-text-muted">{tag(current)}</span>{/if}
@@ -40,10 +40,10 @@
       <Menu.RadioItemGroup value={version} onValueChange={(e) => choose(e.value)}>
         {#each list as v (v.id)}
           <Menu.RadioItem value={v.id}>
-            <Menu.ItemText class="flex min-w-0 flex-1 items-baseline gap-2">
+            <Menu.ItemText data-layout="row baseline grow">
               <span class="font-mono">{v.label}</span>
               {#if tag(v)}<span class="text-spark-caption text-spark-text-muted">{tag(v)}</span>{/if}
-              {#if v.released}<span class="ml-auto text-spark-caption text-spark-text-muted">{v.released}</span>{/if}
+              {#if v.released}<span data-layout="push" class="text-spark-caption text-spark-text-muted">{v.released}</span>{/if}
             </Menu.ItemText>
             <Menu.ItemIndicator><Check /></Menu.ItemIndicator>
           </Menu.RadioItem>

@@ -26,16 +26,16 @@
 <a
   href={target}
   data-layout="outer column"
-  class="group rounded-spark-control border border-spark-border-4 !no-underline transition-colors hover:bg-spark-secondary-hover
+  class="group gap-spark-list rounded-spark-control border border-spark-border-4 !no-underline transition-colors hover:bg-spark-secondary-hover
     {broken ? 'border-dashed !border-spark-error-border' : ''}"
   title={broken ? `Missing page: ${to}` : undefined}
 >
-  <span data-layout="row" class="gap-spark-gap font-spark-title text-spark-text">
+  <span data-layout="row" class="font-spark-title text-spark-text">
     {#if Icon}<Icon class="size-4 text-spark-text-muted" />{/if}
     {heading}
-    <ArrowRight class="ml-auto size-4 text-spark-text-muted transition-transform group-hover:translate-x-0.5" />
+    <ArrowRight data-layout="push" class="size-4 text-spark-text-muted transition-transform group-hover:translate-x-0.5" />
   </span>
-  <span class="mt-1 text-spark-body text-spark-text-muted">
+  <span class="text-spark-body text-spark-text-muted">
     {#if children}{@render children()}{:else}{link?.node?.description ?? ''}{/if}
   </span>
 </a>

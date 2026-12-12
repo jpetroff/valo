@@ -45,29 +45,29 @@ print(json::encode({'worst': max(disks, key=d => d.used).host}))
         Every example in these docs runs here, in your browser: the compiler and VM are built to
         WebAssembly. Edit one and run it again.
       </p>
-      <div class="mt-8 flex flex-wrap gap-3">
+      <div data-layout="row wrap" class="mt-8 gap-spark-stack">
         <a href="/docs" class="spark-button">Read the docs <span data-slot="icon"><ArrowRight /></span></a>
         <a href="/playground" class="spark-button spark-button-outline"><span data-slot="icon"><SquareTerminal /></span> Open the playground</a>
       </div>
     </div>
-    <div class="min-w-0">
+    <div data-layout="grow">
       <Example code={glance} {expected} />
     </div>
   </div>
 
-  <div class="mt-20 grid gap-6 md:grid-cols-2">
+  <div data-layout="grid" class="mt-20 gap-spark-section" style="--layout-column-min: 22rem">
     {#each collections() as c (c.id)}
       {@const Icon = icons[c.id] ?? BookOpen}
       {@const root = findVersion(c.id, c.defaultVersion)?.root}
       {#if root}
         <section data-layout="outer" class="rounded-spark-control border border-spark-border-4" data-spark-layer="1">
-          <a href={docHref(root)} class="group flex items-center gap-3">
+          <a href={docHref(root)} data-layout="row" class="group gap-spark-stack">
             <Icon class="size-5 text-spark-text-muted" />
             <h2 class="text-spark-h5 font-spark-title group-hover:underline">{c.title}</h2>
-            <span class="ml-auto font-mono text-spark-caption text-spark-text-muted">{findVersion(c.id, c.defaultVersion)?.label}</span>
+            <span data-layout="push" class="font-mono text-spark-caption text-spark-text-muted">{findVersion(c.id, c.defaultVersion)?.label}</span>
           </a>
           {#if c.description}<p class="mt-2 text-spark-body text-spark-text-muted">{c.description}</p>{/if}
-          <ul class="mt-4 grid gap-x-4 gap-y-1 text-spark-body sm:grid-cols-2">
+          <ul data-layout="grid" class="mt-4 gap-x-spark-major gap-y-spark-list text-spark-body" style="--layout-column-min: 10rem">
             {#each root.children.filter((n) => !n.hidden) as n (n.id)}
               <li>
                 {#if n.page}<a href={docHref(n)} class="text-spark-text-muted hover:text-spark-text">{n.nav}</a>{:else}<span class="text-spark-text-muted">{n.nav}</span>{/if}

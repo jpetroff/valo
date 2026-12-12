@@ -97,7 +97,7 @@
   --radius-spark-pill: var(--radius-pill);
 
   /* Typography (sections 13 and 15). Each text-spark-<step> sets the size and line height of
-     one step of the type scale and follows data-spark-density, like the matching element
+     one step of the type scale and follows data-density, like the matching element
      in typography.css. Weight is separate: pair a heading step with font-spark-title.
      leading-spark-<name> sets only a line height, such as leading-spark-control for rows. */
   --text-spark-caption: var(--font-size-caption);
@@ -134,18 +134,21 @@
      --space-unit steps, so p-4 is four units. */
   --spacing: var(--space-unit);
 
-  /* Density (section 15). These follow data-spark-density: h-spark-control matches the
+  /* Density (section 15). These follow data-density: h-spark-control matches the
      height of a Button or Select.Trigger, and gap-spark-gap matches the icon-to-label gap. */
   --spacing-spark-control: var(--size-row-min);
   --spacing-spark-gap: var(--space-content-gap);
 
   /* Layout spacing (section 15, read by layout.css). gap-spark-stack spaces blocks inside a
-     panel, gap-spark-section spaces page sections, gap-spark-list packs list items, and
-     -mx-spark-inline lets a child bleed to the edges of an inner or outer box. */
+     panel, gap-spark-section spaces page sections and gap-spark-list packs list items.
+     The two layout padding steps, major (about half a row) and minor (about a quarter),
+     override one side of a data-layout box, or let a child bleed to its edges with
+     -mx-spark-major. */
   --spacing-spark-stack: var(--space-stack-gap);
   --spacing-spark-section: var(--space-section-gap);
   --spacing-spark-list: var(--space-list-inset);
-  --spacing-spark-inline: var(--space-layout-inline);
+  --spacing-spark-major: var(--space-layout-major);
+  --spacing-spark-minor: var(--space-layout-minor);
 
   /* Motion. animate-spark-spin turns a loading icon. */
   --animate-spark-spin: spark-spin 1s linear infinite;

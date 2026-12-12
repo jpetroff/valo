@@ -16,9 +16,9 @@
   const l = $derived(look[kind])
 </script>
 
-<aside data-layout="inner row" class="callout items-start gap-spark-stack rounded-spark-control border text-[0.95rem] {l.cls}" data-kind={kind}>
+<aside data-layout="wide row start" class="callout gap-spark-stack rounded-spark-control border text-[0.95rem] {l.cls}" data-kind={kind}>
   <l.icon class="mt-1 size-4 shrink-0 {l.head}" />
-  <div class="min-w-0 flex-1 [&>*+*]:mt-2">
+  <div data-layout="column grow" class="gap-spark-gap">
     <p class="font-spark-title {l.head}">{title ?? l.label}</p>
     {@render children()}
   </div>
