@@ -7,7 +7,13 @@
  */
 @layer theme, base, spark, components, utilities;
 
-@import 'tailwindcss';
+/*
+ * Tailwind without its default theme: preflight (the element reset) and the utility engine
+ * only. Every color, size, weight, radius and shadow comes from the Spark adapter below,
+ * so classes such as bg-blue-500, text-sm or rounded-lg generate nothing.
+ */
+@import 'tailwindcss/preflight.css' layer(base);
+@import 'tailwindcss/utilities.css' layer(utilities);
 
 /*
  * Spark UI, installed from the @spark registry with `npm run ui -- @spark/<item>`:
@@ -17,21 +23,98 @@
 @import './lib/components/css/default/index.css';
 @import './lib/components/css/default/tailwind.css';
 
+/*
+ * Self-hosted fonts. Both families ship upright only; the browser synthesizes italics.
+ *
+ * PT Root UI is variable: one file covers the whole weight axis, so --font-weight-*
+ * tokens (body 400, label 500, title …) pick any value in range.
+ */
+@font-face {
+	font-family: 'PT Root UI';
+	src: url('./lib/fonts/pt-root-ui_vf.woff2') format('woff2-variations'),
+		url('./lib/fonts/pt-root-ui_vf.woff2') format('woff2');
+	font-weight: 300 700;
+	font-style: normal;
+	font-display: swap;
+}
+
+/*
+ * JetBrains Mono is two static cuts: Light renders regular text (400) and SemiBold renders
+ * bold (600). Each face claims a weight range so nearby weights snap to it instead of the
+ * browser faking a weight: 100–500 → Light, 600–900 → SemiBold (so `bold`/700 too).
+ */
+@font-face {
+	font-family: 'JetBrains Mono';
+	src: url('./lib/fonts/JetBrainsMono-Light.woff2') format('woff2');
+	font-weight: 100 500;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'JetBrains Mono';
+	src: url('./lib/fonts/JetBrainsMono-SemiBold.woff2') format('woff2');
+	font-weight: 600 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+/*
+ * Ligatures on for both families: standard (liga) and contextual (calt) alternates.
+ * JetBrains Mono's code ligatures (=>, !=, ->, …) live in calt. Set on the root and on
+ * form controls, which don't inherit font settings from the page.
+ */
+@layer base {
+	:root,
+	button,
+	input,
+	select,
+	textarea {
+		font-variant-ligatures: common-ligatures contextual;
+		font-feature-settings:
+			'liga' 1,
+			'calt' 1;
+	}
+}
+
 /* Tailwind's font-sans / font-mono follow the theme's fonts. */
 @theme inline {
 	--font-sans: var(--font-family-ui);
 	--font-mono: var(--font-family-mono);
+
+	/* Structural lines (panels, bars, rails, code frames): the theme's divider, a quiet
+	   translucent edge that reads on every layer. border-spark-border-4 stays for controls. */
+	--color-spark-divider: var(--color-border-divider);
+
+	/* transition-colors and friends follow the theme's interaction timing (and drop to 0ms
+	   for reduced motion). Without these the utilities compile to a 0s duration. */
+	--default-transition-duration: var(--duration-interaction);
+	--default-transition-timing-function: var(--ease-interaction);
+}
+
+/* App layout: the responsive breakpoints for sm:, md:, lg: and xl: variants. */
+@theme {
+	--breakpoint-sm: 40rem;
+	--breakpoint-md: 48rem;
+	--breakpoint-lg: 64rem;
+	--breakpoint-xl: 80rem;
 }
 
 @layer base {
 	* {
-		border-color: var(--color-border-control);
+		border-color: var(--color-border-divider);
 		outline-color: color-mix(in srgb, var(--color-outline-focus) 50%, transparent);
+	}
+	html {
+		scrollbar-color: var(--color-stone-neutral-650) transparent;
 	}
 	body {
 		@apply font-sans antialiased;
 		background-color: var(--color-background-layer-0);
 		color: var(--color-text-primary);
+	}
+	::selection {
+		background-color: color-mix(in srgb, var(--color-text-link) 32%, transparent);
 	}
 }
 
@@ -60,9 +143,7 @@
 		font-size: 1.4rem;
 		font-weight: 650;
 		letter-spacing: -0.01em;
-		margin-top: 3rem;
-		padding-top: 1rem;
-		border-top: 1px solid var(--color-border-control);
+		margin-top: 2.75rem;
 		scroll-margin-top: 5rem;
 	}
 	.doc h3 {
@@ -75,21 +156,30 @@
 		font-weight: 600;
 		margin-top: 1.5rem;
 	}
-	.doc a {
+	/* A heading sits closer to its own text than to the section before it. */
+	.doc > :is(h2, h3, h4) + * {
+		margin-top: 0.625rem;
+	}
+	/* Real links only; an <a> without href (a pseudolink) is not underlined. */
+	.doc a:where([href]) {
 		color: var(--color-text-link);
 		text-decoration: underline;
 		text-underline-offset: 3px;
 		text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+		transition-property: color, text-decoration-color;
+		transition-duration: var(--duration-interaction);
+		transition-timing-function: var(--ease-interaction);
 	}
-	.doc a:hover {
+	.doc a:where([href]):hover {
 		color: var(--color-text-link-hover);
+		text-decoration-color: currentColor;
 	}
 	.doc .anchor {
 		margin-left: 0.4em;
 		color: var(--color-text-secondary);
 		text-decoration: none;
 		opacity: 0;
-		transition: opacity 120ms;
+		transition: opacity var(--duration-interaction) var(--ease-interaction);
 	}
 	.doc :is(h2, h3, h4):hover .anchor,
 	.doc .anchor:focus-visible {
@@ -110,23 +200,33 @@
 		font-weight: 650;
 	}
 	.doc blockquote {
-		border-left: 3px solid var(--color-border-control);
+		border-left: 2px solid var(--color-border-divider);
 		padding-left: 1rem;
 		color: var(--color-text-secondary);
 	}
 	.doc :not(pre) > code {
 		font-size: 0.85em;
-		padding: 0.1em 0.35em;
+		padding: 0.05em 0.35em;
 		border-radius: 4px;
-		background: var(--color-background-neutral-hover);
+		/* Half the divider: a chip edge that stays quiet in dense runs of code. */
+		border: 1px solid color-mix(in srgb, var(--color-border-divider) 50%, transparent);
+		background: var(--color-background-neutral);
 		overflow-wrap: anywhere;
 	}
-	.doc pre:not(figure.example pre) {
+	/* Widgets marked .not-prose (examples, code blocks) style their own <pre>. */
+	.doc pre:not(.not-prose pre) {
 		font-size: 0.85rem;
 		line-height: 1.55;
 		padding: 0.9rem 1rem;
 		border-radius: var(--radius-control);
-		border: 1px solid var(--color-border-control);
+		border: 1px solid var(--color-border-divider);
+		background: var(--color-background-layer-1) !important;
+		overflow-x: auto;
+	}
+	.code-block pre {
+		font-size: 0.85rem;
+		line-height: 1.55;
+		padding: 0.9rem 1rem;
 		background: var(--color-background-layer-1) !important;
 		overflow-x: auto;
 	}
@@ -141,15 +241,16 @@
 	.doc td {
 		text-align: left;
 		padding: 0.45rem 0.75rem;
-		border-bottom: 1px solid var(--color-border-control);
+		border-bottom: 1px solid var(--color-border-divider);
 		vertical-align: top;
+		font-variant-numeric: tabular-nums;
 	}
 	.doc th {
 		font-weight: 600;
 		color: var(--color-text-secondary);
 	}
 	.doc hr {
-		border-color: var(--color-border-control);
+		border-color: var(--color-border-divider);
 		margin: 2rem 0;
 	}
 }

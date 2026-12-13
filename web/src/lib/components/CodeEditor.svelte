@@ -112,7 +112,8 @@
 
 <style>
   .editor {
-    --pad: 1rem;
+    /* The layout inline step, so code lines up with the labels of the bars around it. */
+    --pad: var(--space-layout-major);
     --lh: 1.25rem;
     position: relative;
     overflow: auto;

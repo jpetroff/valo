@@ -75,15 +75,15 @@ print('sum: {reduce(squares, 0, (a, b) => a + b)}')
   }
 </script>
 
-<div class="flex h-[calc(100vh-3.5rem)] flex-col">
-  <div class="flex flex-wrap items-center gap-2 border-b border-spark-border px-4 py-2" data-spark-layer="1">
-    <h1 class="mr-2 text-sm font-semibold">Playground</h1>
-    <label class="flex items-center gap-2 text-sm text-spark-text-muted">
+<div data-layout="frame" class="h-[calc(100vh-3.5rem)]">
+  <div data-layout="wide row wrap" class="border-b border-spark-divider" data-spark-layer="1">
+    <h1 class="mr-2 text-spark-body font-spark-title">Playground</h1>
+    <label data-layout="row" class="text-spark-body text-spark-text-muted">
       <span class="sr-only sm:not-sr-only">Example</span>
       <select
         bind:value={chosen}
         onchange={() => load(chosen)}
-        class="h-spark-control rounded-spark-control border border-spark-border bg-spark-secondary px-2 text-sm text-spark-text"
+        class="h-spark-control rounded-spark-control border border-spark-border-4 bg-spark-secondary px-2 text-spark-body text-spark-text"
       >
         <option value="" disabled>Load an example…</option>
         {#each examples as ex (ex.name)}
@@ -91,33 +91,34 @@ print('sum: {reduce(squares, 0, (a, b) => a + b)}')
         {/each}
       </select>
     </label>
-    <span class="ml-auto"></span>
-    <Button.Root variant="ghost" onclick={share} title="Copy a link to this program">
-      <span data-slot="icon">{#if copied}<Check />{:else}<Link />{/if}</span>
-      {copied ? 'Link copied' : 'Share'}
-    </Button.Root>
-    {#if runner.running && !usesDom(runner.source)}
-      <Button.Root variant="secondary" onclick={() => runner.stop()}>
-        <span data-slot="icon"><Square /></span> Stop
+    <span data-layout="row push">
+      <Button.Root variant="ghost" onclick={share} title="Copy a link to this program">
+        <span data-slot="icon">{#if copied}<Check />{:else}<Link />{/if}</span>
+        {copied ? 'Link copied' : 'Share'}
       </Button.Root>
-    {:else}
-      <Button.Root onclick={() => runner.run()} title="Run (Ctrl+Enter)">
-        <span data-slot="icon"><Play /></span> Run
-      </Button.Root>
-    {/if}
+      {#if runner.running && !usesDom(runner.source)}
+        <Button.Root variant="secondary" onclick={() => runner.stop()}>
+          <span data-slot="icon"><Square /></span> Stop
+        </Button.Root>
+      {:else}
+        <Button.Root onclick={() => runner.run()} title="Run (Ctrl+Enter)">
+          <span data-slot="icon"><Play /></span> Run
+        </Button.Root>
+      {/if}
+    </span>
   </div>
 
-  <div class="grid min-h-0 flex-1 grid-rows-2 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-1">
+  <div data-layout="grow" class="grid grid-rows-2 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-1">
     <CodeEditor
-      class="min-h-0 border-spark-border max-lg:border-b lg:border-r"
+      class="min-h-0 border-spark-divider max-lg:border-b lg:border-r"
       bind:value={runner.source}
       diagnostics={runner.diagnostics}
       onrun={() => runner.run()}
     />
-    <div class="flex min-h-0 flex-col">
+    <div data-layout="frame" class="min-h-0">
       <OutputView class="min-h-0 flex-1" chunks={runner.chunks} outcome={runner.outcome} running={runner.running} />
       {#if runner.diagnostics.length}
-        <ul class="max-h-40 overflow-auto border-t border-spark-border px-4 py-2 font-mono text-xs">
+        <ul data-layout="wide" class="max-h-40 overflow-auto border-t border-spark-divider font-mono text-spark-caption">
           {#each runner.diagnostics as d, i (i)}
             <li class="py-0.5">
               <span class="text-spark-error-text">{d.code}</span>
@@ -127,9 +128,9 @@ print('sum: {reduce(squares, 0, (a, b) => a + b)}')
           {/each}
         </ul>
       {/if}
-      <div class="border-t border-spark-border px-4 py-2">
-        <div class="flex items-center justify-between">
-          <label for="stdin" class="text-xs font-medium tracking-wide text-spark-text-muted uppercase">Input (stdin)</label>
+      <div data-layout="wide column" class="gap-spark-list border-t border-spark-divider">
+        <div data-layout="row between">
+          <label for="stdin" class="text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">Input (stdin)</label>
           {#if runner.chunks.length}
             <Button.Root variant="ghost" size="sm" onclick={() => ((runner.chunks = []), (runner.outcome = undefined))}>
               <span data-slot="icon"><Eraser /></span> Clear output
@@ -142,7 +143,7 @@ print('sum: {reduce(squares, 0, (a, b) => a + b)}')
           rows="3"
           spellcheck="false"
           placeholder="Lines for io::read_line()"
-          class="mt-1 w-full resize-y rounded-spark-control border border-spark-border bg-spark-secondary p-2 font-mono text-[13px] outline-none focus:border-spark-focus"
+          class="w-full resize-y rounded-spark-control border border-spark-border-4 bg-spark-secondary p-2 font-mono text-[13px] outline-none focus:border-spark-focus"
         ></textarea>
       </div>
     </div>

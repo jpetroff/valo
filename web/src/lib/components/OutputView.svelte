@@ -26,12 +26,12 @@
   const showExpected = $derived(!running && !outcome && expected !== undefined)
 </script>
 
-<div class="flex min-h-0 flex-col {className}">
-  <div class="flex items-center gap-2 px-4 pt-2.5 pb-1 text-xs text-spark-text-muted">
-    <span class="font-medium tracking-wide uppercase">{showExpected ? 'Expected output' : 'Output'}</span>
-    <span class="ml-auto flex items-center gap-1.5">
+<div data-layout="frame" class="min-h-0 {className}">
+  <div data-layout="wide oneline row" class="text-spark-caption text-spark-text-muted">
+    <span class="font-spark-label tracking-spark-caps uppercase">{showExpected ? 'Expected output' : 'Output'}</span>
+    <span data-layout="row push">
       {#if running}
-        <LoaderCircle class="size-3.5 animate-spin" /> running…
+        <LoaderCircle class="size-3.5 animate-spark-spin" /> running…
       {:else if outcome}
         {#if outcome.status === 'timeout'}
           <Timer class="size-3.5 text-spark-warning-text" /> {outcome.message}
@@ -46,14 +46,14 @@
           {#if outcome.thread === 'main'}<span aria-hidden="true">·</span><span>on page</span>{/if}
         {/if}
         {#if matches === true}
-          <span class="ml-1 flex items-center gap-1 text-spark-success-text"><CircleCheck class="size-3.5" /> matches the docs</span>
+          <span data-layout="row" class="ml-1 gap-spark-list text-spark-success-text"><CircleCheck class="size-3.5" /> matches the docs</span>
         {:else if matches === false}
-          <span class="ml-1 flex items-center gap-1 text-spark-warning-text"><CircleX class="size-3.5" /> differs from the docs</span>
+          <span data-layout="row" class="ml-1 gap-spark-list text-spark-warning-text"><CircleX class="size-3.5" /> differs from the docs</span>
         {/if}
       {/if}
     </span>
   </div>
-  <pre class="output" aria-live="polite">{#if showExpected}<span class="muted">{expected}</span
+  <pre data-layout="wide" class="output" aria-live="polite">{#if showExpected}<span class="muted">{expected}</span
       >{:else if chunks.length}{#each chunks as c, i (i)}<span class={c.stream}>{c.text}</span
         >{/each}{#if outcome?.message && outcome.status === 'crash'}<span class="stderr">{'\n' + outcome.message}</span
         >{/if}{:else if outcome}<span class="muted">(no output)</span>{:else if !running}<span class="muted"
@@ -64,7 +64,8 @@
 <style>
   .output {
     margin: 0;
-    padding: 0.25rem 1rem 0.9rem;
+    /* Inline padding comes from data-layout="wide"; the bar above already gives top room. */
+    padding-block: 0.25rem 0.9rem;
     font-family: var(--font-family-mono);
     font-size: 13px;
     line-height: 1.25rem;

@@ -1,0 +1,158 @@
+/*
+ * Spark default theme: layout boxes
+ * =================================
+ * Padding, direction, alignment, gaps and density for wrapper elements, set with keywords:
+ *
+ *   <div data-layout="wide oneline row">
+ *
+ * App code lays itself out with these keywords instead of Tailwind's flex, grid, items-,
+ * justify-, gap-, ml-auto and padding utilities. Tailwind stays for sizing, positioning,
+ * overflow, borders, color, type and one-off grid templates.
+ *
+ *   keyword    effect
+ *   (any)      padding 0, so every data-layout box starts flush
+ *
+ *   Padding, from the row height R (--size-row-min: 26, 32 or 40px; tokens.css section 15)
+ *   wide       block --space-layout-minor, inline --space-layout-major   (wider than tall)
+ *   narrow     block --space-layout-major, inline --space-layout-minor   (taller than wide)
+ *   outer      --space-layout-major on all four sides
+ *   oneline    at least one row tall (R), no block padding, content centered vertically
+ *
+ *   Direction
+ *   row        flex row, items centered, gap --space-content-gap
+ *   column     flex column, gap --space-stack-gap
+ *   frame      flex column, no gap, clips overflow: a shell of stacked bars and strips
+ *   grid       as many equal columns as fit, each at least --layout-column-min (16rem
+ *              unless set, such as style="--layout-column-min: 22rem"), gap
+ *              --space-stack-gap; one column when the box is narrower than that
+ *
+ *   Arrangement
+ *   wrap       flex items wrap onto more lines
+ *   start      cross-axis alignment: start, end or baseline instead of center (row) or
+ *   end          stretch (column, grid)
+ *   baseline
+ *   between    main-axis space-between
+ *
+ *   On a child of a row, column or frame
+ *   grow       takes the free space and may shrink below its content (min size 0)
+ *   push       pushes itself and everything after it to the end of a row
+ *
+ *   Density, the same values as data-density (tokens.css section 15)
+ *   default    sizes, spacing and type of every component inside, and of the box's own
+ *   sm           padding, follow this profile
+ *   lg
+ *
+ * Use at most one padding keyword, one of row, column, frame or grid, one cross-axis
+ * alignment and one density. Every value is a token, so a box follows the nearest density
+ * scope. Rules use :where() in spark.base, so a utility such as gap-spark-list or pr-1.5
+ * always wins over a keyword's default.
+ *
+ * oneline drops block padding at every padding keyword; for equal space around a row of
+ * icon-only controls, put the oneline row inside an outer box.
+ *
+ * Standard layouts
+ *   Bar             single-line header or status strip     wide oneline row
+ *   Toolbar         controls that may wrap                 wide row wrap
+ *   Strip           block content above or below a bar     wide
+ *   Panel, card     padded body                            outer column
+ *   Rail            sidebar or tall thin column            narrow column
+ *   Form row        fields side by side                    outer row wrap end
+ *   Callout         icon beside a block of text            wide row start
+ *   Frame           bordered shell of bars and strips      frame    (+ border classes)
+ *   Trailing group  controls at the end of a bar           row push
+ *   Card grid       responsive cards                       grid
+ *   Compact panel   a panel and its controls at sm         outer column sm
+ */
+@layer spark.base {
+  :where([data-layout]) {
+    padding: 0;
+  }
+
+  /* ─── Padding ──────────────────────────────────────────────────────────────────── */
+
+  :where([data-layout~='wide']) {
+    padding-block: var(--space-layout-minor);
+    padding-inline: var(--space-layout-major);
+  }
+
+  :where([data-layout~='narrow']) {
+    padding-block: var(--space-layout-major);
+    padding-inline: var(--space-layout-minor);
+  }
+
+  :where([data-layout~='outer']) {
+    padding: var(--space-layout-major);
+  }
+
+  /* After the padding keywords, so a one-line box takes its height from the row. */
+  :where([data-layout~='oneline']) {
+    min-block-size: var(--size-row-min);
+    padding-block: 0;
+    align-content: center;
+  }
+
+  /* ─── Direction ────────────────────────────────────────────────────────────────── */
+
+  :where([data-layout~='row']) {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-content-gap);
+  }
+
+  :where([data-layout~='column']) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-stack-gap);
+  }
+
+  :where([data-layout~='frame']) {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    overflow: hidden;
+  }
+
+  :where([data-layout~='grid']) {
+    display: grid;
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(min(var(--layout-column-min, 16rem), 100%), 1fr)
+    );
+    gap: var(--space-stack-gap);
+  }
+
+  /* ─── Arrangement ──────────────────────────────────────────────────────────────── */
+
+  :where([data-layout~='wrap']) {
+    flex-wrap: wrap;
+  }
+
+  :where([data-layout~='start']) {
+    align-items: start;
+  }
+
+  :where([data-layout~='end']) {
+    align-items: end;
+  }
+
+  :where([data-layout~='baseline']) {
+    align-items: baseline;
+  }
+
+  :where([data-layout~='between']) {
+    justify-content: space-between;
+  }
+
+  /* ─── Children ─────────────────────────────────────────────────────────────────── */
+
+  :where([data-layout~='grow']) {
+    flex: 1 1 0%;
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+
+  :where([data-layout~='push']) {
+    margin-inline-start: auto;
+  }
+}
