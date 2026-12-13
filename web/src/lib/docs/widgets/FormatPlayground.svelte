@@ -47,8 +47,8 @@
   $effect(() => warmUp())
 </script>
 
-<div data-layout="frame" class="format-playground not-prose my-6 rounded-spark-control border border-spark-border-4" data-spark-layer="1">
-  <div data-layout="outer row wrap end" class="gap-spark-stack border-b border-spark-border-4">
+<div data-layout="frame" class="format-playground not-prose my-6 rounded-spark-control border border-spark-divider" data-spark-layer="1">
+  <div data-layout="outer row wrap end" class="gap-spark-stack border-b border-spark-divider">
     <label data-layout="column grow" class="min-w-32 gap-spark-list text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">
       Value
       <input bind:value class="rounded-spark-control border border-spark-border-4 bg-spark-surface px-2 py-1.5 font-mono text-spark-body normal-case text-spark-text" spellcheck="false" />
@@ -75,5 +75,5 @@
       >
     {/each}
   </div>
-  <pre data-layout="wide" class="border-t border-spark-border-4 font-mono text-spark-caption text-spark-text-muted">{program}</pre>
+  <pre data-layout="wide" class="border-t border-spark-divider font-mono text-spark-caption text-spark-text-muted">{program}</pre>
 </div>

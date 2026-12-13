@@ -112,13 +112,16 @@
     }
   })
 
+  const pager = 'rounded-spark-control border border-spark-divider transition-colors hover:border-spark-border-3 hover:bg-spark-secondary'
+
   $effect(() => {
     document.title = `${node.title} · valo ${version.label}${collection && collection.id !== 'docs' ? ' ' + collection.title.toLowerCase() : ''}`
   })
 </script>
 
 <div data-layout="row start" class="gap-10">
-  <article bind:this={article} data-layout="grow" class="pb-24">
+  <!-- A reading measure of about 70 characters, centred in the space beside the contents. -->
+  <article bind:this={article} data-layout="grow" class="mx-auto max-w-[46rem] pb-24">
     {#if latest && latest.id !== node.version}
       <div data-layout="wide row start" class="mb-6 gap-spark-stack rounded-spark-control border border-spark-warning-border bg-spark-warning-surface text-spark-body text-spark-warning-text">
         <Info class="mt-0.5 size-4 shrink-0" />
@@ -130,10 +133,10 @@
     {/if}
 
     <nav aria-label="Breadcrumbs" data-layout="row wrap" class="mb-3 gap-spark-list text-spark-body text-spark-text-muted">
-      <a href={docHref(version.root)} class="hover:text-spark-text">{version.root.nav}</a>
+      <a href={docHref(version.root)} class="transition-colors hover:text-spark-text">{version.root.nav}</a>
       {#each crumbs as c (c.id)}
         <ChevronRight class="size-3.5" />
-        {#if c.page}<a href={docHref(c)} class="hover:text-spark-text">{c.nav}</a>{:else}<span>{c.nav}</span>{/if}
+        {#if c.page}<a href={docHref(c)} class="transition-colors hover:text-spark-text">{c.nav}</a>{:else}<span>{c.nav}</span>{/if}
       {/each}
     </nav>
 
@@ -150,30 +153,42 @@
       {/if}
     </div>
 
-    <nav class="mt-16 grid grid-cols-2 gap-4 border-t border-spark-border-4 pt-6 text-spark-body">
+    <nav aria-label="Previous and next page" class="mt-14 grid grid-cols-2 gap-spark-stack border-t border-spark-divider pt-6 text-spark-body">
       {#if prev}
-        <a href={docHref(prev)} data-layout="outer" class="rounded-spark-control border border-spark-border-4 hover:bg-spark-secondary-hover">
-          <span data-layout="row" class="gap-spark-list text-spark-text-muted"><ArrowLeft class="size-3.5" /> Previous</span>
+        <a href={docHref(prev)} data-layout="outer" class="{pager} group">
+          <span data-layout="row" class="gap-spark-list text-spark-caption text-spark-text-muted"
+            ><ArrowLeft class="size-3.5 transition-transform group-hover:-translate-x-0.5" /> Previous</span
+          >
           <span class="mt-1 block font-spark-label">{prev.nav}</span>
         </a>
       {:else}<span></span>{/if}
       {#if next}
-        <a href={docHref(next)} data-layout="outer" class="rounded-spark-control border border-spark-border-4 text-right hover:bg-spark-secondary-hover">
-          <span data-layout="row" class="justify-end gap-spark-list text-spark-text-muted">Next <ArrowRight class="size-3.5" /></span>
+        <a href={docHref(next)} data-layout="outer" class="{pager} group text-right">
+          <span data-layout="row" class="justify-end gap-spark-list text-spark-caption text-spark-text-muted"
+            >Next <ArrowRight class="size-3.5 transition-transform group-hover:translate-x-0.5" /></span
+          >
           <span class="mt-1 block font-spark-label">{next.nav}</span>
         </a>
       {/if}
     </nav>
   </article>
 
-  <aside class="sticky top-20 hidden max-h-[calc(100vh-6rem)] w-56 shrink-0 overflow-y-auto text-spark-body xl:block">
+  <aside class="sticky top-20 hidden max-h-[calc(100vh-6rem)] w-52 shrink-0 overflow-y-auto text-spark-caption [scrollbar-width:thin] xl:block">
     {#if toc.length > 1}
-      <!-- One current heading, measured below the sticky header. -->
-      <Toc items={toc} parts={{ root: { multiple: false, rootMargin: '-80px 0px -70% 0px' } }} />
+      <!-- One current heading, measured below the sticky header. Caption-sized, like the sidebar. -->
+      <Toc
+        items={toc}
+        parts={{
+          root: { multiple: false, rootMargin: '-80px 0px -70% 0px' },
+          nav: { class: 'w-full gap-spark-list' },
+          title: { class: 'mb-1 text-spark-caption font-spark-title tracking-[0] text-spark-text normal-case' },
+          link: { class: 'py-1 text-spark-caption transition-colors' },
+        }}
+      />
     {/if}
     {#if node.file}
-      <div class="text-spark-caption text-spark-text-muted {toc.length > 1 ? 'mt-6 border-t border-spark-border-4 pt-4' : ''}">
-        <a data-layout="row" class="gap-spark-list hover:text-spark-text" href="{REPO_URL}/blob/main/web/{node.file}" target="_blank" rel="noreferrer">
+      <div class="text-spark-caption text-spark-text-muted {toc.length > 1 ? 'mt-5 border-t border-spark-divider pt-4' : ''}">
+        <a data-layout="row" class="gap-spark-list transition-colors hover:text-spark-text" href="{REPO_URL}/blob/main/web/{node.file}" target="_blank" rel="noreferrer">
           <Pencil class="size-3" /> Edit this page
         </a>
       </div>

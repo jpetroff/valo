@@ -14,34 +14,39 @@
   let toggled = $state<Record<string, boolean>>({})
   const isOpen = (n: DocNode) => toggled[n.id] ?? holds(n)
 
+  // Compact rows: no underline (the theme underlines links inside <li>), muted until
+  // hovered, the current page a step brighter and heavier.
   const item = (active: boolean) =>
-    `rounded-spark-control px-2 py-1.5 leading-spark-control transition-colors ${
+    `rounded-spark-control px-2 py-1 leading-spark-control no-underline transition-colors ${
       active
-        ? 'bg-spark-secondary-active text-spark-text'
+        ? 'bg-spark-secondary-active font-spark-label text-spark-text'
         : 'text-spark-text-muted hover:bg-spark-secondary-hover hover:text-spark-text'
     }`
+
+  // A top-level section: a sentence-case title, set off from the one above by a full-width rule.
+  const section = 'mb-1 block px-2 py-1 font-spark-title no-underline'
 </script>
 
 {#snippet label(n: DocNode)}
   <span data-layout="grow">{n.nav}</span>
   {#if n.badge}
-    <span class="rounded-full border border-spark-border-4 px-1.5 text-[10px] font-spark-label tracking-spark-caps uppercase">{n.badge}</span>
+    <span class="rounded-full border border-spark-divider px-1.5 text-[10px] font-spark-label tracking-spark-caps text-spark-text-muted uppercase">{n.badge}</span>
   {/if}
 {/snippet}
 
 {#if depth === 0}
   {#each visible as n (n.id)}
     {#if n.children.some((c) => !c.hidden)}
-      <div class="mt-6 first:mt-0">
+      <div class="-mx-spark-minor mt-4 border-t border-spark-divider px-spark-minor pt-4">
         {#if n.page}
           <a
             href={docHref(n)}
             aria-current={current?.id === n.id ? 'page' : undefined}
-            class="mb-1 block rounded-spark-control px-2 py-1 text-spark-caption font-spark-label tracking-spark-caps uppercase transition-colors
-              {current?.id === n.id ? 'text-spark-text' : 'text-spark-text-muted hover:text-spark-text'}">{n.nav}</a
+            class="{section} rounded-spark-control transition-colors
+              {current?.id === n.id ? 'bg-spark-secondary-active text-spark-text' : 'text-spark-text hover:bg-spark-secondary-hover'}">{n.nav}</a
           >
         {:else}
-          <p class="mb-1 px-2 py-1 text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">{n.nav}</p>
+          <p class="{section} text-spark-text">{n.nav}</p>
         {/if}
         <NavTree nodes={n.children} {current} depth={1} />
       </div>
@@ -52,7 +57,7 @@
     {/if}
   {/each}
 {:else}
-  <ul data-layout="column" class="gap-px {depth > 1 ? 'ml-3 border-l border-spark-border-4 pl-2' : ''}">
+  <ul data-layout="column" class="gap-px {depth > 1 ? 'ml-3 border-l border-spark-divider pl-2' : ''}">
     {#each visible as n (n.id)}
       {@const branch = n.children.some((c) => !c.hidden)}
       {@const open = branch && isOpen(n)}
@@ -68,7 +73,7 @@
           {#if branch}
             <button
               type="button"
-              class="rounded-spark-control p-1 text-spark-text-muted hover:bg-spark-secondary-hover hover:text-spark-text"
+              class="rounded-spark-control p-1 text-spark-text-muted transition-colors hover:bg-spark-secondary-hover hover:text-spark-text"
               aria-label="{open ? 'Collapse' : 'Expand'} {n.nav}"
               aria-expanded={open}
               onclick={() => (toggled[n.id] = !open)}

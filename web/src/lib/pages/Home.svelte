@@ -60,17 +60,17 @@ print(json::encode({'worst': max(disks, key=d => d.used).host}))
       {@const Icon = icons[c.id] ?? BookOpen}
       {@const root = findVersion(c.id, c.defaultVersion)?.root}
       {#if root}
-        <section data-layout="outer" class="rounded-spark-control border border-spark-border-4" data-spark-layer="1">
+        <section data-layout="outer" class="rounded-spark-control border border-spark-divider" data-spark-layer="1">
           <a href={docHref(root)} data-layout="row" class="group gap-spark-stack">
-            <Icon class="size-5 text-spark-text-muted" />
-            <h2 class="text-spark-h5 font-spark-title group-hover:underline">{c.title}</h2>
+            <Icon class="size-5 text-spark-text-muted transition-colors group-hover:text-spark-text" />
+            <h2 class="text-spark-h5 font-spark-title underline-offset-4 group-hover:underline">{c.title}</h2>
             <span data-layout="push" class="font-mono text-spark-caption text-spark-text-muted">{findVersion(c.id, c.defaultVersion)?.label}</span>
           </a>
           {#if c.description}<p class="mt-2 text-spark-body text-spark-text-muted">{c.description}</p>{/if}
           <ul data-layout="grid" class="mt-4 gap-x-spark-major gap-y-spark-list text-spark-body" style="--layout-column-min: 10rem">
             {#each root.children.filter((n) => !n.hidden) as n (n.id)}
               <li>
-                {#if n.page}<a href={docHref(n)} class="text-spark-text-muted hover:text-spark-text">{n.nav}</a>{:else}<span class="text-spark-text-muted">{n.nav}</span>{/if}
+                {#if n.page}<a href={docHref(n)} class="text-spark-text-muted no-underline transition-colors hover:text-spark-text">{n.nav}</a>{:else}<span class="text-spark-text-muted">{n.nav}</span>{/if}
               </li>
             {/each}
           </ul>

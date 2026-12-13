@@ -53,10 +53,10 @@
   })
 
   const navLink = (active: boolean) =>
-    `rounded-spark-control px-3 py-1.5 text-spark-body transition-colors ${active ? 'bg-spark-secondary text-spark-text' : 'text-spark-text-muted hover:text-spark-text'}`
+    `rounded-spark-control px-2.5 py-1 text-spark-body transition-colors ${active ? 'bg-spark-secondary-active text-spark-text' : 'text-spark-text-muted hover:bg-spark-secondary-hover hover:text-spark-text'}`
 </script>
 
-<header class="sticky max-w-[90rem] mx-auto top-0 z-30 h-14 border-b border-spark-border-1 bg-spark-surface/85 backdrop-blur-spark-surface" data-spark-layer="0">
+<header class="sticky max-w-[90rem] mx-auto top-0 z-30 h-14 border-b border-spark-divider bg-spark-surface/85 backdrop-blur-spark-surface" data-spark-layer="0">
   <div data-layout="wide oneline row" class="h-full">
     {#if view.kind === 'page'}
       <span class="lg:hidden">
@@ -74,7 +74,7 @@
       {/each}
       <a href="/playground" class={navLink(view.kind === 'playground')}>Playground</a>
     </nav>
-    <a href={REPO_URL} target="_blank" rel="noreferrer" data-layout="push" class="hidden text-spark-body text-spark-text-muted hover:text-spark-text sm:block">GitHub</a>
+    <a href={REPO_URL} target="_blank" rel="noreferrer" data-layout="push" class="hidden text-spark-body text-spark-text-muted transition-colors hover:text-spark-text sm:block">GitHub</a>
   </div>
 </header>
 
@@ -86,21 +86,21 @@
   <div data-layout="row start" class="mx-auto max-w-[90rem] gap-0">
     <aside
       data-layout="narrow"
-      class="fixed inset-y-0 top-14 z-20 w-72 shrink-0 overflow-y-auto border-r border-spark-border-4 bg-spark-surface text-spark-body
+      class="fixed inset-y-0 top-14 z-20 w-64 shrink-0 overflow-y-auto border-r border-spark-divider bg-spark-surface text-spark-caption [scrollbar-width:thin]
         lg:sticky lg:block lg:h-[calc(100vh-3.5rem)] lg:bg-transparent {menuOpen ? 'block' : 'hidden'}"
       data-spark-layer="1"
     >
-      <div class="mb-6"><VersionMenu collection={node.collection} version={node.version} slug={node.slug} /></div>
+      <div class="mb-3"><VersionMenu collection={node.collection} version={node.version} slug={node.slug} /></div>
       <a
         href={docHref(root)}
         aria-current={node.id === root.id ? 'page' : undefined}
-        class="mb-4 block rounded-spark-control px-2 py-1.5 leading-spark-control transition-colors
-          {node.id === root.id ? 'bg-spark-secondary-active text-spark-text' : 'text-spark-text-muted hover:bg-spark-secondary-hover hover:text-spark-text'}"
+        class="mb-1 block rounded-spark-control px-2 py-1 leading-spark-control transition-colors
+          {node.id === root.id ? 'bg-spark-secondary-active font-spark-label text-spark-text' : 'text-spark-text-muted hover:bg-spark-secondary-hover hover:text-spark-text'}"
         >{root.nav}</a
       >
       <NavTree nodes={root.children} current={node} />
     </aside>
-    <main data-layout="grow" class="px-6 pt-10 lg:px-12">
+    <main data-layout="grow" class="px-6 pt-8 lg:px-10">
       <VersionedDocPage {node} />
     </main>
   </div>

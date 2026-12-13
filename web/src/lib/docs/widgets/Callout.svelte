@@ -11,7 +11,7 @@
     note: { icon: Info, cls: 'border-spark-info-border bg-spark-info-surface', head: 'text-spark-info-text', label: 'Note' },
     tip: { icon: Lightbulb, cls: 'border-spark-success-border bg-spark-success-surface', head: 'text-spark-success-text', label: 'Tip' },
     warning: { icon: CircleAlert, cls: 'border-spark-warning-border bg-spark-warning-surface', head: 'text-spark-warning-text', label: 'Watch out' },
-    planned: { icon: Construction, cls: 'border-spark-border-4 bg-spark-surface', head: 'text-spark-text-muted', label: 'Not in this version' },
+    planned: { icon: Construction, cls: 'border-spark-divider bg-spark-surface', head: 'text-spark-text-muted', label: 'Not in this version' },
   } as const
   const l = $derived(look[kind])
 </script>
