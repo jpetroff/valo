@@ -3,8 +3,8 @@
 valo is a small, functional scripting language: indentation-based, expression-oriented,
 with immutable values, strict type annotations that are checked when the program runs,
 errors as values, and a compiler and virtual machine written in Rust. This manual
-describes the language as it is implemented today. How the compiler and VM are built
-is described in the [implementation docs](../impl/README.md).
+describes the language as implemented today, with a separate preview in chapter 10. The compiler and VM are described
+in the [implementation docs](../impl/README.md).
 
 ## Chapters
 
@@ -19,7 +19,7 @@ is described in the [implementation docs](../impl/README.md).
 | 7 | [Records, classes and methods](07-records-and-classes.md) | `def`: aliases, records, methods, classes, special methods, operator methods, generic types |
 | 8 | [Modules and libraries](08-modules-and-libraries.md) | `import`, `pub`, module paths, the library search path, writing a library |
 | 9 | [Standard functions and libraries](09-standard-library.md) | the prelude, methods of the built-in types, `io`, `fs`, `env`, `tty`, `json`, `tree`, `task`, `time`, `proc`; the libraries `term`, `layout`, `prompt` |
-| 10 | [Native libraries (future)](10-native-libraries-future.md) | the planned way to add modules written in Rust; **not implemented** |
+| 10 | [Embedding Valo in Rust](10-rust-embedding.md) | **Planned** · A Rust application would call Valo functions and provide callbacks. |
 | 11 | [States and loops](11-states-and-loops.md) | `@state`, `with` loops in frames, `set`, `defer`, `on`, `immediate_set`, keys and clocks as sources, tasks, child loops |
 | A | [Error codes](appendix-a-error-codes.md) | every `E` and `R` code with its meaning |
 
@@ -78,9 +78,6 @@ mac   85% warn
 - Programs that wait for keys, clocks and tasks run `with` loops over states: frames,
   `on` lines, `defer` (chapter 11).
 
-## Not in the language yet
+## Development plans
 
-Reserved and planned, but not implemented: tagged unions, destructuring of tuples in
-patterns and comprehensions, test files and `valo test`, bytecode
-files (`valo build`), a REPL, and modules written in Rust
-([chapter 10](10-native-libraries-future.md)). Using reserved syntax gives E0009.
+The [roadmap](../impl/11-roadmap.md#112-planned-work) covers Rust embedding, runtime and compiler performance, editor support and debugging.

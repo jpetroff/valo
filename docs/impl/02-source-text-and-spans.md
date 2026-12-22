@@ -76,8 +76,7 @@ provides `From` in both directions. Each `Proto` stores
 `spans: Vec<SrcSpan>` parallel to `code` (`spans[pc]` is the source of
 `code[pc]`) plus `def_span`. `Program::files: Vec<FileDesc { name, base,
 std, line_starts }>` lets the VM side (`Program::file_at`,
-`Program::line_col`, byte columns) locate positions without source text —
-the basis for the planned `valo-vm` runner.
+`Program::line_col`, byte columns) locate positions without source text.
 
 ## 2.5 Span flow
 

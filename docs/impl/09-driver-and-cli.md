@@ -16,7 +16,6 @@ valo [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode
 valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
 valo fmt   <file|dir>… [--check] [--indent 2|4|tab]     rewrite in place; dir = every .vl below it
 valo fmt   --stdin [--check] [--indent 2|4|tab]         stdin → stdout
-valo build <file> [-o|--out FILE]                       not implemented (M11): error, exit 64
 valo -h|--help | -v|--version                           version, build date (UTC), git branch and commit
 global: --color auto|always|never                       (default auto)
 ```
@@ -95,10 +94,7 @@ pub struct CompileOptions { pub echo: bool }
 
 ## 9.4 valo-vm
 
-`vm/src/bin/valo-vm.rs` is a placeholder for a runner of precompiled
-`.vlc` files (requires bytecode serialisation, M11). It prints
-`valo-vm VERSION: not implemented: runs precompiled .vlc files` and exits
-with 2.
+The driver passes the compiled program and its I/O host to the VM. The VM library owns the instruction format and executes the program independently of the compiler. See [the embedding plan](../../notes/phase-12-embedding.md) for the proposed Rust API.
 
 ## 9.5 Change points
 

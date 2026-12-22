@@ -339,9 +339,8 @@ fn swap<A, B>(p: (A, B)) -> (B, A) = (p[1], p[0])
 print(swap(pair))                   # → (22, 'nas')
 ```
 
-Tuples are indexed like lists and compare element by element; `+` does not join
-them, and they cannot be taken apart in a `let` or a pattern yet. `(a, b) => …` is
-a lambda with two parameters, not one with a tuple.
+Access tuple elements by index, as with lists. Tuples compare element by element.
+`(a, b) => …` declares a lambda with two parameters. Use `p => p[0]` for a lambda that reads the first element of a tuple.
 
 ### Dicts
 
@@ -389,8 +388,7 @@ print({h: len(h) for h in ['nas', 'pi']})          # → {'nas': 3, 'pi': 2}
 print([c->upper() for c in 'abc' \ 1])             # → ['A', 'B', 'C']
 ```
 
-- The loop variable is a single name (or `_`); `for (a, b) in pairs` is not
-  supported yet (E0009). Index a tuple instead: `[p[0] for p in pairs]`.
+- Each loop variable is a single name or `_`. Use `[p[0] for p in pairs]` to read the first element of each pair.
 - A comprehension is shorthand for `map`, `filter`, `flat_map` and `dict` with
   lambdas; they appear as `<comprehension@line:col>` in stack traces.
 - A str is not a list: go through its characters with `s \ 1`.

@@ -20,7 +20,7 @@ the one-line summaries below.
 | E0006 | tabs and spaces mixed in the indentation of blocks |
 | E0007 | an unterminated interpolation (missing `}`) |
 | E0008 | an empty interpolation `{}` |
-| E0009 | syntax that is reserved but not supported yet ([§1.12](01-core-syntax.md#112-reserved-syntax)) |
+| E0009 | [reserved syntax](01-core-syntax.md#112-reserved-syntax) |
 | E0010 | a malformed number literal (`1__0`, `007`, `12abc`) |
 | E0011 | an invalid regex literal |
 | E0012 | a malformed format specification (`'{x:<<}'`) |

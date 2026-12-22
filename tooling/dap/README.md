@@ -37,8 +37,8 @@ part of the new requests.
 | **D3** | see variables: parameters, locals, globals; hover a name | `scopes`, `variables`, `evaluate` for bare names (`supportsEvaluateForHovers`) | **compiler**: local-variable debug info (`Proto::locals`: name, register, live pc range); `VmView::locals`, `VmView::globals` | **done** |
 | **D4** | stop *at* a runtime error with all frames intact | `setExceptionBreakpoints` filters (`runtime`, `assert`), `exceptionInfo` (`supportsExceptionInfoRequest`); `stopped {reason: exception}` | `DebugHook::on_error`, called in `Vm::run` **before** `unwind` clears the frames | **done** |
 | **D5** | conditional breakpoints, hit counts, logpoints, function breakpoints | `supportsConditionalBreakpoints`, `supportsHitConditionalBreakpoints`, `supportsLogPoints`, `setFunctionBreakpoints` | evaluate an expression in a paused frame: compile against the frame's locals; calls need the M8 re-entry mechanism | next |
-| **D6** | program in the integrated terminal (stdin works), `args`/`cwd`/`env`; debug `.vlc` files | reverse request `runInTerminal`; `loadedSources`; `Source.checksums` | M7 stdin in `Host`; M11 writes debug info (spans, line starts, locals) into `.vlc` | |
-| **D7** | step **back** and reverse-continue | `supportsStepBack`: `stepBack`, `reverseContinue` | the effect handler's `--record`/`--replay` (`host.rs`): re-run from the start with recorded effects to instruction N−1 | stretch |
+| **D6** | Integrated terminal, stdin, launch arguments, working directory, environment and embedded artifacts | `runInTerminal`, `loadedSources`, `Source.checksums` | Source locations and checksums from the target when available | planned |
+| **D7** | Step back and reverse-continue | `supportsStepBack`, `stepBack`, `reverseContinue` | Requires execution history from the target | conditional |
 
 ### D1: how it is built
 
@@ -200,14 +200,14 @@ Every milestone checks this table.
 | ~~C1 records~~ | **done**: expandable; stepping into a constructor shows its fields as locals |
 | M9 diagnostics quality | source snippets in `exceptionInfo.details` |
 | M10 runtime type checks | `type` field of each variable from annotations |
-| M11 bytecode files | debug info section in `.vlc`; `Source.checksums` to detect stale sources; debug `valo-vm` runs |
+| [L04](../../notes/phase-8-backlog.md) | Debug embedded artifacts and check `Source.checksums` when available. |
 | ~~O2 `match`~~ | **done**: breakpoints on arms (each arm starts a line), pattern names in Locals |
-| M13 records, unions | record fields as children; variant name as `value` |
-| ~~S37 tasks, `$(…)`, `$&(…)`~~ (phase 9) | **done**: `DapHost::share` gives tasks the Debug Console, commands run as in the CLI (`smoke.rs` `tasks_and_commands_run_under_the_debugger`). Only the main VM is debugged: breakpoints in code a task runs do not stop, tasks are not DAP threads. Still open: tasks as `threads` with their own stacks; `--dry-run` as a launch option |
+| L11 | Display a variant name when supplied by the target. |
+| ~~S37 tasks, `$(…)`, `$&(…)`~~ (phase 9) | **done**: `DapHost::share` gives tasks the Debug Console, commands run as in the CLI (`smoke.rs` `tasks_and_commands_run_under_the_debugger`). Only the main VM is debugged: breakpoints in code a task runs do not stop, tasks are not DAP threads. L07 covers worker threads with their own call stacks and breakpoints. |
 | ~~S26 imports~~ (I3) | **done**: one `Source` per frame, breakpoints per file, stop on entry in the main file, module globals in hover (`json::limit`). Still open: `loadedSources` |
 | ~~S35 libraries, `env`, `tty`~~ (L1) | **done**: libraries are debugged like imported files; `env::get` is the environment of `valo-dap`; no terminal (`tty::input()` is false). Still open: a terminal → D6 |
-| S25 test files | "Debug test" code lens above `test '…':` (from valo-lsp, launches valo-dap) |
-| effect handler (`--record` / `--replay`) | D7 reverse debugging |
+| K12 | Accept debug launches for test targets provided by the host. |
+| L08 | Expose a dry-run launch option only when the host supports it. |
 
 ## Seeing the messages
 

@@ -436,12 +436,9 @@ still becomes `\r\n`. `decode` (pure) maps byte sequences to key names
 reader of stdin shared by `read_line` and `read_key`, reading keys byte by
 byte so unread input stays for the next program. `width` counts display
 columns (`unicode-width`) excluding escape sequences. Non-Unix: no raw
-mode yet.
+mode.
 
-Host failures (closed stdout, `read_key` outside raw mode) are R0501. The
-single effect interface is the basis for planned hosts that trace,
-simulate (`--dry-run`), record (`--record`) or replay (`--replay`)
-effects (§13.6).
+Host failures such as closed stdout or `read_key` outside raw mode produce R0501. Tests and the debugger provide their own implementations of `Host`.
 
 ## 7.10 Loops
 

@@ -11,8 +11,8 @@ Arrows: `->` return/function types and method calls (S30) · `=>` lambdas · `~>
 | S5–S8 | let, if, match, def | R2 11-26 | DECIDED | 1.2, 2.2, 2.4 |
 | S9–S12 | literals, errors, operators, strings | R3 11-26 | DECIDED | 1.2, 1.5 |
 | S13–S16 | annotations, collections, comprehensions, modules | R4 11-26 | DECIDED (S16 superseded by S26) | 1.3, 1.6, 2.3 |
-| S17–S21 | records, unions, arguments, generics, nested fns | R5 11-26 | DECIDED (S21 PROV) | 1.3, 2.4, 7.2; unions 8.3 |
-| S22–S25 | effects, commands, regex, tests | R6 11-26 | DECIDED | regex 5.x; rest 8.4–8.6 |
+| S17–S21 | Records, arguments, generics, nested functions | R5 11-26 | S18 retired · S21 PROV | 1.3, 2.4, 7.2 |
+| S22–S25 | Commands and regex | R6 11-26 | S22 and S25 retired · S23 superseded by S37 | 5.x, 9.3–9.4 |
 | S26–S30 | modules, namespaces, lowercase, overloads/match, classes | R7 11-28 | DECIDED | phase 2 |
 | S31 | `@acc`, `@tail` | R8 11-29 | DECIDED | phase 3 |
 | S32 | strict function signatures | R9 11-29 | DECIDED | phase 4 |
@@ -40,13 +40,13 @@ Arrows: `->` return/function types and method calls (S30) · `=>` lambdas · `~>
 - Impl notes (M6, PROV): body extends as far as possible (`x => x + 1 |> f` = `x => ((x + 1) |> f)`); inside brackets line breaks are ignored, so a block-bodied lambda cannot be a direct call argument (bind with `let`); params may be `_`; no defaults (E0101); `let`-bound lambda named after the binding (`<fn sq/1>`), else `<lambda@l:c>`, partials `<partial f@l:c>`.
 
 ## S4 Type names — DECIDED (Python/Pydantic spelling)
-- Scalars `int float bool str` (`bytes` later); unit `()`. Generics with angle brackets `list<int>`, `dict<str, int>`, `tuple<int, str>` (**U** 2026-12-02; was `list[int]`, see S20). Optional `T | none` (none does not inhabit `int`). Function types `str -> int`, `(int, int) -> int`, `() -> str`, right-assoc. Result `T ! err` (S10/S28). Records `def name as` (S8).
+- Scalars `int float bool str`; unit `()`. Generics with angle brackets `list<int>`, `dict<str, int>`, `tuple<int, str>` (**U** 2026-12-02; was `list[int]`, see S20). Optional `T | none` (none does not inhabit `int`). Function types `str -> int`, `(int, int) -> int`, `() -> str`, right-assoc. Result `T ! err` (S10/S28). Records `def name as` (S8).
 - Types live in a separate namespace (annotation positions); a type name may also be a value (`int('42')`, PROV). Types are also namespaces before `::` (S27). Case does not distinguish types from values; everything lowercase (S28).
 
 ## S5 Bindings — DECIDED (U: `let` + Rust-style shadowing)
 - `let x = 1`, `let port: int = 8080`; keyword mandatory; no bare assignment; `=` only after `let`, in `fn … =`, named args, field defaults.
 - Shadowing in the same and nested scopes; RHS sees the previous binding; values immutable; closures keep what they captured. (Q7 → b.)
-- PROV: destructuring `let` post-MVP (→ 8.2); `let` not recursive (use `fn`).
+- `let` is non-recursive. Use `fn` for recursion.
 
 ## S6 Conditionals — DECIDED
 - Block: `if c:` / `elif c:` / `else:`, each branch inline after `:` or an indented block; an expression. Inline: `if c then a else b` (after the condition, `then` → inline, `:` → block).
@@ -55,7 +55,7 @@ Arrows: `->` return/function types and method calls (S30) · `=>` lambdas · `~>
 
 ## S7 Pattern matching — DECIDED (U: `~>`)
 - `match e:` + arms `pat ~> expr`, guard `pat if cond ~> expr`, wildcard `_`, block body after `~>` at line end. `~>` is one token.
-- Patterns (PROV, extended by S29): literals, `_`, names, constructors `ok(x)`, list `[a, b, *rest]`, record `disk(host=h)` / `{host, mount}`; exhaustiveness post-MVP. Implemented subset: 2.2; rest: 8.2.
+- Patterns include literals, `_`, names, type tests, `ok(p)` and `err(p)` (S29), plus text and regex patterns (S34).
 
 ## S8 Type and record definitions — DECIDED (U: `def … as`)
 - `def` defines types, `fn` functions; `as` introduces the body (avoids colon stacking). Record: `def disk as` + indented `name: type [= default]` lines. Alias/union on one line `def maybe_int as int | none`. Access `d.used_pct`. Immutable, no inheritance; methods: S30.
@@ -78,54 +78,56 @@ Arrows: `->` return/function types and method calls (S30) · `=>` lambdas · `~>
 ## S12 Strings — DECIDED (`'{x}'` always on)
 - **U** 2026-11-29: single quotes only (`'…'`, also raw/regex/command words); `"…"` is E0001 with a hint; `"` inside is ordinary, `\"` not an escape.
 - Every normal string interpolates `{expr}`; `\{ \}`; escapes `\n \t \r \0 \' \\ \u{1–6 hex}`, others error; lone `}` literal. Raw `r'…'` (no escapes/interpolation, cannot contain `'`). Strings and `{…}` end on their line.
-- PROV/OPEN: triple-quoted `'''…'''` (auto-dedent, interpolating) and `r'''…'''`; command literals reuse `{}` (one argv element each).
 
 ## S13 Required annotations — DECIDED (Q8 → b)
 - Every `fn` param and return type annotated, else E0410 (`parameter p of fn grade needs a type annotation, e.g. p: int`); `let`/lambda optional; checked at runtime (D13/1.7); `any` escape hatch (PROV); generics S20.
 
 ## S14 Collections — DECIDED (Python literals + `.key` on dicts)
-- `[1, 2, 3]`, `{'host': 'nas'}` (expression keys), `{}`, `(a, b)`, `(a,)`; `xs[0]`, `d['k']` (missing/out of range = runtime error naming the path); safe `get(d, k)` → `T | none`; `d.key` ≡ `d['key']` for identifier keys; `.` is data only (S30). `range(a, b)` end-exclusive, `range(n)`; `x in xs`; no set literal in v1. `(a, b) =>` lambda vs `(a, b)` tuple.
+- `[1, 2, 3]`, `{'host': 'nas'}` (expression keys), `{}`, `(a, b)`, `(a,)`; `xs[0]`, `d['k']` (missing/out of range = runtime error naming the path); safe `get(d, k)` → `T | none`; `d.key` ≡ `d['key']` for identifier keys; `.` is data only (S30). `range(a, b)` end-exclusive, `range(n)`; `x in xs`; `(a, b) =>` lambda vs `(a, b)` tuple.
 - PROV (C0): `.name` accepts keywords; keys str/int/bool/tuples of these; `1` ≠ `true` as keys; `x in d` tests a key; tuple type before `->` written `tuple<A, B>`.
-- Impl notes (M8): trailing commas; literals span lines in brackets; no negative indexing (Q-S22); `+` makes a new list; `==` elementwise; lists not orderable; **U** `not in`, `in` on str = substring, `len(s)` counts characters; `in`/`not in` do not chain; comprehension target = one name or `_`; **U** `?` directly in a comprehension = E0208; comprehensions/`in` use built-ins even if rebound.
+- Impl notes (M8): trailing commas; literals span lines in brackets; no negative indexing; `+` makes a new list; `==` elementwise; lists not orderable; **U** `not in`, `in` on str = substring, `len(s)` counts characters; `in`/`not in` do not chain; comprehension target = one name or `_`; **U** `?` directly in a comprehension = E0208; comprehensions/`in` use built-ins even if rebound.
 - No builtin `json` type: std module (S30).
 
 ## S15 Comprehensions — DECIDED
-- `[e for x in xs if c]`, several `for` clauses, dict `{k: v for x in xs if c}`; pure desugar (`map`/`filter`/`flat_map`); loop vars fresh per element. `for` exists only in comprehensions (no loop statements: recursion, pipelines, comprehensions). PROV: `for (h, p) in pairs` (→ 8.2).
+- `[e for x in xs if c]`, several `for` clauses, dict `{k: v for x in xs if c}`; pure desugar (`map`/`filter`/`flat_map`); loop vars fresh per element. `for` exists only in comprehensions (no loop statements: recursion, pipelines, comprehensions).
 
 ## S16 Modules and comments — DECIDED; module parts SUPERSEDED by S26
 - Superseded: `json.parse` qualification, module = record value, `_name` private, everything exported.
 - Still valid: `import json`, `import ./lib/disks` (relative, extension omitted, binds last segment), `as`, `from text import lines, trim`; prelude flat (Q14 hybrid); `#` comments, `#!` shebang; PROV `##` doc comments attach to the next `fn`/`def` (used by LSP hover).
 
-## S17 Records: construct, copy-update, validate — DECIDED (names lowercase per S28)
-- Keyword construction `disk(host='nas', used_pct=91)`, defaults omittable; positional → E0420 (planned; keyword-only). Copy-update `disk(**d, used_pct=95)`: explicit keywords after a spread override (deviation from Python); duplicate explicit keywords error. `disk(**raw)` from a dict strict (extra key error, PROV) and `validate` → `T ! err` with field path: not implemented (8.3; static `disk.validate` spelling reopened by S30). PROV: `**` in fn calls for keyword params; `dict(**d)`. No `with` keyword for copy-update (S33 now uses `with` for blocks).
+## S17 Record construction and copy-update — DECIDED
+- Record constructors require named fields (E0704). Defaults may be omitted. In `disk(**d, used_pct=95)`, the first argument supplies a record of the same type. Explicit fields override the copied fields. Repeated explicit fields are an error.
 
-## S18 Tagged unions — DECIDED, not implemented (→ 8.3)
-- Block form `def event as` + `| up(host: str)` / `| down(host: str, reason: str)` / `| maintenance`; one-line `def shape as circle(r: float) | rect(w: float, h: float)`. Parser: after `def x as` NEWLINE INDENT, `|` → union, IDENT `:` → record; one-line `|` list defines variants only if all members are new constructor names (PROV; mixing = error). Variant fields like records; fieldless variants are values (patterns `up()`, S29); construction like records; PROV positional or keyword patterns; variants in module namespace (PROV also `event.up`); exhaustiveness; generic unions `def tree<T> as | leaf | node(…)`.
+## S18 — Retired
+
+See [C07](dropped.md).
 
 ## S19 Arguments — DECIDED (defaults keyword-only)
 - Required params positional; defaulted params must be passed by name (E0421 `timeout has a default and must be passed by name: timeout=5`); required after defaulted E0423; pipe and `_` fill positional params only; defaults evaluated per call, callee side, may use earlier params.
 - PROV: keyword args need a statically known callee (fn, local fn, native, constructor, immutable binding of those), else E0422; lambdas have no defaults.
-- **U** (M4b, "for now"): required params cannot be passed by name (E0424 "pass `x` by position"); records are the exception. The provisional Python-like "required by name" item is deferred.
+- **U** (M4b): required params cannot be passed by name (E0424 "pass `x` by position"); records are the exception.
 - Impl notes: trailing commas in params/args/type vars; positional after keyword = syntax error; `x |> (y |> f)` calls the computed fn with `x`.
 
 ## S20 Generics — DECIDED (angle brackets; **U** 2026-12-02, was PEP 695 `[T]`)
 - `fn first<T>(xs: list<T>) -> T | none`, `fn swap<A, B>(p: (A, B)) -> (B, A)`; generic types `def page<T> as` (implemented 7.2), use `page<int>`. Unambiguous: types parsed only in type positions; no `>>` token; `>=` closing a type is split (`close_angle`); old `[…]` spelling E0101 with hint; `<…>` stays on one line.
-- Type vars must be declared (E0402). MVP: type vars accepted, outer shape only; full checking with HM later (8.10).
+- Type variables must be declared (E0402). Runtime checks accept any value for a type variable and check the enclosing shape.
 
 ## S21 Nested functions — PROV
 - `fn` inside `fn`; self-recursive; captures by value (D5); no local mutual recursion (E0204). Impl (M6): visible from its line to block end (not hoisted); earlier use E0201.
 
-## S22 Effects — DECIDED, not implemented (→ 8.4)
-- No `io`/`pure` keyword; compiler infers an io bit per fn (transitive io natives: files, processes, network, clock, env, randomness, stdin/stdout); unknown fn values = maybe io. Not a restriction (pure code may call io); guarantees for `--dry-run/--trace/--record/--replay` come from the runtime effect handler. `valo check --effects`. PROV: results in debug info; maybe later opt-in `pure fn`.
+## S22 — Retired
+
+See [E09–E13](dropped.md).
 
 ## S23 Command literals — DECIDED, not implemented; spelling superseded by S37 (backticks → `$(…)`, `status` → `code`)
 - Backticks build a `cmd` value; argv split at compile time; `{expr}` = one element; `{*xs}` spreads; glued text one element. PROV: `'…'` groups words; no other metacharacters; escapes `` \` \{ \} ``; non-str via `str()`. `run(c, timeout: int = 30, allow_fail: bool = false, stdin: str | none = none, env: dict<str, str> = {}, cwd: str | none = none) -> out ! err`; `out` = `status stdout stderr duration`; non-zero exit → err unless `allow_fail`; `c1 | c2` pipelines (pipefail); `|` in expressions only for `cmd`.
 
 ## S24 Regex — DECIDED; IMPLEMENTED (5.1, 5.2; `=~`/`!~` superseded by S34)
-- `re'…'` raw, validated + compiled at compile time (error with span); inline flags `re'(?i)x'`; `regex` crate syntax (no backrefs/lookaround; `fancy-regex` later if needed). In `match`: matches if found; named groups bind `str` (optional → `str | none`). No interpolation inside `re'…'` (dynamic: `regex::new(s) -> regex ! err`). Function names became methods (S34).
+- `re'…'` raw, validated + compiled at compile time (error with span); inline flags `re'(?i)x'`; `regex` crate syntax (no backrefs/lookaround). In `match`: matches if found; named groups bind `str` (optional → `str | none`). No interpolation inside `re'…'` (dynamic: `regex::new(s) -> regex ! err`). Function names became methods (S34).
 
-## S25 Tests — DECIDED, not implemented (→ 8.6)
-- Only in `*_test.vl` files that import the module; `valo test [path]`; `test 'name':` blocks; `assert` (both sides of a top-level comparison); PROV `mock name = fn_value` per test; `test` in other files = compile error; test files never run by `valo run`. PROV (done, D29): `assert` usable in normal code.
+## S25 — Retired
+
+See [E07–E08](dropped.md).
 
 ## S26 Modules — DECIDED (supersedes parts of S16); IMPLEMENTED (2.1)
 - Private by default; `pub fn/def/let`; no `_name`, no `extern`. `::` qualifies (`json::new(x)`, `json::value`), compile-time; modules are not values. Short form `json::json` → `json`.
@@ -139,7 +141,7 @@ Arrows: `->` return/function types and method calls (S30) · `=>` lambdas · `~>
 
 ## S29 Overloads, match arms, clauses — DECIDED; IMPLEMENTED (2.2)
 - `overload fn` adds a member to a closed same-module family (rules in phase 2.2); no body-less family declarations. Type-test pattern `n: int ~> …` (chosen over `int?(n)`). Clauses: indented `| pat, pat ~> expr` under a fn header.
-- PROV: `_: int`; nesting `ok(n: int)`; guard after the type; after `:` a `|` belongs to the type; a bare name always binds; fieldless variants need `up()`.
+- PROV: `_: int`; nesting `ok(n: int)`; guard after the type; after `:` a `|` belongs to the type; a bare name always binds.
 
 ## S30 Classes — DECIDED (supersedes parts of S7, S8, S14); IMPLEMENTED (2.4, 2.5)
 - `fn` lines in a `def` block are methods; `self` implicit; `x->m(a)` via the type of `x`; `.` data only; no static methods (module fns). `def name as T` + methods = distinct type over T delegating to T, `name(x)` wraps; without block = alias.
@@ -168,7 +170,7 @@ Decorators are compile-time declarations; closed set; body-line declaration and 
 12. **D** `@tail`: every own call must be a tail call, else E0801 (label "its result is still needed" / "by this operation"; help "carry the rest in an accumulator: `@acc(r = 1)`, then `fact(n - 1, r=…)`" — never invent the new expression). Works without `@acc`; no runtime meaning.
 13. `@acc` does not imply `@tail` (tree functions need non-tail calls).
 14. **U** only the fn reads accs, by plain name; lambdas/local fns capture the current value; escaping lambdas keep it.
-15. **U** nothing returned automatically; several via `-> (int, int)` / record; callers write `r[0]` (no destructuring `let` yet).
+15. **U** nothing returned automatically; several via `-> (int, int)` / record; callers write `r[0]`.
 16. immutable within a call; `let a = …` may shadow; the keyword `a=` still names the acc.
 
 ## S32 Strict function signatures — DECIDED; IMPLEMENTED (phase 4)
@@ -188,31 +190,30 @@ Decorators are compile-time declarations; closed set; body-line declaration and 
 3. They stay accessible to nested called functions and objects as context.
 4. They mark every field that changed from previous to new state.
 5. A waiting `with` that is the last expression of an arm runs beside its parent; anywhere else the code waits (by position, no keyword).
-6. Functions can be marked cached; rendering runs on every change cycle and is never cached.
+6. Rendering runs on every change cycle.
 7. No `@ref`.
-Everything else (`@needs`, `@cached`, `later`, `from old`, `changed(…)`) is a proposal: `considerations/reactive-state.md` (archived).
 S38 (2026-12-06): 1, 3, 4, 6, 7 kept; 2 → `@state` + `set`/`immediate_set` + `commit` hook; 5 → nested `with` inside a running body is a child loop, outside = root that blocks; `later` → `defer`, `from old` → `s.previous`, `@history(n)` → `keep`.
 
 ## S34 Text operators, slices, text patterns, format specs — DECIDED; IMPLEMENTED (phase 5)
 Operator table, precedence, regex replacement, methods: `phase-5-text.md` (rules section). `?` stays postfix only. **U** `s[i]`, `x[a:b]` family (**D** by character, clamped, negative R0401, no step). **U** text patterns `'GET {path} HTTP/{v}' ~>` (whole string) and `re'(?<pct>\d+)%' ~>` (found; named groups bind) (**D** `{n: int}`/`float`/`str`; adjacent holes E0606). **U** format specs `'{x:>8.2}'` (**D** `[[fill] < > ^] [+] [0] [width] [,] [.digits] [x X b o e %]`, no space after `:`). **D** `=~`/`!~` dropped (E0101 with help).
 
-## S35 Extension libraries and terminal — DECIDED; IMPLEMENTED (phase 6; live output research only)
-1. **U** `libs/` = extension libraries in valo, separate from std; `print`/`io::read_line` stay plain. 2. **U** bare `import name` also searches a library path; **D** order std → `--lib DIR` → `VALO_PATH` → `libs/` beside main file and parents; first hit wins, std always wins. 3. **U** Rust part = std `env`, `tty` with `rustix`; **D** `env::get`, `tty::input/output/size/width/raw/read_key`. 4. **D** raw mode as callback `tty::raw(f)` always restoring (`with` may replace it); `ISIG` off, `OPOST` on. 5. **D** libraries `term`, `layout`, `prompt`; without support all text plain. 6. **U** prompt keys: Esc → `ok(none)`, Ctrl+C → `err('interrupted')`; multiselect Space selects, Enter confirms, arrows move. 7. **U** live output is research only.
+## S35 Extension libraries and terminal — DECIDED; IMPLEMENTED (phase 6)
+1. **U** `libs/` = extension libraries in valo, separate from std; `print`/`io::read_line` stay plain. 2. **U** bare `import name` also searches a library path; **D** order std → `--lib DIR` → `VALO_PATH` → `libs/` beside main file and parents; first hit wins, std always wins. 3. **U** Rust part = std `env`, `tty` with `rustix`; **D** `env::get`, `tty::input/output/size/width/raw/read_key`. 4. **D** raw mode as callback `tty::raw(f)` always restoring; `ISIG` off, `OPOST` on. 5. **D** libraries `term`, `layout`, `prompt`; without support all text plain. 6. **U** prompt keys: Esc → `ok(none)`, Ctrl+C → `err('interrupted')`; multiselect Space selects, Enter confirms, arrows move.
 
 ## S36 Hook protocol, generic `def`, std `tree`, fuller std `json` — DECIDED; IMPLEMENTED (phase 7)
 1. **U** built-ins/operators call user-type methods implicitly. **D** spelling = bare name served (`len iter contains get slice int float head last json`), symbols for operators (`fn +`, `fn [](k)`, `fn -()`); no `__len__`; wrong shape = E0705 (supersedes the C3 note on non-hooks).
 2. **D** `iter() -> list<T>` shared fallback for comprehensions, `map filter reduce flat_map each head last sort min max`, `in`; list built-ins return plain lists; own methods win over the wrapped value; hook results checked (R0206).
 3. **D** prelude `head`, `last`, `sort(xs, key=…)`, `min`, `max`.
-4. **D** open: overridable `==`, reflected operators, user dict keys/hashing, lazy iterators, format-spec hook.
+4. The implemented operator rules are in S30.
 5. **U** generic `def name<T, …> as` for aliases, records, classes; **D** args required at use (`tree<int>`, else E0403), erased at runtime, methods may add type vars.
-6. **U** std `tree`: immutable rose tree (`value: T`, `kids: list<tree<T>>`); binary/search trees wait for S18.
+6. **U** std `tree`: immutable rose tree (`value: T`, `kids: list<tree<T>>`).
 7. **U** `json::encode` keeps its name, no `stringify`. **D** `json::value`; `encode(…, sort_keys, ascii)`, `minify`, `indent`, `escape`, `unescape`, methods `at pointer set remove merge paths`; `json` hook for records/classes.
 
 ## S37 Commands `$(…)` / `$&(…)` and tasks — DECIDED (R14, 2026-12-05); phase 9
 1. **U** `$(…)` replaces S23's backticks and **runs at once** → `proc::out ! err`. S23's argv rules stay inside: argv split at compile time on unquoted whitespace, `{expr}` = one argv element, `{*xs}` spreads `list<str>`, glued text one element, `'…'` groups words, no shell. **D** `|` between commands = pipeline (pipefail); `)` ends the command; balanced `( )` inside are literal text; escapes `\(` `\)` `\{` `\}` `\|` `\'` `\\`. **D** options (`timeout cwd env stdin allow_fail`) only through the function form `proc::run(argv, …)`; `$(…)` = `proc::run(argv)` with defaults. **D** S23 `out.status` renamed `code` (matches `$&`).
 2. **U** `$&(…)` = background spawn (`cmd &`) → `proc::proc` handle. **U** fields are read as snapshots: `p->status()` → `proc::state(pid, stdout, stderr, is_running, code: int | none)`, `p->wait()` → `proc::out ! err`, `p->kill()` → `() ! err`. **D** still running at program end → SIGTERM, 1 s, SIGKILL.
 3. **U** threads = worker VMs on OS threads; captured values deep-copied in, result copied back (Erlang-style); effects allowed.
-4. **U** task handles as std functions, no keywords, no `async fn`, no colouring: `task::spawn(f) -> task<T>`, `wait`, `all`, `first`, `next`, `done`; **D** `task::map(xs, f, limit=…)` in valo. Revises live-output decision 14 (handles yes; `future<T>`/`await`/cancel-by-drop still no). **D** the program waits for every task before it ends; a task fault re-raises at its `wait`.
+4. **U** task handles as std functions, no keywords, no `async fn`, no colouring: `task::spawn(f) -> task<T>`, `wait`, `all`, `first`, `next`, `done`; **D** `task::map(xs, f, limit=…)` in valo. **D** the program waits for every task before it ends; a task fault re-raises at its `wait`.
 
 ## S38 `@state`, loops, frames, `defer`, `on`, `immediate_set` — DIRECTION DECIDED (R15, 2026-12-06); phase 10
 Full model, invariants and plan: `phase-10-state.md` (§3 model, §8 Q1–Q13 answers, F1–F8 defaults). **U** unless marked **D**.
@@ -224,8 +225,8 @@ Full model, invariants and plan: `phase-10-state.md` (§3 model, §8 Q1–Q13 an
 6. `defer EXPR` / `defer(after=s, key=k, when=t) EXPR` / block: deferred function on the loop's stack (`later` renamed). `key=` replaces the pending item with that key; `when=t` runs when task `t` ends, with its result. **D** `defer` directly in a body outside `on` is an error.
 7. `s->immediate_set(…)` (replaces `flush`): drops the ready stack and every `set` change of the whole loop in this frame, applies only immediate changes, starts the next frame; timers not yet due, `when=` registrations, input and tasks survive. Callable in body, `on` blocks and deferred functions.
 8. `on s.a, s.b if guard:` + block: comma = **AND** in the same frame; stacked `on` lines = OR (block runs once); fires on mount (frame 0: everything changed). Only directly in a `with` body. Change = total equality against the previous frame.
-9. Errors (v1): a fault, `?` failure, `err` from a deferred function or hook, or a failing child loop closes the loop (children first, states in reverse) and the root `with` evaluates to that `err`; `on ! e:` later.
-10. Sources are std states opened by `with` (`tty::keys`, `time::every`, `net::listen`, `fs::watch`); **D** event fields are pulses; one input event per frame, never dropped or merged.
+9. Errors (v1): a fault, `?` failure, `err` from a deferred function or hook, or a failing child loop closes the loop (children first, states in reverse) and the root `with` evaluates to that `err`.
+10. Sources are std states opened by `with` (`tty::keys`, `time::every`, `http::incoming`); **D** event fields are pulses; one input event per frame, never dropped or merged.
 11. Nested `with` inside a running body = **child loop** (identity: source site + order + `key=`; not reached → closed); outside any body = root, blocks.
 12. No coroutines: long work goes to tasks (S37) and comes back with `defer(when=t) r => …`.
 13. Hard keywords `with`, `on`, `defer`; existing uses renamed.
@@ -237,6 +238,3 @@ Rejected: `frame` object and `flush` (→ `immediate_set`); comma = OR (Vue); `o
 - Int literals: decimal, `0x/0o/0b`; `_` only between digits; decimal leading zeros E0010 (hint `0o`), `0`/`00` allowed. Floats `1.5`, `2e3`, `1e-2`; `1.` + non-digit = int `1` then `.`. i64 range (`i64::MIN` = `-9223372036854775807 - 1`).
 - Block's last line must be an expression (E0104, **U** for M2); file top level may end with `let`. `let _ = e` discards; `_` as a value E0206. `assert expr` is a `()` expression anywhere.
 - **U** (M4–M5) top-level `fn` hoisted file-wide; later top-level `let` shadows from its line; two top-level fns one name E0207; fn body sees the binding in effect where written, else the first later `let` (read before it runs = runtime error). `()` is the unit expression and type. `int(x)`/`float(x)` return own type unchanged; `int` truncates toward zero.
-
-## Open questions
-Q-S21 match pattern details · Q-S22 negative indices · Q-S23 lazy streams · Q-S24 concurrency for many hosts · Q-S25 one-liner flags · Q-S26 filtering `T | none` (`filter_map` vs walrus vs comprehension; auto-wrap in `ok`: decided no) · Q-S27 overloading/imports/native modules (resolved except native modules). Status and pointers: `phase-8-backlog.md` 8.12.

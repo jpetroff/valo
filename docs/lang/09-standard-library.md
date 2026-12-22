@@ -256,8 +256,7 @@ str and `match`.
 | `s->to_hex() -> str`, `s->from_hex() -> str ! err` | the UTF-8 bytes as lower-case hex (`'hi'` ↔ `'6869'`) |
 | `s->url_encode() -> str`, `s->url_decode() -> str` | every byte but `A-Z a-z 0-9 - _ . ~` as `%XX`, and back (a `+` stays; `http::decode_form` reads forms) |
 
-Decoding gives bytes, and valo has no bytes type yet: bytes that are not UTF-8
-text are an `err`, like text that is no base64 or hex.
+`from_base64` and `from_hex` return `err` if the input is malformed or the decoded bytes are invalid UTF-8.
 
 ```valo
 let s = 'Error: disk /dev/sda1 is 91% full'

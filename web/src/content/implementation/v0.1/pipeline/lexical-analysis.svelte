@@ -84,13 +84,12 @@ terminates the stream with <code>EOF</code>.</p>
 </tr>
 </tbody></table>
 
-<p><code>Keyword</code>: <code>let fn def as if elif else then match and or not true false none import from pub for in assert test mock overload self</code>. Keywords are
+<p><code>Keyword</code>: <code>let fn def as if elif else then match and or not true false none import from pub for in assert test mock overload self with on defer</code>. Keywords are
 classified after scanning an identifier (<code>Keyword::lookup</code>); constructor
 names (<code>ok</code>, <code>err</code>) and decorator names (<code>tail</code>, <code>acc</code>) remain <code>Ident</code>.
 Literal values are decoded in the lexer (<code>0xff</code> → <code>Int(255)</code>); the parser
 never re-reads digits. <code>TokenKind::describe</code> provides wording for messages.
-The lexer recognises tokens of syntax not yet implemented, so later
-milestones change only the parser.</p>
+The lexer recognizes reserved keywords. The parser checks where they can occur.</p>
 
 <h2 id="32-scanner-state-and-main-loop">3.2 Scanner state and main loop</h2>
 
@@ -436,7 +435,7 @@ instead of a dump (exit 2).</p>
 <td><code>Lexer::escape</code>; <code>value::quote</code> (VM, writes strings back)</td>
 </tr>
 <tr>
-<td>triple-quoted strings</td>
+<td>string literals</td>
 <td><code>Lexer::string</code>, <code>string_body</code></td>
 </tr>
 <tr>

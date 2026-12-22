@@ -12,7 +12,7 @@ defers, hidden changed flags, `on a, b if g:`, stacked `on` lines, the loop flow
 `with … as s`, living in the loop's table · **loop** — the runtime of one `with` block · **frame** = **tick** — one pass of the loop (U:
 "frame = loop tick"; there is no `frame` object) · **stack** — the loop's list of deferred work, resolved at the end of every frame ·
 **change** — one `set`/`immediate_set` call, applied at the end of the frame. Rust names must avoid `Frame` (the VM call frame,
-`vm.rs:106`) and the live-output "frame" (one drawing): `Loop`, `Tick`.
+`vm.rs:106`). The loop uses `Loop` and `Tick`.
 
 ---
 
@@ -85,8 +85,7 @@ def config as
 - **U** Inside a loop `set` and `immediate_set` are deferred by themselves: `defer s->set(…)` means the same as `s->set(…)`.
 - **U** A queued change evaluates its argument expressions **when it is applied**, in order, with `s.current` meaning the value built so far
   in this apply; locals are captured by value when `set` is called (D5). Two `s->set(n = s.current.n + 1)` in one frame add 2.
-- **D** Outside a loop, dropping the returned state (`s->set(n = 1)` as a statement) is a compile error: a silent no-op otherwise
-  (needs the dropped-value check of RS order 0).
+- **D** Outside a loop, discarding the returned state (`s->set(n = 1)` as a statement) is a compile error (E0904).
 - `.current` is the one non-plain `.` read (S30); it is honest because it never changes within a frame. Phase 9 rejected live `.` fields
   on processes because they change under the reader; these do not.
 
@@ -159,13 +158,12 @@ on clock.count:
 |---|---|
 | a deferred function returns `err`/faults; a queued change fails while applied (e.g. `?` in its arguments); `commit` returns `err` | the frame's changes are not applied; the loop closes (children first, then states in reverse); the root `with` evaluates to that `err` |
 | body or `on` faults, `?` fails | same |
-| child loop fails (e.g. `net::listen(p)?` in its header) | same: propagates to the root (an `on ! e:` clause can be added later without breaking programs) |
+| child loop fails (e.g. `http::incoming(p)?` in its header) | propagates to the root |
 | settle limit | R10xx |
 | open state used after its loop closed, or captured into a task | R10xx (open states hold only an id: no `Rc` cycles) |
 
 ### 3.8 Sources, events, tasks
-- **U** (Q11) Sources are std states opened by `with` (root or nested): `tty::keys()` (`key`, `count`), `time::every(s)` (`count`),
-  `net::listen(p)` (`conn`), `fs::watch(p)` (`size`, `modified`). The Host owns them; user code cannot `set` them.
+- **U** (Q11) A root or nested `with` opens a source. The Host owns `tty::keys()`, `time::every(s)` and `http::incoming(p)` (11.5). User code cannot `set` them.
 - **D** Event fields are **pulses**: changed on every delivery, even if equal to the last (two `'up'` presses are two changes).
 - **D** One input event per frame (applied last in step 4); bursts are never merged; `immediate_set` never drops input.
 - **U** (Q12) No coroutines: deferred functions run to completion, bodies never wait, long work goes to tasks (S37);
@@ -198,9 +196,9 @@ on clock.count:
 | L1 `with EXPR as NAME, … [while COND]:`, runs once without `on` | **kept** |
 | L2 classes with `on name(args) = …` transition lines | **replaced** by `@state` + `set`/`immediate_set` + `commit` hook (named transitions = methods returning T: `s->set(**s.current->add(5))`) |
 | L3 beside vs waits by position | **replaced** (Q2): inside a running body = child beside; outside = root, blocks |
-| L4 context visible to nested functions | **kept**: states are passed as parameters (open-state parameter type: §8 F1) |
+| L4 context visible to nested functions | **kept**: states are passed as parameters |
 | L5 marks every changed field | **kept**: comparison with the previous frame, bitmask |
-| L6 cached functions; rendering every cycle | **kept**: the body runs every frame (Q1); `@cached` separate, not in this plan |
+| L6 rendering every cycle | **kept**. The body runs every frame (Q1). |
 | L7 no `@ref` | **kept**; RS `from old` → `s.previous`; RS `@history(n)` → `keep` (undo = `s->set(**s.stack[2])`, no redo); RS `later` → `defer` |
 
 ---
@@ -213,7 +211,7 @@ on clock.count:
 | lexer/token | **hard keywords `with`, `on`, `defer`** (U Q10) | renames in the same step: `let on` in `libs/prompt.vl:126` and `examples/rich.vl:24`; method `fn with` in golden `types/classes/class.vl` (+ its call line 14; stdout unchanged) |
 | parser | `@state(keep=N)` on `def` (today E0803 misplaced); `WithExpr {items, while_, key, body}`; `OnClause {lines: [(paths, guard)], body}` with stacking (an `on` header directly followed by another `on` header at the same indent); `DeferExpr {after, key, when, body}` | long headers `with ( … ):` (S33 decision 19) |
 | desugar | `with` → `state$::run(…)` with body and `while` closures; `on` → `if state$::changed(h, mask) and guard:`; `defer` → `state$::defer(thunk, after, key, when)`; `s->set(k=e)` → `state$::set(s, mask, () => (e, …))` (arguments become a thunk: evaluated now outside a loop, at apply inside) | hidden `import state as state$`, like `proc$` (9.3); resolver/codegen see ordinary calls |
-| resolver/types | `state<T>` (std generic record, id-based like `task<T>`); constructor of a `@state` type returns `state<T>`; `.current/.previous/.stack` typing; keep = 0 → `previous` error; `on` paths against T's fields → bit indexes; placement errors (`on` not direct in a body, `defer` in a body outside `on`, `immediate_set` outside a loop, `with` in a deferred function); open vs plain states (§8 F1) | new range **E09xx** |
+| resolver/types | `state<T>` (std generic record, id-based like `task<T>`); constructor of a `@state` type returns `state<T>`; `.current/.previous/.stack` typing; keep = 0 → `previous` error; `on` paths against T's fields → bit indexes; placement errors (`on` not direct in a body, `defer` in a body outside `on`, `immediate_set` outside a loop, `with` in a deferred function) | new range **E09xx** |
 | codegen | none in v1 | a fused `CHANGED` opcode only if measured necessary |
 
 ### 5.2 VM / runtime (`vm/src/state.rs`, std `compiler/src/std/state.vl`)
@@ -227,8 +225,7 @@ on clock.count:
 - Errors **R10xx** (settle, closed open state, open state in a task, hook misuse), registered in `ErrorKind::ALL` with goldens.
 
 ### 5.3 Host
-- `Host::next_event(timeout) -> Event | Timeout` (live-output V2), `Event = Key | Resize | TaskDone(id) | Source(id, payload)`.
-  StdHost: one `mpsc` fed by a key reader thread (VTIME + stop flag), the task `Runtime` (completion notify), later `notify`/sockets.
+- `Host::next_event` waits for input or a timeout. `StdHost` polls stdin and a wake pipe so that task completion can wake the loop (10.1).
 - TestHost: scripted `[(ms, event)]` + **virtual clock** → deterministic goldens; the golden harness gets a timed-events file
   (`<name>.events`). DapHost: no keys; timers and tasks work.
 
@@ -243,9 +240,8 @@ on clock.count:
 | 10.5 on | `on` lines, AND/OR, guards, frame-0 rule, placement errors | `state/on` |
 | 10.6 immediate | `immediate_set` in body/`on`/deferred, what it drops and keeps | `state/immediate` |
 | 10.7 sources-tasks | `tty::keys`, `time::every`, pulses, one input per frame, `defer(when=t)` | `state/sources` (timed scripts) |
-| 10.8 nested | child loops, site/order/key identity, unmount, close order, `net::listen` example | `state/nested` |
+| 10.8 nested | child loops, site/order/key identity, unmount, close order, child source example | `state/nested` |
 | 10.9 docs-tooling | `docs/lang` chapter, `docs/impl/15-state-loops.md`, TextMate + showcase, `valo fmt`, LSP hover (`state<T>`, keep), DAP Variables (open states, history, stack), `examples/` counter + debounced search + port listener, PRODUCT.md | fmt stability |
-Depends on live-output V1 (flush), V2 (`next_event`, folded into 10.1) and V3 (`tty::frame`) for drawing.
 Budgets: hot loop and hello-world start-up unchanged (invariant 8); empty frame < 5 µs; frame with 100 states and 50 `on` lines < 50 µs.
 
 ### 5.5 Step log
@@ -255,11 +251,11 @@ Budgets: hot loop and hello-world start-up unchanged (invariant 8); empty frame 
 | 10.1 host-events | **done** 2026-12-06 | `vm/src/event.rs` (`Event`, `Notifier`, `Script`); `Host::next_event`/`notifier`; `StdHost` polls stdin + a wake pipe written by the task runtime, 0.1 s slices for resizes; `TestHost` virtual clock (`now`/`sleep`/waits); `ScriptHost` + hidden `valo run --events FILE`; golden `.events`; native `tty::wait_key(ms)`; `DapHost` tasks + time. Goldens `state/host` (6), pty test `wait_for_keys`. **Deviations:** no key reader thread (poll on fd 0 keeps one reader and nothing read ahead after the program); `Source(id, payload)` waits for 10.7; extra events `InputEnd`, `End`; new natives go at the end of `NATIVES` (snapshots shift global slots) |
 | 10.2 state-values | **done** 2026-12-06 | Hard keywords `with`, `on`, `defer` (renames in `libs/prompt.vl`, `examples/rich.vl`, golden `class.vl`); `@state(keep=N)` (`StateDecl`, `MAX_KEEP` 1024) above a `def`; `state<T>` with `current`/`previous`/`stack`; `s->set(f=v, …)` / `s->set(**v)` outside loops make a new state (E0904 when dropped); `commit` hook (E0705 shape, R1001 on `err`); E0901–E0905. Natives `state::new`/`set`/`put` (internal: not importable). Goldens `state/values` (11). **Deviations:** (a) `state<T>` is not one generic std record: record type args are erased, so the compiler makes one record type `state<T>` per `@state` type (`StateType::States`), and `T` carries `StateType::Value { keep, ctor, states }`; (b) inside the methods of a `@state` type its constructor makes a plain `T` (a hidden plain constructor), else `commit` building a `T` would recurse and transitions (§4) could not return `T`; (c) a `commit` rejection outside loops is the runtime error R1001 (in loops: §2 rules, 10.4); (d) on a class only `set(**v)`; (e) `immediate_set` outside a loop is a lexical compile-time check (E0903); (f) `state<X>` where `X` is a type variable or `any` is not checked (lowers to `any`) |
 | 10.3 loop-runtime | **done** 2026-12-06 | `vm/src/state_loop.rs`: `Loop` (open states with history, per-field change flags, stack of `Item`s with `Ready::{Now, At, Task}` and keys, queued and immediate changes, inputs), `run` = §3.4 steps 1–6 over a `Driver` trait (body, work, change, commit, input, now, wait, close); `value::same` (total equality); R1002 settle, R1003 misuse (goldens pending until 10.4, `codes.rs` `PENDING`). Tests: 20 unit tests and 5 proptests (512 cases each) of invariants 1–5 over random schedules (sets, immediates, defers with timers/keys, failing changes, `commit` clamp/reject, timed inputs). **Deviations / defaults:** (a) the scheduling is generic over `Driver`, so it is tested without the VM; the VM driver (closures, `state$::run`) comes with `with` in 10.4; (b) input that arrives while the loop is busy is polled with a zero wait and applied in the next frame's apply (a frame later); input that wakes an idle loop is applied at once; (c) `immediate_set` drops ready items and due timers but never task results (outside work, like input); (d) `after=` counts from the start of the frame; (e) due timers and finished tasks count as outside causes for the settle limit, and frames kept going by deferred work alone also count toward it; (f) the stack snapshot runs in `defer` order, timers included; (g) budgets (empty frame < 5 µs) not measured yet: they need the VM driver (10.4) |
-| 10.4 with-defer | **done** 2026-12-06 | Parser `with_expr` (`while` contextual), `defer_expr` (`after=`, `key=`; E0908); AST `With`, `Defer`, `LambdaOrigin::{Loop, Change}`; `desugar.rs` makes body/condition/deferred work lambdas of the states and wraps the values of `set` on a state of an enclosing `with` into lambdas of that state; resolver: open states (loop lambda parameters), `with` heads must be states (E0906), `defer` outside a loop (E0907), queued `set`/`immediate_set` typed `()` with field types for the value lambdas; codegen `state::run`/`queue`/`later`; VM `state::run` + `VmLoop` driver over `state_loop::run`, hidden handle in open-state records. Goldens `state/with` (6), `state/defer` (3), `state/errors` (10, incl. R1002/R1003). **Deviations / defaults:** (a) `defer` directly in a body is allowed until `on` exists; the placement rule (§3.3) comes with 10.5, and these goldens guard their `defer`s with `if`; (b) a `with` inside a running loop is R1003 until nested loops (10.8); (c) heads are evaluated before the loop starts (plain states have nothing to close); (d) whether `s->set` queues is decided by name in `desugar.rs` (the states of the `with`s around) and checked by the resolver: a `let` hiding the state is E0903; (e) the `with` expression's type is not inferred (`any`); (f) any `err` value returned by the body ends the loop, not only one from `?`; (g) `state::set`/`put` on a state of a running loop (passed into a fn) is R1003 until open-state parameters (§8 F1); (h) the native is `state::later` (`defer` is a keyword); (i) `immediate_set` already works (goldens in 10.6); (j) loop and change lambdas are not type-checked at runtime: the driver passes the states, `with_fields` checks the values; (k) grammar keyword list updated for `with`, `on`, `defer` (missed in 10.2) |
+| 10.4 with-defer | **done** 2026-12-06 | Parser `with_expr` (`while` contextual), `defer_expr` (`after=`, `key=`; E0908); AST `With`, `Defer`, `LambdaOrigin::{Loop, Change}`; `desugar.rs` makes body/condition/deferred work lambdas of the states and wraps the values of `set` on a state of an enclosing `with` into lambdas of that state; resolver: open states (loop lambda parameters), `with` heads must be states (E0906), `defer` outside a loop (E0907), queued `set`/`immediate_set` typed `()` with field types for the value lambdas; codegen `state::run`/`queue`/`later`; VM `state::run` + `VmLoop` driver over `state_loop::run`, hidden handle in open-state records. Goldens `state/with` (6), `state/defer` (3), `state/errors` (10, incl. R1002/R1003). **Deviations / defaults:** (a) `defer` directly in a body is allowed until `on` exists; the placement rule (§3.3) comes with 10.5, and these goldens guard their `defer`s with `if`; (b) a `with` inside a running loop is R1003 until nested loops (10.8); (c) heads are evaluated before the loop starts (plain states have nothing to close); (d) whether `s->set` queues is decided by name in `desugar.rs` (the states of the `with`s around) and checked by the resolver: a `let` hiding the state is E0903; (e) the `with` expression's type is not inferred (`any`); (f) any `err` value returned by the body ends the loop, not only one from `?`; (g) `state::set`/`put` on a state of a running loop (passed into a fn) is R1003; (h) the native is `state::later` (`defer` is a keyword); (i) `immediate_set` already works (goldens in 10.6); (j) loop and change lambdas are not type-checked at runtime: the driver passes the states, `with_fields` checks the values; (k) grammar keyword list updated for `with`, `on`, `defer` (missed in 10.2) |
 | 10.5 on | **done** 2026-12-06 | Parser `on_expr` (stacked lines when `:` ends the line and the next line is `on`); AST `On`, `Changed`; `desugar.rs` turns an `on` directly in a `with` body into `if` of `Changed` tests (`and` for commas and the guard, `or` for stacked lines: guards run only for changed lines, first hit wins) and marks `defer`s directly in the body; resolver: field paths → indexes (`on_paths`), E0909 misplaced `on`, E0910 `defer` directly in a body, E0911 not a field of a state of the loop; codegen `state::changed(s, path)`; runtime `Loop::changed_path` with `Open::before` for nested paths. Goldens `state/on` (5); the 10.4 goldens that guarded `defer` with `if` now use `on` (outputs unchanged). **Deviations / defaults:** (a) a nested path `s.f.g` fires when `f`'s flag is set and the value at the path differs from the value before the last change of the state (not a per-subfield flag); (b) the `on` paths of a misplaced `on` are not resolved (only E0909); (c) `defer` in a lambda written directly in a body counts as in the body (E0910); in a guard too |
 | 10.6 immediate | **done** 2026-12-06 | No new code: `immediate_set` ran since 10.4 (`Loop::immediate_set`, `drop_ready`, `state::queue(…, immediate)`); goldens `state/immediate` (4) pin §3.5: in body/`on` the block goes on and ready work (also deferred after the call) is dropped, timers not due stay; in deferred work the function finishes and the rest of the stack goes; every `set` of every state of the frame is dropped; several immediates apply in call order on the value built so far; the debounce pattern. Docs lang §7.10. **Deviations / defaults:** (a) inputs, `when=` registrations and task results are kept by construction (10.3 (c)) but their goldens wait for sources and tasks (10.7) |
 | 10.7 sources-tasks | **done** 2026-12-06 | `std/tty.vl` and `std/time.vl` became modules with code: `@state` types `tty::keyboard` (`key`, `count`) and `time::ticks` (`count`), `tty::keys()` and `time::every(s)` make a plain state that a native (`tty::keys_of`, `time::every_of`) marks with a hidden fourth value; `state::run` opens marked states as sources (`Loop::make_source`), raw mode for keys while the loop runs; `VmLoop::wait`: ended tasks (`Loop::pending_tasks`), due ticks (one per call), then `Host::next_event` cut at the next tick; keys and ticks are `Pulse`s (all fields change, one per frame). `defer(when=t)`: parser option (E0908 with `after=`, or when the work is no function), fifth argument of `state::later` → `Ready::Task(t.id)`, work called with the states, then its value with the result. `set` on a source is R1003. Goldens `state/sources` (13). **Deviations / defaults:** (a) a source is not a `Host`-owned object with an id (`Event::Source` of §5.3 stays unused): the driver polls host events and keeps the tick clock itself; (b) `tty::keys()` is an err without a terminal, before the loop opens; raw mode failing at `with` makes the `with` evaluate to an err; (c) the input ending switches raw mode off at once and ends the keys source; the loop goes on while ticks or tasks remain; (d) the first tick is one period after the loop opens, then every period after the previous due time (late ticks catch up one per frame); (e) `when=` and `after=` exclude each other; (f) the task's result type is not inferred (`r` is `any`): record type arguments are erased (10.2 (a)); (g) a source state passed around before the `with` is a plain state; `set` on it outside a loop makes an unmarked plain state |
-| 10.8 nested | **done** 2026-12-06 | Parser `key=` in the `with` header (contextual, before `while`); codegen `with_loop`: `state::mount(body, key)` decides whether the heads are evaluated (in place, so `?` leaves the parent's body), then `state::run(heads \| none, cond, body, key)`. Runtime: `Running` = one `Loop` for a root and its children, `Slot` per state (type, keep, source, group), `Group` per loop (site = the body's function, occurrence in the parent's body, key; depth, reached, ended, last value); `child_frame` runs `while` + body inline; `VmLoop::sweep` closes unreached groups after the root body (`close_group`: children first, states in reverse, items dropped, raw mode off with the last keys source); `Loop::close_state` (places reused), `drop_items`, `defer_ranked` (parent items before children's); handles `(group, index)`; an `err` in a child ends the root, which resets the VM's frames (`Vm::depth`/`back_to`, a latent bug: an error never crossed VM frames before). Goldens `state/nested` (9); unit tests for ranks and closing. **Deviations / defaults:** (a) with `key=` a child is found by its key among the children of that `with` (list items keep their loops when others go); without, by occurrence; a new key at the same place closes the old child before the new one mounts; (b) a child whose `while` is false closes but stays ended (not remounted, value = last frame's) while reached; (c) a `with` in deferred work, a change, `commit` or a `while` condition of a running loop is R1003 (not a compile error: whether a `with` is a child is known only at run time); (d) `key=` on a root loop is allowed and does nothing; (e) the `net::listen` example of §6 waits for `net` (not in the std library): `state/nested/source` shows a child opening a source (`time::every`) instead (closed in 11.5: `http::incoming`, golden `std/http/listener_child`); (f) keys go to the first open keys source when several loops open one |
+| 10.8 nested | **done** 2026-12-06 | Parser `key=` in the `with` header (contextual, before `while`); codegen `with_loop`: `state::mount(body, key)` decides whether the heads are evaluated (in place, so `?` leaves the parent's body), then `state::run(heads \| none, cond, body, key)`. Runtime: `Running` = one `Loop` for a root and its children, `Slot` per state (type, keep, source, group), `Group` per loop (site = the body's function, occurrence in the parent's body, key; depth, reached, ended, last value); `child_frame` runs `while` + body inline; `VmLoop::sweep` closes unreached groups after the root body (`close_group`: children first, states in reverse, items dropped, raw mode off with the last keys source); `Loop::close_state` (places reused), `drop_items`, `defer_ranked` (parent items before children's); handles `(group, index)`; an `err` in a child ends the root, which resets the VM's frames (`Vm::depth`/`back_to`, a latent bug: an error never crossed VM frames before). Goldens `state/nested` (9); unit tests for ranks and closing. **Deviations / defaults:** (a) with `key=` a child is found by its key among the children of that `with` (list items keep their loops when others go); without, by occurrence; a new key at the same place closes the old child before the new one mounts; (b) a child whose `while` is false closes but stays ended (not remounted, value = last frame's) while reached; (c) a `with` in deferred work, a change, `commit` or a `while` condition of a running loop is R1003 (not a compile error: whether a `with` is a child is known only at run time); (d) `key=` on a root loop is allowed and does nothing; (e) `state/nested/source` shows a child opening a source (`time::every`) (closed in 11.5: `http::incoming`, golden `std/http/listener_child`); (f) keys go to the first open keys source when several loops open one |
 | 10.9 docs-tooling | **done** 2026-12-06 | Lang chapter `docs/lang/11-states-and-loops.md` (11.1–11.7; §7.9/§7.10 became stubs that point to it, links relinked); impl chapter `docs/impl/15-state-loops.md` (states, frames, tooling, tests, change points; impl §7.10 a stub); file guides of `state.rs`/`state_loop.rs` point to it. TextMate: `with … :` header rule (`while`, `key=` scoped inside it), `with`/`on`/`defer` as `keyword.control.state`; showcase section S38. LSP hover: a `@state` type shows `@state(keep=N)` and what `state<T>` holds; an open state of a `with` says so (`Resolved::open_states`, `state_keep`). DAP: a **Loop** scope (between Locals and Globals, only while a loop runs) with `frame`, each open state (history via `current`/`previous`/`stack`), `queued changes`, `deferred`, `child loops` (`VmView::running_loop`, `state::summary`). `examples/counter.vl`, `search.vl` (debounce + task), `stopwatch.vl` (child ticker). Tests: lsp `states`, dap `loops_show_their_states`, fmt `loops_keep_their_shape`. **Deviations / defaults:** (a) `valo fmt` needed no change (token re-indenter): a unit test pins stacked `on`, `defer` blocks and child `with … key=`; (b) the port-listener example waits for `net` (10.8 (e)): `stopwatch.vl` shows a child loop instead (closed in 11.5: `examples/chat.vl`); (c) the examples use 4 spaces like the other `examples/`; (d) the DAP shows loop state in its own scope, not inside Locals, so a body's lambda parameters stay plain records; (e) LSP completion (keyword arguments of calls) and signature help are unchanged: `defer`'s `after=`/`key=`/`when=` and `with`'s `key=` are syntax, not call arguments |
 
 ---
@@ -273,7 +269,7 @@ def counter as
 with tty::keys()? as keys, counter() as c while keys.current.key != 'q':
     on keys.key if keys.current.key == 'up':
         c->set(n = c.current.n + 1)
-    tty::frame(['count: {c.current.n}  (up, q)'])
+    print('count: {c.current.n}  (up, q)')
 ```
 ```valo
 @state
@@ -290,7 +286,7 @@ with tty::keys()? as keys, search() as s while keys.current.key != 'esc':
         defer(key='find', after=0.3)                            # debounce
             let q = s.current.query
             defer(when=task::spawn(() => find(q)), key='found') r => s->set(hits = r)
-    tty::frame([s.current.query] + s.current.hits)
+    print([s.current.query] + s.current.hits)
 ```
 ```valo
 @state
@@ -305,23 +301,23 @@ with tty::keys()? as keys, server() as s while keys.current.key != 'esc':
     on keys.key if keys.current.key != 'enter':
         s->set(input = s.current.input + keys.current.key)
     if s.current.port != none:
-        with net::listen(s.current.port)? as srv key=s.current.port:   # child loop: opens once the port is known
-            on srv.conn:
-                s->set(log = s.current.log + ['client {srv.current.conn.peer}'])
-    tty::frame(['port: {s.current.input}'] + s.current.log)
+        with http::incoming(s.current.port)? as srv key=s.current.port:
+            on srv.request:
+                s->set(log = s.current.log + ['request received'])
+    print([s.current.input] + s.current.log)
 ```
 Trace of the search for keys `a b c` 0.1 s apart: frames 1–3 (one per key) each queue a `query` change; frame 4 sees `abc`, arms the
 debounce; 0.3 s later the lookup task starts; its result arrives as a ready item; `ctrl-u` drops any ready lookup result and clears.
-Weak spot shown by the third: `listen(p)?` failing (port in use) ends the whole program in v1 (§3.7) until `on ! e:` exists.
+In the third sketch, failing to bind the port propagates to the root loop (§3.7).
 
 ---
 
 ## 7. Known costs and weak points
-- A key that changes app state costs two frames (the event frame queues the change, the next shows it); cheap with a Host-diffed frame.
-- Io in the body repeats every frame (a `print` prints per frame); a warning needs effect inference (8.4).
+- A key that changes app state costs two frames (the event frame queues the change, the next shows it).
+- I/O in the body repeats every frame, including `print`.
 - A child loop's header is evaluated only at mount ("props → state" trap); documented; change `key=` to reset.
 - Comma = AND is unlike every precedent: docs and LSP hover must say so; a golden shows two fields changing in different frames not firing.
-- `set` returns a state outside loops but `()` inside: functions that take a state parameter need the open/plain distinction (§8 F1).
+- `set` returns a new state outside a loop. A queued update inside a loop returns `()`.
 - `set` arguments run at apply, not at the call: an error in them is reported at apply (span still points at the argument).
 
 ---
@@ -337,7 +333,7 @@ Weak spot shown by the third: `listen(p)?` failing (port in use) ends the whole 
 | Q5a | where `immediate_set` may be called | **U** body, `on` and deferred functions |
 | Q5b | what it drops | **U** ready stack and `set` changes of the whole loop; timers not yet due survive |
 | Q5c | spelling | **U** `immediate_set` (snake_case) |
-| Q6 | error in deferred work/hook | **U** ends the root `with` with the `err` (v1); `on ! e:` later |
+| Q6 | error in deferred work/hook | **U** ends the root `with` with the `err` |
 | Q7 | history granularity | resolved by Q5: one apply per frame → one entry per frame with a change |
 | Q8 | where state changes | **U** only through `s->set(field=…)` (named fields); deferred by itself, `defer s->set()` ≡ `s->set()`; arguments evaluated at apply |
 | Q8a | `set` outside a loop | **U** returns a new state (current = new, old pushed to history); inside a loop queues and returns `()` |
@@ -348,15 +344,15 @@ Weak spot shown by the third: `listen(p)?` failing (port in use) ends the whole 
 | Q13 | `keep` placement | **U** on the type |
 | – | `later` | **U** renamed `defer` |
 
-### Follow-ups (agent defaults, D — work proceeds on them unless changed)
+### Design defaults (D)
 | # | question | default |
 |---|---|---|
-| F1 | how a function parameter receives an *open* state (its `set` queues) vs a plain one (its `set` returns) | annotation `state<T>` accepts both; `set` on a parameter compiles to the runtime check (open → queue, returns `()`; plain → new state) and its result type is `state<T> \| ()`, so writers use it as a statement only inside loops; revisit with `@needs` |
+| F1 | Retired | [F01](dropped.md) |
 | F2 | constructor of a `@state` type returns `state<T>`, not `T` | yes; `.current` for the record |
 | F3 | `key=` placement on `with` | after the last item, before `while`: `with a() as x key=k while c:` |
 | F4 | `defer` in a body outside `on` | compile error |
 | F5 | `immediate_set` outside a loop | compile error |
-| F6 | dropped state value outside a loop (`s->set(…)` as a statement) | compile error (needs the dropped-value check, RS order 0) |
+| F6 | dropped state value outside a loop (`s->set(…)` as a statement) | compile error (E0904) |
 | F7 | event fields are pulses; one input event per frame | yes |
 | F8 | error codes | E09xx compile, R10xx runtime |
 

@@ -10,15 +10,7 @@
   } satisfies DocMeta
 </script>
 
-<p class="text-spark-body text-spark-text-muted">Main code: <code>.memory/plan-stage-*.md</code></p>
-
-<p><strong>Abstract.</strong> The implementation grew by milestones, each widening the
-same pipeline without replacing a stage. This section maps each completed
-milestone to the components it touched, lists the planned work, and
-records the recurring extension recipes. Authoritative plans:
-<code>.memory/plan-stage-1.md</code> (MVP M0–M10, post-MVP list, open questions §7)
-and <code>.memory/plan-stage-2.md</code> … <code>plan-stage-7.md</code>; syntax:
-<code>.memory/decisions-syntax.md</code>.</p>
+<p>The <a href="https://github.com/jpetroff/valo/blob/main/notes/README.md" target="_blank" rel="noreferrer">phase index</a> records completed work and the <a href="https://github.com/jpetroff/valo/blob/main/notes/decisions.md" target="_blank" rel="noreferrer">syntax decisions</a> explain language rules. The table below maps milestones to compiler and VM components.</p>
 
 <h2 id="111-completed-milestones">11.1 Completed milestones</h2>
 
@@ -290,48 +282,19 @@ and <code>.memory/plan-stage-2.md</code> … <code>plan-stage-7.md</code>; synta
 
 <h2 id="112-planned-work">11.2 Planned work</h2>
 
-<table>
-<thead>
-<tr>
-<th>Item</th>
-<th>Content</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>M11</td>
-<td>bytecode files: serialised <code>Program</code> with magic, version, source hash; <code>valo build</code>; <code>valo-vm file.vlc</code>; load-time verifier (jump targets, registers &lt; <code>num_regs</code>, indices)</td>
-</tr>
-<tr>
-<td>M12 rest</td>
-<td>remaining <code>match</code> features (exhaustiveness)</td>
-</tr>
-<tr>
-<td>M13</td>
-<td>tagged unions, <code>validate</code> (nested coercion, Q28)</td>
-</tr>
-<tr>
-<td>phase 9 later</td>
-<td>tasks fed by events (S33 <code>on</code>), <code>task::cancel</code>, <code>detach=true</code> for <code>$&amp;(…)</code>, effect handler over tasks and commands, Windows (§14.5)</td>
-</tr>
-<tr>
-<td>M16</td>
-<td>test files, <code>valo test</code>, <code>test</code>/<code>mock</code> blocks</td>
-</tr>
-<tr>
-<td>effects</td>
-<td>effect handler over <code>Host</code> (<code>--dry-run</code>, <code>--record</code>, <code>--replay</code>); effect inference (<code>valo check --effects</code>)</td>
-</tr>
-<tr>
-<td>later</td>
-<td>persistent lists, sets, triple-quoted strings, static type inference, delta-compressed line info, fused compare-jump, immediate operands</td>
-</tr>
-<tr>
-<td>tooling</td>
-<td>per-milestone checklists in <code>tooling/lsp/README.md</code> and <code>tooling/dap/README.md</code> (DAP D5 conditional breakpoints/logpoints/evaluate, D6 terminal I/O and <code>.vlc</code>, D7 step back)</td>
-</tr>
-</tbody></table>
+<p>The <a href="https://github.com/jpetroff/valo/blob/main/notes/phase-8-backlog.md" target="_blank" rel="noreferrer">active backlog</a> has four areas of work.</p>
 
-<p>Open design questions with defaults: <code>.memory/plan-stage-1.md</code> §7.</p>
+<table>
+<thead><tr><th>Area</th><th>Backlog IDs</th><th>Planned work</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/jpetroff/valo/blob/main/notes/phase-12-embedding.md" target="_blank" rel="noreferrer">Rust embedding</a></td><td>A01–A08</td><td>Compile Valo during a Cargo build, verify the embedded program and initialize it once. Let Rust call public Valo functions and bind typed Rust callbacks to each VM.</td></tr>
+<tr><td><a href="https://github.com/jpetroff/valo/blob/main/notes/phase-8-backlog.md" target="_blank" rel="noreferrer">Compiler and VM performance</a></td><td>I01–I10</td><td>Benchmark shared collections and startup time. Reduce repeated type checks and native callbacks. Evaluate bytecode optimizations, compact source locations and an intermediate representation.</td></tr>
+<tr><td><a href="https://github.com/jpetroff/valo/blob/main/tooling/lsp/README.md" target="_blank" rel="noreferrer">Editor support</a></td><td>K01–K12</td><td>Add safe rename, references, outlines, completion, semantic tokens, quick fixes, hints, range formatting, workspace indexing and navigation into the standard library.</td></tr>
+<tr><td><a href="https://github.com/jpetroff/valo/blob/main/tooling/dap/README.md" target="_blank" rel="noreferrer">Debugging</a></td><td>L01–L11</td><td>Evaluate expressions in paused frames, improve breakpoints and inspection, support terminal input, list loaded sources and debug worker VMs.</td></tr>
+</tbody>
+</table>
+
+<p>Some tooling features depend on the target. For example, the editor can offer run and debug actions when the host supplies test targets, and reverse stepping requires execution history.</p>
 
 <h2 id="113-extension-recipes">11.3 Extension recipes</h2>
 

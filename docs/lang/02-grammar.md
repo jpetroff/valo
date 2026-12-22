@@ -364,10 +364,8 @@ fn fact(n: int) -> int
 fn sq(x: int) -> int = x * x
 ```
 
-A `:` after the header (`fn f() -> int:`) is an error (E0101): it is
-reserved for a future meaning. A header followed by neither `=` nor an
-indented block is also an error (E0101); this shape is reserved for
-declarations.
+A function header must be followed by `=` and an expression or by an indented block.
+A trailing `:` or a missing body gives E0101.
 
 `tail` and `acc` are no keywords. Each `decorator` may stand once above a `fn_def`,
 in any order, at its indentation; anywhere else, and with any other name, it is
@@ -1033,7 +1031,7 @@ its type alone (its fields were checked when it was made); function types by the
 | E0006 | Tabs and spaces mixed in block indentation: a line indents with the character the file's first indented line does not use (§3, rule 2). |
 | E0007 | Unterminated interpolation. |
 | E0008 | Empty interpolation `{}`. |
-| E0009 | Reserved syntax that is not supported yet (§8). |
+| E0009 | Reserved syntax (§8). |
 | E0010 | Malformed number literal. |
 | E0011 | Invalid regex. |
 | E0012 | Malformed format spec. |
@@ -1045,17 +1043,8 @@ its type alone (its fields were checked when it was made); function types by the
 
 ## 8. Reserved syntax
 
-These forms are lexed (and reserved) but rejected with E0009 by the current
-implementation ([§1.12](01-core-syntax.md#112-reserved-syntax)).
-
-| Form | Where it is rejected |
-|------|----------------------|
-| keywords `test`, `mock` at the start of an expression | parser |
-| in a `def`: tagged unions (lines starting with `\|`) | parser |
-| `for (a, b) in …` (destructuring in a comprehension) | parser |
-| list, tuple and dict patterns; `\|` between patterns | parser |
-
-The token `|` is used today only in types and before clauses.
+The parser reports E0009 for reserved syntax ([§1.12](01-core-syntax.md#112-reserved-syntax)).
+A `|` can separate types in a union or introduce a function clause.
 
 ---
 

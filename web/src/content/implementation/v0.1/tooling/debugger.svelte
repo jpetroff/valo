@@ -316,14 +316,9 @@ unwinding with all frames and registers intact; the editor shows
 
 <h2 id="136-status-and-roadmap">13.6 Status and roadmap</h2>
 
-<p>D0 run · D1 breakpoints, stack, pause, stop on entry · D2 stepping · D3
-variables, hover · D4 stop on errors — done. Planned: D5 conditional
-breakpoints, hit counts, logpoints, function breakpoints, general
-<code>evaluate</code>; D6 terminal I/O and <code>.vlc</code> files; D7 step back. Step back
-needs no state snapshots: the language is pure except through <code>Host</code>, so a
-run with recorded effects (<code>--record</code>, planned) can be replayed
-deterministically to one line earlier (DAP <code>supportsStepBack</code>,
-<code>stepBack</code>, <code>reverseContinue</code>).</p>
+<p>D0–D4 cover running a program, line breakpoints, the call stack, stepping, variable inspection, hover and stopping on errors.</p>
+
+<p>The <a href="https://github.com/jpetroff/valo/blob/main/notes/phase-8-backlog.md" target="_blank" rel="noreferrer">debugger backlog</a> includes expression evaluation, conditional and function breakpoints, hit counts and logpoints (D5). D6 covers terminal input, launch settings, loaded sources and debugging embedded artifacts with source identity checks when available. D7 covers stepping back and reverse-continue when the target supplies execution history.</p>
 
 <p>Tasks (S37, <DocLink to="runtime/tasks-and-processes">§14</DocLink>) run under the debugger with output in the
 Debug Console (<code>DapHost::share</code>), but only the main VM is debugged: a breakpoint in

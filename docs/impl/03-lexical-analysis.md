@@ -35,13 +35,12 @@ pub struct Token { pub kind: TokenKind, pub span: Span }
 | layout | `Newline Indent Dedent Eof` |
 
 `Keyword`: `let fn def as if elif else then match and or not true false
-none import from pub for in assert test mock overload self`. Keywords are
+none import from pub for in assert test mock overload self with on defer`. Keywords are
 classified after scanning an identifier (`Keyword::lookup`); constructor
 names (`ok`, `err`) and decorator names (`tail`, `acc`) remain `Ident`.
 Literal values are decoded in the lexer (`0xff` → `Int(255)`); the parser
 never re-reads digits. `TokenKind::describe` provides wording for messages.
-The lexer recognises tokens of syntax not yet implemented, so later
-milestones change only the parser.
+The lexer recognizes reserved keywords. The parser checks where they can occur.
 
 ## 3.2 Scanner state and main loop
 
@@ -209,5 +208,5 @@ instead of a dump (exit 2).
 | new operator | `TokenKind` + `Display` (`token.rs`); arm in `Lexer::token` above any shorter prefix; `operators_maximal_munch` snapshot |
 | new keyword | `Keyword`, `Keyword::lookup`, `Keyword::as_str` (no lexer change) |
 | new escape | `Lexer::escape`; `value::quote` (VM, writes strings back) |
-| triple-quoted strings | `Lexer::string`, `string_body` |
+| string literals | `Lexer::string`, `string_body` |
 | tabs-or-spaces rule | `Lexer::indent_chars`; tab width: `indent_width` (shared with formatter) |

@@ -1,16 +1,15 @@
 # Phase 9 — Concurrency: tasks on worker VMs, `$(…)` commands, `$&(…)` background processes
 
-Status: **done** 2026-12-05 (9.0–9.5; *Later* open). Rules: `decisions.md` S37 (Round 14). Code comments cite `(S37)` or the step (`(9.2)`).
+Status: **done** 2026-12-05 (9.0–9.5). Rules: `decisions.md` S37 (Round 14). Code comments cite `(S37)` or the step (`(9.2)`).
 Marks: **U** user, **D** agent default. Each step: goldens first, then code, `make ci`, a docs section.
-Replaces backlog 8.5 (os-commands) and 8.11 (parallelism; `par_map` → `task::map`). Research: `.memory/research-rust-concurrency.md` (L3), `considerations/live-output.md`.
+Replaces backlog 8.5 and 8.11. See [Rust concurrency research](../.memory/research-rust-concurrency.md) and [callback behavior](considerations/live-output.md).
 
 ## Goal and decisions
 Three abilities: (1) continue work on a separate thread (fire-and-forget, effects allowed), (2) start several jobs and gather results
 (all / first / as they finish), (3) run OS commands, also in the background.
 - **U** `$(…)` replaces S23 backticks, S23 argv rules inside; `$&(…)` spawns in the background (S37 1–2).
 - **U** threads = **worker VMs on OS threads**: each task runs in its own `Vm` on a pool thread; captures deep-copied in, result copied back.
-  Consequence: a wait is a blocking OS call, so `task::wait` works anywhere (inside `map`, hooks): the coroutine re-entry problem
-  (live-output §Q2) does not arise. No new `Value` variant, no new opcode: the main VM's hot path is unchanged.
+  `task::wait` blocks the calling OS thread and works inside `map` and hooks. The main VM needs no new value variant or opcode.
 - **U** task handles through std functions (`task::spawn/wait/all/first/next/done`), no keywords, no colouring.
 - **U** process fields are snapshots: `p->status()` returns a fresh immutable record.
 - **D** handles are std records (`task::task<T>(id)`, `proc::proc(id, pid)`); the id indexes a process-wide registry.
@@ -18,7 +17,7 @@ Three abilities: (1) continue work on a separate thread (fire-and-forget, effect
   a fault in a task nobody waits for is reported at the end, exit 1.
 - **D** the real Host is shared (`SharedHost`, `Arc<Mutex<…>>`); calls lock per call, so lines never tear; input (read_line, keys, raw)
   only on the main thread.
-- **D** the program crosses to workers as `postcard` bytes (serde derives on `chunk` types; half of 8.1), deserialized once per worker;
+- **D** the program crosses to workers as `postcard` bytes (serde derives on `chunk` types), deserialized once per worker;
   closures cross as (proto id, captures).
 - **D** cached pool: reuse an idle worker or start a thread (unbounded: a waiting task never deadlocks a full pool); bounded parallelism
   is `task::map(xs, f, limit=…)`.
@@ -68,9 +67,6 @@ lexer/roadmap/error chapters; TextMate `command` rule for `$(`/`$&(` (balanced b
 | 8 × `fib(25)`: sequential vs tasks | 0.18 s vs 0.03 s (6.6×) | ≈ min(cores, 8)× |
 | copy of a captured 10 000-element list | 0.43 ms | — |
 | stress: 1 000 tasks + 50 `$&` waited + 20 left running | 0.33 s, exit 0, no processes left (`ps`) | no leaks or hangs |
-
-## Later
-Event-fed tasks (S33 `on`, `fs::watch`, keys), `task::cancel` (cooperative flag), `detach=true`, effect door (8.4) for tasks and commands, Windows.
 
 ## Verification
 `make ci`; `make test-golden FILTER=concurrency` / `FILTER=os`. Release numbers (recorded here per step): main-VM hot loop unchanged (≤ 1 %);

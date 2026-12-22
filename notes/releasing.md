@@ -59,12 +59,12 @@ Triggers: push of a `v*` tag; or by hand (Actions → release → Run workflow, 
 ## Decisions
 | # | decision | mark | rejected alternatives (reason) |
 |---|---|---|---|
-| R1 | Platforms: linux-x64 and macos-aarch64 only | U | Windows, macOS x86-64, Linux arm64: not asked for yet; one matrix row each to add |
+| R1 | Release platforms | U | `linux-x64` and `macos-aarch64` |
 | R2 | Linux build = glibc on the oldest Ubuntu runner (22.04) | D | static musl: runs everywhere but ~60% slower (153 ms vs 243 ms on an allocation + recursion benchmark, 2026-12-10, commit ca1719f) because of musl's allocator; musl + mimalloc: adds a C dependency; `ubuntu-latest`: needs newer glibc |
 | R3 | Asset names without version | D | `valo-0.1.0-linux-x64.tar.gz`: breaks the stable `latest/download` link |
 | R4 | Tag must equal `v` + Cargo version; build fails otherwise | D | derive the version from the tag: two sources of truth |
 | R5 | Release only from a tagged commit on `main`, merged with a merge commit | D | tag a PR branch: unreviewed code; squash merges: the PR commit would not be on `main` |
-| R6 | Publish `valo` only | D | add `valo-lsp`/`valo-dap` to the archives: possible later, editors install them with `make install` today |
+| R6 | Publish `valo` only | D | Editors install `valo-lsp` and `valo-dap` with `make install`. |
 | R7 | macOS binary unsigned, not notarized | D | signing needs an Apple Developer account and secrets |
 | R8 | CLI: `valo FILE [ARGS]…` (no `run`), `-v`/`--version` with build info; shipped in v0.1.0 | U | keep `valo run`: user asked to drop it; `valo run …` now exits 64 with a hint |
 
@@ -75,13 +75,6 @@ Triggers: push of a `v*` tag; or by hand (Actions → release → Run workflow, 
   gh release delete v0.2.0 --cleanup-tag --yes
   git tag -d v0.2.0
   ```
-
-## Open items
-- More platforms (R1); signing/notarization (R7); `valo-lsp`/`valo-dap` archives (R6).
-- crates.io (`cargo install valo-compiler`): needs package metadata (`repository`, `readme`, `keywords`) and publish order `valo-vm` → `valo-compiler`; build info there falls back to `unknown`.
-- Install script or Homebrew tap.
-- A `CHANGELOG.md` if generated PR lists stop being enough.
-- No `ci.yml` runs native tests on PRs (only `wasm.yml`); the release workflow is the only native build on GitHub. Running `cargo test --workspace` in CI before tagging would catch more.
 
 ## Release log
 | version | date | commit | run | notes |

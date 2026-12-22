@@ -6,7 +6,7 @@
     nav: "9 · Driver and command-line interface",
     order: 8,
     description:
-      "valo FILE, valo check/fmt/build, --version, flags, output routing, control flow, library API, valo-vm placeholder",
+      "Running, checking and formatting Valo files, CLI flags, output routing, control flow and the library API",
   } satisfies DocMeta
 </script>
 
@@ -33,7 +33,6 @@ server and debug adapter.</p>
     valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
     valo fmt   <file|dir>… [--check] [--indent 2|4|tab]     rewrite in place; dir = every .vl below it
     valo fmt   --stdin [--check] [--indent 2|4|tab]         stdin → stdout
-    valo build <file> [-o|--out FILE]                       not implemented (M11): error, exit 64
     valo -h|--help | -v|--version                           version, build date (UTC), git branch and commit
     global: --color auto|always|never                       (default auto)
   `}
@@ -157,10 +156,7 @@ self-check failure → 70.</li>
 
 <h2 id="94-valo-vm">9.4 valo-vm</h2>
 
-<p><code>vm/src/bin/valo-vm.rs</code> is a placeholder for a runner of precompiled
-<code>.vlc</code> files (requires bytecode serialisation, M11). It prints
-<code>valo-vm VERSION: not implemented: runs precompiled .vlc files</code> and exits
-with 2.</p>
+<p>The driver passes the compiled program and its I/O host to the VM. The VM library owns the instruction format and executes the program independently of the compiler. See <a href="https://github.com/jpetroff/valo/blob/main/notes/phase-12-embedding.md" target="_blank" rel="noreferrer">the embedding plan</a> for the proposed Rust API.</p>
 
 <h2 id="95-change-points">9.5 Change points</h2>
 

@@ -199,10 +199,7 @@ subjects for clauses are the parameter names.
 (≈100 nested parentheses) it reports E0105, protecting this and every
 later recursive pass from stack overflow.
 
-**Unsupported syntax.** Valid but unimplemented constructs (tagged unions,
-`|` in patterns, destructuring in comprehension heads, …) are reported as
-E0009 at the point of recognition (`Parser::prefix`, the operator table,
-`def`), never as a generic "unexpected token".
+**Reserved syntax.** The parser reports E0009 when it recognizes a reserved form. See the [language grammar](../lang/02-grammar.md#8-reserved-syntax).
 
 ## 4.5 Desugaring
 
@@ -256,7 +253,7 @@ returns `EOF` indefinitely past the end.
 | E0104 | block ends with `let`/`fn` | |
 | E0105 | nesting too deep | 150 nested `(` |
 | E0410, E0423, E0803, E0804 | see §4.2 | |
-| E0009 | valid syntax, not supported yet | `` `ls` ``, `\|` in a pattern |
+| E0009 | reserved syntax | |
 
 ## 4.7 Modules and libraries
 

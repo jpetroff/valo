@@ -7,7 +7,7 @@
 
 Further: [`../libs/README.md`](../libs/README.md) (extension libraries),
 [`../tooling/README.md`](../tooling/README.md) (building and installing
-the editor tools), `.memory/` (design plans and syntax decisions).
+the editor tools), [roadmap](impl/11-roadmap.md) and [design notes](../notes/README.md).
 
 ## "How do I…" — where to look
 

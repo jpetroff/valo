@@ -1,16 +1,16 @@
 # Phase 6 — Extension libraries and terminal support
 
-Status: **done** 2026-12-01 (commits `f4d07dc`, `1b9eeb9`). Source: `plan-stage-6.md`. Rules: `decisions.md` S35 (Round 12). Live output (L5) was research only → `considerations/live-output.md`, `phase-8-backlog.md` 8.7.
+Status: **done** 2026-12-01 (commits `f4d07dc`, `1b9eeb9`). Source: `plan-stage-6.md`. Rules: `decisions.md` S35 (Round 12).
 Marks: **U** user, **D** agent default. Library guide and limits: `libs/README.md` (its programs run as tests in `compiler/tests/guide.rs`).
 
 ## Context and decisions
 - Blockers for a pure-valo library: no terminal test, no env vars, no single-key input → small Rust part (**U** std `env`, `tty` via `rustix`), rest in valo. `print`/`io::read_line` unchanged (**U**).
 - **U** `libs/` = extension libraries in valo, separate from std modules. **U** bare `import name` also searches a library path; **D** order: std module → `--lib DIR` (repeatable, `run`/`check`) → `VALO_PATH` (OS path list) → `libs/<name>.vl` beside the main file and in its parents; first hit wins, std always wins; same file by `./` and by name = same module (`Located::key`). Libraries named like built-in types never searched.
-- **D** raw mode is a callback `tty::raw(f)` that always restores (`with`, S33, may replace it); `ISIG` off, `OPOST` on.
+- **D** raw mode is a callback `tty::raw(f)` that always restores; `ISIG` off, `OPOST` on.
 - **U** `prompt::select`/`multiselect`: Esc → `ok(none)`, Ctrl+C → `err('interrupted')`; multiselect Space toggles, Enter confirms, arrows move.
 - Execution model: one fresh subagent per step in sequence; each step ends with its part of `libs/README.md`, tests written first, `make ci`, report; main session reviews diff before the next. Commits only on user request; no push.
-- Language limits at the time (for library authors): works — `\u{1b}`, `'─' * n`, `'{x:<10}'` (constant width, counts characters), `T | none ! err` with `ok(none)` patterns, generic fns with a lambda keyword default, operators as methods, `def` + same-name module fns, `@tail`/`@acc`, module-level `let` with effects, `a(**self, x=1)`, tuples `t[0]`. Missing — tagged unions, or-patterns, tuple patterns, `let (a, b) =`, inline `elif` after `then`, variable width `{x:<{w}}`, block lambdas as call args (use local `fn`), re-export of imports (`max/min/sort` added in 7.1). A module holds only `import fn def let`; optional params keyword-only; a `pub fn print` in a module hides the prelude's there.
-- Risks: accidental `libs/` in a parent (mitigated: `--lib`/`VALO_PATH` first, full file names in E0501/traces); SIGTERM/SIGKILL in raw mode leave the terminal raw (no handler without `unsafe`/crate; documented, `reset`; see live-output decision 8: `signal-hook`); new natives shift snapshot slots; layout speed (native only if a 1000-row table > 1 s; measured 0.02 s for 1000×5).
+- Language limits at the time (for library authors): works — `\u{1b}`, `'─' * n`, `'{x:<10}'` (constant width, counts characters), `T | none ! err` with `ok(none)` patterns, generic fns with a lambda keyword default, operators as methods, `def` + same-name module fns, `@tail`/`@acc`, module-level `let` with effects, `a(**self, x=1)`, tuples `t[0]`. Missing — inline `elif` after `then`, variable width `{x:<{w}}`, block lambdas as call args (use local `fn`), re-export of imports (`max/min/sort` added in 7.1). A module holds only `import fn def let`; optional params keyword-only; a `pub fn print` in a module hides the prelude's there.
+- Risks: accidental `libs/` in a parent (mitigated: `--lib`/`VALO_PATH` first, full file names in E0501/traces); SIGTERM/SIGKILL in raw mode leave the terminal raw (no handler without `unsafe`/crate; documented, `reset`); new natives shift snapshot slots; layout speed (native only if a 1000-row table > 1 s; measured 0.02 s for 1000×5).
 
 ## 6.1 runtime-env-tty (L0, L1) — done
 Goldens: `modules/library-path`, `std/env-tty`.
@@ -42,4 +42,3 @@ Goldens: `libs/term`, `libs/layout`, `libs/prompt`.
 Goldens: `libs/examples` (incl. `rich.stdout` for `examples/rich.vl`, checked by `tests/guide.rs`).
 - `libs/README.md` final (one page per module; examples run by `guide.rs`), `examples/rich.vl`, syntax/grammar docs (imports, `env`, `tty`), modules/host/CLI/testing chapters, root README, showcase sample; LSP hover and go-to-definition through a library import.
 - Manual checks done: `examples/rich.vl` in a terminal, `| cat`, `NO_COLOR=1`, `TERM=dumb`, 20 columns; `stty -a` before = after (also after Ctrl+C and a runtime error); `import term` from another folder via `--lib`, `VALO_PATH`, parent search; LSP no error; `print`/`io::read_line` goldens unchanged.
-- Open: `R0501 cannot read standard input: Broken pipe` is really the output flush before a read; MSRV 1.85 untested; macOS/Windows untested.

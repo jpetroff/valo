@@ -6,5 +6,4 @@ Bytecode format and runtime for the valo language: instruction encoding
 traces, the native function table, and the terminal (`tty.rs`: keys, raw mode,
 the width of a text).
 
-This crate does not depend on the compiler. The `valo-vm` binary runs
-precompiled `.vlc` files (not implemented yet).
+The runtime is independent of the compiler. See [the VM chapter](../docs/impl/07-virtual-machine.md) for execution today and [the Rust embedding plan](../notes/phase-12-embedding.md) for the proposed host API.

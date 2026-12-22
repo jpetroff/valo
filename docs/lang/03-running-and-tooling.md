@@ -13,7 +13,7 @@ driver is built is in [chapter 9 of the implementation docs](../impl/09-driver-a
 4. [`valo fmt`](#34-valo-fmt)
 5. [Exit codes, input and output](#35-exit-codes-input-and-output)
 6. [Editor support](#36-editor-support)
-7. [What does not exist yet](#37-what-does-not-exist-yet)
+7. [Debugger limits](#37-debugger-limits)
 
 ---
 
@@ -45,10 +45,10 @@ program from inside the checkout. `make help` lists the other targets.
 
 | Binary | What it is |
 |--------|------------|
-| `valo` | the compiler and runner: `valo FILE`, `check`, `fmt`, `build` |
+| `valo` | run a file with `valo FILE`, check it with `valo check`, or format it with `valo fmt` |
 | `valo-lsp` | the language server, for editors ([§3.6](#36-editor-support)) |
 | `valo-dap` | the debug adapter, for editors |
-| `valo-vm` | a placeholder for running precompiled files; it only prints a message |
+| `valo-vm` | a placeholder binary that prints a message and exits |
 
 valo also runs in a web page or under Node: `tooling/web` builds the compiler
 and the VM to WebAssembly with a JavaScript `run(source, options)`; see
@@ -71,8 +71,7 @@ takes a few milliseconds.
 A file that starts with `#!/usr/bin/env valo` runs directly once it is executable
 (`chmod +x tool.vl`, then `./tool.vl`).
 
-The first word after the flags is a subcommand when it names one (`check`, `fmt`,
-`build`, `help`); to run a file with such a name, give its path: `valo ./check`.
+If a filename matches a subcommand, use an explicit path such as `valo ./check`.
 Everything after the file belongs to the program, flags included: `valo tool.vl
 --echo` passes `--echo` to `tool.vl`. A `--` right after the file is dropped.
 
@@ -197,7 +196,7 @@ fn f(x: int) -> int            fn f(x: int) -> int
 | 0 | the program ran to its end |
 | 1 | a runtime error, a failed `assert`, or an `err` that reached the top level; `valo fmt --check`: files would change |
 | 2 | a compile error |
-| 64 | a usage error: unknown flag, a file that cannot be read, `valo build` |
+| 64 | a usage error, such as an unknown flag or an unreadable file |
 
 - `print` writes to **standard output**. Error messages go to **standard error**,
   so `valo x.vl > out.txt` keeps them on the screen.
@@ -244,11 +243,8 @@ The language server and the debugger find libraries as `valo check` does, but ta
 
 ---
 
-## 3.7 What does not exist yet
+## 3.7 Debugger limits
 
-- **`valo build`** and **`valo-vm`**: compiling to a bytecode file (`.vlc`) and running
-  it without the compiler is planned; today `valo build` exits with 64.
-- **A REPL**: there is no interactive prompt. `valo --echo` on a scratch file is the
-  closest thing.
-- `valo test` and test files ([§1.12](01-core-syntax.md#112-reserved-syntax)).
-- **Conditional breakpoints**, logpoints and standard input in the debugger.
+The debugger stops in the main VM. A task running on a worker VM can write to the Debug Console, but its breakpoints do not stop execution. For programs that read standard input, run `valo FILE` in a terminal.
+
+See the [debugger roadmap](../impl/13-debugger.md#136-status-and-roadmap) for planned terminal support, conditional breakpoints and logpoints.

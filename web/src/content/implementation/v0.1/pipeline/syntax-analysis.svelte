@@ -367,10 +367,7 @@ subjects for clauses are the parameter names.</p>
 (≈100 nested parentheses) it reports E0105, protecting this and every
 later recursive pass from stack overflow.</p>
 
-<p><strong>Unsupported syntax.</strong> Valid but unimplemented constructs (tagged unions,
-<code>|</code> in patterns, destructuring in comprehension heads, …) are reported as
-E0009 at the point of recognition (<code>Parser::prefix</code>, the operator table,
-<code>def</code>), never as a generic &quot;unexpected token&quot;.</p>
+<p><strong>Reserved syntax.</strong> The parser reports E0009 when it recognizes a reserved form. See the <a href="https://github.com/jpetroff/valo/blob/main/docs/lang/02-grammar.md#8-reserved-syntax" target="_blank" rel="noreferrer">language grammar</a>.</p>
 
 <h2 id="45-desugaring">4.5 Desugaring</h2>
 
@@ -500,8 +497,8 @@ returns <code>EOF</code> indefinitely past the end.</p>
 </tr>
 <tr>
 <td>E0009</td>
-<td>valid syntax, not supported yet</td>
-<td><code>`ls`</code>, <code>|</code> in a pattern</td>
+<td>reserved syntax</td>
+<td></td>
 </tr>
 </tbody></table>
 

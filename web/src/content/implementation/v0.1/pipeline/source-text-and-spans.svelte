@@ -115,8 +115,7 @@ column).</li>
 provides <code>From</code> in both directions. Each <code>Proto</code> stores
 <code>spans: Vec&lt;SrcSpan&gt;</code> parallel to <code>code</code> (<code>spans[pc]</code> is the source of
 <code>code[pc]</code>) plus <code>def_span</code>. <code>Program::files: Vec&lt;FileDesc &#123; name, base, std, line_starts &#125;&gt;</code> lets the VM side (<code>Program::file_at</code>,
-<code>Program::line_col</code>, byte columns) locate positions without source text —
-the basis for the planned <code>valo-vm</code> runner.</p>
+<code>Program::line_col</code>, byte columns) locate positions without source text.</p>
 
 <h2 id="25-span-flow">2.5 Span flow</h2>
 
