@@ -144,6 +144,7 @@ fn an_optional_capability_fails_only_when_it_is_used() {
     let target = Target {
         available: Caps::ALL,
         optional: Caps::of(&[Cap::Proc]),
+        exports: false,
     };
     let opts = CompileOptions {
         target,

@@ -59,6 +59,12 @@ pub fn disassemble(program: &Program) -> String {
     for p in program.inits.iter().chain([&program.main]) {
         proto(&mut out, program, p, 0);
     }
+    if !program.exports.is_empty() {
+        let _ = writeln!(out, "exports:");
+    }
+    for e in &program.exports {
+        let _ = writeln!(out, "  {}  g{}", e.name, e.slot);
+    }
     if !program.types.is_empty() {
         let _ = writeln!(out, "types:");
     }

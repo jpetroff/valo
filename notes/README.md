@@ -79,7 +79,7 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 11.7 | small | – | done | `text/codecs`, `std/random`, `std/time`, `codec.rs` unit tests | phase-11-system |
 | 11.8 | docs-tooling | – | done | `tooling/lsp/tests/smoke.rs` `system_modules`, `examples/`, showcase | phase-11-system |
 | 12.0 | consumer-contract | A01 | done | `embed/tests/consumer` | phase-12-embedding |
-| 12.1 | public-exports | A02 | planned | Rust snapshots, `modules/paths` | phase-12-embedding |
+| 12.1 | public-exports | A02 | done | `compiler/tests/exports.rs` | phase-12-embedding |
 | 12.2 | protected-invocation | A03 | planned | VM tests, `state/errors` | phase-12-embedding |
 | 12.3 | application-interfaces | A04 | planned | Compiler fixtures, `modules/std-headers` | phase-12-embedding |
 | 12.4 | host-linking | A05 | planned | Rust integration tests | phase-12-embedding |

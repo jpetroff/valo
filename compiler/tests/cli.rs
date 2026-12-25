@@ -291,7 +291,10 @@ fn fmt_indent() {
             .spawn()
             .expect("spawn");
         let mut stdin = child.stdin.take().expect("stdin");
-        stdin.write_all(input.as_bytes()).expect("write stdin");
+        // A bad `--indent` may end the process before it reads its input.
+        if let Err(e) = stdin.write_all(input.as_bytes()) {
+            assert_eq!(e.kind(), std::io::ErrorKind::BrokenPipe, "write stdin");
+        }
         drop(stdin);
         let out = child.wait_with_output().expect("wait");
         (

@@ -352,3 +352,7 @@ Release size of `valo`, same machine as 12.0 (before: 5,195,824 B):
 | none | 4,050,816 B |
 
 Checks: 440 tests and golden shards, `make test-consumer`, browser build under Node (12 programs), Clippy for `wasm32-wasip1`.
+
+### 12.1
+
+`Program::exports` lists the `pub fn`s of the main file in source order: name and global slot, for overloads the slot of the dispatcher. `Resolver::public_fns` picks them from what `exports_of` decided, so shadowing and visibility follow the module rules. `Program::function(slot)` finds the function; arity and signatures stay there. `Target::exports` says whether the capabilities they use count. `--dump bytecode` shows them. Tests: `compiler/tests/exports.rs`.

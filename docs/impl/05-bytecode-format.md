@@ -139,6 +139,8 @@ pub struct Program {
     pub types: Vec<TypeDesc>,     // { name, params, body: Alias(Type) | Record(Rc<RecordType>) | Class { ty, base } }
     pub natives: Vec<FnSig>,      // signatures of the built-ins
     pub files: Vec<FileDesc>,     // { name, base, std, line_starts }, main file first
+    pub needs: Needs,             // capabilities { required, optional } (12.8)
+    pub exports: Vec<Export>,     // { name, slot }: the `pub fn`s of the main file (12.1)
 }
 ```
 

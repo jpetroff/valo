@@ -123,7 +123,7 @@ use std::rc::Rc;
 use valo_vm::builtins::{NATIVES, native_id, native_method, native_methods};
 pub use valo_vm::chunk::TypeId;
 use valo_vm::chunk::{
-    FnSig, NativeId, RecordType, STATE_FIELDS, StateType, Type, TypeBody, TypeDesc,
+    Export, FnSig, NativeId, RecordType, STATE_FIELDS, StateType, Type, TypeBody, TypeDesc,
 };
 use valo_vm::signature::{fn_fits, mentions_function};
 use valo_vm::suggest::suggest;
@@ -331,6 +331,8 @@ pub struct Resolved {
     /// Calls of an alias (S8, §7.1), by the `Call` node: their result is
     /// checked against the alias when they run.
     pub alias_calls: HashMap<NodeId, AliasCall>,
+    /// The `pub fn`s of the main file (12.1).
+    pub exports: Vec<Export>,
 }
 
 /// A call of an alias: `name(…)` or `module::name(…)` (§7.1).
@@ -1026,6 +1028,8 @@ impl Resolver {
             self.item(item, true);
         }
         let exports = self.exports_of(m);
+        // The main file comes last, so its functions are what remains.
+        self.out.exports = self.public_fns(m, &exports);
         self.exports.push(exports);
         let scope = self.scope_of_module();
         self.out.scopes.push(scope);
@@ -1750,6 +1754,28 @@ impl Resolver {
                 out.types.push((name.clone(), *id));
             } else if !out.private.iter().any(|(_, s)| *s == span) {
                 out.private.push((name.clone(), span));
+            }
+        }
+        out
+    }
+
+    /// The `pub fn`s among `exports`, in the order of the source: no `let`,
+    /// even if it holds a function, no constructor and no method (12.1).
+    fn public_fns(&self, m: &Module, exports: &Exports) -> Vec<Export> {
+        let mut out: Vec<Export> = Vec::new();
+        for item in &m.program.items {
+            let Item::Fn(d) = item else { continue };
+            // Of several definitions of one name, `exports` has the one that
+            // counts; all overloads have one slot.
+            let Some(Some(Res::Global(g))) = self.out.lets.get(&d.id) else {
+                continue;
+            };
+            let counts = exports.public.iter().any(|(n, e)| *n == d.name && e == g);
+            if d.public && counts && !out.iter().any(|e| e.slot == g.0) {
+                out.push(Export {
+                    name: d.name.as_str().into(),
+                    slot: g.0,
+                });
             }
         }
         out

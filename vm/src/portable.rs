@@ -378,6 +378,7 @@ mod tests {
                 line_starts: vec![0],
             }],
             needs: Default::default(),
+            exports: Vec::new(),
         }
     }
 

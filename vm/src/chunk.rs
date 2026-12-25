@@ -36,7 +36,7 @@
 use std::rc::Rc;
 
 use crate::capability::Needs;
-use crate::opcode::Instr;
+use crate::opcode::{Instr, OpCode};
 use serde::{Deserialize, Serialize};
 
 use crate::text::{Re, TextPattern};
@@ -580,6 +580,19 @@ pub struct Program {
     pub files: Vec<FileDesc>,
     /// The capabilities it uses (12.8).
     pub needs: Needs,
+    /// The `pub fn`s of the main file, in the order of the source (12.1): what
+    /// an application can call.
+    pub exports: Vec<Export>,
+}
+
+/// A public function of the main file (12.1). Its parameters and types are
+/// those of the function in the slot (`Program::function`).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct Export {
+    /// Its name.
+    pub name: Rc<str>,
+    /// Its global slot; for overloads, that of their dispatcher.
+    pub slot: u32,
 }
 
 /// One source file of a program: enough to turn a position into
@@ -601,6 +614,32 @@ pub struct FileDesc {
 }
 
 impl Program {
+    /// The function that the top-level code of a file puts into a global slot
+    /// before anything else runs (`CLOSURE` + `SETGLOBAL`): a top-level `fn`,
+    /// a constructor or a method. `None` for a `let`.
+    pub fn function(&self, slot: u32) -> Option<&Rc<Proto>> {
+        self.functions()
+            .find(|(s, ..)| *s == slot)
+            .map(|(_, f, _)| f)
+    }
+
+    /// All of them: the slot, the function, and where it is defined (the
+    /// top-level code and the index of its `CLOSURE`).
+    pub fn functions(&self) -> impl Iterator<Item = (u32, &Rc<Proto>, (&Rc<Proto>, usize))> {
+        let tops = self.inits.iter().chain([&self.main]);
+        tops.flat_map(|top| {
+            let pairs = top.code.windows(2).enumerate();
+            pairs.filter_map(move |(pc, pair)| {
+                let (make, set) = (pair[0], pair[1]);
+                let defines = make.op() == Ok(OpCode::CLOSURE)
+                    && set.op() == Ok(OpCode::SETGLOBAL)
+                    && make.a() == set.a();
+                let f = top.protos.get(usize::from(make.bx()))?;
+                defines.then_some((u32::from(set.bx()), f, (top, pc)))
+            })
+        })
+    }
+
     /// Index in `files` of the file that contains a position.
     pub fn file_at(&self, pos: u32) -> usize {
         // The last file that starts at or before `pos`; file 0 starts at 0.
@@ -810,6 +849,7 @@ impl ProtoBuilder {
                 line_starts: vec![0],
             }],
             needs: Needs::default(),
+            exports: Vec::new(),
         }
     }
 }
@@ -843,6 +883,7 @@ mod tests {
                 },
             ],
             needs: Needs::default(),
+            exports: Vec::new(),
         };
         assert_eq!(p.line_col(0), (1, 1));
         assert_eq!(p.line_col(4), (2, 2));

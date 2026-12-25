@@ -10,7 +10,8 @@
 //! whether it was written as `fs::read`, `$(ls)` or in a standard module.
 //!
 //! **What counts:** what the program can reach. The search starts at the
-//! top-level code of every file and follows global functions, functions
+//! top-level code of every file, and at the `pub fn`s of the main file if an
+//! application calls them (`Target::exports`), and follows global functions, functions
 //! inside functions, and the methods of every type that is made on the way.
 //! So `import http` alone needs nothing, and `http::json(…)` needs `json` but
 //! no network. It does not look at conditions: `if cond: fs::read(…)` needs
@@ -44,6 +45,9 @@ pub struct Target {
     /// What they may use although it can be missing: the program starts
     /// without it, and a call that needs it is then R0502.
     pub optional: Caps,
+    /// Whether something calls the `pub fn`s of the main file (12.1): what
+    /// they use then counts, too.
+    pub exports: bool,
 }
 
 impl Target {
@@ -52,12 +56,14 @@ impl Target {
     pub const ANY: Target = Target {
         available: Caps::ALL,
         optional: Caps::NONE,
+        exports: true,
     };
 
     /// A web page (`tooling/web`).
     pub const BROWSER: Target = Target {
         available: Caps::ALL.minus(Caps::of(&[Cap::Proc, Cap::Task, Cap::Net])),
         optional: Caps::NONE,
+        exports: false,
     };
 
     /// A Rust application that allows its scripts these capabilities. Tasks
@@ -67,6 +73,7 @@ impl Target {
         Target {
             available: available.minus(tasks),
             optional: optional.minus(tasks),
+            exports: true,
         }
     }
 
@@ -76,6 +83,7 @@ impl Target {
         Target {
             available: Caps::here().and(StdHost::CAPABILITIES),
             optional: Caps::of(&[Cap::Js]),
+            exports: false,
         }
     }
 
@@ -84,6 +92,7 @@ impl Target {
         Target {
             available: self.available.minus(denied),
             optional: self.optional.minus(denied),
+            ..self
         }
     }
 }
@@ -138,17 +147,9 @@ impl<'p> Search<'p> {
     fn new(program: &'p Program, target: Target) -> Search<'p> {
         let mut functions = HashMap::new();
         let mut definitions = HashSet::new();
-        for top in program.inits.iter().chain([&program.main]) {
-            for (pc, pair) in top.code.windows(2).enumerate() {
-                let (make, set) = (pair[0], pair[1]);
-                let defines = make.op() == Ok(OpCode::CLOSURE)
-                    && set.op() == Ok(OpCode::SETGLOBAL)
-                    && make.a() == set.a();
-                if let (true, Some(f)) = (defines, top.protos.get(make.bx() as usize)) {
-                    functions.insert(u32::from(set.bx()), Rc::clone(f));
-                    definitions.insert((Rc::as_ptr(top), pc));
-                }
-            }
+        for (slot, f, (top, pc)) in program.functions() {
+            functions.insert(slot, Rc::clone(f));
+            definitions.insert((Rc::as_ptr(top), pc));
         }
         Search {
             program,
@@ -238,6 +239,10 @@ impl<'p> Search<'p> {
         let mut todo: Vec<Rc<Proto>> = Vec::new();
         todo.extend(program.inits.iter().cloned());
         todo.push(Rc::clone(&program.main));
+        if self.target.exports {
+            let slots = program.exports.iter().map(|e| e.slot);
+            todo.extend(slots.filter_map(|s| self.functions.get(&s).cloned()));
+        }
         let mut seen: HashSet<*const Proto> = todo.iter().map(Rc::as_ptr).collect();
         while let Some(p) = todo.pop() {
             for (u, span) in self.uses(&p) {
@@ -402,6 +407,19 @@ mod tests {
             (program.needs.required, program.needs.optional),
             (Caps::NONE, js)
         );
+    }
+
+    #[test]
+    fn exports_count_where_they_are_called() {
+        let text = "import fs\npub fn f() -> any = fs::read('x')\nfn g() -> any = $(ls)\n";
+        assert_eq!(required(text), "fs");
+        let none = Target::embedded(Caps::NONE, Caps::NONE);
+        assert_eq!(errors(text, none).len(), 1);
+        let target = Target {
+            exports: false,
+            ..none
+        };
+        assert_eq!(errors(text, target), [""; 0]);
     }
 
     /// Tasks are never available in an application (12.8).

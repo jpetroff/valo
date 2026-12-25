@@ -175,6 +175,7 @@ pub fn compile(
             .collect(),
         // Found by `capabilities.rs` in the finished program.
         needs: Needs::default(),
+        exports: resolved.exports.clone(),
     })
 }
 
