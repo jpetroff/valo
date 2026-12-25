@@ -127,3 +127,11 @@ overflowing the stack ends the process. `examples/stack.rs` measures it: 3.5
 KiB for a level with optimisation, 48 KiB without. `Options::nesting` lowers
 `MAX_REENTRY`, and `valo_embed::NESTING` is 200 or 25, which leaves room on the
 2 MiB of a thread nobody configured.
+
+## 16.6 Programs that change
+
+An application can compile programs while it runs: the feature `compile` of
+`valo-embed` adds `Script::compile(&builder, entry)`. The `Builder` is the one
+of build scripts; `Builder::cache(dir)` keeps the results as described in
+[9.5](09-driver-and-cli.md). The feature links the compiler, so it is off by
+default.

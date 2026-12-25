@@ -96,13 +96,14 @@ test-consumer: ## Build a Rust application that embeds Valo, run it on its own (
 
 # Per package: with --workspace, Cargo gives every crate the features that any
 # of them asks for, and nothing is left out.
-CAPS := stdin fs env tty proc task net js time random json regex-perf regex-unicode
+CAPS := cache stdin fs env tty proc task net js time random json regex-perf regex-unicode
 test-builds: ## Custom builds: tests with no features, type-check with each alone
 	$(CARGO) test -p valo-vm --no-default-features
 	$(CARGO) test -p valo-compiler --no-default-features --lib
 	$(CARGO) test -p valo-embed --no-default-features
+	$(CARGO) test -p valo-embed --features compile
 	set -e; for f in $(CAPS); do echo "== $$f"; \
-	  $(CARGO) check -q -p valo-vm -p valo-compiler --no-default-features --features $$f; done
+	  $(CARGO) check -q -p valo-compiler --no-default-features --features $$f; done
 
 test-compiler: ## Tests of the compiler crate only
 	$(CARGO) test -p valo-compiler

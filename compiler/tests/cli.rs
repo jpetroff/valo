@@ -14,7 +14,7 @@ use std::process::Command;
 
 fn valo() -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_valo"));
-    c.env("NO_COLOR", "1");
+    c.env("NO_COLOR", "1").env("VALO_CACHE", "off");
     c
 }
 

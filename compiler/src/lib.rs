@@ -47,6 +47,8 @@
 //! `valo_vm` crate docs (`vm/src/lib.rs`).
 
 pub mod ast;
+#[cfg(feature = "cache")]
+pub mod cache;
 pub mod capabilities;
 pub mod codegen;
 pub mod desugar;

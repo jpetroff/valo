@@ -123,7 +123,40 @@ A file runs only on a `valo-vm` of the same version, and only if that has the
 capabilities the program needs. Library files are named in it by their path on
 the machine that built it. `valo-vm` exits with 64 for a file it cannot use.
 
-## 9.5 Change points
+## 9.5 Compiled programs are kept
+
+`valo FILE` keeps what it compiled (`compiler/src/cache.rs`) and compiles
+again only after a change. A hit takes about a third of the time of a miss:
+
+| Program | Without | Miss | Hit |
+|---|---|---|---|
+| `counter.vl` | 2.6 ms | 2.9 ms | 0.9 ms |
+| `search.vl` | 2.9 ms | 3.2 ms | 1.0 ms |
+| `chat.vl` | 4.6 ms | 5.1 ms | 1.3 ms |
+| `rich.vl` | 9.1 ms | 9.7 ms | 2.7 ms |
+
+(Whole runs, of which starting the process is 0.4 ms.)
+
+The folder is `$XDG_CACHE_HOME/valo` or `~/.cache/valo`, `%LOCALAPPDATA%\valo`
+on Windows, or `VALO_CACHE`. `VALO_CACHE=off` and `--no-cache` switch it off.
+Deleting it is always safe.
+
+- The **name** of an entry is a hash of the compiler (`build.rs` hashes its
+  sources), the main file's name and path, the options, and the folders that are
+  searched. A changed program replaces its entry.
+- An entry lists its **inputs**: hashes of the files that were read, library
+  files that did not exist, and where links led. `find` checks all of them;
+  times of files do not count.
+- A **damaged** entry fails its checksum. Whatever is wrong, the program is
+  compiled again, silently.
+- **Errors look the same**: the source map is made from the files just read.
+- The VM **trusts** bytecode. The folder is made with mode 0700 and not used if
+  it belongs to someone else or others can write to it.
+- Above 64 MiB the oldest entries go.
+
+`check`, `build` and programs with errors leave nothing there.
+
+## 9.6 Change points
 
 | Change | Location |
 |--------|----------|
@@ -132,4 +165,5 @@ the machine that built it. `valo-vm` exits with 64 for a file it cannot use.
 | `valo fmt` option | `Command::Fmt` → `fmt_options` → `format::FormatOptions` |
 | another `--indent` value | `enum Indent`, `fmt_options`; `IndentUnit::is_supported` (`format.rs`) |
 | new dump | `enum Dump` + arm in `dump_text` |
+| what decides whether a kept program is used | `Job::entry`, `modules::Input` (`cache.rs`) |
 | exit codes | `EXIT_COMPILE`, `EXIT_UNFORMATTED`, `EXIT_INTERNAL`; `EXIT_RUNTIME`, `EXIT_USAGE` in `vm/src/runner.rs` |

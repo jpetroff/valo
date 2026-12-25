@@ -16,6 +16,9 @@ path = "src/lib.rs"
 
 [features]
 default = []
+# Compile programs while the application runs, and keep the results in a folder
+# (12.10). Without it the compiler is no part of the application.
+compile = ["dep:valo-compiler", "valo-compiler/cache"]
 # What the VM can do (12.8): an application names what its scripts need. The
 # host must offer it, too. Tasks do not run in embedded instances.
 stdin = ["valo-vm/stdin"]
@@ -33,6 +36,7 @@ regex-unicode = ["valo-vm/regex-unicode"]
 
 [dependencies]
 valo-vm.workspace = true
+valo-compiler = { path = "../compiler", version = "0.1.0", default-features = false, optional = true }
 
 [dev-dependencies]
 valo-compiler = { path = "../compiler", default-features = false }

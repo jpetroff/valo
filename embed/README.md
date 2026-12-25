@@ -94,6 +94,21 @@ call that needs it fails (R0502). Printing goes nowhere until
 `RestrictedHost::stdout` says where. Tasks (`task::spawn`) do not run in
 embedded programs.
 
+## Programs that change while the application runs
+
+The feature `compile` puts the compiler into the application:
+
+```rust
+use valo_embed::{Builder, Script};
+
+let builder = Builder::new().root("/etc/shop").cache("/var/cache/shop/valo");
+let script = Script::compile(&builder, "pricing.vl")?;
+```
+
+With `cache` a program is compiled only the first time and after a change in it
+or in a file it imports. The folder must belong to the user who runs the
+application, and nobody else may write to it; otherwise it is not used.
+
 ## Failures
 
 `CallError::Fault` has the code, the message, and the trace with files and

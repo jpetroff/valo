@@ -63,12 +63,16 @@ use std::sync::LazyLock;
 
 use clap::error::ErrorKind as ClapErrorKind;
 use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
+#[cfg(feature = "cache")]
+use valo_compiler::cache::{Cache, Job};
 use valo_compiler::capabilities::Target;
 use valo_compiler::diagnostic::{self, ColorChoice, Diagnostic};
 use valo_compiler::embed::write_whole;
 use valo_compiler::format::{FormatError, FormatOptions, IndentUnit, format};
 use valo_compiler::interface::{Interfaces, WithInterfaces};
 use valo_compiler::modules::{self, DiskLoader, Loader};
+#[cfg(feature = "cache")]
+use valo_compiler::modules::{Input, Recording};
 use valo_compiler::span::SourceMap;
 use valo_compiler::{CompileOptions, ast, compile_program, lexer, parse_source, resolve};
 use valo_vm::artifact;
@@ -203,6 +207,12 @@ struct RunArgs {
     /// Print an intermediate representation to stderr before running.
     #[arg(long, value_enum)]
     dump: Option<Dump>,
+    /// Compile the program even if it has not changed since the last run,
+    /// and keep nothing of it. `VALO_CACHE=off` does the same for all runs,
+    /// `VALO_CACHE=DIR` names the folder.
+    #[cfg(feature = "cache")]
+    #[arg(long)]
+    no_cache: bool,
     /// Play keys, window sizes and HTTP clients from FILE on a virtual
     /// clock instead of reading the terminal and the network (tests;
     /// `<ms> key <name>`, `<ms> resize <columns> <rows>`, `<ms> request
@@ -228,6 +238,16 @@ struct RunArgs {
 }
 
 impl RunArgs {
+    #[cfg(feature = "cache")]
+    fn no_cache(&self) -> bool {
+        self.no_cache
+    }
+
+    #[cfg(not(feature = "cache"))]
+    fn no_cache(&self) -> bool {
+        false
+    }
+
     /// Whether any flag of a run was given (they mean nothing to a subcommand).
     fn any_flag(&self) -> bool {
         self.echo
@@ -236,6 +256,7 @@ impl RunArgs {
             || self.deny.is_some()
             || self.dump.is_some()
             || self.events.is_some()
+            || self.no_cache()
     }
 }
 
@@ -363,6 +384,8 @@ fn command(cli: Cli) -> ExitCode {
             deny,
             trace_exec,
             dump,
+            #[cfg(feature = "cache")]
+            no_cache,
             events,
             program,
         } = cli.run;
@@ -383,6 +406,8 @@ fn command(cli: Cli) -> ExitCode {
             deny: deny.unwrap_or_default(),
             trace_exec,
             dump,
+            #[cfg(feature = "cache")]
+            cache: if no_cache { None } else { Cache::of_user() },
             events,
             args: program.collect(),
         };
@@ -596,6 +621,9 @@ struct RunFlags {
     deny: Caps,
     trace_exec: bool,
     dump: Option<Dump>,
+    /// Where compiled programs are kept (12.10).
+    #[cfg(feature = "cache")]
+    cache: Option<Cache>,
     events: Option<PathBuf>,
     /// The program's arguments (11.1).
     args: Vec<String>,
@@ -627,12 +655,14 @@ fn host_for(
 
 /// `valo FILE`: compile, then execute on the VM. Dumps go to stderr so that
 /// stdout contains only the program's own output.
-fn run(path: &Path, loader: &dyn Loader, flags: RunFlags, color: bool) -> ExitCode {
+fn run(path: &Path, loader: &DiskLoader, flags: RunFlags, color: bool) -> ExitCode {
     let RunFlags {
         echo,
         deny,
         trace_exec,
         dump,
+        #[cfg(feature = "cache")]
+        cache,
         events,
         args,
     } = flags;
@@ -651,7 +681,15 @@ fn run(path: &Path, loader: &dyn Loader, flags: RunFlags, color: bool) -> ExitCo
             Err(code) => return code,
         }
     }
-    let program = match compile(&mut sm, &key, loader, opts) {
+    #[cfg(feature = "cache")]
+    let compiled = {
+        // `--dump` is for looking at the compiler.
+        let cache = cache.as_ref().filter(|_| dump.is_none());
+        cached(cache, &mut sm, &key, loader, opts)
+    };
+    #[cfg(not(feature = "cache"))]
+    let compiled = compile(&mut sm, &key, loader, opts).map(|p| (p, None));
+    let (program, kept) = match compiled {
         Ok(p) => p,
         Err(diags) => return report(&sm, &diags, color),
     };
@@ -670,8 +708,52 @@ fn run(path: &Path, loader: &dyn Loader, flags: RunFlags, color: bool) -> ExitCo
     )
     .run(Rc::new(program));
     runner::finish(host.as_mut(), result, |e| {
+        let sm = kept.map_or(sm, |sources: Sources| sources());
         diagnostic::render_runtime(&sm, e, color)
     })
+}
+
+/// Makes the source map of a program that was not compiled now: only an error
+/// needs it.
+type Sources = Box<dyn FnOnce() -> SourceMap>;
+
+/// `compile`, unless `cache` has the program (12.10).
+#[cfg(feature = "cache")]
+fn cached(
+    cache: Option<&Cache>,
+    sm: &mut SourceMap,
+    key: &str,
+    loader: &DiskLoader,
+    opts: CompileOptions,
+) -> Result<(valo_vm::chunk::Program, Option<Sources>), Vec<Diagnostic>> {
+    let Some(cache) = cache else {
+        return Ok((compile(sm, key, loader, opts)?, None));
+    };
+    let (name, text) = (sm.main().name.clone(), sm.main().text.clone());
+    // Names and folders can be relative to this one.
+    let here = std::env::current_dir().unwrap_or_default();
+    let search = format!("{} {:?}", here.display(), loader.libraries);
+    let interfaces = Interfaces::new();
+    let job = Job {
+        name: &name,
+        key,
+        text: &text,
+        options: opts,
+        interfaces: &interfaces,
+        search: &search,
+    };
+    if let Some(found) = cache.find(&job) {
+        let (program, sources) = found.into_parts();
+        return Ok((program, Some(Box::new(move || sources.source_map()))));
+    }
+    let recording = Recording::new(loader);
+    let program = compile(sm, key, &recording, opts)?;
+    let mut inputs = vec![Input::read(Path::new(key), &text)];
+    inputs.extend(recording.into_inputs());
+    if let Ok(bytes) = artifact::encode(&program) {
+        cache.store(&job, sm, &inputs, &bytes);
+    }
+    Ok((program, None))
 }
 
 /// The `valo fmt` options from its flags.

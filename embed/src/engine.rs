@@ -44,6 +44,18 @@ impl Script {
         Ok(Script(Rc::new(program)))
     }
 
+    /// Compile the program `entry`, for applications whose programs can change
+    /// while they run. With `Builder::cache` only the first time and after a
+    /// change; the files are read every time, so keep the `Script` while they
+    /// need not be looked at.
+    #[cfg(feature = "compile")]
+    pub fn compile(
+        builder: &valo_compiler::embed::Builder,
+        entry: impl AsRef<std::path::Path>,
+    ) -> Result<Script, valo_compiler::embed::BuildError> {
+        Ok(Script(Rc::new(builder.compile(entry)?.program)))
+    }
+
     /// The public functions, in the order of the source.
     pub fn exports(&self) -> Vec<Export> {
         let all = self.0.exports.iter();

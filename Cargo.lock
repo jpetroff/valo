@@ -853,6 +853,7 @@ dependencies = [
  "proptest",
  "regex-syntax",
  "rustix",
+ "sha1_smol",
  "thiserror",
  "valo-vm",
 ]

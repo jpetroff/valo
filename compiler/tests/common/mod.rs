@@ -45,4 +45,6 @@ pub fn set_env(cmd: &mut Command) {
         cmd.env_remove(name);
     }
     cmd.env("NO_COLOR", "1").env("VALO_PATH", libs());
+    // Tests of the cache turn it on in a folder of their own (12.10).
+    cmd.env("VALO_CACHE", "off");
 }

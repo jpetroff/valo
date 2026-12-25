@@ -36,11 +36,14 @@
 use std::fmt;
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use valo_vm::artifact::{self, ArtifactError};
 use valo_vm::capability::{Cap, Caps};
 use valo_vm::chunk::Program;
 
+#[cfg(feature = "cache")]
+use crate::cache::{Cache, Job};
 use crate::capabilities::Target;
 use crate::interface::{Interfaces, NameError, WithInterfaces};
 use crate::modules::{self, DiskLoader, Input, Libraries, Loader, Located, Recording};
@@ -56,6 +59,8 @@ pub struct Builder {
     allowed: Caps,
     optional: Caps,
     supported: Caps,
+    #[cfg(feature = "cache")]
+    cache: Option<Cache>,
 }
 
 /// Where the declarations of a module are.
@@ -131,7 +136,9 @@ impl Builder {
     /// nothing else (`allow`).
     pub fn new() -> Builder {
         let var = |name| std::env::var_os(name);
-        let family = std::env::var("CARGO_CFG_TARGET_FAMILY").unwrap_or_default();
+        // In a build script the target, otherwise the system we run on.
+        let family = std::env::var("CARGO_CFG_TARGET_FAMILY")
+            .unwrap_or_else(|_| std::env::consts::FAMILY.into());
         Builder {
             root: var("CARGO_MANIFEST_DIR").map_or_else(|| ".".into(), PathBuf::from),
             modules: Vec::new(),
@@ -139,6 +146,8 @@ impl Builder {
             allowed: Caps::NONE,
             optional: Caps::NONE,
             supported: Caps::supported(&family),
+            #[cfg(feature = "cache")]
+            cache: None,
         }
     }
 
@@ -178,6 +187,16 @@ impl Builder {
     /// Programs may use `cap`, and start also where it is missing.
     pub fn optional(mut self, cap: Cap) -> Builder {
         self.optional = self.optional.with(cap);
+        self
+    }
+
+    /// Keep compiled programs in the folder `dir`, and compile only what has
+    /// changed: for applications that load programs while they run (12.10).
+    /// The folder must belong to the user, and nobody else may write to it;
+    /// otherwise it is not used.
+    #[cfg(feature = "cache")]
+    pub fn cache(mut self, dir: impl Into<PathBuf>) -> Builder {
+        self.cache = Some(Cache::new(dir));
         self
     }
 
@@ -236,17 +255,11 @@ impl Builder {
 
         let path = modules::canonical(&root.join(entry));
         let text = read(&path)?;
-        inputs.push(Input::read(&path, &text));
         let disk = PackageLoader {
             disk: DiskLoader {
                 libraries: Libraries::within(libraries, root.clone()),
             },
             root: &root,
-        };
-        let recording = Recording::new(&disk);
-        let loader = WithInterfaces {
-            loader: &recording,
-            interfaces: &interfaces,
         };
         let opts = CompileOptions {
             target: Target::embedded(
@@ -255,16 +268,53 @@ impl Builder {
             ),
             ..CompileOptions::default()
         };
-        let mut sm = SourceMap::new(logical(&root, &path), text);
+        let (name, key) = (logical(&root, &path), path.display().to_string());
+        #[cfg(feature = "cache")]
+        let (job_text, search) = (
+            text.clone(),
+            format!("{:?} {:?}", root, disk.disk.libraries),
+        );
+        #[cfg(feature = "cache")]
+        let job = Job {
+            name: &name,
+            key: &key,
+            text: &job_text,
+            options: opts,
+            interfaces: &interfaces,
+            search: &search,
+        };
+        #[cfg(feature = "cache")]
+        if let Some(found) = self.cache.as_ref().and_then(|c| c.find(&job)) {
+            let bytes = found.artifact().to_vec();
+            inputs.extend(found.inputs);
+            return Ok(Compiled {
+                program: found.program,
+                bytes,
+                inputs,
+                root,
+            });
+        }
+        let mut read_now = vec![Input::read(&path, &text)];
+        let recording = Recording::new(&disk);
+        let loader = WithInterfaces {
+            loader: &recording,
+            interfaces: &interfaces,
+        };
+        let mut sm = SourceMap::new(name.as_str(), text);
         // Also modules that this program does not import.
         let shown =
             |sm: &SourceMap, diags: &[_]| BuildError::Compile(diagnostic::render(sm, diags, false));
         interfaces.check().map_err(|(sm, d)| shown(&sm, &d))?;
-        let program = compile_program(&mut sm, &path.display().to_string(), &loader, opts)
-            .map_err(|d| shown(&sm, &d))?;
-        inputs.extend(recording.into_inputs());
+        let program = compile_program(&mut sm, &key, &loader, opts).map_err(|d| shown(&sm, &d))?;
+        read_now.extend(recording.into_inputs());
+        let bytes = artifact::encode(&program).map_err(BuildError::Artifact)?;
+        #[cfg(feature = "cache")]
+        if let Some(cache) = &self.cache {
+            cache.store(&job, &sm, &read_now, &bytes);
+        }
+        inputs.extend(read_now);
         Ok(Compiled {
-            bytes: artifact::encode(&program).map_err(BuildError::Artifact)?,
+            bytes,
             program,
             inputs,
             root,
@@ -282,7 +332,7 @@ impl Compiled {
         let mut out: Vec<PathBuf> = Vec::new();
         for i in &self.inputs {
             let path = match i {
-                Input::Read { path, .. } => path.clone(),
+                Input::Read { path, .. } | Input::Link { path, .. } => path.clone(),
                 Input::Missing { path } => {
                     let Some(dir) = path.ancestors().skip(1).find(|d| d.is_dir()) else {
                         continue;
@@ -355,8 +405,11 @@ pub fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
+    // Threads of one process can write the same file, too.
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let n = COUNT.fetch_add(1, Ordering::Relaxed);
     let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(format!(".{}.tmp", std::process::id()));
+    name.push(format!(".{}-{n}.tmp", std::process::id()));
     let temporary = path.with_file_name(name);
     let written =
         std::fs::write(&temporary, bytes).and_then(|()| std::fs::rename(&temporary, path));

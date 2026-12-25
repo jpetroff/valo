@@ -442,3 +442,24 @@ Tests: `embed/tests/api.rs`, documentation examples (three must not compile), `m
 - **Open** · A `.vlc` file names libraries by their absolute path on the build machine.
 
 Tests: [`runner.rs`](../vm/tests/runner.rs) runs every golden program without flags through `valo-vm` and compares output, exit code and trace. `build_writes_bytecode` in `compiler/tests/cli.rs`.
+
+### 12.10
+
+[`cache.rs`](../compiler/src/cache.rs) behind the feature `cache` (part of `full`). `valo FILE` uses it; applications get it with `Builder::cache` and `Script::compile` of `valo-embed` (feature `compile`).
+
+**Gate** · A hit must take at most half the time of a miss. It is on by default. Medians of 100 or more release runs of the whole process:
+
+| Program | Off | Miss | Hit | Hit / miss |
+|---|---|---|---|---|
+| counter | 2.59 ms | 2.90 ms | 0.92 ms | 0.32 |
+| search | 2.91 ms | 3.21 ms | 0.99 ms | 0.31 |
+| chat (recorded events) | 4.57 ms | 5.08 ms | 1.26 ms | 0.25 |
+| rich | 9.07 ms | 9.67 ms | 2.67 ms | 0.28 |
+
+- **D** No `SourceCache` type. `Builder` already knows root, modules and capabilities, and takes the folder.
+- **D** An entry is named by the path of the program and its settings, not by its contents. Editing a program replaces its entry.
+- **Found** · Imports are identified by their canonical path. A link that leads elsewhere changes no file that was read, so links are inputs, too (`Input::Link`). `Builder::compile_to_out_dir` now watches them as well.
+- **D** The folder must belong to the user and be writable by nobody else, or it is ignored: the VM trusts bytecode.
+- **D** Downloaded from crates.io the compiler cannot hash the sources of its VM. There the versions and the fingerprint of the built-ins stand in.
+
+Tests: [`cache.rs`](../compiler/tests/cache.rs), `golden_from_the_cache` (every golden program twice, output and errors byte for byte), [`compile.rs`](../embed/tests/compile.rs).

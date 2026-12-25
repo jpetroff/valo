@@ -260,6 +260,13 @@ pub enum Input {
         /// Its full path.
         path: PathBuf,
     },
+    /// A path that led to a file with another one, through a link (12.10).
+    Link {
+        /// The path as it was made from the import.
+        path: PathBuf,
+        /// The full path of the file.
+        to: PathBuf,
+    },
 }
 
 impl Input {
@@ -294,6 +301,14 @@ impl<'a> Recording<'a> {
         self.inputs.into_inner()
     }
 
+    /// `path` was taken for the file `at`.
+    fn led(&self, path: PathBuf, at: &Located) {
+        let to = PathBuf::from(&at.key);
+        if path != to {
+            self.add(Input::Link { path, to });
+        }
+    }
+
     fn add(&self, input: Input) {
         let mut inputs = self.inputs.borrow_mut();
         if !inputs.contains(&input) {
@@ -304,7 +319,9 @@ impl<'a> Recording<'a> {
 
 impl Loader for Recording<'_> {
     fn resolve(&self, from: &Located, rel: &str) -> Located {
-        self.loader.resolve(from, rel)
+        let at = self.loader.resolve(from, rel);
+        self.led(import_path(Path::new(&from.key), rel), &at);
+        at
     }
 
     fn load(&self, file: &Located) -> io::Result<String> {
@@ -323,7 +340,8 @@ impl Loader for Recording<'_> {
         let found = self.loader.library(main, name);
         for path in self.loader.library_paths(main, name) {
             let taken = |at: &Located| canonical(&path) == Path::new(&at.key);
-            if found.as_ref().is_some_and(taken) {
+            if let Some(at) = found.as_ref().filter(|at| taken(at)) {
+                self.led(path, at);
                 break;
             }
             self.add(Input::Missing { path });

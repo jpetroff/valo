@@ -77,13 +77,15 @@ fn read_opt(p: &Path) -> Option<String> {
     fs::read_to_string(p).ok()
 }
 
+#[derive(Debug, PartialEq)]
 struct Outcome {
     stdout: String,
     stderr: String,
     exit: i32,
 }
 
-fn run_case(vl: &Path, scratch: &Path) -> Outcome {
+/// Run a program, with compiled programs kept in `cache` if it is given.
+fn run_case(vl: &Path, scratch: &Path, cache: Option<&Path>) -> Outcome {
     let name = vl.file_name().expect("file name");
     let rel = vl.strip_prefix(golden_root()).expect("under golden root");
     let dir = scratch.join(rel.with_extension(""));
@@ -101,6 +103,9 @@ fn run_case(vl: &Path, scratch: &Path) -> Outcome {
         cmd.args(args.split_whitespace());
     }
     common::set_env(&mut cmd);
+    if let Some(cache) = cache {
+        cmd.env("VALO_CACHE", cache);
+    }
     for line in read_opt(&vl.with_extension("env"))
         .unwrap_or_default()
         .lines()
@@ -190,7 +195,7 @@ fn golden() {
             continue;
         }
         ran += 1;
-        let got = run_case(vl, &scratch);
+        let got = run_case(vl, &scratch, None);
         let stdout_path = vl.with_extension("stdout");
         let stderr_path = vl.with_extension("stderr");
         let exit_path = vl.with_extension("exit");
@@ -247,6 +252,80 @@ fn golden() {
     assert!(
         failures.is_empty(),
         "{} of {ran} golden tests failed (VALO_BLESS=1 to accept after review):\n\n{}",
+        failures.len(),
+        failures.join("\n\n")
+    );
+}
+
+/// Compiled programs that were kept give the same output, errors and exit
+/// codes (12.10): each program runs twice with a cache, first making the entry
+/// and then using it.
+#[cfg(feature = "cache")]
+#[test]
+fn golden_from_the_cache() {
+    use std::sync::Mutex;
+    let mut cases = Vec::new();
+    collect(&golden_root(), &mut cases);
+    if let Ok(f) = std::env::var("VALO_GOLDEN") {
+        cases.retain(|vl| {
+            let shown = vl.strip_prefix(golden_root()).unwrap_or(vl);
+            shown.display().to_string().contains(&f)
+        });
+    }
+    let tmp = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    // The only entry in a folder and when it was written.
+    let entry = |dir: &Path| {
+        let mut files = fs::read_dir(dir).ok()?.flatten();
+        let file = files.next()?;
+        assert!(files.next().is_none(), "two entries in {}", dir.display());
+        Some((file.file_name(), file.metadata().ok()?.modified().ok()?))
+    };
+    let check = |vl: &Path| -> Result<(), String> {
+        let rel = vl.strip_prefix(golden_root()).expect("a golden program");
+        let cache = tmp.join("golden-cache").join(rel);
+        let _ = fs::remove_dir_all(&cache);
+        let run = || run_case(vl, &tmp.join("golden-cached"), Some(&cache));
+        let want = Outcome {
+            stdout: read_opt(&vl.with_extension("stdout")).unwrap_or_default(),
+            stderr: read_opt(&vl.with_extension("stderr")).unwrap_or_default(),
+            exit: read_opt(&vl.with_extension("exit"))
+                .map_or(0, |s| s.trim().parse().expect("exit code")),
+        };
+        for what in ["made", "used"] {
+            let before = entry(&cache);
+            let got = run();
+            if got != want {
+                return Err(format!("{}, entry {what}: {got:#?}", rel.display()));
+            }
+            // (Programs with errors have no entry.)
+            if what == "used" && before != entry(&cache) {
+                return Err(format!("{}: compiled again", rel.display()));
+            }
+            if what == "used" && want.exit != 2 && before.is_none() {
+                return Err(format!("{}: nothing was kept", rel.display()));
+            }
+        }
+        Ok(())
+    };
+    let (queue, failures) = (Mutex::new(cases), Mutex::new(Vec::new()));
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                loop {
+                    let Some(vl) = queue.lock().expect("no panic").pop() else {
+                        return;
+                    };
+                    if let Err(e) = check(&vl) {
+                        failures.lock().expect("no panic").push(e);
+                    }
+                }
+            });
+        }
+    });
+    let failures = failures.into_inner().expect("no panic");
+    assert!(
+        failures.is_empty(),
+        "{}:\n{}",
         failures.len(),
         failures.join("\n\n")
     );

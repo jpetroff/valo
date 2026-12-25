@@ -77,6 +77,8 @@
 //! - **Stack**: see [`Engine::nesting`].
 //! - **Cost**: decode a program once ([`Script`]), start it as often as you
 //!   like, and call an [`Instance`] as often as you can.
+//! - **Programs that change** while the application runs: the feature `compile`
+//!   adds `Builder` and `Script::compile`, and with them the compiler.
 //! - **Trust**: load only bytecode that your own compiler wrote. Nothing
 //!   limits the time and memory of a program.
 //!
@@ -118,6 +120,9 @@ pub mod convert;
 mod engine;
 mod error;
 mod module;
+
+#[cfg(feature = "compile")]
+pub use valo_compiler::embed::{BuildError, Builder};
 
 pub use convert::{ValoError, ValoResult};
 pub use engine::{Engine, Export, Instance, NESTING, Script};
