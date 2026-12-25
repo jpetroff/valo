@@ -55,3 +55,52 @@ be above it and stack traces need no line for it; an error points at the call.
 
 The functions belong to the thread of the VM. `portable.rs` refuses to copy
 them, and a program that uses any gets no `task` capability.
+
+## 16.3 Bytecode as a file
+
+Files: [`vm/src/artifact.rs`](../../vm/src/artifact.rs),
+[`vm/src/verify.rs`](../../vm/src/verify.rs).
+
+| Bytes | Content |
+|---|---|
+| 0–3 | `VALO` |
+| 4–5 | format version (`FORMAT`), then two zero bytes |
+| 8–11 | fingerprint of the built-ins and instructions (`artifact::core`) |
+| 12–19 | capabilities: required, optional (`Caps::bits`) |
+| 20–27 | length of the payload |
+| 28– | `Program`, written by postcard |
+
+Numbers are little-endian. Bytecode refers to built-ins by number, so it fits
+only a VM with the same ones. The fingerprint is computed from their names,
+parameters and capabilities, not from the features of a build, which only turn
+functions off. Nobody has to remember to raise a version for it. `FORMAT`
+stands for the layout of `Program`; a test with fixed bytes fails when that
+changes.
+
+`decode` checks the header, reads the program, and calls `verify`: every
+register, constant, jump, function, global, type and position exists. This
+costs a tenth of reading or less. Debug builds of the compiler run `verify` on
+everything they compile, so each golden test tests it. It guards against
+damaged files and other versions. It does **not** make bytecode from a
+stranger safe: load only what your own compiler wrote.
+
+## 16.4 Compiling in `build.rs`
+
+Files: [`compiler/src/embed.rs`](../../compiler/src/embed.rs),
+[`compiler/src/modules.rs`](../../compiler/src/modules.rs) (`Recording`,
+`Libraries::within`).
+
+`Builder` compiles for `Target::embedded`: a program may use what `allow` and
+`optional` name and the target system has; the rest is E0508. The features of
+`valo-vm` in the build script say nothing about those in the application, so
+they are not looked at. The application checks when it loads the program.
+
+The result depends on the package alone. `VALO_PATH` is ignored, and `libs/`
+folders count only inside the package. Names of files are relative to it, so
+the bytes are the same on every machine.
+
+`Recording` wraps a loader and notes each file that was read, and each file
+that was looked for and would have been taken. Cargo gets the first ones as
+they are, and for the others the nearest folder that exists. Cargo looks at
+everything in a folder, so the package itself, which holds `target/`, is never
+among them.

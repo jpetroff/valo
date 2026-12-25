@@ -21,6 +21,8 @@
 //! | [`capability`]  | parts a build or host may lack: `Cap`, `Caps` (12.8)              | 07-virtual-machine |
 //! | [`restricted`]  | a host that offers only what it is told to (12.8)                | 07-virtual-machine |
 //! | [`link`]        | functions of a Rust application (12.4)                           | 16-embedding       |
+//! | [`artifact`]    | compiled programs as bytes, `.vlc` (12.5)                        | 16-embedding       |
+//! | [`verify`]      | checks of a program that was read (12.5)                         | 16-embedding       |
 //! | [`debug`]       | debugger hook (`DebugHook`), paused-VM view, line table          | 13-debugger |
 //! | [`format`](mod@format) | format specs `'{x:>8}'` (S34)                                | 07-virtual-machine |
 //! | [`text`]        | the built-ins behind the text operators (S34)                    | 07-virtual-machine |
@@ -40,6 +42,7 @@
 
 // RUST: `pub mod x;` declares a module whose code lives in `src/x.rs` and
 // makes it visible to other crates (the compiler uses `valo_vm::chunk`, ...).
+pub mod artifact;
 pub mod builtins;
 pub mod capability;
 pub mod chunk;
@@ -70,6 +73,7 @@ pub mod task;
 pub mod text;
 pub mod tty;
 pub mod value;
+pub mod verify;
 pub mod vm;
 
 /// Version of this crate, as declared in `Cargo.toml`.

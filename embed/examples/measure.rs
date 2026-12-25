@@ -11,9 +11,10 @@ use std::time::{Duration, Instant};
 use valo_compiler::modules::DiskLoader;
 use valo_compiler::span::SourceMap;
 use valo_compiler::{CompileOptions, compile_program, compile_source};
+use valo_vm::artifact;
 use valo_vm::host::TestHost;
-use valo_vm::portable::{program_bytes, program_from};
 use valo_vm::value::Value;
+use valo_vm::verify::verify;
 use valo_vm::vm::{Options, Vm};
 
 const SAMPLES: usize = 51;
@@ -32,7 +33,7 @@ fn median<T>(mut f: impl FnMut() -> T) -> Duration {
 }
 
 fn main() {
-    println!("| program | compile | bytes | decode |\n|---|---|---|---|");
+    println!("| program | compile | bytes | decode | of it verify |\n|---|---|---|---|---|");
     for file in std::env::args().skip(1) {
         let path = Path::new(&file);
         let text = std::fs::read_to_string(path).expect("the program can be read");
@@ -43,12 +44,14 @@ fn main() {
             compile_program(&mut sm, &at.key, &loader, CompileOptions::default())
                 .expect("the program compiles")
         };
-        let bytes = program_bytes(&compile());
+        let program = compile();
+        let bytes = artifact::encode(&program).expect("the program is written");
         println!(
-            "| {file} | {:.2?} | {} | {:.2?} |",
+            "| {file} | {:.2?} | {} | {:.2?} | {:.2?} |",
             median(compile),
             bytes.len(),
-            median(|| program_from(&bytes).expect("the bytes read back")),
+            median(|| artifact::decode(&bytes).expect("the bytes read back")),
+            median(|| verify(&program)),
         );
     }
     calls();

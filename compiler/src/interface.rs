@@ -33,6 +33,7 @@
 
 use std::fmt;
 use std::io;
+use std::path::PathBuf;
 
 use crate::ast::{FnDef, Item, Param, Program, TypeExpr, TypeKind};
 use crate::diagnostic::Diagnostic;
@@ -169,6 +170,10 @@ impl Loader for WithInterfaces<'_> {
 
     fn library(&self, main: &Located, name: &str) -> Option<Located> {
         self.loader.library(main, name)
+    }
+
+    fn library_paths(&self, main: &Located, name: &str) -> Vec<PathBuf> {
+        self.loader.library_paths(main, name)
     }
 
     fn searched(&self) -> Option<String> {

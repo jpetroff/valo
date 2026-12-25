@@ -16,4 +16,3 @@ valo-vm = { path = "../../../vm", default-features = false }
 
 [build-dependencies]
 valo-compiler = { path = "../../../compiler", default-features = false }
-valo-vm = { path = "../../../vm", default-features = false }

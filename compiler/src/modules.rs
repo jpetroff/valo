@@ -41,6 +41,7 @@
 //!   at run time (*Traits, impl and derive*).
 //! - `HashMap<String, State>` — the colours of a depth-first search (*Structs*).
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -75,6 +76,11 @@ pub trait Loader {
     /// is `main` (S35).
     fn library(&self, _main: &Located, _name: &str) -> Option<Located> {
         None
+    }
+    /// The files `library` looks at, the first one first, whether they exist
+    /// or not.
+    fn library_paths(&self, _main: &Located, _name: &str) -> Vec<PathBuf> {
+        Vec::new()
     }
     /// The places `library` searches, for E0501.
     fn searched(&self) -> Option<String> {
@@ -117,6 +123,9 @@ impl Loader for NoLoader {
 pub struct Libraries {
     /// The folders of `--lib` and `VALO_PATH`.
     paths: Vec<PathBuf>,
+    /// The last folder above the main file whose `libs/` counts (12.5);
+    /// without one, all of them do.
+    root: Option<PathBuf>,
 }
 
 impl Libraries {
@@ -127,7 +136,16 @@ impl Libraries {
         }
         // `VALO_PATH=` and `a::b` hold empty folder names.
         paths.retain(|p| !p.as_os_str().is_empty());
-        Libraries { paths }
+        Libraries { paths, root: None }
+    }
+
+    /// Only the given folders and those inside `root`: what is found does not
+    /// depend on the machine (12.5).
+    pub fn within(paths: Vec<PathBuf>, root: PathBuf) -> Libraries {
+        Libraries {
+            paths,
+            root: Some(root),
+        }
     }
 
     /// The files that library `name` may be, the first one first.
@@ -137,7 +155,11 @@ impl Libraries {
         let main = Path::new(&main.key);
         // A key that is no full path is no file (an unsaved new document).
         if main.is_absolute() {
-            let folders = main.ancestors().skip(1);
+            let inside = |dir: &Path| self.root.as_ref().is_none_or(|r| dir.starts_with(r));
+            let above = main.ancestors().skip(1).enumerate();
+            // The folder of the main file counts wherever it is.
+            let folders = above.filter(|(i, dir)| *i == 0 || inside(dir));
+            let folders = folders.map(|(_, dir)| dir);
             out.extend(folders.map(|dir| dir.join("libs").join(&file)));
         }
         out
@@ -214,8 +236,119 @@ impl Loader for DiskLoader {
         })
     }
 
+    fn library_paths(&self, main: &Located, name: &str) -> Vec<PathBuf> {
+        self.libraries.candidates(main, name)
+    }
+
     fn searched(&self) -> Option<String> {
         Some(self.libraries.places())
+    }
+}
+
+/// Something on disk that the result of a compilation depends on (12.5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Input {
+    /// A file that was read.
+    Read {
+        /// Its full path.
+        path: PathBuf,
+        /// Its text.
+        text: String,
+    },
+    /// A file that was looked for, and would have been taken.
+    Missing {
+        /// Its full path.
+        path: PathBuf,
+    },
+}
+
+impl Input {
+    /// A file that was read.
+    pub fn read(path: &Path, text: &str) -> Input {
+        Input::Read {
+            path: path.to_path_buf(),
+            text: text.to_string(),
+        }
+    }
+}
+
+/// A loader that remembers what it was asked for: to know when a program has
+/// to be compiled again.
+pub struct Recording<'a> {
+    loader: &'a dyn Loader,
+    // RUST: a `RefCell` can be changed through `&self`, as `Loader` has it.
+    inputs: RefCell<Vec<Input>>,
+}
+
+impl<'a> Recording<'a> {
+    /// Record what `loader` does.
+    pub fn new(loader: &'a dyn Loader) -> Recording<'a> {
+        Recording {
+            loader,
+            inputs: RefCell::default(),
+        }
+    }
+
+    /// What was read and looked for, in that order, each once.
+    pub fn into_inputs(self) -> Vec<Input> {
+        self.inputs.into_inner()
+    }
+
+    fn add(&self, input: Input) {
+        let mut inputs = self.inputs.borrow_mut();
+        if !inputs.contains(&input) {
+            inputs.push(input);
+        }
+    }
+}
+
+impl Loader for Recording<'_> {
+    fn resolve(&self, from: &Located, rel: &str) -> Located {
+        self.loader.resolve(from, rel)
+    }
+
+    fn load(&self, file: &Located) -> io::Result<String> {
+        let path = Path::new(&file.key);
+        let result = self.loader.load(file);
+        self.add(match &result {
+            Ok(text) => Input::read(path, text),
+            Err(_) => Input::Missing {
+                path: path.to_path_buf(),
+            },
+        });
+        result
+    }
+
+    fn library(&self, main: &Located, name: &str) -> Option<Located> {
+        let found = self.loader.library(main, name);
+        for path in self.loader.library_paths(main, name) {
+            let taken = |at: &Located| canonical(&path) == Path::new(&at.key);
+            if found.as_ref().is_some_and(taken) {
+                break;
+            }
+            self.add(Input::Missing { path });
+        }
+        found
+    }
+
+    fn library_paths(&self, main: &Located, name: &str) -> Vec<PathBuf> {
+        self.loader.library_paths(main, name)
+    }
+
+    fn searched(&self) -> Option<String> {
+        self.loader.searched()
+    }
+
+    fn interface(&self, name: &str) -> Option<&Interface> {
+        self.loader.interface(name)
+    }
+
+    fn interface_names(&self) -> Vec<&str> {
+        self.loader.interface_names()
+    }
+
+    fn std_name(&self, module: &str) -> String {
+        self.loader.std_name(module)
     }
 }
 
@@ -713,6 +846,7 @@ mod tests {
         );
         // As `--lib a`, `VALO_PATH=b:` would give.
         let libraries = Libraries {
+            root: None,
             paths: vec![dir.join("a"), dir.join("b")],
         };
         let loader = DiskLoader { libraries };

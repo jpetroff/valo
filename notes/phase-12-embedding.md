@@ -396,3 +396,23 @@ Tests: `compiler/tests/interface.rs`.
 - A program that uses host functions gets no tasks, also with `Vm::run`.
 
 Tests: `compiler/tests/link.rs`, `functions_of_an_application_stay` in `portable.rs`.
+
+### 12.5
+
+[`artifact.rs`](../vm/src/artifact.rs) (`encode`, `decode`, `Header`), [`verify.rs`](../vm/src/verify.rs), [`embed.rs`](../compiler/src/embed.rs) (`Builder`). The consumer fixture uses the builder.
+
+- **D** The header has a computed fingerprint of the built-ins and instructions in place of a core ABI version that someone has to raise, and the optional capabilities next to the required ones. It is 28 bytes long.
+- **D** `VALO_PATH` and `libs/` folders outside of the package do not count in builds: use `Builder::library`.
+- `verify` runs after every compilation in debug builds. All golden programs pass.
+- A stack overflow is possible for made-up bytes with types nested very deep, while they are read. Bytecode of strangers stays unsupported.
+
+Same machine as 12.0, release:
+
+| Program | Bytecode | Decode and verify | Verify alone |
+|---|---|---|---|
+| `examples/counter.vl` | 7,763 B | 59 µs | 3 µs |
+| `examples/search.vl` | 12,090 B | 78 µs | 4 µs |
+| `examples/chat.vl` | 40,116 B | 261 µs | 19 µs |
+| `examples/rich.vl` | 91,302 B | 432 µs | 49 µs |
+
+Cargo runs the build script again when a source changes, and does nothing in an unchanged tree. Tests: `compiler/tests/embed.rs`, `artifact.rs`, `verify.rs`.

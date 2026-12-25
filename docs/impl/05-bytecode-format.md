@@ -9,7 +9,8 @@ bytecode without depending on the compiler.
 
 Files: [`vm/src/opcode.rs`](../../vm/src/opcode.rs),
 [`vm/src/chunk.rs`](../../vm/src/chunk.rs),
-[`vm/src/disasm.rs`](../../vm/src/disasm.rs).
+[`vm/src/disasm.rs`](../../vm/src/disasm.rs). As a file:
+[16.3](16-embedding.md#163-bytecode-as-a-file).
 
 ## 5.1 Instruction encoding
 

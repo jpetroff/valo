@@ -1,9 +1,9 @@
-use valo_vm::{host::StdHost, portable::program_from, vm::Vm};
+use valo_vm::{artifact, host::StdHost, vm::Vm};
 
 const PRICING: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pricing.vlc"));
 
 fn main() {
-    let program = program_from(PRICING).expect("the bytes read back");
+    let program = artifact::decode(PRICING).expect("the bytes read back");
     let mut host = StdHost::new();
     Vm::new(&mut host, Default::default())
         .run(&program)
