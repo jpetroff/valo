@@ -378,10 +378,7 @@ impl<'h> Vm<'h> {
     // RUST: `impl Into<Rc<…>>` would not take a `&Program`, hence the trait.
     pub fn run(&mut self, program: impl Share) -> Result<Value, RuntimeError> {
         let program = &program.share();
-        let missing = self.missing(program);
-        if !missing.is_empty() {
-            return Err(RuntimeError::cannot_start(&missing));
-        }
+        self.can_start(program)?;
         self.prepare(program);
         let result = self.run_program(program);
         let joined = task::join(self);
@@ -391,6 +388,20 @@ impl<'h> Vm<'h> {
     /// What built-ins may use.
     pub fn caps(&self) -> Caps {
         self.caps
+    }
+
+    /// R0502 if `program` needs what is not here: a capability, or a function
+    /// of the application it was written for.
+    fn can_start(&self, program: &Program) -> Result<(), RuntimeError> {
+        let mut why: Vec<String> = (self.missing(program).iter())
+            .map(Missing::to_string)
+            .collect();
+        let unlinked = program.imports.iter();
+        why.extend(unlinked.map(|i| format!("no application provides `{}`", i.name)));
+        match why.is_empty() {
+            true => Ok(()),
+            false => Err(RuntimeError::cannot_start(&why)),
+        }
     }
 
     /// The capabilities `program` requires and does not get (12.8).
@@ -425,7 +436,7 @@ impl<'h> Vm<'h> {
             .iter()
             .map(|g| match g.kind {
                 GlobalKind::Native(id) => Some(Value::Native(id)),
-                GlobalKind::User => None,
+                GlobalKind::User | GlobalKind::Host(_) => None,
             })
             .collect();
         self.program = Some(Rc::clone(program));
@@ -473,10 +484,7 @@ impl<'h> Vm<'h> {
         self.phase = Phase::Closed;
         let program = &program.share();
         self.caps = self.caps.minus(Caps::of(&[Cap::Task]));
-        let missing = self.missing(program);
-        if !missing.is_empty() {
-            return Err(RuntimeError::cannot_start(&missing));
-        }
+        self.can_start(program)?;
         self.prepare(program);
         self.run_program(program)?;
         self.reset();

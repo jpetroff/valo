@@ -36,6 +36,7 @@
 //! | [`pattern`]       | which arms of a `match` are covered by earlier ones          | 06-code-generation |
 //! | [`codegen`]       | AST → register bytecode                                      | 06-code-generation |
 //! | [`capabilities`]  | what a program needs of its target: files, network, …        | 06-code-generation |
+//! | [`interface`]     | modules that a Rust application declares (12.3)             | 16-embedding       |
 //! | [`diagnostic`]    | error type and pretty printing                               | 08-errors-and-diagnostics |
 //! | [`format`](mod@format) | `valo fmt`: re-indents a source text, keeps the rest    | 12-editor-tooling |
 //! | `main.rs`         | the `valo` CLI: `run`, `check`, `fmt`, `build`               | 09-driver-and-cli |
@@ -51,6 +52,7 @@ pub mod desugar;
 pub mod diagnostic;
 pub mod format;
 pub mod headers;
+pub mod interface;
 pub mod lexer;
 pub mod modules;
 pub mod overload;

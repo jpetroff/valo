@@ -545,6 +545,8 @@ pub enum GlobalKind {
     User,
     /// A built-in function; the VM fills the slot before running `<main>`.
     Native(NativeId),
+    /// A function of the application, `Program::imports[i]` (12.3); likewise.
+    Host(u32),
 }
 
 /// Description of one global slot (plan D4). Built-in functions, top-level
@@ -583,6 +585,19 @@ pub struct Program {
     /// The `pub fn`s of the main file, in the order of the source (12.1): what
     /// an application can call.
     pub exports: Vec<Export>,
+    /// The functions of the application that it calls (12.3).
+    pub imports: Vec<HostImport>,
+}
+
+/// A function that the application must provide (12.3).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct HostImport {
+    /// Its path: `app::double`.
+    pub name: Rc<str>,
+    /// The types it is declared with.
+    pub sig: FnSig,
+    /// Its declaration.
+    pub span: SrcSpan,
 }
 
 /// A public function of the main file (12.1). Its parameters and types are
@@ -850,6 +865,7 @@ impl ProtoBuilder {
             }],
             needs: Needs::default(),
             exports: Vec::new(),
+            imports: Vec::new(),
         }
     }
 }
@@ -884,6 +900,7 @@ mod tests {
             ],
             needs: Needs::default(),
             exports: Vec::new(),
+            imports: Vec::new(),
         };
         assert_eq!(p.line_col(0), (1, 1));
         assert_eq!(p.line_col(4), (2, 2));

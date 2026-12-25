@@ -1045,12 +1045,11 @@ impl RuntimeError {
         )
     }
 
-    /// R0502 the program cannot start without what is `missing` (12.8).
-    pub fn cannot_start(missing: &[Missing]) -> RuntimeError {
-        let all: Vec<String> = missing.iter().map(Missing::to_string).collect();
+    /// R0502 the program cannot start, for these reasons (12.8).
+    pub fn cannot_start(why: &[String]) -> RuntimeError {
         RuntimeError::new(
             ErrorKind::Unavailable,
-            format!("the program cannot start: {}", all.join("; ")),
+            format!("the program cannot start: {}", why.join("; ")),
         )
     }
 

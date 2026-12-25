@@ -171,7 +171,7 @@ impl<'p> Search<'p> {
     fn native(&self, slot: u32) -> Option<(u16, Cap)> {
         match self.program.globals.get(slot as usize)?.kind {
             GlobalKind::Native(NativeId(i)) => Some((i, NATIVES.get(i as usize)?.cap?)),
-            GlobalKind::User => None,
+            GlobalKind::User | GlobalKind::Host(_) => None,
         }
     }
 

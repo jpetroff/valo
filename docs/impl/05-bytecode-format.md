@@ -135,11 +135,12 @@ pub enum Const { Int(i64), Float(f64), Str(Rc<str>), Regex(Rc<Re>) }
 pub struct Program {
     pub inits: Vec<Rc<Proto>>,    // top-level code of imported modules, dependency order
     pub main: Rc<Proto>,          // top-level code of the main file
-    pub globals: Vec<GlobalDesc>, // { name, kind: User | Native(NativeId) }; natives occupy the first slots
+    pub globals: Vec<GlobalDesc>, // { name, kind: User | Native(NativeId) | Host(import) }; natives occupy the first slots
     pub types: Vec<TypeDesc>,     // { name, params, body: Alias(Type) | Record(Rc<RecordType>) | Class { ty, base } }
     pub natives: Vec<FnSig>,      // signatures of the built-ins
     pub files: Vec<FileDesc>,     // { name, base, std, line_starts }, main file first
     pub needs: Needs,             // capabilities { required, optional } (12.8)
+    pub imports: Vec<HostImport>, // { name, sig, span }: functions of the application it calls (12.3)
     pub exports: Vec<Export>,     // { name, slot }: the `pub fn`s of the main file (12.1)
 }
 ```

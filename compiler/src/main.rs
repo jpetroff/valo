@@ -67,7 +67,8 @@ use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
 use valo_compiler::capabilities::Target;
 use valo_compiler::diagnostic::{self, ColorChoice, Diagnostic};
 use valo_compiler::format::{FormatError, FormatOptions, IndentUnit, format};
-use valo_compiler::modules::{self, DiskLoader};
+use valo_compiler::interface::{Interfaces, WithInterfaces};
+use valo_compiler::modules::{self, DiskLoader, Loader};
 use valo_compiler::span::SourceMap;
 use valo_compiler::{CompileOptions, ast, compile_program, lexer, parse_source, resolve};
 use valo_vm::capability::Caps;
@@ -285,6 +286,10 @@ enum Command {
         /// by commas (`net,proc`).
         #[arg(long, value_name = "PARTS", value_parser = caps)]
         deny: Option<Caps>,
+        /// The program runs in an application that offers the module NAME,
+        /// declared in FILE (`app=api/app.vla`; may be repeated).
+        #[arg(long, value_name = "NAME=FILE")]
+        interface: Vec<String>,
     },
 }
 
@@ -412,12 +417,24 @@ fn command(cli: Cli) -> ExitCode {
             dump,
             target,
             deny,
+            interface,
         } => {
+            let interfaces = match interfaces(&interface) {
+                Ok(i) => i,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::from(EXIT_USAGE);
+                }
+            };
             let opts = CompileOptions {
                 target: target.target().without(deny.unwrap_or_default()),
                 ..CompileOptions::default()
             };
-            check(&file, &DiskLoader::new(lib), dump, opts, color)
+            let loader = WithInterfaces {
+                loader: &DiskLoader::new(lib),
+                interfaces: &interfaces,
+            };
+            check(&file, &loader, dump, opts, color)
         }
         Command::Fmt {
             files,
@@ -439,6 +456,19 @@ fn command(cli: Cli) -> ExitCode {
             ExitCode::from(EXIT_USAGE)
         }
     }
+}
+
+/// `--interface NAME=FILE`: the declarations of an application's modules.
+fn interfaces(flags: &[String]) -> Result<Interfaces, String> {
+    let mut out = Interfaces::new();
+    for flag in flags {
+        let Some((name, file)) = flag.split_once('=') else {
+            return Err(format!("--interface {flag}: expected NAME=FILE"));
+        };
+        let text = std::fs::read_to_string(file).map_err(|e| format!("cannot read {file}: {e}"))?;
+        out.add(name, file, &text).map_err(|e| e.to_string())?;
+    }
+    Ok(out)
 }
 
 /// Read the main file and identify it (`Located::key`); on failure print an
@@ -467,7 +497,7 @@ fn report(sm: &SourceMap, diags: &[Diagnostic], color: bool) -> ExitCode {
 fn dump_text(
     sm: &mut SourceMap,
     key: &str,
-    loader: &DiskLoader,
+    loader: &dyn Loader,
     dump: Dump,
     opts: CompileOptions,
     color: bool,
@@ -494,7 +524,7 @@ fn dump_text(
 fn compile(
     sm: &mut SourceMap,
     key: &str,
-    loader: &DiskLoader,
+    loader: &dyn Loader,
     opts: CompileOptions,
 ) -> Result<valo_vm::chunk::Program, Vec<Diagnostic>> {
     compile_program(sm, key, loader, opts)
@@ -503,7 +533,7 @@ fn compile(
 /// `valo check`: compile only (or print a dump to stdout).
 fn check(
     path: &Path,
-    loader: &DiskLoader,
+    loader: &dyn Loader,
     dump: Option<Dump>,
     opts: CompileOptions,
     color: bool,
@@ -565,7 +595,7 @@ fn host_for(
 
 /// `valo FILE`: compile, then execute on the VM. Dumps go to stderr so that
 /// stdout contains only the program's own output.
-fn run(path: &Path, loader: &DiskLoader, flags: RunFlags, color: bool) -> ExitCode {
+fn run(path: &Path, loader: &dyn Loader, flags: RunFlags, color: bool) -> ExitCode {
     let RunFlags {
         echo,
         deny,

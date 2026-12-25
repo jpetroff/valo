@@ -85,6 +85,7 @@ E0202 is retired: rebinding a name in the same scope is allowed.
 | E0506 | an expression line (or other statement) in an imported file |
 | E0507 | a name before `::` that is neither a built-in type nor an imported module |
 | E0508 | a function that needs something the target of the program does not have ([§9.14](09-standard-library.md#914-what-a-build-offers)) |
+| E0509 | something other than the declaration of a function in the interface file of a Rust application, or a type that cannot cross |
 
 ### Overloads and patterns (E06xx)
 

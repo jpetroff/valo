@@ -373,3 +373,15 @@ Same machine and method as 12.0:
 | Call `price(x)`, which calls a helper | – | 0.16 µs |
 
 Tests: `compiler/tests/invoke.rs`, `calls_from_outside_after_one_start` in `vm.rs`.
+
+### 12.3
+
+An application's declaration file is a module of the program whose functions have no body, like the headers in `std/` ([interface.rs](../compiler/src/interface.rs)). Calls, names, types and messages need no code of their own. `WithInterfaces` wraps any `Loader`, so `compile_program`, `check_program` and the language server take interfaces without a new parameter.
+
+- `Program::imports` lists the functions the program uses, in the order of their declaration, with their types. The slot of a function nobody uses stays empty.
+- **D** Restrictions on declarations are a new code, E0509, so that they render like every other error. The plan had typed errors only.
+- **D** A name that is also a library is E0504, whichever the program meant.
+- `valo check --interface NAME=FILE` checks a program of an application on the command line.
+- A program with imports does not start in `valo FILE`: R0502, "no application provides `app::double`".
+
+Tests: `compiler/tests/interface.rs`.

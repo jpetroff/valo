@@ -96,8 +96,8 @@ use std::rc::Rc;
 use valo_vm::builtins::{NATIVES, native_id};
 use valo_vm::capability::Needs;
 use valo_vm::chunk::{
-    Const, FileDesc, FnSig, GlobalDesc, GlobalKind, LocalInfo, NativeId, Program, Proto, SrcSpan,
-    StateType, Type, TypeCheck, TypeId, UpvalDesc, UpvalSrc,
+    Const, FileDesc, FnSig, GlobalDesc, GlobalKind, HostImport, LocalInfo, NativeId, Program,
+    Proto, SrcSpan, StateType, Type, TypeCheck, TypeId, UpvalDesc, UpvalSrc,
 };
 use valo_vm::opcode::{Instr, MAX_SJ, MIN_SJ, OpCode};
 use valo_vm::text::Re;
@@ -147,17 +147,23 @@ pub fn compile(
     }
     // The main file comes last.
     let main = protos.pop().expect("a program has a main file");
+    let (imports, slots) = host_imports(modules, resolved, protos.iter().chain([&main]));
     Ok(Program {
         inits: protos,
         main,
         globals: resolved
             .globals
             .iter()
-            .map(|g| GlobalDesc {
+            .enumerate()
+            .map(|(i, g)| GlobalDesc {
                 name: g.name.as_str().into(),
                 kind: match g.slot {
                     GlobalSlot::Native(i) => GlobalKind::Native(NativeId(i)),
                     GlobalSlot::Fn | GlobalSlot::Let => GlobalKind::User,
+                    // Nothing reads the slot of one that is not used.
+                    GlobalSlot::Host => {
+                        (slots.get(&(i as u32))).map_or(GlobalKind::User, |n| GlobalKind::Host(*n))
+                    }
                 },
             })
             .collect(),
@@ -176,7 +182,47 @@ pub fn compile(
         // Found by `capabilities.rs` in the finished program.
         needs: Needs::default(),
         exports: resolved.exports.clone(),
+        imports,
     })
+}
+
+/// The functions of the application that `protos` use, in the order of their
+/// declaration, and the place of each by its global slot (12.3).
+fn host_imports<'p>(
+    modules: &[Module],
+    resolved: &Resolved,
+    protos: impl Iterator<Item = &'p Rc<Proto>>,
+) -> (Vec<HostImport>, HashMap<u32, u32>) {
+    let mut out = Vec::new();
+    let mut slots = HashMap::new();
+    if !modules.iter().any(|m| m.app) {
+        return (out, slots);
+    }
+    let mut used = HashSet::new();
+    let mut todo: Vec<&Rc<Proto>> = protos.collect();
+    while let Some(p) = todo.pop() {
+        let reads = |i: &&Instr| i.op() == Ok(OpCode::GETGLOBAL);
+        used.extend(p.code.iter().filter(reads).map(|i| u32::from(i.bx())));
+        todo.extend(&p.protos);
+    }
+    for m in modules.iter().filter(|m| m.app) {
+        for item in &m.program.items {
+            let Item::Fn(d) = item else { continue };
+            let Some(Some(Res::Global(g))) = resolved.lets.get(&d.id) else {
+                continue;
+            };
+            if !used.contains(&g.0) {
+                continue;
+            }
+            slots.insert(g.0, out.len() as u32);
+            out.push(HostImport {
+                name: resolved.globals[g.0 as usize].name.as_str().into(),
+                sig: signature(&d.params, d.ret.as_ref(), None, resolved.types()),
+                span: d.name_span.into(),
+            });
+        }
+    }
+    (out, slots)
 }
 
 /// Compile the top level of one file: `<main>`, or `<module json>` for an
@@ -212,8 +258,8 @@ fn compile_module(
             }
         }
         let Item::Fn(d) = item else { continue };
-        if d.overload.is_some() {
-            continue; // compiled with the first member of its family
+        if d.overload.is_some() || d.native {
+            continue; // compiled with the first member of its family; no body
         }
         if let Some(family) = resolved.families.get(&d.id) {
             let r = compile_family(m, d, family, &mut fs, resolved, sm);

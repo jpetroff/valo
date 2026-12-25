@@ -379,6 +379,7 @@ mod tests {
             }],
             needs: Default::default(),
             exports: Vec::new(),
+            imports: Vec::new(),
         }
     }
 

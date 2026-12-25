@@ -108,6 +108,7 @@ pub const E_CODES: &[(&str, &str)] = &[
     ("E0506", "statement not allowed in an imported file"),
     ("E0507", "unknown module or type before `::`"),
     ("E0508", "not available where the program will run"),
+    ("E0509", "not allowed in the declarations of an application"),
     // overloads
     (
         "E0601",

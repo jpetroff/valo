@@ -50,6 +50,7 @@ use valo_vm::suggest::suggest;
 
 use crate::ast::{self, Import};
 use crate::diagnostic::Diagnostic;
+use crate::interface::{self, Interface};
 use crate::resolve;
 use crate::span::{SourceMap, Span};
 use crate::{desugar, headers, lexer, parser};
@@ -78,6 +79,14 @@ pub trait Loader {
     /// The places `library` searches, for E0501.
     fn searched(&self) -> Option<String> {
         None
+    }
+    /// The declarations of a module that the application offers (12.3).
+    fn interface(&self, _name: &str) -> Option<&Interface> {
+        None
+    }
+    /// The names of those modules, for E0501.
+    fn interface_names(&self) -> Vec<&str> {
+        Vec::new()
     }
     /// What a standard module is called in messages.
     fn std_name(&self, module: &str) -> String {
@@ -275,6 +284,8 @@ pub struct Module {
     pub name: Option<String>,
     /// A standard module (`std/json.vl`): its natives belong to it, too.
     pub std: bool,
+    /// Declared by the application (12.3): its functions have no body.
+    pub app: bool,
     /// Its syntax tree.
     pub program: ast::Program,
     /// What each of `program.imports` names.
@@ -393,6 +404,7 @@ impl Walk<'_> {
             file,
             name,
             std: self.sm.files()[file].std,
+            app: false,
             program,
             targets,
         });
@@ -433,6 +445,9 @@ impl Walk<'_> {
         let path = &import.path;
         if let (false, Some(text)) = (path.is_file(), headers::module_text(&path.text)) {
             return self.std_module(&path.text, text);
+        }
+        if !path.is_file() && self.loader.interface(&path.text).is_some() {
+            return self.app_module(import);
         }
         let mut at = if path.is_file() {
             self.loader.resolve(from, &path.text)
@@ -504,6 +519,64 @@ impl Walk<'_> {
             .map(Target::File)
     }
 
+    /// A module that the application declares (12.3).
+    fn app_module(&mut self, import: &Import) -> Option<Target> {
+        let path = &import.path;
+        let i = self.loader.interface(&path.text)?;
+        // No path is like this.
+        let key = format!("<app>/{}", path.text);
+        match self.state.get(&key) {
+            Some(State::Done(i)) => return Some(Target::File(*i)),
+            Some(_) => return None,
+            None => {}
+        }
+        if let Some(at) = self.library(&path.text) {
+            self.state.insert(key, State::Failed);
+            let d = Diagnostic::new(
+                "E0504",
+                format!(
+                    "`{}` is a module of the application and a library",
+                    path.text
+                ),
+                path.span,
+            );
+            self.diags.push(
+                d.label("which one?")
+                    .help(format!("rename one of them; the library is {}", at.name)),
+            );
+            return None;
+        }
+        let taken = self.sm.files().iter().any(|f| f.name == i.file);
+        let shown = if taken { key.clone() } else { i.file.clone() };
+        let file = self.sm.add(shown, i.text.as_str());
+        let lexed = lexer::lex_file(&self.sm.files()[file]);
+        let (program, diags) = parser::parse_std(&lexed.tokens, self.next_id);
+        self.next_id = program.next_id;
+        let mut all = lexed.diags;
+        if all.is_empty() {
+            all = diags;
+        }
+        if all.is_empty() {
+            all = interface::check(&program);
+        }
+        if !all.is_empty() {
+            self.diags.extend(all);
+            self.state.insert(key, State::Failed);
+            return None;
+        }
+        self.modules.push(Module {
+            file,
+            name: Some(path.text.clone()),
+            std: false,
+            app: true,
+            program,
+            targets: Vec::new(),
+        });
+        let index = self.modules.len() - 1;
+        self.state.insert(key, State::Done(index));
+        Some(Target::File(index))
+    }
+
     /// E0501 for a file.
     fn not_found(&mut self, at: &Located, import: &Import, e: &io::Error) {
         let path = &import.path;
@@ -543,6 +616,7 @@ impl Walk<'_> {
                 names.push(m);
             }
         }
+        names.extend(self.loader.interface_names());
         if self.loader.load(&self.loader.resolve(from, &local)).is_ok() {
             d = d.help(format!(
                 "to import the file next to this one, write `{local}`"

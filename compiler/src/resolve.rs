@@ -241,6 +241,8 @@ pub enum GlobalSlot {
     Fn,
     /// A top-level `let`.
     Let,
+    /// A function of the application, which has no body (12.3).
+    Host,
 }
 
 /// A global slot.
@@ -1048,6 +1050,9 @@ impl Resolver {
                 }
                 Item::Fn(d) if d.overload.is_none() => {
                     self.declare_fn(d.id, &m.qualified(&d.name), Sig::of_fn(d));
+                    if let (true, Some(g)) = (d.native, self.out.globals.last_mut()) {
+                        g.slot = GlobalSlot::Host;
+                    }
                 }
                 Item::Def(d) => self.declare_type(m, d),
                 _ => {}
@@ -5817,11 +5822,13 @@ pub fn dump(r: &Resolved, sm: &SourceMap) -> String {
         for (i, g) in user {
             let (l, c) = sm.line_col(g.span.start);
             let pos = format!("{l}:{c}");
-            if g.slot == GlobalSlot::Fn {
-                let _ = writeln!(out, "  global#{i:<3} {:<12} {pos:<7} fn", g.name);
-            } else {
-                let _ = writeln!(out, "  global#{i:<3} {:<12} {pos}", g.name);
-            }
+            let what = match g.slot {
+                GlobalSlot::Fn => " fn",
+                GlobalSlot::Host => " host",
+                GlobalSlot::Let | GlobalSlot::Native(_) => "",
+            };
+            let line = format!("  global#{i:<3} {:<12} {pos:<7}{what}", g.name);
+            let _ = writeln!(out, "{}", line.trim_end());
         }
     }
     if !r.types.is_empty() {

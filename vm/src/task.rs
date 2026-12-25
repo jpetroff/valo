@@ -267,7 +267,7 @@ fn worker(rt: Arc<Runtime>, n: u64, first: Job) {
             .iter()
             .map(|g| match g.kind {
                 GlobalKind::Native(id) => Some(Value::Native(id)),
-                GlobalKind::User => None,
+                GlobalKind::User | GlobalKind::Host(_) => None,
             })
             .collect(),
         thawed: vec![false; program.globals.len()],
