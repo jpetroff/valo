@@ -65,7 +65,9 @@ fn covers(p: &Pattern, q: &Pattern, types: Types<'_>) -> bool {
         (K::Text(a), K::Text(b)) if same_text(a, b) => true,
         (K::Text(a), _) if any_str(a) => pattern_fits(&Type::Str, q, types),
         (K::Text(a), K::Literal(b)) => match literal_value(b) {
-            Some(Value::Str(s)) => a.compile().is_some_and(|p| p.values(&s).is_some()),
+            Some(Value::Str(s)) => a
+                .compile()
+                .is_some_and(|p| matches!(p.values(&s), Ok(Some(_)))),
             _ => false,
         },
         (K::Type { ty, .. }, _) => pattern_fits(&types.lower(ty), q, types),

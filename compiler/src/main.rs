@@ -59,6 +59,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::sync::LazyLock;
 
 use clap::error::ErrorKind as ClapErrorKind;
@@ -597,7 +598,7 @@ fn run(path: &Path, loader: &DiskLoader, flags: RunFlags, color: bool) -> ExitCo
         Ok(host) => host,
         Err(code) => return code,
     };
-    let result = Vm::new(host.as_mut(), VmOptions { trace_exec, deny }).run(&program);
+    let result = Vm::new(host.as_mut(), VmOptions { trace_exec, deny }).run(Rc::new(program));
     // Buffered program output goes out before any error message.
     let flushed = host.flush();
     let code = match &result {

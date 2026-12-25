@@ -251,7 +251,7 @@ impl Thaw<'_> {
         if let Some(r) = self.regexes.get(&source) {
             return Ok(Rc::clone(r));
         }
-        let r = Rc::new(Re::new(&source).map_err(|_| Unknown)?);
+        let r = Rc::new(Re::known(&source));
         self.regexes.insert(source, Rc::clone(&r));
         Ok(r)
     }

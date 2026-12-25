@@ -32,39 +32,78 @@
 //! - an enum with a lifetime (`Pat<'a>`) that borrows the pattern (*Lifetimes*).
 //! - `checked_mul` before an allocation (*Integer types and casts*).
 
+use std::cell::OnceCell;
 use std::rc::Rc;
 
-use crate::error::RuntimeError;
+use regex::Regex;
+
+use crate::error::{ErrorKind, RuntimeError};
 use crate::value::{Dict, Value};
 use crate::vm::Vm;
 
-/// A compiled regex (S24): the engine of the `regex` crate, whose searches take
-/// time linear in the text. Equal if written alike.
+/// A regex (S24): the engine of the `regex` crate, whose searches take time
+/// linear in the text. Equal if written alike.
+///
+/// One read from bytecode is compiled at its first use (12.2): compiling a
+/// regex takes longer than reading everything else around it.
 #[derive(Debug, Clone)]
-pub struct Re(regex::Regex);
+pub struct Re {
+    source: Rc<str>,
+    // RUST: a `OnceCell` can be filled once through a shared reference.
+    compiled: OnceCell<Regex>,
+}
+
+/// Compile `source`; the error is for the user.
+fn compile(source: &str) -> Result<Regex, String> {
+    Regex::new(source).map_err(|e| match e {
+        regex::Error::CompiledTooBig(_) => "regex is too large".into(),
+        // The last line says what is wrong; those before it draw it.
+        e => {
+            let text = e.to_string();
+            let last = text.lines().last().unwrap_or_default();
+            last.trim_start_matches("error: ").to_string()
+        }
+    })
+}
 
 impl Re {
     /// Compile `source`; the error is for the user.
     pub fn new(source: &str) -> Result<Re, String> {
-        match regex::Regex::new(source) {
-            Ok(r) => Ok(Re(r)),
-            Err(regex::Error::CompiledTooBig(_)) => Err("regex is too large".into()),
-            // The last line says what is wrong; those before it draw it.
-            Err(e) => {
-                let text = e.to_string();
-                let last = text.lines().last().unwrap_or_default();
-                Err(last.trim_start_matches("error: ").to_string())
-            }
+        let compiled = OnceCell::from(compile(source)?);
+        let source = source.into();
+        Ok(Re { source, compiled })
+    }
+
+    /// A regex that was compiled before, elsewhere.
+    pub(crate) fn known(source: &str) -> Re {
+        Re {
+            source: source.into(),
+            compiled: OnceCell::new(),
         }
     }
 
     /// The regex as it is written between `re'` and `'`.
     pub fn source(&self) -> &str {
-        self.0.as_str()
+        &self.source
+    }
+
+    /// The engine. R0502 if this build cannot run a regex that the build of
+    /// the compiler could (`regex-unicode`, 12.8).
+    fn get(&self) -> Result<&Regex, RuntimeError> {
+        if let Some(r) = self.compiled.get() {
+            return Ok(r);
+        }
+        let r = compile(&self.source).map_err(|why| {
+            RuntimeError::new(
+                ErrorKind::Unavailable,
+                format!("this build of valo cannot use re'{}': {why}", self.source),
+            )
+        })?;
+        Ok(self.compiled.get_or_init(|| r))
     }
 }
 
-// A regex crosses to a worker VM (9.1) as its source and is compiled again.
+// A regex crosses to a worker VM (9.1) as its source.
 impl serde::Serialize for Re {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         s.serialize_str(self.source())
@@ -73,8 +112,7 @@ impl serde::Serialize for Re {
 
 impl<'de> serde::Deserialize<'de> for Re {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Re, D::Error> {
-        let source = String::deserialize(d)?;
-        Re::new(&source).map_err(serde::de::Error::custom)
+        Ok(Re::known(&String::deserialize(d)?))
     }
 }
 
@@ -96,7 +134,7 @@ enum Pat<'a> {
     /// This text.
     Str(&'a str),
     /// What fits this regex.
-    Re(&'a Re),
+    Re(&'a Regex),
 }
 
 impl Pat<'_> {
@@ -104,7 +142,7 @@ impl Pat<'_> {
     fn found(&self, s: &str) -> bool {
         match self {
             Pat::Str(p) => s.contains(p),
-            Pat::Re(r) => r.0.is_match(s),
+            Pat::Re(r) => r.is_match(s),
         }
     }
 
@@ -112,18 +150,18 @@ impl Pat<'_> {
     fn ranges(&self, s: &str) -> Vec<(usize, usize)> {
         match self {
             Pat::Str(p) => s.match_indices(p).map(|(i, m)| (i, i + m.len())).collect(),
-            Pat::Re(r) => r.0.find_iter(s).map(|m| (m.start(), m.end())).collect(),
+            Pat::Re(r) => r.find_iter(s).map(|m| (m.start(), m.end())).collect(),
         }
     }
 }
 
 /// `v` as a pattern; `None` if it is not one.
-fn pattern(v: &Value) -> Option<Pat<'_>> {
-    match v.unwrapped() {
+fn pattern(v: &Value) -> Result<Option<Pat<'_>>, RuntimeError> {
+    Ok(match v.unwrapped() {
         Value::Str(p) => Some(Pat::Str(p)),
-        Value::Regex(r) => Some(Pat::Re(r)),
+        Value::Regex(r) => Some(Pat::Re(r.get()?)),
         _ => None,
-    }
+    })
 }
 
 fn str_of(v: &Value) -> Option<&Rc<str>> {
@@ -161,13 +199,13 @@ pub fn split(_vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
             _ => Err(RuntimeError::chunk_size(*n)),
         };
     }
-    let Some(p) = pattern(&args[1]) else {
+    let Some(p) = pattern(&args[1])? else {
         return Err(wrong("\\", &args));
     };
     not_empty("\\", &p)?;
     Ok(match p {
         Pat::Str(sep) => str_list(s.split(sep)),
-        Pat::Re(r) => str_list(r.0.split(s)),
+        Pat::Re(r) => str_list(r.split(s)),
     })
 }
 
@@ -230,7 +268,7 @@ fn strs<'v>(sym: &str, xs: &'v [Value]) -> Result<Vec<&'v Rc<str>>, RuntimeError
 
 /// `a \? p`: whether `p` is found in a str, or in a str of a list.
 pub fn matches(_vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
-    let Some(p) = pattern(&args[1]) else {
+    let Some(p) = pattern(&args[1])? else {
         return Err(wrong("\\?", &args));
     };
     match args[0].unwrapped() {
@@ -246,7 +284,7 @@ pub fn matches(_vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
 /// `a \?? p`: the matches of `p` in a str, or the strs of a list in which it
 /// is found.
 pub fn find_all(_vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
-    let Some(p) = pattern(&args[1]) else {
+    let Some(p) = pattern(&args[1])? else {
         return Err(wrong("\\??", &args));
     };
     match args[0].unwrapped() {
@@ -266,7 +304,7 @@ pub fn find_all(_vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
 
 /// `s \- p`: `s` without the matches of `p`.
 pub fn remove(vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
-    let (Some(s), Some(p)) = (str_of(&args[0]), pattern(&args[1])) else {
+    let (Some(s), Some(p)) = (str_of(&args[0]), pattern(&args[1])?) else {
         return Err(wrong("\\-", &args));
     };
     not_empty("\\-", &p)?;
@@ -278,7 +316,7 @@ pub fn replace(vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
     let Some(s) = str_of(&args[0]) else {
         return Err(RuntimeError::native_arg("str->replace", "a str", &args[0]));
     };
-    let Some(p) = pattern(&args[1]) else {
+    let Some(p) = pattern(&args[1])? else {
         return Err(RuntimeError::native_arg("str->replace", PATTERN, &args[1]));
     };
     not_empty("\\/", &p)?;
@@ -296,7 +334,7 @@ pub fn rewrite(vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
     };
     match args[1].unwrapped() {
         Value::Tuple(rule) if rule.len() == 2 => {
-            let Some(p) = pattern(&rule[0]) else {
+            let Some(p) = pattern(&rule[0])? else {
                 return Err(wrong("\\/", &args));
             };
             not_empty("\\/", &p)?;
@@ -335,7 +373,7 @@ enum Piece {
 /// `to` in pieces: `$1` and `$name` (as many letters, digits and `_` as
 /// follow), `${name}`, `$$` for a `$`. Any other `$` is itself. R0206 for a
 /// group that `re` does not have.
-fn template(re: &Re, to: &str) -> Result<Vec<Piece>, RuntimeError> {
+fn template(re: &Regex, to: &str) -> Result<Vec<Piece>, RuntimeError> {
     let mut out = Vec::new();
     let mut text = String::new();
     let mut rest = to;
@@ -357,10 +395,10 @@ fn template(re: &Re, to: &str) -> Result<Vec<Piece>, RuntimeError> {
             rest = after.strip_prefix('$').unwrap_or(after);
             continue;
         }
-        let number = name.parse().ok().filter(|n| *n < re.0.captures_len());
-        let named = || re.0.capture_names().position(|n| n == Some(name));
+        let number = name.parse().ok().filter(|n| *n < re.captures_len());
+        let named = || re.capture_names().position(|n| n == Some(name));
         let Some(group) = number.or_else(named) else {
-            return Err(RuntimeError::unknown_group(name, re.source()));
+            return Err(RuntimeError::unknown_group(name, re.as_str()));
         };
         if !text.is_empty() {
             out.push(Piece::Text(std::mem::take(&mut text)));
@@ -376,12 +414,12 @@ fn template(re: &Re, to: &str) -> Result<Vec<Piece>, RuntimeError> {
 }
 
 /// `s` with every match of `re` replaced.
-fn replace_groups(s: &str, re: &Re, to: &[Piece]) -> Native {
+fn replace_groups(s: &str, re: &Regex, to: &[Piece]) -> Native {
     let mut out = String::with_capacity(s.len());
     let mut end = 0;
     if to.iter().all(|p| matches!(p, Piece::Text(_))) {
         // Finding the groups costs more than finding the match.
-        for m in re.0.find_iter(s) {
+        for m in re.find_iter(s) {
             out.push_str(&s[end..m.start()]);
             for p in to {
                 if let Piece::Text(t) = p {
@@ -391,7 +429,7 @@ fn replace_groups(s: &str, re: &Re, to: &[Piece]) -> Native {
             end = m.end();
         }
     } else {
-        for c in re.0.captures_iter(s) {
+        for c in re.captures_iter(s) {
             let m = c.get_match();
             out.push_str(&s[end..m.start()]);
             for p in to {
@@ -593,7 +631,7 @@ pub fn captures(_vm: &mut Vm<'_>, args: Vec<Value>) -> Native {
             &args[1],
         ));
     };
-    let Some(c) = r.0.captures(s) else {
+    let Some(c) = r.get()?.captures(s) else {
         return Ok(Value::None);
     };
     let group =
@@ -649,38 +687,43 @@ impl TextPattern {
     /// A hole takes as little text as possible, the last one the rest. As the
     /// fixed start and end are cut off first, this finds a way to fill untyped
     /// holes if there is one, without going back.
-    pub fn values(&self, s: &str) -> Option<Vec<Value>> {
+    pub fn values(&self, s: &str) -> Result<Option<Vec<Value>>, RuntimeError> {
         match self {
-            TextPattern::Holes { texts, holes } => {
-                let (head, tail) = (texts.first()?, texts.last()?);
-                let mut rest = s.strip_prefix(head.as_str())?;
-                rest = rest.strip_suffix(tail.as_str())?;
-                let mut out = Vec::with_capacity(holes.len());
-                for (i, hole) in holes.iter().enumerate() {
-                    let text = if i + 1 == holes.len() {
-                        rest
-                    } else {
-                        let (text, after) = rest.split_once(texts[i + 1].as_str())?;
-                        rest = after;
-                        text
-                    };
-                    out.push(hole.value(text)?);
-                }
-                Some(out)
-            }
+            TextPattern::Holes { texts, holes } => Ok(fill(texts, holes, s)),
             TextPattern::Regex { re, groups } => {
+                let re = re.get()?;
                 if groups.is_empty() {
-                    return re.0.is_match(s).then(Vec::new);
+                    return Ok(re.is_match(s).then(Vec::new));
                 }
-                let c = re.0.captures(s)?;
-                let group = |i: &usize| match c.get(*i) {
-                    Some(m) => Value::Str(m.as_str().into()),
-                    None => Value::None,
-                };
-                Some(groups.iter().map(group).collect())
+                Ok(re.captures(s).map(|c| {
+                    let group = |i: &usize| match c.get(*i) {
+                        Some(m) => Value::Str(m.as_str().into()),
+                        None => Value::None,
+                    };
+                    groups.iter().map(group).collect()
+                }))
             }
         }
     }
+}
+
+/// The values of `holes` between `texts`, if `s` fits.
+fn fill(texts: &[String], holes: &[HoleType], s: &str) -> Option<Vec<Value>> {
+    let (head, tail) = (texts.first()?, texts.last()?);
+    let mut rest = s.strip_prefix(head.as_str())?;
+    rest = rest.strip_suffix(tail.as_str())?;
+    let mut out = Vec::with_capacity(holes.len());
+    for (i, hole) in holes.iter().enumerate() {
+        let text = if i + 1 == holes.len() {
+            rest
+        } else {
+            let (text, after) = rest.split_once(texts[i + 1].as_str())?;
+            rest = after;
+            text
+        };
+        out.push(hole.value(text)?);
+    }
+    Some(out)
 }
 
 impl std::fmt::Display for TextPattern {
@@ -728,6 +771,7 @@ mod tests {
             let re = regex::Regex::new(&format!("^{}$", source.join("(.*?)"))).unwrap();
             let holes = vec![HoleType::Str; texts.len() - 1];
             let values = TextPattern::Holes { texts: texts.clone(), holes }.values(&s);
+            let values = values.unwrap();
             prop_assert_eq!(values.is_some(), re.is_match(&s));
             if let Some(values) = values {
                 let filled: Vec<&str> =

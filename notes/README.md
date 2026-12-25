@@ -80,7 +80,7 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 11.8 | docs-tooling | – | done | `tooling/lsp/tests/smoke.rs` `system_modules`, `examples/`, showcase | phase-11-system |
 | 12.0 | consumer-contract | A01 | done | `embed/tests/consumer` | phase-12-embedding |
 | 12.1 | public-exports | A02 | done | `compiler/tests/exports.rs` | phase-12-embedding |
-| 12.2 | protected-invocation | A03 | planned | VM tests, `state/errors` | phase-12-embedding |
+| 12.2 | protected-invocation | A03 | done | `compiler/tests/invoke.rs` | phase-12-embedding |
 | 12.3 | application-interfaces | A04 | planned | Compiler fixtures, `modules/std-headers` | phase-12-embedding |
 | 12.4 | host-linking | A05 | planned | Rust integration tests | phase-12-embedding |
 | 12.5 | embedded-artifacts | A06 | planned | Artifact and rebuild tests | phase-12-embedding |

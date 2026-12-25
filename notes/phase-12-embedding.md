@@ -356,3 +356,20 @@ Checks: 440 tests and golden shards, `make test-consumer`, browser build under N
 ### 12.1
 
 `Program::exports` lists the `pub fn`s of the main file in source order: name and global slot, for overloads the slot of the dispatcher. `Resolver::public_fns` picks them from what `exports_of` decided, so shadowing and visibility follow the module rules. `Program::function(slot)` finds the function; arity and signatures stay there. `Target::exports` says whether the capabilities they use count. `--dump bytecode` shows them. Tests: `compiler/tests/exports.rs`.
+
+### 12.2
+
+`Vm::init` runs the top-level code of a program once, `Vm::invoke` calls the function in an export's slot as often as wanted. `Phase` says whether that is possible: a fault keeps the program `Ready`, `env::exit` and a panic of the host close it. A `?` in the called function returns the `err` to Rust; in a task or at the top level it stays an unhandled err. `init` takes away `task`, whatever the host offers.
+
+- The VM holds `Rc<Program>` and copies nothing out of it. VMs on one thread share a decoded program. `Vm::run` takes an `Rc<Program>` or, copying, a `&Program`.
+- A regex literal read from bytecode is compiled at its first use. In a build without `regex-unicode` that can fail: R0502, not at load.
+
+Same machine and method as 12.0:
+
+| Measure | 12.0 | 12.2 |
+|---|---|---|
+| Decode `counter` / `search` / `chat` / `rich` | 50 / 71 / 184 / 931 µs | 49 / 67 / 167 / 355 µs |
+| Start a small decoded program in a new VM | – | 0.57 µs |
+| Call `price(x)`, which calls a helper | – | 0.16 µs |
+
+Tests: `compiler/tests/invoke.rs`, `calls_from_outside_after_one_start` in `vm.rs`.

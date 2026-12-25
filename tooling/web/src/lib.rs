@@ -30,6 +30,7 @@
 
 use std::collections::HashMap;
 use std::io;
+use std::rc::Rc;
 
 use js_sys::{Array, Function, JSON, Object, Reflect};
 use valo_compiler::capabilities::Target;
@@ -408,7 +409,7 @@ pub fn run(source: &str, options: JsValue) -> JsValue {
         }
         Ok(program) => {
             put(&out, "diagnostics", Array::new());
-            match Vm::new(&mut host, VmOptions::default()).run(&program) {
+            match Vm::new(&mut host, VmOptions::default()).run(Rc::new(program)) {
                 Ok(_) => 0,
                 Err(e) => match e.exit_code() {
                     Some(code) => code,

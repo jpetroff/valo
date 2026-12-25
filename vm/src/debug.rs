@@ -58,7 +58,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use crate::builtins::NATIVES;
-use crate::chunk::{NativeId, Program, Proto, SrcSpan};
+use crate::chunk::{GlobalDesc, GlobalKind, NativeId, Program, Proto, SrcSpan};
 use crate::error::RuntimeError;
 use crate::opcode::OpCode;
 use crate::value::Value;
@@ -106,8 +106,7 @@ pub struct VmView<'a> {
     pub(crate) frames: &'a [Frame],
     pub(crate) stack: &'a [Value],
     pub(crate) globals: &'a [Option<Value>],
-    pub(crate) global_names: &'a [Rc<str>],
-    pub(crate) global_builtin: &'a [bool],
+    pub(crate) global_descs: &'a [GlobalDesc],
     /// Built-ins running right now (`Vm::native_marks`, M8).
     pub(crate) native_marks: &'a [(NativeId, usize)],
     /// The `with` loops that run (S38).
@@ -266,10 +265,9 @@ impl VmView<'_> {
         let set: Vec<(&Rc<str>, &Value)> = self
             .globals
             .iter()
-            .zip(self.global_names)
-            .zip(self.global_builtin)
-            .filter(|((_, name), builtin)| !**builtin && !name.contains("->"))
-            .filter_map(|((value, name), _)| Some((name, value.as_ref()?)))
+            .zip(self.global_descs)
+            .filter(|(_, g)| g.kind == GlobalKind::User && !g.name.contains("->"))
+            .filter_map(|(value, g)| Some((&g.name, value.as_ref()?)))
             .collect();
         set.iter()
             .enumerate()

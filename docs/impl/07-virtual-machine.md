@@ -57,7 +57,7 @@ value stack
 ```
 
 Slot `base − 1` holds the running function (Lua convention), so
-arguments are passed in place without copying. `Vm::run(&Program)`:
+arguments are passed in place without copying. `Vm::run(program)`:
 
 1. fill global slots of natives with `Value::Native(id)` (`GlobalKind`);
    user slots stay `None`;
@@ -68,6 +68,18 @@ arguments are passed in place without copying. `Vm::run(&Program)`:
 
 Modules are not called from `<main>`; each runs as the sole frame, which
 is how `TRY` detects top level (R0601). Globals persist across them.
+
+**Called from outside** (12.2). An application starts a program once and then
+calls its public functions: `Vm::init(program)` runs the top-level code,
+`Vm::invoke(slot, args)` calls the function in the slot of an `Export`. Each
+call starts and ends with empty `stack`, `frames`, `native_marks` and `loops`;
+globals stay. A fault leaves with its trace and the program can be called
+again; `env::exit`, a failed start and a panic of the host close it
+(`Phase`). A `?` in the called function returns the `err` to the caller
+(`Vm::invoked`), where a top-level or task `?` ends the run with R0601.
+There are no tasks: `init` removes the capability. The VM holds
+`Rc<Program>`, so starting one of a program that is already decoded costs
+its globals and its top-level code. Tests: `compiler/tests/invoke.rs`.
 
 ## 7.2 Values
 

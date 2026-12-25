@@ -272,7 +272,7 @@ fn worker(rt: Arc<Runtime>, n: u64, first: Job) {
             .collect(),
         thawed: vec![false; program.globals.len()],
         regexes: HashMap::new(),
-        program,
+        program: Rc::new(program),
     };
     let mut job = first;
     loop {
@@ -311,7 +311,7 @@ fn idle_wait(rt: &Runtime, n: u64) -> Option<Job> {
 
 /// What a worker thread keeps between jobs.
 struct Worker {
-    program: Program,
+    program: Rc<Program>,
     protos: Rc<Protos>,
     globals: Vec<Option<Value>>,
     thawed: Vec<bool>,
@@ -392,7 +392,7 @@ fn thaw_in(vm: &mut Vm<'_>, protos: &Protos, p: Portable) -> Result<Value, Runti
     let mut regexes = HashMap::new();
     let mut thaw = Thaw {
         protos,
-        types: &vm.types,
+        types: vm.types(),
         regexes: &mut regexes,
     };
     thaw.value(p).map_err(internal)
