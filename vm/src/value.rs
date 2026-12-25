@@ -60,6 +60,7 @@ use indexmap::IndexMap;
 use crate::builtins::NATIVES;
 use crate::chunk::{NativeId, Proto, RecordType, StateType};
 use crate::error::Site;
+use crate::link::HostFn;
 use crate::text::Re;
 
 /// A runtime value.
@@ -108,6 +109,8 @@ pub enum Value {
     Err(Rc<ErrVal>),
     /// A function defined in valo (M4).
     Closure(Rc<Closure>),
+    /// A function of the Rust application that runs the program (12.4).
+    Host(Rc<HostFn>),
 }
 
 impl Clone for Value {
@@ -144,6 +147,7 @@ impl Value {
             Value::Ok(x) => Value::Ok(Rc::clone(x)),
             Value::Err(x) => Value::Err(Rc::clone(x)),
             Value::Closure(x) => Value::Closure(Rc::clone(x)),
+            Value::Host(x) => Value::Host(Rc::clone(x)),
             Value::Unit => Value::Unit,
             Value::Bool(b) => Value::Bool(*b),
             Value::Int(n) => Value::Int(*n),
@@ -317,7 +321,7 @@ impl Value {
             Value::Obj(o) => &o.ty.name,
             Value::None => "none",
             Value::Ok(_) | Value::Err(_) => "result",
-            Value::Closure(_) | Value::Native(_) => "function",
+            Value::Closure(_) | Value::Native(_) | Value::Host(_) => "function",
             Value::Missing => "<missing>",
         }
     }
@@ -482,6 +486,7 @@ pub fn same(a: &Value, b: &Value) -> bool {
         (Value::Int(x), Value::Int(y)) => x == y,
         (Value::Float(x), Value::Float(y)) => x.to_bits() == y.to_bits(),
         (Value::Native(x), Value::Native(y)) => x == y,
+        (Value::Host(x), Value::Host(y)) => x.index == y.index,
         (Value::Str(x), Value::Str(y)) => Rc::ptr_eq(x, y) || x == y,
         (Value::Regex(x), Value::Regex(y)) => Rc::ptr_eq(x, y) || x == y,
         (Value::List(x), Value::List(y)) => Rc::ptr_eq(x, y) || all(x, y),
@@ -575,6 +580,14 @@ impl fmt::Display for Value {
                 Some(n) => write!(f, "<native {}/{}>", n.name, n.arity()),
                 None => f.write_str("<native ?>"),
             },
+            Value::Host(h) => {
+                write!(
+                    f,
+                    "<native {}/{}>",
+                    h.import.name,
+                    h.import.sig.params.len()
+                )
+            }
             // Only visible in `--trace-exec` output.
             Value::Missing => f.write_str("<missing>"),
         }

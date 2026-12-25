@@ -20,6 +20,7 @@
 //! | [`builtins`]    | native functions (`print`, `int`, `float`)                       | 07-virtual-machine |
 //! | [`capability`]  | parts a build or host may lack: `Cap`, `Caps` (12.8)              | 07-virtual-machine |
 //! | [`restricted`]  | a host that offers only what it is told to (12.8)                | 07-virtual-machine |
+//! | [`link`]        | functions of a Rust application (12.4)                           | 16-embedding       |
 //! | [`debug`]       | debugger hook (`DebugHook`), paused-VM view, line table          | 13-debugger |
 //! | [`format`](mod@format) | format specs `'{x:>8}'` (S34)                                | 07-virtual-machine |
 //! | [`text`]        | the built-ins behind the text operators (S34)                    | 07-virtual-machine |
@@ -55,6 +56,7 @@ pub mod host;
 // same functions keeps `serde_json` out of the build.
 #[cfg_attr(not(feature = "json"), path = "json_off.rs")]
 pub mod json;
+pub mod link;
 pub mod net;
 pub mod opcode;
 pub mod portable;

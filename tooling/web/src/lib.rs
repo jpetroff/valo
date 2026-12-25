@@ -409,7 +409,9 @@ pub fn run(source: &str, options: JsValue) -> JsValue {
         }
         Ok(program) => {
             put(&out, "diagnostics", Array::new());
-            match Vm::new(&mut host, VmOptions::default()).run(Rc::new(program)) {
+            // (A VM in the `match` itself would hold the host until its end.)
+            let result = Vm::new(&mut host, VmOptions::default()).run(Rc::new(program));
+            match result {
                 Ok(_) => 0,
                 Err(e) => match e.exit_code() {
                     Some(code) => code,

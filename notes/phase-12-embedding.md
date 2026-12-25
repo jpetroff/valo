@@ -385,3 +385,14 @@ An application's declaration file is a module of the program whose functions hav
 - A program with imports does not start in `valo FILE`: R0502, "no application provides `app::double`".
 
 Tests: `compiler/tests/interface.rs`.
+
+### 12.4
+
+[`link.rs`](../vm/src/link.rs): `Binding` (path, types, closure), `Vm::bind`, `Vm::link_errors`. `Value::Host` is the value of such a function; `Vm::call_host` checks the arguments, calls and checks the result. A missing or different function is R0502 before any code runs, with typed reasons (`LinkError`).
+
+- **D** Wrong arguments are R0204 with the name of the parameter, as for functions in valo, and not R0206 as for built-ins. `HostImport::params` has the names.
+- **D** No native frame markers for host functions: they cannot call back, so no frame is ever above them.
+- A VM owns closures now, so a VM in the head of a `match` keeps its host borrowed until the end of the `match`. The browser host needed a `let`.
+- A program that uses host functions gets no tasks, also with `Vm::run`.
+
+Tests: `compiler/tests/link.rs`, `functions_of_an_application_stay` in `portable.rs`.

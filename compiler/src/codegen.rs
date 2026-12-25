@@ -217,6 +217,7 @@ fn host_imports<'p>(
             slots.insert(g.0, out.len() as u32);
             out.push(HostImport {
                 name: resolved.globals[g.0 as usize].name.as_str().into(),
+                params: d.params.iter().map(|p| p.name.as_str().into()).collect(),
                 sig: signature(&d.params, d.ret.as_ref(), None, resolved.types()),
                 span: d.name_span.into(),
             });

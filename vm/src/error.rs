@@ -709,6 +709,10 @@ impl RuntimeError {
                     false => err.help("its result is not declared; give it a type"),
                 }
             }
+            Value::Host(h) if mentions_function(ty, types, 4) => {
+                let own = h.import.sig.as_type(h.import.sig.params.len());
+                err.note(format!("its signature is {own}"))
+            }
             _ => err,
         }
     }

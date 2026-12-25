@@ -449,7 +449,7 @@ fn replace_groups(s: &str, re: &Regex, to: &[Piece]) -> Native {
 fn replacement(vm: &mut Vm<'_>, r: &Value, found: &str) -> Result<Rc<str>, RuntimeError> {
     let v = match r.unwrapped() {
         Value::Str(t) => return Ok(Rc::clone(t)),
-        Value::Closure(_) | Value::Native(_) => {
+        Value::Closure(_) | Value::Native(_) | Value::Host(_) => {
             vm.call_value(r.unwrapped().clone(), vec![Value::Str(found.into())])?
         }
         other => return Err(RuntimeError::replacement(other, false)),

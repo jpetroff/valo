@@ -65,15 +65,16 @@
 
 use std::rc::Rc;
 
-use crate::builtins::{INDEX_METHOD, NATIVES, NEG_METHOD, native_method};
+use crate::builtins::{self, INDEX_METHOD, NATIVES, NEG_METHOD, native_method};
 use crate::capability::{self, Cap, Caps, Missing};
 use crate::chunk::{
-    Const, GlobalDesc, GlobalKind, NativeId, Program, Proto, SrcSpan, Type, TypeBody, TypeDesc,
-    UpvalSrc,
+    Const, GlobalDesc, GlobalKind, HostImport, NativeId, Program, Proto, SrcSpan, Type, TypeBody,
+    TypeDesc, UpvalSrc,
 };
 use crate::debug::{DebugHook, LineTable, Resume, VmView};
 use crate::error::{ErrorKind, RuntimeError, Site, TraceEntry};
 use crate::host::Host;
+use crate::link::{self, Binding, HostFn, LinkError, Reply};
 use crate::opcode::{Format, Instr, OpCode};
 use crate::signature::{TypeEnv, fn_fits};
 use crate::task;
@@ -277,6 +278,10 @@ pub fn find_mismatch<'v>(
                 .is_some_and(|d| (d.required()..=d.arity()).contains(&params.len()))
                 && (env.natives.get(i)).is_none_or(|s| fn_fits(params, ret, s, env.types))
         }
+        (Type::Fn(params, ret), Value::Host(h)) => {
+            let sig = &h.import.sig;
+            sig.params.len() == params.len() && fn_fits(params, ret, sig, env.types)
+        }
         _ => false,
     };
     if ok { None } else { Some(v) }
@@ -320,6 +325,10 @@ pub struct Vm<'h> {
     /// The call that runs now came from outside (`invoke`): a `?` in its
     /// function returns the `err` to the caller, and does not end the program.
     invoked: bool,
+    /// The functions that the application offers (12.4).
+    bindings: Vec<Binding<'h>>,
+    /// The place in `bindings` of each of `Program::imports`.
+    linked: Vec<usize>,
     /// This VM's link to the tasks of the run; set by the first spawn, or
     /// by the worker for a task's VM.
     pub(crate) tasks: Option<Box<task::Local>>,
@@ -351,6 +360,8 @@ impl<'h> Vm<'h> {
             program: None,
             phase: Phase::New,
             invoked: false,
+            bindings: Vec::new(),
+            linked: Vec::new(),
             tasks: None,
             loops: Vec::new(),
             loop_serial: 0,
@@ -363,6 +374,19 @@ impl<'h> Vm<'h> {
     /// `Option` check per instruction.
     pub fn set_hook(&mut self, hook: &'h mut dyn DebugHook) {
         self.hook = Some(hook);
+    }
+
+    /// Offer a function of the application to the program that will be loaded
+    /// (12.4). Of two with the same name the first counts.
+    pub fn bind(&mut self, binding: Binding<'h>) {
+        self.bindings.push(binding);
+    }
+
+    /// Why `program` does not fit the functions given with `bind`.
+    pub fn link_errors(&self, program: &Program) -> Vec<LinkError> {
+        link::link(program, &self.bindings)
+            .err()
+            .unwrap_or_default()
     }
 
     /// Run a program to completion: the top-level code of every imported
@@ -378,6 +402,10 @@ impl<'h> Vm<'h> {
     // RUST: `impl Into<Rc<…>>` would not take a `&Program`, hence the trait.
     pub fn run(&mut self, program: impl Share) -> Result<Value, RuntimeError> {
         let program = &program.share();
+        if !program.imports.is_empty() {
+            // The application's functions stay on this thread.
+            self.caps = self.caps.minus(Caps::of(&[Cap::Task]));
+        }
         self.can_start(program)?;
         self.prepare(program);
         let result = self.run_program(program);
@@ -396,8 +424,7 @@ impl<'h> Vm<'h> {
         let mut why: Vec<String> = (self.missing(program).iter())
             .map(Missing::to_string)
             .collect();
-        let unlinked = program.imports.iter();
-        why.extend(unlinked.map(|i| format!("no application provides `{}`", i.name)));
+        why.extend(self.link_errors(program).iter().map(LinkError::to_string));
         match why.is_empty() {
             true => Ok(()),
             false => Err(RuntimeError::cannot_start(&why)),
@@ -436,9 +463,16 @@ impl<'h> Vm<'h> {
             .iter()
             .map(|g| match g.kind {
                 GlobalKind::Native(id) => Some(Value::Native(id)),
-                GlobalKind::User | GlobalKind::Host(_) => None,
+                GlobalKind::Host(index) => program.imports.get(index as usize).map(|import| {
+                    Value::Host(Rc::new(HostFn {
+                        index,
+                        import: import.clone(),
+                    }))
+                }),
+                GlobalKind::User => None,
             })
             .collect();
+        self.linked = link::link(program, &self.bindings).unwrap_or_default();
         self.program = Some(Rc::clone(program));
         if self.hook.is_some() {
             self.lines = Some(LineTable::new(program));
@@ -1261,7 +1295,7 @@ impl<'h> Vm<'h> {
     ) -> Result<Option<Value>, RuntimeError> {
         let c = match &self.stack[ra] {
             Value::Closure(c) => Rc::clone(c),
-            Value::Native(_) => {
+            Value::Native(_) | Value::Host(_) => {
                 self.call(ra, nargs, false)?;
                 let v = std::mem::replace(&mut self.stack[ra], Value::Unit);
                 return self.do_return(v);
@@ -1367,7 +1401,61 @@ impl<'h> Vm<'h> {
                 self.stack[ra] = result;
                 Ok(())
             }
+            Value::Host(h) => {
+                let h = Rc::clone(h);
+                let args = self.stack[ra + 1..=ra + nargs]
+                    .iter_mut()
+                    .map(|v| std::mem::replace(v, Value::Unit))
+                    .collect();
+                self.stack[ra] = self.call_host(&h, args)?;
+                Ok(())
+            }
             other => Err(RuntimeError::not_callable(other)),
+        }
+    }
+
+    /// Call a function of the application (12.4).
+    #[inline(never)]
+    fn call_host(&mut self, h: &HostFn, args: Vec<Value>) -> Result<Value, RuntimeError> {
+        let HostImport {
+            name, params, sig, ..
+        } = &h.import;
+        let n = sig.params.len();
+        check_arg_count(name, n, n, args.len())?;
+        for (i, (v, ty)) in args.iter().zip(&sig.params).enumerate() {
+            self.check_host(v, ty, || match params.get(i) {
+                Some(p) => format!("parameter {p} of {name}"),
+                None => format!("parameter {} of {name}", i + 1),
+            })?;
+        }
+        let binding = self.linked.get(h.index as usize).copied();
+        let binding = binding.and_then(|i| self.bindings.get_mut(i));
+        let binding = binding.ok_or_else(|| internal("a function without a binding"))?;
+        let result = match (binding.call)(args) {
+            Reply::Value(v) => v,
+            Reply::Err(message) => builtins::new_err(self, Value::Str(message.into())),
+        };
+        self.check_host(&result, &sig.ret, || format!("return value of {name}"))?;
+        Ok(result)
+    }
+
+    /// R0204 unless `v`, which `what` describes, is a `ty`.
+    fn check_host(
+        &self,
+        v: &Value,
+        ty: &Type,
+        what: impl FnOnce() -> String,
+    ) -> Result<(), RuntimeError> {
+        let mut path = Vec::new();
+        match find_mismatch(v, ty, self.env(), &mut path) {
+            None => Ok(()),
+            Some(bad) => Err(RuntimeError::annotation_mismatch(
+                &what(),
+                ty,
+                bad,
+                &path,
+                self.types(),
+            )),
         }
     }
 

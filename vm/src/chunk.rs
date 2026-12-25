@@ -594,6 +594,8 @@ pub struct Program {
 pub struct HostImport {
     /// Its path: `app::double`.
     pub name: Rc<str>,
+    /// The names of its parameters.
+    pub params: Vec<Rc<str>>,
     /// The types it is declared with.
     pub sig: FnSig,
     /// Its declaration.

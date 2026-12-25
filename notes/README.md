@@ -82,7 +82,7 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 12.1 | public-exports | A02 | done | `compiler/tests/exports.rs` | phase-12-embedding |
 | 12.2 | protected-invocation | A03 | done | `compiler/tests/invoke.rs` | phase-12-embedding |
 | 12.3 | application-interfaces | A04 | done | `compiler/tests/interface.rs` | phase-12-embedding |
-| 12.4 | host-linking | A05 | planned | Rust integration tests | phase-12-embedding |
+| 12.4 | host-linking | A05 | done | `compiler/tests/link.rs` | phase-12-embedding |
 | 12.5 | embedded-artifacts | A06 | planned | Artifact and rebuild tests | phase-12-embedding |
 | 12.6 | typed-facade | A07 | planned | Rust API and docs tests | phase-12-embedding |
 | 12.7 | release-verification | A08 | planned | Standalone consumer, workspace CI | phase-12-embedding |
