@@ -1,0 +1,29 @@
+# Manifest of the embedding crate (phase 12): what a Rust application links to
+# run Valo programs that its build script compiled. It must never depend on
+# valo-compiler at run time (tests and examples may).
+
+[package]
+name = "valo-embed"
+description = "Run compiled Valo programs inside a Rust application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "valo_embed"
+path = "src/lib.rs"
+
+[features]
+default = []
+# The std module `http` (11.4).
+net = ["valo-vm/net"]
+
+[dependencies]
+valo-vm.workspace = true
+
+[dev-dependencies]
+valo-compiler = { path = "../compiler", default-features = false }
+
+[lints]
+workspace = true

@@ -1,6 +1,6 @@
 # Valo backlog
 
-The active backlog has **41 items** in four groups. IDs such as A01 are review IDs. Phase numbers and older implementation IDs stay unchanged. [Dropped ideas](dropped.md) are recorded separately.
+The active backlog has **44 items** in four groups. IDs such as A01 are review IDs. Phase numbers and older implementation IDs stay unchanged. [Dropped ideas](dropped.md) are recorded separately.
 
 ## A · Rust embedding
 
@@ -16,6 +16,9 @@ Follow [phase 12](phase-12-embedding.md) for the API, implementation order and a
 | A06 | 12.5 | Cargo build-time compilation and verified, versioned embedded bytecode |
 | A07 | 12.6 | Typed calls, conversions, diagnostics and host permissions |
 | A08 | 12.7 | Verify the executable in isolation, measure costs and document usage |
+| A09 | 12.8 | Capabilities: optional parts of a build, rejected early where they are missing |
+| A10 | 12.9 | `valo build` and the VM-only runner `valo-vm` |
+| A11 | 12.10 | Compiled programs reused between runs |
 
 ## I · Runtime and compiler performance
 

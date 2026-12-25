@@ -87,9 +87,12 @@ default-path: ## Remove the PATH override: back to the installed ~/.cargo/bin bi
 
 ##@ Test and quality
 
-.PHONY: test test-compiler test-vm test-tooling test-golden test-prettier bless snap-update fmt fmt-check clippy lint ci doc
+.PHONY: test test-consumer test-compiler test-vm test-tooling test-golden test-prettier bless snap-update fmt fmt-check clippy lint ci doc
 test: ## Run all tests
 	$(CARGO) test --workspace
+
+test-consumer: ## Build a Rust application that embeds Valo, run it on its own (PROFILE=release)
+	embed/tests/consumer/verify.sh
 
 test-compiler: ## Tests of the compiler crate only
 	$(CARGO) test -p valo-compiler

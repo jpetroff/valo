@@ -10,12 +10,12 @@ Language and tooling docs for users live in `docs/`; this folder is the *why* an
 | `architecture.md` | pipeline, modules, instruction encoding, opcodes, data shapes, D1–D29, Q1–Q30, testing strategy |
 | `decisions.md` | Syntax decisions, implementation status and retired decision IDs |
 | `phase-1-core.md` … `phase-7-type-extensions.md` | done phases: steps, decisions, error codes, perf numbers, golden folders |
-| [Active backlog](phase-8-backlog.md) | 41 items across Rust embedding, performance, editor support and debugging |
+| [Active backlog](phase-8-backlog.md) | 44 items across Rust embedding, performance, editor support and debugging |
 | [Dropped ideas](dropped.md) | 120 brief descriptions in nine groups, excluded from planning |
 | `phase-9-concurrency.md` | tasks on worker VMs, `$(…)` commands, `$&(…)` background processes (S37) |
 | `phase-10-state.md` | `@state`, loops, frames, `defer`, `on`, `immediate_set` (S38): model, invariants, plan 10.0–10.9, step log |
 | `phase-11-system.md` | system std: env, fs, collections, http/ws, browser bridge: audit, decisions, plan 11.0–11.8, step log |
-| [`phase-12-embedding.md`](phase-12-embedding.md) | Rust embedding plan 12.0–12.7 covering public exports, typed host modules, bytecode packaging and consumer tests |
+| [`phase-12-embedding.md`](phase-12-embedding.md) | Rust embedding plan 12.0–12.10 and step log: exports, typed host modules, capabilities, bytecode files and caches, consumer tests |
 | [Function and module history](considerations/functions-modules.md) | Overloads, clauses and import resolution |
 | [Terminal research](considerations/live-output.md) | Implementation history and callback behavior |
 | [Linking research](considerations/modular-linking.md) | Core native IDs, compiler interfaces and earlier build measurements |
@@ -78,7 +78,7 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 11.6 | browser | [Browser host](considerations/modular-linking.md#browser-host) | done | `tooling/web/test.mjs`, `std/js` | phase-11-system |
 | 11.7 | small | – | done | `text/codecs`, `std/random`, `std/time`, `codec.rs` unit tests | phase-11-system |
 | 11.8 | docs-tooling | – | done | `tooling/lsp/tests/smoke.rs` `system_modules`, `examples/`, showcase | phase-11-system |
-| 12.0 | consumer-contract | A01 | planned | Rust consumer fixture | phase-12-embedding |
+| 12.0 | consumer-contract | A01 | done | `embed/tests/consumer` | phase-12-embedding |
 | 12.1 | public-exports | A02 | planned | Rust snapshots, `modules/paths` | phase-12-embedding |
 | 12.2 | protected-invocation | A03 | planned | VM tests, `state/errors` | phase-12-embedding |
 | 12.3 | application-interfaces | A04 | planned | Compiler fixtures, `modules/std-headers` | phase-12-embedding |
@@ -86,6 +86,9 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 12.5 | embedded-artifacts | A06 | planned | Artifact and rebuild tests | phase-12-embedding |
 | 12.6 | typed-facade | A07 | planned | Rust API and docs tests | phase-12-embedding |
 | 12.7 | release-verification | A08 | planned | Standalone consumer, workspace CI | phase-12-embedding |
+| 12.8 | capabilities | A09 | planned | `modules/capabilities`, custom builds | phase-12-embedding |
+| 12.9 | build-and-runner | A10 | planned | `compiler/tests/build.rs` | phase-12-embedding |
+| 12.10 | disk-cache | A11 | planned | `compiler/tests/cache.rs` | phase-12-embedding |
 
 The backlog also tracks editor and debugger work as K01–K12 and L01–L11. Review IDs are distinct from the original implementation codes. Group N was an optional history review and carries no development tasks.
 

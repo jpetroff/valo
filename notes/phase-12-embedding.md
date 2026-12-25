@@ -1,6 +1,6 @@
 # Phase 12 — Embedding Valo in Rust
 
-**Status** · Planned, no implementation yet. Baseline `2a42c79`. Step IDs 12.0–12.7.
+**Status** · In progress, see the [step log](#7-step-log). Baseline `2a42c79`. Step IDs 12.0–12.10. Steps 12.8–12.10 were added on 2026-12-25 and run in the order of [§6](#6-sequencing).
 **U** marks the requested outcome. **D** marks a proposed implementation choice, open to revision during implementation.
 
 **U** A Rust application can ship compiled Valo inside its executable, call exposed Valo functions repeatedly, and let those functions call selected Rust APIs in the same process.
@@ -243,6 +243,36 @@ All decisions below are **D**. Add the named regressions before each implementat
 
 **Tests and errors** · Run the complete matrix. No new E/R codes planned. **Done when** a clean consumer build, the copied executable and all existing workspace checks pass.
 
+### 12.8 — capabilities
+
+**Goal** · One rule for what a program may use, wherever it runs, and custom builds that leave parts out.
+
+- **U** Reject early. A program that uses something its target lacks fails to compile. One that needs something its runtime or host lacks fails to load, before any of its code runs. Only a capability marked *optional* can fail at run time, always with the same fault.
+- **U** Tasks are off in embedded instances for now. Standalone builds may include or leave out tasks like any other capability.
+- **D** Capabilities: `stdin fs env tty proc task net js time random json` ([capability.rs](../vm/src/capability.rs)). Output, pure helpers (`fs::join`, `tty::width`, `time::iso`), questions about the terminal, `js::available` and `env::exit` need none.
+- **D** Each is a Cargo feature of `valo-vm`, forwarded by `valo-compiler` and `valo-embed`. The table of built-ins keeps every entry in every build, so `NativeId`s agree between a compiler and a VM built with different features. An entry that is left out points at a stub.
+- **D** `Host::capabilities()` says what a host offers and defaults to nothing. Offering `tty` does not mean a terminal is attached: that stays an `err` the program can handle.
+- **D** The compiler walks what is reachable from top-level code and exports. An import alone asks for nothing.
+
+**Errors** · E0508 (compile), R0502 (run time, optional capabilities), `LinkError` (load). **Done when** a build with any subset of the features compiles, passes its tests and reports missing capabilities at the same three places.
+
+### 12.9 — build-and-runner
+
+**Goal** · `valo build FILE` writes a `.vlc` file in the 12.5 format and `valo-vm FILE.vlc` runs it without the compiler.
+
+**Done when** the runner gives the same output and exit code as `valo FILE`, with traces that name file, line and column.
+
+### 12.10 — disk-cache
+
+**Goal** · Compile a source program once, for applications that load `.vl` files while running and for `valo FILE`.
+
+- **U** Both users share one cache implementation. Embedded scripts compiled in `build.rs` never need it.
+- **D** An entry is valid by content: hashes of every input file, the library paths that did not exist, the options and a fingerprint of the compiler. No timestamps.
+- **D** Anything wrong with an entry means compiling again, silently. A hit restores the source map, so errors look the same.
+- **D** The CLI cache is on by default only if a hit takes at most half the time of a miss.
+
+**Done when** output and errors match an uncached run and every kind of change in the inputs is noticed.
+
 ## 5. Verification matrix
 
 | Layer | Required checks | Failure the test must detect |
@@ -281,4 +311,25 @@ Use [the golden conventions](../compiler/tests/golden/README.md) for any new CLI
 | Rust calls Valo | 12.0 → 12.1 → 12.2 | Protected repeated calls to pure public functions using an in-memory program |
 | Valo calls Rust | 12.3 uses 12.1 metadata conventions. 12.4 needs 12.2 and 12.3 | Bidirectional calls through typed declarations and per-instance Rust state |
 | Single executable | 12.5 uses the schema from 12.1 and 12.3. 12.6 integrates 12.2, 12.4 and 12.5 | Cargo-based precompilation and typed public API |
-| Release | 12.7 after 12.6 | Verified standalone consumer and documentation |
+| Custom builds | 12.8 after 12.0 | One rule for unavailable features, before artifacts record what they need |
+| Files and caches | 12.9 after 12.5. 12.10 after 12.6 | `.vlc` files, the VM-only runner and compiled programs reused between runs |
+| Release | 12.7 last | Verified standalone consumer and documentation |
+
+Order of work: 12.0, 12.8, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.9, 12.10, 12.7.
+
+## 7. Step log
+
+### 12.0
+
+Added [`embed/`](../embed) and the [consumer fixture](../embed/tests/consumer), a workspace of its own. `make test-consumer` builds it, checks that its runtime dependencies hold no compiler and runs a copy of the executable in an empty folder with an empty environment.
+
+Baseline at `4fb4322`, Linux x86-64, Ryzen AI MAX+ 395, rustc 1.100.1, release profile. `cargo run --release -p valo-embed --example measure -- FILE…` prints the table (medians of 51 runs, one process, so the headers of the standard library are parsed already).
+
+| Program | Compile | Bytecode | Decode |
+|---|---|---|---|
+| `examples/counter.vl` | 0.22 ms | 7,731 B | 50 µs |
+| `examples/search.vl` | 0.42 ms | 12,058 B | 71 µs |
+| `examples/chat.vl` | 1.70 ms | 40,083 B | 184 µs |
+| `examples/rich.vl` | 4.74 ms | 91,270 B | 931 µs |
+
+A fresh process pays more: `valo check` takes 2.6, 2.6, 4.3 and 7.7 ms on them, of which 0.55 ms is starting the process. Binary sizes: `valo` 5,195,824 B, the consumer (VM without `net`) 4,741,272 B.

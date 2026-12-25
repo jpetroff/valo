@@ -1,0 +1,19 @@
+# An application that embeds Valo, as someone outside this repository would
+# write it (12.0). Its own workspace: built apart from the parent, so Cargo
+# cannot merge the features or dependencies of the two.
+
+[package]
+name = "valo-consumer"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+valo-embed = { path = "../..", default-features = false }
+valo-vm = { path = "../../../vm", default-features = false }
+
+[build-dependencies]
+valo-compiler = { path = "../../../compiler", default-features = false }
+valo-vm = { path = "../../../vm", default-features = false }

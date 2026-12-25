@@ -1,6 +1,7 @@
-# Workspace manifest: one repository, four crates (Rust packages).
+# Workspace manifest: one repository, several crates (Rust packages).
 #   compiler/     valo-compiler  lexer, parser, codegen + the `valo` CLI
 #   vm/           valo-vm        bytecode format + interpreter (no compiler dependency)
+#   embed/        valo-embed     compiled Valo programs inside a Rust application (phase 12)
 #   tooling/lsp/  valo-lsp       language server for editors (uses the compiler)
 #   tooling/dap/  valo-dap       debug adapter for editors (uses the compiler and the VM)
 #   tooling/web/  valo-web       valo in a browser: WebAssembly + JavaScript glue (11.6)
@@ -8,7 +9,9 @@
 # Explained in docs/impl/01-rust-primer.md ("Cargo, crates and workspaces").
 
 [workspace]
-members = ["compiler", "vm", "tooling/lsp", "tooling/dap", "tooling/web"]
+members = ["compiler", "vm", "embed", "tooling/lsp", "tooling/dap", "tooling/web"]
+# An application that embeds Valo, built on its own (`make test-consumer`).
+exclude = ["embed/tests/consumer"]
 resolver = "3"
 
 # Fields shared by both crates (`version.workspace = true` in their manifests).

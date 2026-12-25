@@ -867,6 +867,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "valo-embed"
+version = "0.1.0"
+dependencies = [
+ "valo-compiler",
+ "valo-vm",
+]
+
+[[package]]
 name = "valo-lsp"
 version = "0.1.0"
 dependencies = [

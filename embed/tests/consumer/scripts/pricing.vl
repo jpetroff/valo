@@ -1,0 +1,4 @@
+let base = 2
+fn helper(x: int) -> int = x + base
+pub fn price(x: int) -> int = helper(x) * 2
+print(price(19))
