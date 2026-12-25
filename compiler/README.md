@@ -10,7 +10,7 @@ The `valo` binary is the main CLI:
 
 - `valo <file> [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode]`
 - `valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]`
-- `valo build <file> [-o out]` (not implemented yet; bytecode files come after the MVP)
+- `valo fmt <file>`
 
 Exit codes: 0 ok, 1 runtime error, 2 compile error, 64 usage error or unreadable file.
 

@@ -35,6 +35,9 @@
 //! | [`overload`]      | compares the members of an overload family                   | 06-code-generation |
 //! | [`pattern`]       | which arms of a `match` are covered by earlier ones          | 06-code-generation |
 //! | [`codegen`]       | AST → register bytecode                                      | 06-code-generation |
+//! | [`capabilities`]  | what a program needs of its target: files, network, …        | 06-code-generation |
+//! | [`embed`]         | what a `build.rs` calls to compile programs (12.5)           | 16-embedding       |
+//! | [`interface`]     | modules that a Rust application declares (12.3)             | 16-embedding       |
 //! | [`diagnostic`]    | error type and pretty printing                               | 08-errors-and-diagnostics |
 //! | [`format`](mod@format) | `valo fmt`: re-indents a source text, keeps the rest    | 12-editor-tooling |
 //! | `main.rs`         | the `valo` CLI: `run`, `check`, `fmt`, `build`               | 09-driver-and-cli |
@@ -44,11 +47,16 @@
 //! `valo_vm` crate docs (`vm/src/lib.rs`).
 
 pub mod ast;
+#[cfg(feature = "cache")]
+pub mod cache;
+pub mod capabilities;
 pub mod codegen;
 pub mod desugar;
 pub mod diagnostic;
+pub mod embed;
 pub mod format;
 pub mod headers;
+pub mod interface;
 pub mod lexer;
 pub mod modules;
 pub mod overload;
@@ -61,6 +69,7 @@ pub mod types;
 
 // RUST: `use` brings names into scope so we can write `Diagnostic` instead of
 // `diagnostic::Diagnostic`.
+use capabilities::Target;
 use diagnostic::Diagnostic;
 use modules::{Loader, Module, NoLoader};
 use span::SourceMap;
@@ -75,6 +84,19 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub struct CompileOptions {
     /// Print the value of every top-level expression (`valo --echo`).
     pub echo: bool,
+    /// Where the program will run (12.8): using something that is missing
+    /// there is E0508.
+    pub target: Target,
+}
+
+impl CompileOptions {
+    /// For a program that will run in this process, on a `StdHost`.
+    pub fn native() -> CompileOptions {
+        CompileOptions {
+            target: Target::native(),
+            ..CompileOptions::default()
+        }
+    }
 }
 
 /// Lex and parse the main file; stops at the first stage with errors.
@@ -104,7 +126,12 @@ pub fn compile_modules(
 ) -> Result<Program, Vec<Diagnostic>> {
     // RUST: `?` returns early with the `Err` if a stage failed.
     let resolved = resolve::resolve(modules)?;
-    codegen::compile(modules, &resolved, sm, codegen::Options { echo: opts.echo })
+    let mut program =
+        codegen::compile(modules, &resolved, sm, codegen::Options { echo: opts.echo })?;
+    capabilities::check(&mut program, opts.target)?;
+    // What the VM checks when it reads a program from bytes (12.5).
+    debug_assert_eq!(valo_vm::verify::verify(&program), Ok(()));
+    Ok(program)
 }
 
 /// What a check of a program found, errors or not (for the language server).
@@ -118,8 +145,18 @@ pub struct Checked {
 }
 
 /// Check a program like [`compile_program`], and keep what is known about
-/// it.
+/// it. It may use everything valo has; see [`check_program_for`].
 pub fn check_program(sm: &mut SourceMap, main_key: &str, loader: &dyn Loader) -> Checked {
+    check_program_for(sm, main_key, loader, Target::ANY)
+}
+
+/// [`check_program`] for a program that will run on `target` (12.8).
+pub fn check_program_for(
+    sm: &mut SourceMap,
+    main_key: &str,
+    loader: &dyn Loader,
+    target: Target,
+) -> Checked {
     let modules = match modules::load(sm, main_key, loader) {
         Ok(modules) => modules,
         Err(diags) => {
@@ -131,7 +168,8 @@ pub fn check_program(sm: &mut SourceMap, main_key: &str, loader: &dyn Loader) ->
     };
     let (resolved, mut diags) = resolve::resolve_all(&modules);
     if diags.is_empty() {
-        if let Err(d) = codegen::compile(&modules, &resolved, sm, codegen::Options::default()) {
+        let compiled = codegen::compile(&modules, &resolved, sm, codegen::Options::default());
+        if let Err(d) = compiled.and_then(|mut p| capabilities::check(&mut p, target)) {
             diags = d;
         }
     }

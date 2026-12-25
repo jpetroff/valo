@@ -53,9 +53,7 @@ its return type (block bodies take no `:`); `folding.offSide: true`
 `constant.numeric`, …); the theme maps scopes to colours.
 `begin`/`end` regions nest: a string interpolation region includes
 `source.valo`, so code inside `'{…}'` is highlighted. The grammar is a
-per-line regex approximation without name resolution; it may cover syntax
-decided but not yet implemented. Debug with *Developer: Inspect Editor
-Tokens and Scopes*.
+per-line regex approximation without name resolution. Debug with *Developer: Inspect Editor Tokens and Scopes*.
 
 **Client.** `extension.js` creates a `LanguageClient`
 (`vscode-languageclient`) for documents `{ language: "valo" }`. Server
@@ -201,11 +199,7 @@ Setup: `npm install -D prettier ./tooling/prettier-plugin-valo`,
 
 ## 12.7 Planned
 
-Per `tooling/lsp/README.md`: references, rename and outline (from
-`Resolved::uses`); scope-aware name completion (depends on parser
-recovery); semantic tokens (parameter/global/built-in colouring over the
-TextMate layer); incremental recomputation for many open files
-(salsa-style query memoisation).
+The [editor backlog](../../notes/phase-8-backlog.md) covers references, safe rename, outlines, scope-aware completion and field navigation. It also covers semantic tokens inside strings, quick fixes, inlay hints, range formatting, incremental workspace indexing and navigation into standard library sources. Coverage feedback, effect hints and test actions depend on diagnostics, metadata or targets supplied by the host.
 
 ## 12.8 Change points
 

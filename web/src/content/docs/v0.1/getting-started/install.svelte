@@ -92,7 +92,7 @@
     <tr><td><code>valo</code></td><td>the compiler and runner: <code>valo FILE</code>, <code>check</code>, <code>fmt</code></td></tr>
     <tr><td><code>valo-lsp</code></td><td>the language server, for editors</td></tr>
     <tr><td><code>valo-dap</code></td><td>the debug adapter, for editors</td></tr>
-    <tr><td><code>valo-vm</code></td><td>a placeholder for running precompiled files; it only prints a message in 0.1</td></tr>
+    <tr><td><code>valo-vm</code></td><td>a placeholder binary that prints a message and exits</td></tr>
   </tbody>
 </table>
 

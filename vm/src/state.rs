@@ -59,6 +59,7 @@
 use std::rc::Rc;
 
 use crate::builtins::{io_message, new_err};
+use crate::capability::Cap;
 use crate::chunk::{RecordType, STATE_FIELDS, StateType, TypeId};
 use crate::error::{ErrorKind, RuntimeError};
 use crate::event::Event;
@@ -119,7 +120,7 @@ fn state_fields<'v>(native: &str, s: &'v Value) -> Result<&'v [Value], RuntimeEr
 
 /// The record type `state<T>`.
 fn states_type(vm: &Vm<'_>, id: TypeId) -> Result<Rc<RecordType>, RuntimeError> {
-    let desc = vm.types.get(id.0 as usize);
+    let desc = vm.types().get(id.0 as usize);
     desc.and_then(|d| d.body.own().cloned())
         .ok_or_else(|| RuntimeError::internal("the type of a state is missing"))
 }
@@ -253,7 +254,11 @@ fn with_fields(
             if let Some(bad) = find_mismatch(v, ty, vm.env(), &mut path) {
                 let what = format!("field `{name}` of {}", obj.ty.name);
                 return Err(RuntimeError::annotation_mismatch(
-                    &what, ty, bad, &path, &vm.types,
+                    &what,
+                    ty,
+                    bad,
+                    &path,
+                    vm.types(),
                 ));
             }
         }
@@ -1429,6 +1434,9 @@ impl Driver for VmLoop<'_, '_> {
             }
             if !servers.is_empty() {
                 limit = Some(limit.map_or(NET_SLICE, |l| l.min(NET_SLICE)));
+            }
+            if limit.is_some_and(|l| l > 0.0) {
+                self.vm.need(Cap::Time, "waiting in a `with` loop")?;
             }
             if keys.is_none() && !tasks {
                 match limit {

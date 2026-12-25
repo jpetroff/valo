@@ -65,13 +65,16 @@
 
 use std::rc::Rc;
 
-use crate::builtins::{INDEX_METHOD, NATIVES, NEG_METHOD, native_method};
+use crate::builtins::{self, INDEX_METHOD, NATIVES, NEG_METHOD, native_method};
+use crate::capability::{self, Cap, Caps, Missing};
 use crate::chunk::{
-    Const, FnSig, GlobalKind, NativeId, Program, Proto, SrcSpan, Type, TypeBody, TypeDesc, UpvalSrc,
+    Const, GlobalDesc, GlobalKind, HostImport, NativeId, Program, Proto, SrcSpan, Type, TypeBody,
+    TypeDesc, UpvalSrc,
 };
 use crate::debug::{DebugHook, LineTable, Resume, VmView};
 use crate::error::{ErrorKind, RuntimeError, Site, TraceEntry};
 use crate::host::Host;
+use crate::link::{self, Binding, HostFn, LinkError, Reply};
 use crate::opcode::{Format, Instr, OpCode};
 use crate::signature::{TypeEnv, fn_fits};
 use crate::task;
@@ -99,6 +102,47 @@ pub struct Options {
     /// Print every executed instruction and the register it wrote to stderr
     /// (`valo --trace-exec`). Debugging aid only.
     pub trace_exec: bool,
+    /// Capabilities the program does not get even if the host offers them
+    /// (`valo --deny`, 12.8).
+    pub deny: Caps,
+    /// Fewer nested calls through built-ins than `MAX_REENTRY`: for a thread
+    /// with less stack than `VM_STACK_BYTES` (12.6).
+    pub nesting: Option<usize>,
+}
+
+/// How far a VM with an embedded program is (`init`, `invoke`, 12.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// No program was started.
+    New,
+    /// Its functions can be called.
+    Ready,
+    /// It did not start, called `env::exit`, or the host panicked in it.
+    Closed,
+}
+
+/// A program to run: shared, or a reference that is copied once.
+pub trait Share {
+    /// The shared program.
+    fn share(self) -> Rc<Program>;
+}
+
+impl Share for Rc<Program> {
+    fn share(self) -> Rc<Program> {
+        self
+    }
+}
+
+impl Share for &Rc<Program> {
+    fn share(self) -> Rc<Program> {
+        Rc::clone(self)
+    }
+}
+
+impl Share for &Program {
+    fn share(self) -> Rc<Program> {
+        Rc::new(self.clone())
+    }
 }
 
 /// One activation record: the state of one running function.
@@ -237,6 +281,10 @@ pub fn find_mismatch<'v>(
                 .is_some_and(|d| (d.required()..=d.arity()).contains(&params.len()))
                 && (env.natives.get(i)).is_none_or(|s| fn_fits(params, ret, s, env.types))
         }
+        (Type::Fn(params, ret), Value::Host(h)) => {
+            let sig = &h.import.sig;
+            sig.params.len() == params.len() && fn_fits(params, ret, sig, env.types)
+        }
         _ => false,
     };
     if ok { None } else { Some(v) }
@@ -256,19 +304,14 @@ pub struct Vm<'h> {
     /// Global slots (top-level bindings, plan D4). `None` = not yet set;
     /// this is an internal state, not a language-level nil.
     pub(crate) globals: Vec<Option<Value>>,
-    /// Name of each global slot, for error messages.
-    global_names: Vec<Rc<str>>,
-    /// Whether each global slot is a built-in (the debugger hides those).
-    global_builtin: Vec<bool>,
     /// Where effects (printing) go.
     host: &'h mut dyn Host,
     pub(crate) options: Options,
+    /// What built-ins may use (12.8): this build, the host and the options
+    /// agree on it.
+    caps: Caps,
     /// An attached debugger (`valo-dap`), called at every line start.
     hook: Option<&'h mut dyn DebugHook>,
-    /// The program's types (`Program::types`, C1).
-    pub(crate) types: Vec<TypeDesc>,
-    /// The types of the built-ins (`Program::natives`, S32).
-    natives: Vec<FnSig>,
     /// Which instructions start a line; built by `run` when a hook is set.
     lines: Option<LineTable>,
     /// Built-ins running right now: `(id, frames.len() when called)`, for
@@ -276,9 +319,19 @@ pub struct Vm<'h> {
     native_marks: Vec<(NativeId, usize)>,
     /// Nested dispatch loops started by `call_value` (≤ `MAX_REENTRY`).
     reentry_depth: usize,
-    /// The program being run, kept for tasks: copied to their threads at
-    /// the first `task::spawn` (S37, `task.rs`).
-    pub(crate) program: Option<Program>,
+    /// The program being run: its types and names are looked up here, and
+    /// the first `task::spawn` copies it to other threads (S37, `task.rs`).
+    /// VMs on one thread can share it (12.2).
+    pub(crate) program: Option<Rc<Program>>,
+    /// How far an embedded program is (12.2).
+    phase: Phase,
+    /// The call that runs now came from outside (`invoke`): a `?` in its
+    /// function returns the `err` to the caller, and does not end the program.
+    invoked: bool,
+    /// The functions that the application offers (12.4).
+    bindings: Vec<Binding<'h>>,
+    /// The place in `bindings` of each of `Program::imports`.
+    linked: Vec<usize>,
     /// This VM's link to the tasks of the run; set by the first spawn, or
     /// by the worker for a task's VM.
     pub(crate) tasks: Option<Box<task::Local>>,
@@ -295,21 +348,23 @@ pub struct Vm<'h> {
 impl<'h> Vm<'h> {
     /// A VM that performs effects through `host`.
     pub fn new(host: &'h mut dyn Host, options: Options) -> Vm<'h> {
+        let caps = Caps::here().and(host.capabilities()).minus(options.deny);
         Vm {
+            caps,
             stack: Vec::new(),
             frames: Vec::new(),
             globals: Vec::new(),
-            global_names: Vec::new(),
-            global_builtin: Vec::new(),
             host,
             options,
-            types: Vec::new(),
-            natives: Vec::new(),
             hook: None,
             lines: None,
             native_marks: Vec::new(),
             reentry_depth: 0,
             program: None,
+            phase: Phase::New,
+            invoked: false,
+            bindings: Vec::new(),
+            linked: Vec::new(),
             tasks: None,
             loops: Vec::new(),
             loop_serial: 0,
@@ -324,17 +379,73 @@ impl<'h> Vm<'h> {
         self.hook = Some(hook);
     }
 
+    /// Offer a function of the application to the program that will be loaded
+    /// (12.4). Of two with the same name the first counts.
+    pub fn bind(&mut self, binding: Binding<'h>) {
+        self.bindings.push(binding);
+    }
+
+    /// Why `program` does not fit the functions given with `bind`.
+    pub fn link_errors(&self, program: &Program) -> Vec<LinkError> {
+        link::link(program, &self.bindings)
+            .err()
+            .unwrap_or_default()
+    }
+
     /// Run a program to completion: the top-level code of every imported
     /// module, then `main`, whose result is returned.
     ///
     /// When the program started tasks (S37), the run ends only after all of
     /// them; a fault or `err` of a task nothing waited for is its error.
-    pub fn run(&mut self, program: &Program) -> Result<Value, RuntimeError> {
+    ///
+    /// Nothing runs if the program requires a capability that this VM does
+    /// not have (R0502, 12.8).
+    ///
+    /// The VM keeps the program: it copies one that is not shared yet.
+    // RUST: `impl Into<Rc<…>>` would not take a `&Program`, hence the trait.
+    pub fn run(&mut self, program: impl Share) -> Result<Value, RuntimeError> {
+        let program = &program.share();
+        if !program.imports.is_empty() {
+            // The application's functions stay on this thread.
+            self.caps = self.caps.minus(Caps::of(&[Cap::Task]));
+        }
+        self.can_start(program)?;
         self.prepare(program);
-        self.program = Some(program.clone());
         let result = self.run_program(program);
         let joined = task::join(self);
         result.and_then(|v| joined.map(|()| v))
+    }
+
+    /// What built-ins may use.
+    pub fn caps(&self) -> Caps {
+        self.caps
+    }
+
+    /// R0502 if `program` needs what is not here: a capability, or a function
+    /// of the application it was written for.
+    fn can_start(&self, program: &Program) -> Result<(), RuntimeError> {
+        let mut why: Vec<String> = (self.missing(program).iter())
+            .map(Missing::to_string)
+            .collect();
+        why.extend(self.link_errors(program).iter().map(LinkError::to_string));
+        match why.is_empty() {
+            true => Ok(()),
+            false => Err(RuntimeError::cannot_start(&why)),
+        }
+    }
+
+    /// The capabilities `program` requires and does not get (12.8).
+    pub fn missing(&self, program: &Program) -> Vec<Missing> {
+        capability::missing(program.needs.required, self.caps)
+    }
+
+    /// R0502 if this VM does not have `cap`, which `what` needs.
+    pub(crate) fn need(&self, cap: Cap, what: &str) -> Result<(), RuntimeError> {
+        if self.caps.has(cap) {
+            return Ok(());
+        }
+        let missing = capability::missing(Caps::of(&[cap]), self.caps);
+        Err(RuntimeError::unavailable(what, missing[0]))
     }
 
     /// The top-level code of every module, then `main`.
@@ -348,24 +459,24 @@ impl<'h> Vm<'h> {
     /// Set up globals, types and line table for `program`, without running
     /// any of it: `run`, and the VM of a task (which then gets the globals
     /// copied from the program that spawned it).
-    pub(crate) fn prepare(&mut self, program: &Program) {
+    pub(crate) fn prepare(&mut self, program: &Rc<Program>) {
         // Built-in slots are filled now; user slots wait for SETGLOBAL.
         self.globals = program
             .globals
             .iter()
             .map(|g| match g.kind {
                 GlobalKind::Native(id) => Some(Value::Native(id)),
+                GlobalKind::Host(index) => program.imports.get(index as usize).map(|import| {
+                    Value::Host(Rc::new(HostFn {
+                        index,
+                        import: import.clone(),
+                    }))
+                }),
                 GlobalKind::User => None,
             })
             .collect();
-        self.global_names = program.globals.iter().map(|g| Rc::clone(&g.name)).collect();
-        self.global_builtin = program
-            .globals
-            .iter()
-            .map(|g| matches!(g.kind, GlobalKind::Native(_)))
-            .collect();
-        self.types = program.types.clone();
-        self.natives = program.natives.clone();
+        self.linked = link::link(program, &self.bindings).unwrap_or_default();
+        self.program = Some(Rc::clone(program));
         if self.hook.is_some() {
             self.lines = Some(LineTable::new(program));
         }
@@ -373,31 +484,98 @@ impl<'h> Vm<'h> {
 
     /// Run `f()` as a task (S37): the VM was prepared and has its globals.
     pub(crate) fn run_task(&mut self, f: Value) -> Result<Value, RuntimeError> {
-        self.stack.clear();
-        self.frames.clear();
-        self.native_marks.clear();
-        self.reentry_depth = 0;
-        self.call_value(f, Vec::new()).map_err(|e| {
+        self.enter(f, Vec::new())
+    }
+
+    /// Call `f` as the only frame; an error leaves with its trace.
+    fn enter(&mut self, f: Value, args: Vec<Value>) -> Result<Value, RuntimeError> {
+        self.reset();
+        self.call_value(f, args).map_err(|e| {
             self.debug_error(&e);
             self.unwind(e)
         })
     }
 
+    /// Forget every call: nothing runs.
+    fn reset(&mut self) {
+        self.stack.clear();
+        self.frames.clear();
+        self.native_marks.clear();
+        self.reentry_depth = 0;
+        self.loops.clear();
+    }
+
+    /// How far an embedded program is.
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
+    /// Start a program whose public functions will be called (`invoke`): run
+    /// its top-level code, once. There are no tasks in it (12.8). After an
+    /// error, also `env::exit`, the VM is `Closed`.
+    pub fn init(&mut self, program: impl Share) -> Result<(), RuntimeError> {
+        if self.phase != Phase::New {
+            return Err(internal("the VM has a program already"));
+        }
+        // Closed until everything went well, also if a panic leaves here.
+        self.phase = Phase::Closed;
+        let program = &program.share();
+        self.caps = self.caps.minus(Caps::of(&[Cap::Task]));
+        self.can_start(program)?;
+        self.prepare(program);
+        self.run_program(program)?;
+        self.reset();
+        self.phase = Phase::Ready;
+        Ok(())
+    }
+
+    /// Call the function in a global slot (`Export::slot`) of a program that
+    /// `init` started. What it returns is the result, also an `err`; a fault
+    /// comes back as `Err` with its trace, and the VM can be used again. Only
+    /// `env::exit` closes it.
+    pub fn invoke(&mut self, slot: u32, args: Vec<Value>) -> Result<Value, RuntimeError> {
+        if self.phase != Phase::Ready {
+            return Err(internal("the program is not ready to be called"));
+        }
+        let f = self.globals.get(slot as usize).cloned().flatten();
+        let f = f.ok_or_else(|| internal("no function in this slot"))?;
+        // A panic in the host leaves the VM like this.
+        self.phase = Phase::Closed;
+        self.invoked = true;
+        let result = self.enter(f, args);
+        self.invoked = false;
+        self.reset();
+        if !matches!(&result, Err(e) if e.exit_code().is_some()) {
+            self.phase = Phase::Ready;
+        }
+        result
+    }
+
     /// What type checks look up.
     pub(crate) fn env(&self) -> TypeEnv<'_> {
-        TypeEnv {
-            types: &self.types,
-            natives: &self.natives,
+        match &self.program {
+            Some(p) => TypeEnv {
+                types: &p.types,
+                natives: &p.natives,
+            },
+            None => TypeEnv::EMPTY,
         }
+    }
+
+    /// The program's types (C1).
+    pub(crate) fn types(&self) -> &[TypeDesc] {
+        self.env().types
+    }
+
+    /// The program's global slots.
+    fn global_descs(&self) -> &[GlobalDesc] {
+        self.program.as_ref().map_or(&[], |p| &p.globals)
     }
 
     /// Run the top-level code of one file as the only frame.
     fn run_top_level(&mut self, proto: &Rc<Proto>) -> Result<Value, RuntimeError> {
         let closure = Rc::new(Closure::new(Rc::clone(proto)));
-        self.stack.clear();
-        self.frames.clear();
-        self.native_marks.clear();
-        self.reentry_depth = 0;
+        self.reset();
         // Slot 0 is its function slot (Lua convention); registers follow.
         self.stack.resize(1 + proto.num_regs as usize, Value::Unit);
         self.stack[0] = Value::Closure(Rc::clone(&closure));
@@ -541,7 +719,7 @@ impl<'h> Vm<'h> {
                                 span: proto.spans.get(at).copied().unwrap_or_default(),
                             };
                             Rc::make_mut(&mut e).propagated.push(site);
-                            if self.frames.len() == 1 {
+                            if self.frames.len() == 1 && !self.invoked {
                                 return Err(RuntimeError::unhandled(&e));
                             }
                             if let Some(result) = self.do_return(Value::Err(e))? {
@@ -569,7 +747,7 @@ impl<'h> Vm<'h> {
                             &check.ty,
                             bad,
                             &path,
-                            &self.types,
+                            self.types(),
                         ));
                     }
                 }
@@ -616,7 +794,7 @@ impl<'h> Vm<'h> {
                         .get(instr.bx() as usize)
                         .ok_or_else(|| internal("text pattern index out of range"))?;
                     let values = match &self.stack[ra] {
-                        Value::Str(s) => pattern.values(s),
+                        Value::Str(s) => pattern.values(s)?,
                         _ => None,
                     };
                     if let Some(values) = values {
@@ -811,7 +989,7 @@ impl<'h> Vm<'h> {
                         // happen from `<main>`; from M4 a function may run
                         // before the binding it reads (plan D4).
                         Some(None) => {
-                            return Err(RuntimeError::global_uninit(&self.global_names[g]));
+                            return Err(RuntimeError::global_uninit(&self.global_descs()[g].name));
                         }
                         None => return Err(internal("global index out of range")),
                     };
@@ -925,7 +1103,7 @@ impl<'h> Vm<'h> {
                     self.stack[ra] = field(&self.stack[ra], name)?;
                 }
                 OpCode::NEWOBJ => {
-                    let ty = match self.types.get(instr.bx() as usize).map(|d| d.body.own()) {
+                    let ty = match self.types().get(instr.bx() as usize).map(|d| d.body.own()) {
                         Some(Some(ty)) => Rc::clone(ty),
                         _ => return Err(internal("not a record type")),
                     };
@@ -981,8 +1159,7 @@ impl<'h> Vm<'h> {
             frames: &self.frames,
             stack: &self.stack,
             globals: &self.globals,
-            global_names: &self.global_names,
-            global_builtin: &self.global_builtin,
+            global_descs: self.program.as_ref().map_or(&[], |p| &p.globals),
             native_marks: &self.native_marks,
             loops: &self.loops,
             at_error: false,
@@ -1008,8 +1185,7 @@ impl<'h> Vm<'h> {
             frames: &self.frames,
             stack: &self.stack,
             globals: &self.globals,
-            global_names: &self.global_names,
-            global_builtin: &self.global_builtin,
+            global_descs: self.program.as_ref().map_or(&[], |p| &p.globals),
             native_marks: &self.native_marks,
             loops: &self.loops,
             at_error: true,
@@ -1079,7 +1255,7 @@ impl<'h> Vm<'h> {
                     ty,
                     bad,
                     &path,
-                    &self.types,
+                    self.types(),
                 ));
             }
         }
@@ -1122,7 +1298,7 @@ impl<'h> Vm<'h> {
     ) -> Result<Option<Value>, RuntimeError> {
         let c = match &self.stack[ra] {
             Value::Closure(c) => Rc::clone(c),
-            Value::Native(_) => {
+            Value::Native(_) | Value::Host(_) => {
                 self.call(ra, nargs, false)?;
                 let v = std::mem::replace(&mut self.stack[ra], Value::Unit);
                 return self.do_return(v);
@@ -1210,6 +1386,9 @@ impl<'h> Vm<'h> {
                     .get(id.0 as usize)
                     .ok_or_else(|| internal("native index out of range"))?;
                 check_arg_count(def.name, def.required(), def.arity(), nargs - def.hidden())?;
+                if let Some(cap) = def.cap {
+                    self.need(cap, def.name)?;
+                }
                 // Owned arguments: moved out, `Unit` left behind (plan D12).
                 let mut args: Vec<Value> = self.stack[ra + 1..=ra + nargs]
                     .iter_mut()
@@ -1225,7 +1404,61 @@ impl<'h> Vm<'h> {
                 self.stack[ra] = result;
                 Ok(())
             }
+            Value::Host(h) => {
+                let h = Rc::clone(h);
+                let args = self.stack[ra + 1..=ra + nargs]
+                    .iter_mut()
+                    .map(|v| std::mem::replace(v, Value::Unit))
+                    .collect();
+                self.stack[ra] = self.call_host(&h, args)?;
+                Ok(())
+            }
             other => Err(RuntimeError::not_callable(other)),
+        }
+    }
+
+    /// Call a function of the application (12.4).
+    #[inline(never)]
+    fn call_host(&mut self, h: &HostFn, args: Vec<Value>) -> Result<Value, RuntimeError> {
+        let HostImport {
+            name, params, sig, ..
+        } = &h.import;
+        let n = sig.params.len();
+        check_arg_count(name, n, n, args.len())?;
+        for (i, (v, ty)) in args.iter().zip(&sig.params).enumerate() {
+            self.check_host(v, ty, || match params.get(i) {
+                Some(p) => format!("parameter {p} of {name}"),
+                None => format!("parameter {} of {name}", i + 1),
+            })?;
+        }
+        let binding = self.linked.get(h.index as usize).copied();
+        let binding = binding.and_then(|i| self.bindings.get_mut(i));
+        let binding = binding.ok_or_else(|| internal("a function without a binding"))?;
+        let result = match (binding.call)(args) {
+            Reply::Value(v) => v,
+            Reply::Err(message) => builtins::new_err(self, Value::Str(message.into())),
+        };
+        self.check_host(&result, &sig.ret, || format!("return value of {name}"))?;
+        Ok(result)
+    }
+
+    /// R0204 unless `v`, which `what` describes, is a `ty`.
+    fn check_host(
+        &self,
+        v: &Value,
+        ty: &Type,
+        what: impl FnOnce() -> String,
+    ) -> Result<(), RuntimeError> {
+        let mut path = Vec::new();
+        match find_mismatch(v, ty, self.env(), &mut path) {
+            None => Ok(()),
+            Some(bad) => Err(RuntimeError::annotation_mismatch(
+                &what(),
+                ty,
+                bad,
+                &path,
+                self.types(),
+            )),
         }
     }
 
@@ -1254,8 +1487,9 @@ impl<'h> Vm<'h> {
             self.stack.truncate(ra);
             return Ok(v);
         }
-        if self.reentry_depth >= MAX_REENTRY {
-            return Err(RuntimeError::reentry_overflow(MAX_REENTRY));
+        let max = self.max_reentry();
+        if self.reentry_depth >= max {
+            return Err(RuntimeError::reentry_overflow(max));
         }
         self.call(ra, nargs, false)?;
         self.frame_mut().reentry = true;
@@ -1263,6 +1497,16 @@ impl<'h> Vm<'h> {
         let result = self.execute();
         self.reentry_depth -= 1;
         result
+    }
+
+    /// How many calls through built-ins can be nested.
+    pub(crate) fn max_reentry(&self) -> usize {
+        self.options.nesting.unwrap_or(MAX_REENTRY).min(MAX_REENTRY)
+    }
+
+    /// Write out what the host holds back.
+    pub fn flush(&mut self) -> std::io::Result<()> {
+        self.host.flush()
     }
 
     /// The code of a method.
@@ -1834,6 +2078,91 @@ mod tests {
             .op(Instr::abc(OpCode::RETURN, 0, 0, 0))
             .program();
         assert_eq!(run(&p).0, Ok(Value::Unit));
+    }
+
+    /// `pub fn f(n) = n // R1`-like: `f(n)` is 10 // n; a global holds a
+    /// value that only the top-level code sets.
+    fn embedded() -> Program {
+        let f = ProtoBuilder::new("f", 3)
+            .arity(1)
+            .op(Instr::abx(OpCode::GETGLOBAL, 1, 0))
+            .op(Instr::abc(OpCode::IDIV, 1, 1, 0))
+            .op(Instr::abc(OpCode::RETURN, 1, 0, 0))
+            .build();
+        let mut p = ProtoBuilder::new("<main>", 2)
+            .global("ten")
+            .global("f")
+            .proto(f)
+            .op(Instr::abx(OpCode::CLOSURE, 0, 0))
+            .op(Instr::abx(OpCode::SETGLOBAL, 0, 1))
+            .op(Instr::asbx(OpCode::LOADI, 0, 10))
+            .op(Instr::abx(OpCode::SETGLOBAL, 0, 0))
+            .op(Instr::abc(OpCode::LOADUNIT, 0, 0, 0))
+            .op(Instr::abc(OpCode::RETURN, 0, 0, 0))
+            .program();
+        p.exports.push(crate::chunk::Export {
+            name: "f".into(),
+            slot: 1,
+        });
+        p
+    }
+
+    #[test]
+    fn calls_from_outside_after_one_start() {
+        let p = Rc::new(embedded());
+        let mut host = TestHost::default();
+        let mut vm = Vm::new(&mut host, Options::default());
+        assert!(vm.invoke(1, vec![Value::Int(2)]).is_err(), "not started");
+        vm.init(&p).unwrap();
+        assert!(vm.init(&p).is_err(), "started already");
+        for _ in 0..3 {
+            assert_eq!(vm.invoke(1, vec![Value::Int(2)]), Ok(Value::Int(5)));
+            let e = vm.invoke(1, vec![Value::Int(0)]).unwrap_err();
+            assert_eq!((e.kind.code(), e.trace.len()), ("R0102", 1));
+            let e = vm.invoke(1, Vec::new()).unwrap_err();
+            assert_eq!(e.kind.code(), "R0207");
+            assert_eq!(vm.depth(), (0, 0, 0, 0));
+            assert_eq!(vm.phase(), Phase::Ready);
+        }
+        // Not a function, and no such slot.
+        assert!(vm.invoke(0, Vec::new()).is_err());
+        assert!(vm.invoke(9, Vec::new()).is_err());
+        assert_eq!(vm.invoke(1, vec![Value::Int(5)]), Ok(Value::Int(2)));
+    }
+
+    /// Every built-in with a capability is refused in the same way, whatever
+    /// its arguments: on loading if the program requires it, else at the
+    /// call (12.8).
+    #[test]
+    fn gated_built_ins_are_refused() {
+        for (i, def) in NATIVES.iter().enumerate() {
+            let Some(cap) = def.cap else { continue };
+            let nargs = u8::try_from(def.arity() - def.hidden()).unwrap();
+            let id = u16::try_from(i).unwrap();
+            let mut b = ProtoBuilder::new("<main>", nargs + 1)
+                .native_global(id)
+                .op(Instr::abx(OpCode::GETGLOBAL, 0, 0));
+            for r in 1..=nargs {
+                b = b.op(Instr::abc(OpCode::LOADUNIT, r, 0, 0));
+            }
+            let mut p = b
+                .op(Instr::abc(OpCode::CALL, 0, nargs, 0))
+                .op(Instr::abc(OpCode::RETURN, 0, 0, 0))
+                .program();
+            let run = |p: &Program| {
+                let mut host = crate::restricted::RestrictedHost::new();
+                let result = Vm::new(&mut host, Options::default()).run(p);
+                result.expect_err(def.name)
+            };
+            let called = run(&p);
+            assert_eq!(called.kind.code(), "R0502", "{}: {called}", def.name);
+            assert_eq!(called.trace.len(), 1, "{}", def.name);
+            assert!(called.message.contains(def.name), "{called}");
+            p.needs.required = Caps::of(&[cap]);
+            let loaded = run(&p);
+            assert_eq!(loaded.kind.code(), "R0502", "{}", def.name);
+            assert!(loaded.message.starts_with("the program cannot start"));
+        }
     }
 
     #[test]

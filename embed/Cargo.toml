@@ -1,0 +1,45 @@
+# Manifest of the embedding crate (phase 12): what a Rust application links to
+# run Valo programs that its build script compiled. It must never depend on
+# valo-compiler at run time (tests and examples may).
+
+[package]
+name = "valo-embed"
+description = "Run compiled Valo programs inside a Rust application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "valo_embed"
+path = "src/lib.rs"
+
+[features]
+default = []
+# Compile programs while the application runs, and keep the results in a folder
+# (12.10). Without it the compiler is no part of the application.
+compile = ["dep:valo-compiler", "valo-compiler/cache"]
+# What the VM can do (12.8): an application names what its scripts need. The
+# host must offer it, too. Tasks do not run in embedded instances.
+stdin = ["valo-vm/stdin"]
+fs = ["valo-vm/fs"]
+env = ["valo-vm/env"]
+tty = ["valo-vm/tty"]
+proc = ["valo-vm/proc"]
+net = ["valo-vm/net"]
+js = ["valo-vm/js"]
+time = ["valo-vm/time"]
+random = ["valo-vm/random"]
+json = ["valo-vm/json"]
+regex-perf = ["valo-vm/regex-perf"]
+regex-unicode = ["valo-vm/regex-unicode"]
+
+[dependencies]
+valo-vm.workspace = true
+valo-compiler = { path = "../compiler", version = "0.1.0", default-features = false, optional = true }
+
+[dev-dependencies]
+valo-compiler = { path = "../compiler", default-features = false }
+
+[lints]
+workspace = true

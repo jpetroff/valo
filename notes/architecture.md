@@ -19,7 +19,7 @@ file.vl ─► span::SourceMap (multi-file since I1: SourceFile{base}, 1-byte ga
 every stage: Result<T, Vec<Diagnostic>>; stop after the first stage with errors
 ```
 - `--dump <tokens|ast|resolved|bytecode>` on `check`/`run`; `run --echo` (ECHO after top-level exprs), `run --trace-exec` (debug only, never in goldens).
-- VM never depends on the compiler (WASM, future `.vlc`). `unsafe_code = forbid`.
+- VM never depends on the compiler (WASM, embedded bytecode). `unsafe_code = forbid`.
 
 | crate/module | owns |
 |---|---|
@@ -85,20 +85,20 @@ every stage: Result<T, Vec<Diagnostic>>; stop after the first stage with errors
 
 | id | decision | rejected (why) |
 |---|---|---|
-| D1 | codegen directly from resolved AST (`compile_expr(e, dst)`, FuncState free_reg) | ANF IR: +1 pass, no optimiser yet; revisit with HM |
+| D1 | codegen directly from resolved AST (`compile_expr(e, dst)`, FuncState free_reg) | ANF IR: +1 pass, no optimiser yet; see backlog I09 |
 | D2 | 32-bit byte-field instr | Lua bit-packing (fiddly); Rust enum (8–16 B, not serializable) |
 | D3 | `enum Value`, Rc payloads | NaN-boxing (needs unsafe) |
 | D4 | top-level bindings = indexed globals; top-level fns hoisted (CLOSURE+SETGLOBAL at main start → mutual recursion); top-level lets in order; use-before-def from top level E0203, from fn bodies R0302 | Lua `_ENV` (dynamic, no compile-time name errors) |
 | D5 | flat closures: capture by value at CLOSURE, no open upvalues/CLOSE/RefCell; local self-recursion via GETSELF; no Rc cycles by construction (Q4) | Lua open/closed upvalues (only needed for mutation) |
 | D6 | no auto-currying; arity-exact calls; static E0205 for known callees; `_` partial desugars to block of temps + lambda (fixed args evaluated once, before the closure) | auto-currying + PAP (user rejected) |
-| D7 | map/filter/reduce = natives re-entering VM via `call_value`; trace `<native map>`; MAX_REENTRY | prelude in valo (O(n²) lists without move analysis; revisit with imbl); continuation natives (later, for effects) |
+| D7 | map/filter/reduce = natives re-entering VM via `call_value`; trace `<native map>`; MAX_REENTRY | prelude in valo (O(n²) lists without move analysis; revisit with imbl) |
 | D8 | int = i64 checked, overflow R0101 (Q1) | wrapping; bigint |
 | D9 | Python ops: `/` always float (only implicit int→float), `//` floor, `%` floor mod, `**` (int neg exp → R0104); zero divisor R0102 for int and float (Q20); mixed int/float for `// % **` R0201 | one type-directed div |
 | D10 | no implicit int/float mixing (R0201 + hint); explicit `int()`/`float()` (trunc; NaN/out of range R0103) (Q3) | Lua promotion |
 | D11 | str = `Rc<str>` UTF-8 immutable, len in scalars; `+` str×str / list×list via ADD; CONCAT only for interpolation | `Rc<String>`+make_mut; rope; separate `++` op |
 | D12 | list = `Rc<Vec>`; natives take owned args → `make_mut` in place when unique | `imbl` (later) |
 | D13 | annotations checked at runtime (CHECKTYPE; params in callee prologue; returns via `ret_checks`, survives TAILCALL, deduped); compile-time only for literals (E0401); strict, no coercion; fn params+return required (S13); type vars/`any` outer shape only. Fn types by arity → superseded by S32 (phase 4) | static checking (needs inference) |
-| D14 | natives = `NativeDef{name (full path `int::parse`), params: &[ParamSpec], effect, f}`; `effect` flag = hook for effect handler/inference (S22); arity range only for natives (`range`, Q26); desugarings reference natives by id | CALLHOST opcode |
+| D14 | natives = `NativeDef{name (full path `int::parse`), params: &[ParamSpec], effect, f}`; `effect` records whether a native performs I/O; arity range only for natives (`range`, Q26); desugarings reference natives by id | CALLHOST opcode |
 | D15 | ariadne, colour off when not a TTY / `NO_COLOR` (Q12); `--color auto|always|never` | hand-rolled; codespan |
 | D16 | exit codes 0 ok / 1 runtime / 2 compile / 64 usage or unreadable file (Q13); a program chooses its own with `env::exit(code)` (11.1) | |
 | D17 | per-instr span table + `line_starts` | Lua delta lineinfo (later) |
@@ -113,7 +113,7 @@ every stage: Result<T, Vec<Diagnostic>>; stop after the first stage with errors
 | D26 | results: `ok/err` (was `Ok/Err`), `?` = TRY (records propagation site), returns from innermost fn/lambda (Q22); err carries context chain + origin + `?` sites (Zig-style, Q21); unhandled at top → R0601 exit 1; `x |> f(a)?` → `f(x, a)?` | exceptions; full stack snapshot per err |
 | D27 | comprehensions = desugar (`map`/`filter`/`flat_map`, loop vars = lambda params, `<comprehension@l:c>`); index errors name the access path from source text | comprehension opcodes |
 | D28 | keyword args + defaults (S19): defaults keyword-only (E0421), required after default E0423, keywords only to static callees (E0422), unknown E0424 (+did-you-mean), duplicate E0425; resolver normalises to positional slots + Missing; defaults compiled callee-side (JMPIFSET prologue, before CHECKTYPE); dynamic calls pass required args only | call-site inlining of defaults (wrong scope, impossible for dynamic calls) |
-| D29 | `assert expr` from M3, never compiled out; R0701 with source text + left/right for a top-level comparison | wait for `test` blocks |
+| D29 | `assert expr` from M3, never compiled out; R0701 with source text + left/right for a top-level comparison | – |
 
 ## 4. Questions Q1–Q30 (stage 1; all closed — default (a) unless stated)
 
@@ -129,7 +129,7 @@ every stage: Result<T, Vec<Diagnostic>>; stop after the first stage with errors
 | 8 | annotations | **U** fn params+return required (E0410); `let`/lambda optional |
 | 9 | `list<T>` check depth | deep, with element path |
 | 10 | print | any value, display + newline; `end=` keyword |
-| 11 | bytecode files | post-MVP (phase 8.1) |
+| 11 | Program serialization | Worker transport in 9.1 and planned embedding in 12.5 |
 | 12/13 | renderer / exit codes | ariadne / 0-1-2-64 |
 | 14 | builtin namespacing | **U** hybrid: prelude flat, rest `mod::name` |
 | 15 | unit/function display | **U** `()`, `<fn f/n>` |
@@ -145,7 +145,7 @@ every stage: Result<T, Vec<Diagnostic>>; stop after the first stage with errors
 | 25 | non-prelude builtins before imports | flat, moved to modules in 2.1 |
 | 26 | native positional overloads | `ParamSpec::positional` (`range`) |
 | 27 | dynamic calls omitting defaults | allowed, Missing padding |
-| 28 | `validate` nested coercion | dict → nested record (Pydantic) — open, phase 8.3 |
+| 28 | Retired | [C09](dropped.md) |
 | 29 | auto-wrap `T ! err` body in `ok` | no; R0204 + help "wrap the value in ok(...)" |
 | 30 | `assert` outside tests | yes (D29) |
 

@@ -1,7 +1,7 @@
 # Phase 1 — Core language (MVP)
 
 Status: **done** (2026-11-26 … 11-27; commits `a0c5f31` … `e207803`). Source: `plan-stage-1.md` §6. Architecture, D1–D29, Q1–Q30: `architecture.md`. Syntax: `decisions.md` S1–S25.
-Out of MVP (moved on): tuples/dicts (M8b → 2.3), bytecode files M11, patterns M12, records/unions M13, OS M14, regex M15 (→ 5.1), tests M16 → `phase-8-backlog.md`.
+Later phases implemented tuples and dictionaries (2.3), core `match` (2.2), records (2.4), commands (9.3–9.4) and regex (5.1).
 
 ## 1.1 pipeline-arithmetic (M0, M1) — done
 Goldens: `basics/run`, `basics/arithmetic`.
@@ -53,7 +53,7 @@ Goldens: `collections/lists`.
 
 ## 1.7 diagnostics-runtime-types (M9, M10) — done
 Goldens: `diagnostics/codes`, `types/annotations`.
-- **M9 U** one rustc-style layout for compile and runtime errors (`error[CODE]: msg` + ariadne box; runtime box at innermost instruction, label `ErrorKind::label()`). `--color`. **U** `ErrorKind` stays a plain enum; all wording in constructors in `vm/src/error.rs`; values previewed to 40 chars. Recovery per line; renderer cap 20 (LSP gets all). Catalogue `E_CODES`/`E_RETIRED`, `ErrorKind::ALL`, coverage test `codes.rs`. W0201 (unused shadowed binding) not done (post-MVP lint).
+- **M9 U** one rustc-style layout for compile and runtime errors (`error[CODE]: msg` + ariadne box; runtime box at innermost instruction, label `ErrorKind::label()`). `--color`. **U** `ErrorKind` stays a plain enum; all wording in constructors in `vm/src/error.rs`; values previewed to 40 chars. Recovery per line; renderer cap 20 (LSP gets all). Catalogue `E_CODES`/`E_RETIRED`, `ErrorKind::ALL`, coverage test `codes.rs`.
 - **M10** CHECKTYPE for `let`, params (prologue, after defaults), returns (`ret_checks`, deduped through tail calls; R0204 `return value of f: expected int, got float (1.0)`); deep `list<T>` with path (`element [2][2]`); `T | none`, `T ! err` (ok payload checked, err payload not); `any`/type vars accept all; E0401 for literal initialisers/defaults at compile time. Helps: "wrap the value in ok(...)" (Q29), "annotations never convert".
 - **U** `dict<…>`/`tuple<…>` annotations were E0009 until 2.3. Debugger LineTable skips CHECKTYPE.
 - Perf: annotated tail loop 10^7 → 10.6 MB.

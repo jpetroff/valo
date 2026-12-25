@@ -157,8 +157,7 @@ print(describe(1.5))                            # → something else
   with an existing value, use a guard: `x if x == limit ~> …`.
 - Values of different types never fit a literal (`1` does not match `1.0`), and
   that is not an error, unlike `==`.
-- After `:` a `|` belongs to the type: `n: int | none`. Several patterns in one arm
-  (`1 | 2`), and list, tuple and dict patterns are not supported yet (E0009).
+- In a type pattern such as `n: int | none`, the `|` belongs to the type.
 - `err(e)` gives the content of the err. `err(e)` on the right side makes a *new*
   err with a new origin; use `?` to pass one on unchanged.
 - An arm that can never run because an earlier one, without a guard, takes all its

@@ -45,18 +45,24 @@ jobs:
           fn f(n: int) -> int = if n == 0 then 0 else 1 + map([n], x => f(x - 1))[0]
           print(f(199))
           VL
-          out=$(node --no-warnings --input-type=module -e '
+          wasi='
             import { readFile } from "node:fs/promises";
             import { WASI } from "node:wasi";
             const [wasm, dir] = process.argv.slice(1);
             const wasi = new WASI({ version: "preview1", args: ["valo", "/w/smoke.vl"],
+                                    env: { VALO_CACHE: "/w/cache" },
                                     preopens: { "/w": dir }, returnOnExit: true });
             const module = await WebAssembly.compile(await readFile(wasm));
             const instance = await WebAssembly.instantiate(module, wasi.getImportObject());
             process.exitCode = wasi.start(instance);
-          ' target/wasm32-wasip1/debug/valo.wasm "$dir")
-          echo "$out"
-          test "$out" = "$(printf 'hello from wasm\n199')"
+          '
+          # Twice: compiled, then from the cache (12.10).
+          for run in 1 2; do
+            out=$(node --no-warnings --input-type=module -e "$wasi" target/wasm32-wasip1/debug/valo.wasm "$dir")
+            echo "$out"
+            test "$out" = "$(printf 'hello from wasm\n199')"
+          done
+          test "$(ls "$dir/cache" | wc -l)" = 1
 
   # The browser build (tooling/web, 11.6): wasm32-unknown-unknown with
   # wasm-bindgen glue for Node, and the programs of tooling/web/test.mjs

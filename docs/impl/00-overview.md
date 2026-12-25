@@ -9,10 +9,7 @@ global design decisions; §2–§9 follow one program through the pipeline,
 §10–§13 cover verification and tooling.
 
 The language itself is specified in [`../lang/README.md`](../lang/README.md).
-Design records: `.memory/plan-stage-1.md` (MVP plan: decisions D1–D29,
-opcode table §2.2, error catalogue §5, open questions §7),
-`.memory/plan-stage-2.md` … `plan-stage-7.md` (post-MVP stages),
-`.memory/decisions-syntax.md` (syntax decisions S1–S36).
+See the [architecture notes](../../notes/architecture.md), [syntax decisions](../../notes/decisions.md) and [roadmap](11-roadmap.md).
 
 ## 0.1 Pipeline
 
@@ -113,6 +110,10 @@ valo/
 │   │   ├── overload.rs   overload families, Kinds (§6.11)
 │   │   ├── pattern.rs    match reachability (§6.12)
 │   │   ├── codegen.rs    compile, FuncState (§6)
+│   │   ├── interface.rs  modules that an application declares (§16.1)
+│   │   ├── embed.rs      Builder for build scripts (§16.4)
+│   │   ├── cache.rs      compiled programs kept between runs (§9.5)
+│   │   ├── capabilities.rs  what a program needs of its target, E0508 (§7)
 │   │   ├── diagnostic.rs Diagnostic, E_CODES, render, render_runtime (§8)
 │   │   ├── format.rs     source formatter (§12.5)
 │   │   └── snapshots/    insta snapshots (§10.2)
@@ -130,9 +131,14 @@ valo/
 │       ├── json.rs       std module json natives
 │       ├── host.rs       Host, StdHost, TestHost (§7.9)
 │       ├── tty.rs        key decoding, raw mode, text width
+│       ├── capability.rs Cap, Caps; restricted.rs: RestrictedHost
+│       ├── artifact.rs   bytecode files (§16.3); verify.rs: checks them
+│       ├── link.rs       functions of the application (§16.2)
+│       ├── runner.rs     what `valo FILE` and `valo-vm` share (§9.4)
 │       ├── debug.rs      DebugHook, VmView, LineTable (§13)
 │       ├── error.rs      RuntimeError, ErrorKind (§8.4); suggest.rs: did-you-mean
-│       └── bin/valo-vm.rs placeholder runner for .vlc files (M11)
+│       └── bin/valo-vm.rs runs `.vlc` files without the compiler
+├── embed/              valo-embed: the Rust interface (§16.5), tests/consumer/: an application
 ├── tooling/            lsp/ (valo-lsp), dap/ (valo-dap), vscode/, prettier-plugin-valo/ (§12, §13)
 ├── libs/               extension libraries in valo: term, layout, prompt (guide: libs/README.md)
 ├── examples/           sample programs
@@ -152,8 +158,7 @@ flowchart BT
 The VM crate has no dependency on the compiler. Consequently the bytecode
 format (`opcode.rs`, `chunk.rs`) lives in the VM crate and the compiler
 imports it; `Span` (compiler) and `SrcSpan` (VM) are distinct types with
-`From` conversions. This permits a VM-only build (planned `valo-vm` runner
-for precompiled `.vlc` files, M11; WebAssembly).
+`From` conversions. This lets the VM build independently of the compiler.
 
 Third-party crates: `thiserror`, `ariadne` (diagnostic rendering), `clap`
 (CLI), `indexmap` (ordered dicts), `regex`/`regex-syntax`, `serde`/
@@ -167,16 +172,16 @@ Third-party crates: `thiserror`, `ariadne` (diagnostic rendering), `clap`
 |----------|---------------------|-----------------------|
 | hand-written lexer with layout tokens | generator (`logos`) | INDENT/DEDENT and string modes need custom state; error quality |
 | recursive descent + Pratt expressions | LR generator (`lalrpop`, `pest`) | error messages and recovery; precedence as a table |
-| AST → bytecode in one pass, no IR | ANF/SSA IR | no optimiser planned for MVP (D1) |
+| AST → bytecode in one pass, no IR | ANF/SSA IR | Direct code generation keeps the pipeline short (D1). See I09 for the optimization study. |
 | register VM (Lua 5) | stack VM | fewer instructions and copies |
 | fixed 32-bit instructions, byte-aligned fields | variable-length encoding; Lua's 7/8/9-bit fields | trivial decode, readable hex (D2) |
 | `Rc` + immutable values, no tracing GC | tracing GC | immutable values in a strict language cannot form cycles (D3) |
 | closures capture by copy | Lua open upvalues | bindings are immutable; no `CLOSE`, no `RefCell` (D5) |
 | checked integer arithmetic | wrapping | silent overflow is a bug source (D8) |
 | Python `//`, `%` floor semantics; no implicit int/float mixing except `/` | C/Rust truncation; implicit promotion | target users; explicitness (D9, D10) |
-| all effects through one `Host` trait | direct `std::io` | test hosts, debugger, future `--dry-run`/`--record`/`--replay` |
+| Runtime I/O through `Host` | Direct `std::io` calls | Tests, the browser and the debugger supply their own hosts. |
 | errors as values (`ok`/`err`, `?`) with origin and propagation sites | exceptions | Zig-style error return traces (Q21) |
-| annotations checked at run time (`CHECKTYPE`) plus compile-time checks of literals and known types | full static typing | MVP scope (M10); static checking post-MVP |
+| annotations checked at run time (`CHECKTYPE`) plus compile-time checks of literals and known types | runtime checks alone | Known mismatches can be caught before execution. Runtime checks handle values whose types depend on the input. |
 
 ## 0.5 Implementation status
 

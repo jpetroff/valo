@@ -408,7 +408,7 @@ impl Session {
         let loader = DiskLoader::new(Vec::new());
         // The program thread compiles the same files again, as loaded here.
         let checked = modules::load(&mut sm, &key, &loader).and_then(|m| {
-            let compiled = compile_modules(&m, &sm, CompileOptions::default())?;
+            let compiled = compile_modules(&m, &sm, CompileOptions::native())?;
             Ok((m, LineTable::new(&compiled)))
         });
         let (modules, table) = match checked {

@@ -175,6 +175,9 @@ fn cannot_start(why: &str) -> RuntimeError {
 
 /// `task::start(f)`: run `f()` in a new task; its number.
 pub fn spawn(vm: &mut Vm<'_>, f: Value) -> Result<i64, RuntimeError> {
+    if !cfg!(feature = "task") {
+        return Err(cannot_start("this build has no tasks"));
+    }
     if vm.tasks.is_none() {
         let notifier = vm.host().notifier();
         let Some(program) = vm.program.as_ref() else {
@@ -264,12 +267,12 @@ fn worker(rt: Arc<Runtime>, n: u64, first: Job) {
             .iter()
             .map(|g| match g.kind {
                 GlobalKind::Native(id) => Some(Value::Native(id)),
-                GlobalKind::User => None,
+                GlobalKind::User | GlobalKind::Host(_) => None,
             })
             .collect(),
         thawed: vec![false; program.globals.len()],
         regexes: HashMap::new(),
-        program,
+        program: Rc::new(program),
     };
     let mut job = first;
     loop {
@@ -308,7 +311,7 @@ fn idle_wait(rt: &Runtime, n: u64) -> Option<Job> {
 
 /// What a worker thread keeps between jobs.
 struct Worker {
-    program: Program,
+    program: Rc<Program>,
     protos: Rc<Protos>,
     globals: Vec<Option<Value>>,
     thawed: Vec<bool>,
@@ -376,6 +379,10 @@ fn no_task(id: i64) -> RuntimeError {
 
 /// The runtime of `vm`, if it ever started a task (or is a task).
 fn runtime(vm: &Vm<'_>) -> Option<(Arc<Runtime>, Rc<Protos>)> {
+    // Lets the compiler drop what follows in a build without tasks (12.8).
+    if !cfg!(feature = "task") {
+        return None;
+    }
     let local = vm.tasks.as_ref()?;
     Some((Arc::clone(&local.rt), Rc::clone(&local.protos)))
 }
@@ -385,7 +392,7 @@ fn thaw_in(vm: &mut Vm<'_>, protos: &Protos, p: Portable) -> Result<Value, Runti
     let mut regexes = HashMap::new();
     let mut thaw = Thaw {
         protos,
-        types: &vm.types,
+        types: vm.types(),
         regexes: &mut regexes,
     };
     thaw.value(p).map_err(internal)

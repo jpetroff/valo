@@ -33,13 +33,13 @@ flowchart TD
 
 Codes are stable once used by a golden test. Catalogues: `E_CODES`
 (`diagnostic.rs`; retired: `E_RETIRED = ["E0202"]`) and `ErrorKind::ALL`
-(`error.rs`); the design catalogue is `.memory/plan-stage-1.md` §5.
+(`error.rs`).
 `compiler/tests/codes.rs` requires a golden test per live code (§10.6).
 Find a producer with `grep -rn '"E0101"' compiler/src`.
 
 | Range | Stage | Codes |
 |-------|-------|-------|
-| E00xx | lexer | E0001 unexpected character · E0002 int literal out of range · E0003 inconsistent dedent · E0004 unterminated string · E0005 invalid escape · E0006 tabs and spaces mixed · E0007 unterminated interpolation · E0008 empty interpolation · E0009 syntax not supported yet · E0010 malformed number · E0011 invalid regex · E0012 malformed format spec · E0013 unterminated command · E0014 shell syntax in a command · E0015 malformed command |
+| E00xx | lexer | E0001 unexpected character · E0002 int literal out of range · E0003 inconsistent dedent · E0004 unterminated string · E0005 invalid escape · E0006 tabs and spaces mixed · E0007 unterminated interpolation · E0008 empty interpolation · E0009 reserved syntax · E0010 malformed number · E0011 invalid regex · E0012 malformed format spec · E0013 unterminated command · E0014 shell syntax in a command · E0015 malformed command |
 | E01xx | parser | E0101 unexpected token · E0102 `if` without `else` · E0103 unclosed delimiter · E0104 block ends with `let`/`fn` · E0105 nested too deeply |
 | E02xx | resolver | E0201 undefined name (did-you-mean) · E0202 *retired* · E0203 top-level name used before its definition · E0204 local mutual recursion · E0205 wrong arity to a known fn · E0206 `_` as a value · E0207 defined twice · E0208 `?` directly inside a comprehension |
 | E03xx | codegen | E0301 limit exceeded (registers, constants, jumps, elements, captures) |
@@ -188,7 +188,7 @@ is R0402/R0403.
 | 0 | success (also `--help`, `--version`) | |
 | 1 | runtime error; `valo fmt --check`: file would change | `EXIT_RUNTIME`, `EXIT_UNFORMATTED` |
 | 2 | compile error | `EXIT_COMPILE` (`report`) |
-| 64 | usage error, unreadable main file, `valo build` (unimplemented) | `EXIT_USAGE` (BSD `EX_USAGE`) |
+| 64 | usage error or unreadable main file | `EXIT_USAGE` (BSD `EX_USAGE`) |
 | 70 | formatter internal error | `EXIT_INTERNAL` (`EX_SOFTWARE`) |
 
 Distinct codes let cron/systemd/shell distinguish "script is wrong" (2)
@@ -198,7 +198,7 @@ from "script failed while running" (1).
 
 | Change | Location |
 |--------|----------|
-| new compile error | `Diagnostic::new("E0xxx", …)` in the stage; entry in `E_CODES`; `.memory/plan-stage-1.md` §5; golden test |
+| new compile error | `Diagnostic::new("E0xxx", …)` in the stage; entry in `E_CODES`; golden test |
 | new runtime error | `ErrorKind` variant + `code`, `label`, `ALL`; constructor in `error.rs`; golden test |
 | reword | runtime: its constructor in `error.rs`; compile: grep the code |
 | layout | `render` (compile), `render_runtime` (runtime, `TRACE_HEAD`/`TRACE_TAIL`) |

@@ -1,0 +1,6 @@
+import app
+
+let base = 2
+fn helper(x: int) -> int = x + base
+pub fn price(x: int) -> int = app::double(helper(x))
+pub fn share(x: int, of: int) -> int = x // of

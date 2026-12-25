@@ -164,6 +164,8 @@ pub fn to_portable(v: &Value, protos: &Protos) -> Result<Portable, Unknown> {
         Value::Float(x) => Portable::Float(*x),
         Value::None => Portable::None,
         Value::Native(id) => Portable::Native(*id),
+        // The Rust closure behind it belongs to one thread (12.4).
+        Value::Host(_) => return Err(Unknown),
         Value::Missing => Portable::Missing,
         Value::Str(s) => Portable::Str(s.to_string()),
         Value::Regex(r) => Portable::Regex(r.source().to_string()),
@@ -251,7 +253,7 @@ impl Thaw<'_> {
         if let Some(r) = self.regexes.get(&source) {
             return Ok(Rc::clone(r));
         }
-        let r = Rc::new(Re::new(&source).map_err(|_| Unknown)?);
+        let r = Rc::new(Re::known(&source));
         self.regexes.insert(source, Rc::clone(&r));
         Ok(r)
     }
@@ -345,7 +347,10 @@ pub fn program_from(bytes: &[u8]) -> Option<Program> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chunk::{FileDesc, GlobalDesc, ProtoBuilder, RecordType, TypeBody};
+    use crate::chunk::{
+        FileDesc, FnSig, GlobalDesc, HostImport, ProtoBuilder, RecordType, Type, TypeBody,
+    };
+    use crate::link::HostFn;
 
     fn program() -> Program {
         let inner = ProtoBuilder::new("inner", 1).arity(1).build();
@@ -377,6 +382,32 @@ mod tests {
                 std: false,
                 line_starts: vec![0],
             }],
+            needs: Default::default(),
+            exports: Vec::new(),
+            imports: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn functions_of_an_application_stay() {
+        let program = program();
+        let import = HostImport {
+            name: "app::f".into(),
+            params: vec![],
+            sig: FnSig {
+                params: vec![],
+                ret: Type::Unit,
+                declared: true,
+            },
+            span: SrcSpan::default(),
+        };
+        let f = Value::Host(Rc::new(HostFn { index: 0, import }));
+        let captured = Value::Closure(Rc::new(Closure {
+            proto: Rc::clone(&program.main.protos[0]),
+            captures: vec![f.clone()].into(),
+        }));
+        for v in [f.clone(), Value::List(Rc::new(vec![f])), captured] {
+            assert_eq!(to_portable(&v, &Protos::new(&program)), Err(Unknown));
         }
     }
 

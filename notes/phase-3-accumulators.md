@@ -17,7 +17,7 @@ Marks: **U** user, **D** agent default approved with the plan.
 - **U** no `recur` ("a workaround"); a fn calls itself by name; new values by keyword; declarations stay out of the parameter list.
 - **U** `@acc(…)` decorator, not a body line (decided 2026-11-29). Comparison: decorator works for `= expr` and `|` clauses and shares form with `@tail`; body line reads more naturally "per call" and lets start values follow params but needs a block and an exception to clause syntax. Rule 3 (start values per outside call, fn scope) covers the decorator's weak point; docs must say so.
 - Dropped (with reason): `recur` (U) · `acc` in header/params/`(n: int, | a = 0)` (U: separate from params) · `acc.a`, positional updates (U: keywords) · mutable `a += x` (breaks S5, D5) · always restart when omitted (today's silent bug) · always carry when omitted (naive `fib(n-1) + fib(n-2)` double counts) · automatic rewrite of `n * fact(n - 1)`.
-- Prior art: Racket `for/fold`, named `let`; Kotlin `tailrec`, Scala `@tailrec`, Rust RFC 3407 `become`; Clojure `recur` (rejected). Next natural decorator: `@memo` (needs purity, S22).
+- Prior art: Racket `for/fold`, named `let`; Kotlin `tailrec`, Scala `@tailrec`, Rust RFC 3407 `become`; Clojure `recur` (rejected).
 - Questions (all answered 2026-11-29): Q1 declaration → **U** decorator · Q2 non-tail own call omitting accs → error E0802 · Q3 `@tail` → separate (not implied by `@acc`) · Q4 acc types → optional · Q5 user decorators → not planned · Q6 speed (A3) → part of this phase.
 
 ## Key considerations

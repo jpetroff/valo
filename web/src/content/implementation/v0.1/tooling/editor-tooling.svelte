@@ -89,9 +89,7 @@ its return type (block bodies take no <code>:</code>); <code>folding.offSide: tr
 <code>constant.numeric</code>, …); the theme maps scopes to colours.
 <code>begin</code>/<code>end</code> regions nest: a string interpolation region includes
 <code>source.valo</code>, so code inside <code>&#39;&#123;…&#125;&#39;</code> is highlighted. The grammar is a
-per-line regex approximation without name resolution; it may cover syntax
-decided but not yet implemented. Debug with <em>Developer: Inspect Editor
-Tokens and Scopes</em>.</p>
+per-line regex approximation without name resolution. Debug with <em>Developer: Inspect Editor Tokens and Scopes</em>.</p>
 
 <p><strong>Client.</strong> <code>extension.js</code> creates a <code>LanguageClient</code>
 (<code>vscode-languageclient</code>) for documents <code>&#123; language: &quot;valo&quot; &#125;</code>. Server
@@ -356,11 +354,7 @@ Prettier shows a code frame.</p>
 
 <h2 id="127-planned">12.7 Planned</h2>
 
-<p>Per <code>tooling/lsp/README.md</code>: references, rename and outline (from
-<code>Resolved::uses</code>); scope-aware name completion (depends on parser
-recovery); semantic tokens (parameter/global/built-in colouring over the
-TextMate layer); incremental recomputation for many open files
-(salsa-style query memoisation).</p>
+<p>The <a href="https://github.com/jpetroff/valo/blob/main/notes/phase-8-backlog.md" target="_blank" rel="noreferrer">editor backlog</a> covers references, safe rename, outlines, scope-aware completion and field navigation. It also covers semantic tokens inside strings, quick fixes, inlay hints, range formatting, incremental workspace indexing and navigation into standard library sources. Coverage feedback, effect hints and test actions depend on diagnostics, metadata or targets supplied by the host.</p>
 
 <h2 id="128-change-points">12.8 Change points</h2>
 

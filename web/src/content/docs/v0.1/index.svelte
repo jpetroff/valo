@@ -78,16 +78,11 @@
 
 <h2>What 0.1 is</h2>
 <p>
-  0.1 is the first release. The language described here is complete enough for real scripts: text processing,
-  files, JSON, running other programs. It is also young, and some planned parts are missing.
+  Valo 0.1 is the first release. Use it to process text, read files, work with JSON and run other programs.
 </p>
 
 <Callout kind="planned">
-  <p>
-    Tagged unions, destructuring in patterns, test files and <code>valo test</code>, compiled bytecode files
-    (<code>valo build</code>), a REPL, and modules written in Rust. Their syntax is reserved, so using it gives error
-    E0009 instead of a surprise.
-  </p>
+  <p>The <a href="https://github.com/jpetroff/valo/blob/main/docs/impl/11-roadmap.md#112-planned-work" target="_blank" rel="noreferrer">roadmap</a> covers embedding Valo in Rust, compiler and VM performance, editor support and debugging.</p>
 </Callout>
 
 <p>

@@ -17,13 +17,14 @@ verification, history and tooling.
 | 6 | [Name resolution and code generation](06-code-generation.md) | Resolver side tables; stack register allocation; jumps with backpatching; calls, keywords, tail calls, own-call loops; closures by copy; type checks; overload dispatchers; `match` | `resolve.rs`, `codegen.rs`, `types.rs`, `overload.rs`, `pattern.rs` |
 | 7 | [Virtual machine](07-virtual-machine.md) | Frame/stack layout, values, dispatch loop, arithmetic and comparison semantics, type checks, calls and callbacks, special-method hooks, built-ins, std modules, `Host`, terminal | `vm/src/vm.rs`, `value.rs`, `builtins.rs`, `host.rs`, `tty.rs` |
 | 8 | [Errors and diagnostics](08-errors-and-diagnostics.md) | Error flow, the full E/R code catalogue, rendering, stack traces, errors as values with origin and `?` trail, exit codes | `compiler/src/diagnostic.rs`, `vm/src/error.rs` |
-| 9 | [Driver and CLI](09-driver-and-cli.md) | `valo FILE`, `valo check/fmt/build`, `--version`, flags, output routing, control flow, library API, `valo-vm` placeholder | `compiler/src/main.rs` |
+| 9 | [Driver and CLI](09-driver-and-cli.md) | `valo FILE`, `valo check`, `valo fmt`, `--version`, flags, output routing, control flow, library API | `compiler/src/main.rs` |
 | 10 | [Verification](10-testing.md) | Unit, snapshot, property, golden, CLI/formatter, pseudo-terminal tests; error-code coverage | `compiler/tests/`, `#[cfg(test)]` modules |
-| 11 | [Milestones and roadmap](11-roadmap.md) | Component map of every completed milestone, planned work, extension recipes | `.memory/plan-stage-*.md` |
+| 11 | [Milestones and roadmap](11-roadmap.md) | Completed milestones, planned work and extension recipes | [Active backlog](../../notes/phase-8-backlog.md) |
 | 12 | [Editor tooling](12-editor-tooling.md) | VS Code extension, TextMate grammar, language server, position encodings, the re-indenting formatter and its routes (CLI, LSP, Prettier) | `tooling/lsp/`, `tooling/vscode/`, `compiler/src/format.rs`, `tooling/prettier-plugin-valo/` |
 | 13 | [Debugger](13-debugger.md) | In-process DAP adapter, VM debug hook and view, line starts, stepping, variables from register live ranges, stop on error | `tooling/dap/`, `vm/src/debug.rs` |
 | 14 | [Tasks and processes](14-concurrency.md) | Worker VMs on OS threads, portable copies of values and of the program, structured end, shared host, `$(…)`/`$&(…)` from lexer to `process.rs` | `vm/src/task.rs`, `portable.rs`, `process.rs` |
 | 15 | [State loops](15-state-loops.md) | `@state` and `state<T>`, frames over a `Driver`, the VM's driver, `on`, sources and tasks, child loops, tooling | `vm/src/state_loop.rs`, `vm/src/state.rs`, `compiler/src/codegen.rs` (`with_loop`) |
+| 16 | [Embedding](16-embedding.md) | Declarations of application functions, host imports, linking, the bytecode file, caches | `compiler/src/interface.rs`, `embed/` |
 
 ## Source conventions
 
@@ -41,6 +42,4 @@ verification, history and tooling.
   (`term`, `layout`, `prompt`).
 - [`../../tooling/README.md`](../../tooling/README.md) — build, install and
   package the editor tools.
-- `.memory/plan-stage-1.md` … `plan-stage-7.md` — implementation plans
-  (MVP decisions D1–D29, error catalogue, open questions; post-MVP stages).
-- `.memory/decisions-syntax.md` — syntax decisions S1–S37.
+- [Phase index](../../notes/README.md) and [syntax decisions](../../notes/decisions.md).

@@ -35,8 +35,7 @@ frame).
 - **Program.** At the first `spawn`, the main VM serializes its `Program` with
   `postcard` (serde derives on every type in `chunk.rs`, `opcode.rs` and the text
   patterns; a `Re` is written as its source and compiled again). Each worker thread
-  reads the bytes once and keeps its `Program` for every job it runs. This is half of
-  the bytecode-file work of backlog 8.1.
+  reads the bytes once and keeps its `Program` for every job it runs.
 - **Values** cross as a `Portable`: a tree without `Rc` (strings as `String`, lists,
   dicts, tuples, records with their `TypeId`, `err` values with their sites). Values
   are immutable and acyclic, so a copy behaves like the original; a part shared twice
@@ -120,10 +119,7 @@ last line of its stderr.
 
 ## 14.5 Debugger and limits
 
-The debugger (§13) sees only the main VM: breakpoints in code that runs in a task do
-not stop. Commands run on Unix only. Not built yet (phase 9 *Later*): tasks fed by
-events (S33 `on`), `task::cancel`, `detach=true` for background commands, the effect
-handler over tasks and commands, Windows.
+The debugger sees only the main VM. Breakpoints in worker tasks do not stop execution. [Worker debugging](../../notes/phase-8-backlog.md) is planned. Commands run on Unix only.
 
 ## 14.6 Measurements
 

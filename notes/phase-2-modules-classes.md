@@ -1,7 +1,7 @@
 # Phase 2 — Modules, overloads and match, classes
 
 Status: **done** (2026-11-28 … 11-29; commit `f87f4f3`). Source: `plan-stage-2.md` (was `plan-post-mvp.md`). Syntax: `decisions.md` S26–S30. Background/alternatives: `considerations/functions-modules.md`.
-Takes core `match` from M12 (rest → 8.2) and records from M13 (rest: variants, `validate`, `**dict` → 8.3). Order was `I0→I4 → O1→O3 → C0→C4`.
+This phase implements core `match` (M12) and records (M13). The order was `I0→I4 → O1→O3 → C0→C4`.
 Marks: **U** user, **D** agent default (approved with the plan).
 
 ## Decisions
@@ -15,7 +15,7 @@ Names and modules:
 - **D** imported file holds only imports, `fn`, `def`, `let`; cycles are errors; each file runs once. Body-less `pub fn` only in embedded std headers (declares a native).
 Overloads/match:
 - **U** backend A: closed family in one module, compiler-built dispatcher; cross-module extension = class methods (rejected backend B: runtime multimethod table).
-- **U** type test in arms `n: int`; core `match` and `|` clauses in scope. **D** bare name in a pattern always binds; fieldless variants (later) need `up()`.
+- **U** type test in arms `n: int`; core `match` and `|` clauses in scope. **D** bare name in a pattern always binds.
 - **U** lowercase everywhere: `ok`, `err`, type `err` (replaces `Ok`, `Err`, `error`).
 Classes:
 - **U** `self` implicit (not declared, not counted). **U** `->` calls a method via the receiver's type; `.` stays data only.
@@ -23,7 +23,7 @@ Classes:
 - **D** methods only in the type's own block; no inheritance, no mutation, no bound-method values.
 - **D** `_`/pipes see declared args only: `data->get(_)` ≡ `k => data->get(k)` (receiver once); `k |> data->get()` ≡ `data->get(k)`; `_->trim()` unsupported.
 
-Open questions (defaults apply): Q1 method/field privacy in `pub def` → all public · Q2 private type in `pub fn` signature → allowed · Q3 nested objects of `value` as `json` → plain `value`, wrap with `json(x)` · Q4 `_->trim()` → no, `s => s->trim()` · Q5 overloaded methods → no · Q6 right-operand operators → no · Q7 Rust third-party modules → after C4 (`considerations/functions-modules.md`, 8.9) · Q8 type test outside `match` → `int::is(x) -> bool` (2.1).
+The implemented defaults for Q1–Q6 are recorded in S26–S30 and the class and JSON sections below. Q7 is closed. Q8 uses built-in type tests such as `int::is(x)`.
 
 ## 2.1 modules (I0–I4) — done
 Goldens: `results/lowercase-names`, `modules/paths`, `modules/imports`, `modules/std-headers`.
@@ -46,13 +46,13 @@ Goldens: `collections/tuples-dicts`.
 - Tuple `(a, b)`, `(a,)`; dict `{k: v}`, `{}`; dict comprehension; `d.key` (identifier keys, also keywords `d.match`); index on dict/tuple; `x in d` tests a key. **Q24** insertion order (`indexmap`), keys str/int/bool/tuple (`Key` checked newtype; else R0206); `1` and `true` different keys.
 - GETFIELD `A Bx` (16-bit name: `<main>` easily has > 256 consts); `vm::field` single dispatch point (records in 2.4). `find_mismatch` path `Vec<Step>`; `Type::Tuple(vec![])` = any-length tuple (headers only). Single tuple param type: `tuple<A, B> -> C`. Dict literal ≤ 127 entries (E0301, help `dict([…] + […])`).
 - Natives `dict keys values dict::is tuple::is`; `len get contains` extended; `get(xs, i)` takes `int | str | bool | tuple`.
-- Not done (defaults): `for (k, v) in`, tuple/list/dict patterns (E0009), tuple `<`/`+`, dict merge, sets, `items(d)`; `map`/`for` over a dict → R0206 with hint `d->keys()`.
+- `map`/`for` over a dictionary reports R0206 with the hint `d->keys()`.
 
 ## 2.4 records-classes (C1–C3) — done
 Goldens: `types/records`, `types/classes`, `types/builtin-methods`, `types/operators`, `types/special-methods` (str/len hooks).
-- **C1** `def`: aliases and records (part of M13). `compiler/src/types.rs` (`Types::lower`); `Program.types: Vec<TypeDesc>` + `Type::Named(TypeId)` (needed for recursive aliases like `value`); recursion must pass through list/dict/tuple/record/class (`def a as a | int` → E0701). Records keyword-only construction (S17; required keyword-only params allowed for records only), generated constructor (checks, NEWOBJ); constructor is not a value (E0704). `disk(**d, used=95)`: same-type spread first, compiled to field reads, all fields rechecked. Record/class checks compare type id (deep check once at construction). Display `disk(host='nas')`; `==` structural, not overridable. Type names in messages `shape::rect`. Resolver order per module: declare globals → imports → define types → families → items. E0009 until later: generic `def` (7.2), `|` variants (8.3).
+- **C1** `def`: aliases and records (part of M13). `compiler/src/types.rs` (`Types::lower`); `Program.types: Vec<TypeDesc>` + `Type::Named(TypeId)` (needed for recursive aliases like `value`); recursion must pass through list/dict/tuple/record/class (`def a as a | int` → E0701). Records keyword-only construction (S17; required keyword-only params allowed for records only), generated constructor (checks, NEWOBJ); constructor is not a value (E0704). `disk(**d, used=95)`: same-type spread first, compiled to field reads, all fields rechecked. Record/class checks compare type id (deep check once at construction). Display `disk(host='nas')`; `==` structural, not overridable. Type names in messages `shape::rect`. Resolver order per module: declare globals → imports → define types → families → items. Generic `def` landed in 7.2.
 - **C2** methods: `fn` lines in `def` block; hidden first param `self` (annotated with the def); `x->m(…)` postfix, parens required. **Known receiver type** (types from annotations, literals, constructors, `self`, declared returns, `?`, `n: T` arms; forward only, no inference; not lambda params/unions): direct GETGLOBAL+CALL, keywords allowed, unknown method E0703, E0404 for args that can never match. **Unknown**: METHOD A Bx then CALL (keywords E0422). Delegation: missing method → base type, receiver replaced by wrapped value; also index, `.key`, `in`, `len`, `get`, list/dict natives; arithmetic/ordering do not delegate. Class constructor = one positional `value`, usable as a value. Natives unwrap classes. E0404/E0703 turned some runtime goldens into compile errors (those use `any` now).
-- **C3** built-in types as classes: methods are natives named `str->trim` (hidden `self`); flat `trim split lines join append reverse contains str_len keys values` removed (**U** 2026-11-29: `keys`/`values` too); kept flat: `map filter reduce each range len str get print flat_map dict` + result helpers. Hooks: `str` (print, `str(x)`, interpolation, nested) and `len` via `Vm::display`/`Vm::hook` (`Value::show(out, hook)` = one formatter; error previews/debugger keep raw display). Operators as methods `fn + - * / // % ** < <=` (left operand only; `a > b` = `b < a`; `<` must return bool; `2 * v` error with help "write `v * 2`"); looked up only where built-in arith fails. `int(x)`/`float(x)` unwrap classes. v1 hooks via `call_value` (200 levels). Open gap: a class over `str`/`bool` cannot read its wrapped value without calling the hook again (R0301).
+- **C3** built-in types as classes: methods are natives named `str->trim` (hidden `self`); flat `trim split lines join append reverse contains str_len keys values` removed (**U** 2026-11-29: `keys`/`values` too); kept flat: `map filter reduce each range len str get print flat_map dict` + result helpers. Hooks: `str` (print, `str(x)`, interpolation, nested) and `len` via `Vm::display`/`Vm::hook` (`Value::show(out, hook)` = one formatter; error previews/debugger keep raw display). Operators as methods `fn + - * / // % ** < <=` (left operand only; `a > b` = `b < a`; `<` must return bool; `2 * v` error with help "write `v * 2`"); looked up only where built-in arith fails. `int(x)`/`float(x)` unwrap classes. v1 hooks via `call_value` (200 levels).
 - Errors: E0404 argument type can never match · E0701 unguarded recursive type · E0702 `self` declared/outside method · E0703 unknown method/field on known type · E0704 constructor arguments · R0211 no such method.
 
 ## 2.5 std-json (C4) — done

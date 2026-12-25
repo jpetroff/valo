@@ -1,0 +1,2 @@
+## Twice as much.
+pub fn double(n: int) -> int

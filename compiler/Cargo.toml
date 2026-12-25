@@ -18,16 +18,37 @@ name = "valo"
 path = "src/main.rs"
 
 [features]
-default = ["net"]
-# The std module `http` (11.4); `--no-default-features` leaves it out.
+default = ["full"]
+# What the `valo` command can do, passed on to the VM (12.8): a smaller one is
+# `cargo build -p valo-compiler --no-default-features --features fs,json`.
+full = ["cache", "valo-vm/full"]
+# Compiled programs kept between runs (12.10).
+cache = ["dep:sha1_smol", "dep:rustix"]
+stdin = ["valo-vm/stdin"]
+fs = ["valo-vm/fs"]
+env = ["valo-vm/env"]
+tty = ["valo-vm/tty"]
+proc = ["valo-vm/proc"]
+task = ["valo-vm/task"]
 net = ["valo-vm/net"]
+js = ["valo-vm/js"]
+time = ["valo-vm/time"]
+random = ["valo-vm/random"]
+json = ["valo-vm/json"]
+regex-perf = ["valo-vm/regex-perf"]
+regex-unicode = ["valo-vm/regex-unicode"]
 
 [dependencies]
 ariadne.workspace = true
 clap.workspace = true
 regex-syntax.workspace = true
+sha1_smol = { workspace = true, optional = true }
 thiserror.workspace = true
 valo-vm.workspace = true
+
+# Whose folder it is (`cache`).
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, optional = true }
 
 # Libraries used only by tests: insta (snapshots), pretty_assertions (diffs),
 # proptest (random inputs).

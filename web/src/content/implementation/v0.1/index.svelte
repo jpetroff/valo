@@ -85,7 +85,7 @@ verification, history and tooling.</p>
 <tr>
 <td>9</td>
 <td><DocLink to="pipeline/driver-and-cli">Driver and CLI</DocLink></td>
-<td><code>valo FILE</code>, <code>valo check/fmt/build</code>, <code>--version</code>, flags, output routing, control flow, library API, <code>valo-vm</code> placeholder</td>
+<td><code>valo FILE</code>, <code>valo check</code>, <code>valo fmt</code>, <code>--version</code>, flags, output routing, control flow, library API</td>
 <td><code>compiler/src/main.rs</code></td>
 </tr>
 <tr>
@@ -97,8 +97,8 @@ verification, history and tooling.</p>
 <tr>
 <td>11</td>
 <td><DocLink to="project/roadmap">Milestones and roadmap</DocLink></td>
-<td>Component map of every completed milestone, planned work, extension recipes</td>
-<td><code>.memory/plan-stage-*.md</code></td>
+<td>Completed milestones, planned work and extension recipes</td>
+<td><a href="https://github.com/jpetroff/valo/blob/main/notes/phase-8-backlog.md" target="_blank" rel="noreferrer">Active backlog</a></td>
 </tr>
 <tr>
 <td>12</td>
@@ -145,7 +145,5 @@ extension point (<code>grep -rn EXTEND compiler/src vm/src</code>).</li>
 (<code>term</code>, <code>layout</code>, <code>prompt</code>).</li>
 <li><a href="https://github.com/jpetroff/valo/blob/main/tooling/README.md" target="_blank" rel="noreferrer"><code>../../tooling/README.md</code></a> — build, install and
 package the editor tools.</li>
-<li><code>.memory/plan-stage-1.md</code> … <code>plan-stage-7.md</code> — implementation plans
-(MVP decisions D1–D29, error catalogue, open questions; post-MVP stages).</li>
-<li><code>.memory/decisions-syntax.md</code> — syntax decisions S1–S37.</li>
+<li><a href="https://github.com/jpetroff/valo/blob/main/notes/README.md" target="_blank" rel="noreferrer">Phase index</a> and <a href="https://github.com/jpetroff/valo/blob/main/notes/decisions.md" target="_blank" rel="noreferrer">syntax decisions</a>.</li>
 </ul>

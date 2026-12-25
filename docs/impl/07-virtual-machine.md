@@ -57,7 +57,7 @@ value stack
 ```
 
 Slot `base − 1` holds the running function (Lua convention), so
-arguments are passed in place without copying. `Vm::run(&Program)`:
+arguments are passed in place without copying. `Vm::run(program)`:
 
 1. fill global slots of natives with `Value::Native(id)` (`GlobalKind`);
    user slots stay `None`;
@@ -68,6 +68,18 @@ arguments are passed in place without copying. `Vm::run(&Program)`:
 
 Modules are not called from `<main>`; each runs as the sole frame, which
 is how `TRY` detects top level (R0601). Globals persist across them.
+
+**Called from outside** (12.2). An application starts a program once and then
+calls its public functions: `Vm::init(program)` runs the top-level code,
+`Vm::invoke(slot, args)` calls the function in the slot of an `Export`. Each
+call starts and ends with empty `stack`, `frames`, `native_marks` and `loops`;
+globals stay. A fault leaves with its trace and the program can be called
+again; `env::exit`, a failed start and a panic of the host close it
+(`Phase`). A `?` in the called function returns the `err` to the caller
+(`Vm::invoked`), where a top-level or task `?` ends the run with R0601.
+There are no tasks: `init` removes the capability. The VM holds
+`Rc<Program>`, so starting one of a program that is already decoded costs
+its globals and its top-level code. Tests: `compiler/tests/invoke.rs`.
 
 ## 7.2 Values
 
@@ -345,9 +357,23 @@ pub trait Host {
 }
 ```
 
-New effects get a default that says `Unsupported`, so a host without them
-(the debugger, a browser, WASI) makes the native return an `err`, not a
-crash. `fs` is one method over `FsOp` (exists, stat, list, append, mkdir,
+New effects get a default that says `Unsupported`. A program never gets
+there: `Vm::call` asks first (below).
+
+**Capabilities** (12.8, `capability.rs`). A `Cap` names a part of the standard
+library a build, a target or a host may lack; `NativeDef::cap` says which one a
+native needs, and `None` means it works everywhere. The compiler records what a
+program can reach in `Program::needs` (`capabilities.rs`, after code
+generation) and reports E0508 for what its `Target` lacks. `Vm::run` compares
+`needs.required` with `Caps::here()` (cargo features ∩ operating system) ∩
+`Host::capabilities()` − `Options::deny` before any code runs, and `Vm::call`,
+the one place that calls a native, refuses the rest with R0502 (only
+capabilities compiled as optional get that far). `Host::capabilities` is empty
+by default. Every capability is a cargo feature. The table `NATIVES` is the
+same in all builds, since a `NativeId` is a position in it: a native that is
+left out points to `left_out` (`gate`), and the linker drops its code.
+
+`fs` is one method over `FsOp` (exists, stat, list, append, mkdir,
 remove, rename, copy, chmod, touch, absolute, temp_dir, open, read_line,
 write, close) instead of sixteen trait methods; `files::run` is the real
 version that `StdHost` and `DapHost` share. Open files are numbers into a
@@ -360,7 +386,7 @@ of overrides in `StdHost` (not the process: `set_var` is `unsafe`), which
 **Network** (11.4, `net.rs`, cargo feature `net`, on by default). `net` is
 one method over `NetOp` (listen, next, reply, upgrade, send, close a
 socket, close a server); `net::run` is shared by `StdHost` and `DapHost`,
-and every other host says "no network". A server is a listener thread and
+and no other host offers `net`. A server is a listener thread and
 a thread per connection; they never touch the VM. A connection reads a
 request (`httparse`; head ≤ 64 KiB, `Content-Length` body ≤ 8 MiB,
 chunked → 411, `Expect: 100-continue` answered), puts it in the server's
@@ -406,6 +432,7 @@ returns a line `[http] …` for each answer, which the host prints.
 | `TestHost` | in-memory stdout/stderr, scripted stdin lines and keys, variables, window size, in-memory file system; with `net` set, the script's network (`net::Fake`) |
 | `DapHost` (`tooling/dap/src/host.rs`) | output → DAP `output` events; stdin at EOF; no terminal; adapter's environment; `next_event` sees tasks and time, no keys |
 | `BrowserHost` (`tooling/web/src/lib.rs`, wasm32-unknown-unknown) | a `TestHost` inside for files, variables, arguments and stdin (seeded from and returned to JavaScript); output also to JS callbacks; `now` = `Date.now()`; `sleep`/`next_event` spin (no keys, no tasks); `platform` = `browser`; `js` via `Reflect`/`JSON`/`eval`. Its `MemLoader` reads imports from the `files` option, and libraries from `libs/` there or built in (`term`, `layout`, `prompt` by `include_str!`) |
+| `RestrictedHost` (`restricted.rs`, 12.8) | for applications: offers nothing until `.allow(Cap::Fs)`; output dropped, captured up to a limit or passed on; no tasks |
 | `ScriptHost` (`valo --events FILE`) | `StdHost` output with `TestHost` keys, size, virtual clock and scripted network: golden tests of programs that wait |
 
 **JavaScript** (11.6). `Host::js(JsOp) -> io::Result<String>`: `Get`,
@@ -413,7 +440,7 @@ returns a line `[http] …` for each answer, which the host prints.
 JSON text both ways (`json::encode` / `json::parse` on the VM side,
 `JSON.parse` / `JSON.stringify` on the JavaScript side; `undefined` and what
 has no JSON form become `null`). Only `BrowserHost` has it; elsewhere it is
-`Unsupported` and `js::available()` (which tries `Eval("0")`) is false. The
+not offered, and `js::available()` (which also tries `Eval("0")`) is false. The
 std module `dom` is valo code that builds JavaScript for `js::eval`, with
 selectors and values quoted by `json::encode`.
 
@@ -436,12 +463,9 @@ still becomes `\r\n`. `decode` (pure) maps byte sequences to key names
 reader of stdin shared by `read_line` and `read_key`, reading keys byte by
 byte so unread input stays for the next program. `width` counts display
 columns (`unicode-width`) excluding escape sequences. Non-Unix: no raw
-mode yet.
+mode.
 
-Host failures (closed stdout, `read_key` outside raw mode) are R0501. The
-single effect interface is the basis for planned hosts that trace,
-simulate (`--dry-run`), record (`--record`) or replay (`--replay`)
-effects (§13.6).
+Host failures such as closed stdout or `read_key` outside raw mode produce R0501. Tests and the debugger provide their own implementations of `Host`.
 
 ## 7.10 Loops
 

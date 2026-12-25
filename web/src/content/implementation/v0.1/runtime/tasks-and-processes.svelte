@@ -81,8 +81,7 @@ frame).</p>
 <li><strong>Program.</strong> At the first <code>spawn</code>, the main VM serializes its <code>Program</code> with
 <code>postcard</code> (serde derives on every type in <code>chunk.rs</code>, <code>opcode.rs</code> and the text
 patterns; a <code>Re</code> is written as its source and compiled again). Each worker thread
-reads the bytes once and keeps its <code>Program</code> for every job it runs. This is half of
-the bytecode-file work of backlog 8.1.</li>
+reads the bytes once and keeps its <code>Program</code> for every job it runs.</li>
 <li><strong>Values</strong> cross as a <code>Portable</code>: a tree without <code>Rc</code> (strings as <code>String</code>, lists,
 dicts, tuples, records with their <code>TypeId</code>, <code>err</code> values with their sites). Values
 are immutable and acyclic, so a copy behaves like the original; a part shared twice
@@ -169,10 +168,7 @@ last line of its stderr.</p>
 
 <h2 id="145-debugger-and-limits">14.5 Debugger and limits</h2>
 
-<p>The debugger (§13) sees only the main VM: breakpoints in code that runs in a task do
-not stop. Commands run on Unix only. Not built yet (phase 9 <em>Later</em>): tasks fed by
-events (S33 <code>on</code>), <code>task::cancel</code>, <code>detach=true</code> for background commands, the effect
-handler over tasks and commands, Windows.</p>
+<p>The debugger sees only the main VM. Breakpoints in worker tasks do not stop execution. <a href="https://github.com/jpetroff/valo/blob/main/notes/phase-8-backlog.md" target="_blank" rel="noreferrer">Worker debugging</a> is planned. Commands run on Unix only.</p>
 
 <h2 id="146-measurements">14.6 Measurements</h2>
 

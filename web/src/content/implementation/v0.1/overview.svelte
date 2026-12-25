@@ -25,10 +25,7 @@ global design decisions; §2–§9 follow one program through the pipeline,
 §10–§13 cover verification and tooling.</p>
 
 <p>The language itself is specified in <a href="https://github.com/jpetroff/valo/blob/main/docs/lang/README.md" target="_blank" rel="noreferrer"><code>../lang/README.md</code></a>.
-Design records: <code>.memory/plan-stage-1.md</code> (MVP plan: decisions D1–D29,
-opcode table §2.2, error catalogue §5, open questions §7),
-<code>.memory/plan-stage-2.md</code> … <code>plan-stage-7.md</code> (post-MVP stages),
-<code>.memory/decisions-syntax.md</code> (syntax decisions S1–S36).</p>
+See the <a href="https://github.com/jpetroff/valo/blob/main/notes/architecture.md" target="_blank" rel="noreferrer">architecture notes</a>, <a href="https://github.com/jpetroff/valo/blob/main/notes/decisions.md" target="_blank" rel="noreferrer">syntax decisions</a> and <a href="https://github.com/jpetroff/valo/blob/main/docs/impl/11-roadmap.md" target="_blank" rel="noreferrer">roadmap</a>.</p>
 
 <h2 id="01-pipeline">0.1 Pipeline</h2>
 
@@ -212,7 +209,7 @@ line; <code>--trace-exec</code> prints one line per executed instruction to stde
     │       ├── tty.rs        key decoding, raw mode, text width
     │       ├── debug.rs      DebugHook, VmView, LineTable (§13)
     │       ├── error.rs      RuntimeError, ErrorKind (§8.4); suggest.rs: did-you-mean
-    │       └── bin/valo-vm.rs placeholder runner for .vlc files (M11)
+    │       └── bin/valo-vm.rs placeholder binary
     ├── tooling/            lsp/ (valo-lsp), dap/ (valo-dap), vscode/, prettier-plugin-valo/ (§12, §13)
     ├── libs/               extension libraries in valo: term, layout, prompt (guide: libs/README.md)
     ├── examples/           sample programs
@@ -235,8 +232,7 @@ line; <code>--trace-exec</code> prints one line per executed instruction to stde
 <p>The VM crate has no dependency on the compiler. Consequently the bytecode
 format (<code>opcode.rs</code>, <code>chunk.rs</code>) lives in the VM crate and the compiler
 imports it; <code>Span</code> (compiler) and <code>SrcSpan</code> (VM) are distinct types with
-<code>From</code> conversions. This permits a VM-only build (planned <code>valo-vm</code> runner
-for precompiled <code>.vlc</code> files, M11; WebAssembly).</p>
+<code>From</code> conversions. This lets the VM build independently of the compiler.</p>
 
 <p>Third-party crates: <code>thiserror</code>, <code>ariadne</code> (diagnostic rendering), <code>clap</code>
 (CLI), <code>indexmap</code> (ordered dicts), <code>regex</code>/<code>regex-syntax</code>, <code>serde</code>/
@@ -267,7 +263,7 @@ for precompiled <code>.vlc</code> files, M11; WebAssembly).</p>
 <tr>
 <td>AST → bytecode in one pass, no IR</td>
 <td>ANF/SSA IR</td>
-<td>no optimiser planned for MVP (D1)</td>
+<td>Direct code generation keeps the pipeline short (D1). See I09 for the optimization study.</td>
 </tr>
 <tr>
 <td>register VM (Lua 5)</td>
@@ -302,7 +298,7 @@ for precompiled <code>.vlc</code> files, M11; WebAssembly).</p>
 <tr>
 <td>all effects through one <code>Host</code> trait</td>
 <td>direct <code>std::io</code></td>
-<td>test hosts, debugger, future <code>--dry-run</code>/<code>--record</code>/<code>--replay</code></td>
+<td>Tests, the browser and the debugger supply their own hosts.</td>
 </tr>
 <tr>
 <td>errors as values (<code>ok</code>/<code>err</code>, <code>?</code>) with origin and propagation sites</td>
@@ -311,8 +307,8 @@ for precompiled <code>.vlc</code> files, M11; WebAssembly).</p>
 </tr>
 <tr>
 <td>annotations checked at run time (<code>CHECKTYPE</code>) plus compile-time checks of literals and known types</td>
-<td>full static typing</td>
-<td>MVP scope (M10); static checking post-MVP</td>
+<td>runtime checks alone</td>
+<td>Known mismatches can be caught before execution. Runtime checks handle values whose types depend on the input.</td>
 </tr>
 </tbody></table>
 

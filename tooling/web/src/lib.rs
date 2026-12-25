@@ -30,12 +30,15 @@
 
 use std::collections::HashMap;
 use std::io;
+use std::rc::Rc;
 
 use js_sys::{Array, Function, JSON, Object, Reflect};
+use valo_compiler::capabilities::Target;
 use valo_compiler::diagnostic::{self, Diagnostic};
 use valo_compiler::modules::{Loader, Located};
 use valo_compiler::span::SourceMap;
-use valo_compiler::{CompileOptions, check_program, compile_program};
+use valo_compiler::{CompileOptions, check_program_for, compile_program};
+use valo_vm::capability::Caps;
 use valo_vm::event::Event;
 use valo_vm::files::{FsOp, FsOut};
 use valo_vm::host::{Host, Invocation, JsOp, TestHost};
@@ -222,6 +225,9 @@ fn tell(f: Option<&Function>, text: &str) -> io::Result<()> {
 }
 
 impl Host for BrowserHost {
+    fn capabilities(&self) -> Caps {
+        Target::BROWSER.available
+    }
     fn write_stdout(&mut self, s: &str) -> io::Result<()> {
         self.inner.stdout.push_str(s);
         tell(self.stdout.as_ref(), s)
@@ -387,7 +393,11 @@ pub fn run(source: &str, options: JsValue) -> JsValue {
     let mut sm = SourceMap::new(name.as_str(), source);
     let compiled = {
         let loader = MemLoader { files: &opts.files };
-        compile_program(&mut sm, &name, &loader, CompileOptions::default())
+        let opts = CompileOptions {
+            target: Target::BROWSER,
+            ..CompileOptions::default()
+        };
+        compile_program(&mut sm, &name, &loader, opts)
     };
     let out = Object::new();
     let mut host = BrowserHost::new(opts);
@@ -399,7 +409,9 @@ pub fn run(source: &str, options: JsValue) -> JsValue {
         }
         Ok(program) => {
             put(&out, "diagnostics", Array::new());
-            match Vm::new(&mut host, VmOptions::default()).run(&program) {
+            // (A VM in the `match` itself would hold the host until its end.)
+            let result = Vm::new(&mut host, VmOptions::default()).run(Rc::new(program));
+            match result {
                 Ok(_) => 0,
                 Err(e) => match e.exit_code() {
                     Some(code) => code,
@@ -431,7 +443,7 @@ pub fn check(source: &str, options: JsValue) -> JsValue {
     let opts = Options::read(&options);
     let mut sm = SourceMap::new(opts.name.as_str(), source);
     let loader = MemLoader { files: &opts.files };
-    let checked = check_program(&mut sm, &opts.name, &loader);
+    let checked = check_program_for(&mut sm, &opts.name, &loader, Target::BROWSER);
     diagnostics(&sm, &checked.diags).into()
 }
 

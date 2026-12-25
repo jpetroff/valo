@@ -1,6 +1,6 @@
 # Manifest of the browser crate: valo compiled to WebAssembly for a web page
 # or Node (wasm32-unknown-unknown), with JavaScript glue made by the
-# `wasm-bindgen` CLI. No network (`valo-vm` without `net`), no threads.
+# `wasm-bindgen` CLI. No network, no commands, no threads (12.8).
 #   cargo build --release -p valo-web --target wasm32-unknown-unknown
 #   wasm-bindgen --target web --out-dir tooling/web/pkg \
 #       target/wasm32-unknown-unknown/release/valo_web.wasm
@@ -24,7 +24,11 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 valo-compiler = { path = "../../compiler", default-features = false }
-valo-vm.workspace = true
+# What `Target::BROWSER` (compiler/src/capabilities.rs) offers (12.8).
+valo-vm = { workspace = true, features = [
+    "stdin", "fs", "env", "tty", "time", "random", "json", "js",
+    "regex-perf", "regex-unicode",
+] }
 wasm-bindgen.workspace = true
 js-sys.workspace = true
 

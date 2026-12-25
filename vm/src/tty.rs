@@ -205,17 +205,17 @@ fn escape_len(s: &str) -> Option<usize> {
 
 /// Where `Input` reads: file descriptor 0 itself, so that nothing else holds
 /// bytes of it.
-#[cfg(unix)]
+#[cfg(all(unix, feature = "rustix"))]
 type Source = std::fs::File;
-#[cfg(not(unix))]
+#[cfg(not(all(unix, feature = "rustix")))]
 type Source = io::Stdin;
 
-#[cfg(unix)]
+#[cfg(all(unix, feature = "rustix"))]
 fn open() -> io::Result<Source> {
     use std::os::fd::AsFd;
     Ok(io::stdin().as_fd().try_clone_to_owned()?.into())
 }
-#[cfg(not(unix))]
+#[cfg(not(all(unix, feature = "rustix")))]
 fn open() -> io::Result<Source> {
     Ok(io::stdin())
 }
@@ -231,7 +231,7 @@ pub struct Input {
     /// change the Enter key to `\n`, and a line may have been typed then.
     cr: bool,
     /// The settings to restore after raw mode.
-    #[cfg(unix)]
+    #[cfg(all(unix, feature = "rustix"))]
     saved: Option<rustix::termios::Termios>,
 }
 
@@ -242,7 +242,7 @@ impl Input {
             source: BufReader::new(open()?),
             pending: Vec::new(),
             cr: false,
-            #[cfg(unix)]
+            #[cfg(all(unix, feature = "rustix"))]
             saved: None,
         })
     }
@@ -284,7 +284,7 @@ impl Input {
     }
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, feature = "rustix"))]
 impl Input {
     /// Whether raw mode is on.
     pub fn is_raw(&self) -> bool {
@@ -410,7 +410,7 @@ impl Input {
 }
 
 /// How long `Input::read_byte` waits for a byte.
-#[cfg(unix)]
+#[cfg(all(unix, feature = "rustix"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Wait {
     Forever,
@@ -419,7 +419,7 @@ enum Wait {
 }
 
 /// Columns and rows of the terminal that standard output is.
-#[cfg(unix)]
+#[cfg(all(unix, feature = "rustix"))]
 pub fn size() -> Option<(u16, u16)> {
     let size = rustix::termios::tcgetwinsize(io::stdout()).ok()?;
     // Some terminals do not know their size.
@@ -427,7 +427,7 @@ pub fn size() -> Option<(u16, u16)> {
 }
 
 /// Without raw mode: not supported on this system yet.
-#[cfg(not(unix))]
+#[cfg(not(all(unix, feature = "rustix")))]
 impl Input {
     pub fn is_raw(&self) -> bool {
         false
@@ -450,7 +450,7 @@ impl Input {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(not(all(unix, feature = "rustix")))]
 pub fn size() -> Option<(u16, u16)> {
     None
 }

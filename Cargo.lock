@@ -853,6 +853,7 @@ dependencies = [
  "proptest",
  "regex-syntax",
  "rustix",
+ "sha1_smol",
  "thiserror",
  "valo-vm",
 ]
@@ -862,6 +863,14 @@ name = "valo-dap"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "valo-compiler",
+ "valo-vm",
+]
+
+[[package]]
+name = "valo-embed"
+version = "0.1.0"
+dependencies = [
  "valo-compiler",
  "valo-vm",
 ]
@@ -894,6 +903,7 @@ dependencies = [
  "thiserror",
  "tungstenite",
  "unicode-width",
+ "valo-compiler",
 ]
 
 [[package]]

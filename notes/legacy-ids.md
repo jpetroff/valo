@@ -15,14 +15,13 @@ Every ID used in `.memory/`, commit messages and code comments (`(S36)`, `(M8)`,
 | `plan-stage-7.md` | `phase-7-type-extensions.md` |
 | `decisions-syntax.md` (`syntax.md`) | `decisions.md` |
 | `considerations-functions-modules.md` (`design-dispatch-imports.md`) | `considerations/functions-modules.md` |
-| `considerations-reactive-state.md` (RS) + `research-reactive-state/` | `considerations/reactive-state.md` (research folder stays in `.memory/` as raw material) |
-| `considerations-live-output.md` (LO) | `considerations/live-output.md` |
-| `research-rust-concurrency.md` | `considerations/concurrency.md` |
-| `Feasibility Report A Functional Scripting Language in Rust.md` | `considerations/feasibility.md` |
+| Historical state research (RS) | [Phase 10](phase-10-state.md) records the supersessions. |
+| Historical terminal research (LO) | [Terminal notes](considerations/live-output.md) |
+| Rust concurrency study | [Research](../.memory/research-rust-concurrency.md) and [phase 9](phase-9-concurrency.md) |
 | old golden folders `tests/golden/m0 … x4` | `golden-map.tsv`, `compiler/tests/golden/README.md` |
 
 ## Stages → phases
-Stage N = phase N for N = 1…7. Post-MVP milestones that were never started (M11, M14, M16, rest of M12/M13) and all research → phase 8.
+Stages 1–7 correspond to phases 1–7. Keep original IDs in code and history. Use the [active backlog](phase-8-backlog.md) for current review IDs and [dropped ideas](dropped.md) for retired proposals.
 
 ## Milestone codes
 | code | meaning | step | golden folder(s) |
@@ -40,12 +39,12 @@ Stage N = phase N for N = 1…7. Post-MVP milestones that were never started (M1
 | M8b | tuples, dicts (= C0) | 2.3 | `collections/tuples-dicts` |
 | M9 (M9a–c) | error codes, diagnostics | 1.7 | `diagnostics/codes` |
 | M10 (M10a, M10b) | runtime type checks of annotations | 1.7 | `types/annotations` |
-| M11 | bytecode files `.vlc` | 8.1 | – |
-| M12 | `match` | core 2.2 (O2, O3); rest 8.2 | `match/*` |
-| M13 | records, unions, `validate` | records 2.4 (C1); rest 8.3 | `types/records` |
-| M14 | OS commands | 8.5 | – |
+| M11 | Retired standalone milestone | B01 · embedded artifacts are 12.5 | – |
+| M12 | `match` | 2.2 (O2, O3) · retired [C01–C06](dropped.md) | `match/*` |
+| M13 | Records | 2.4 (C1) · retired [C07–C11](dropped.md) | `types/records` |
+| M14 | OS commands | 8.5 → 9.3–9.4 | `os/commands`, `os/background` |
 | M15 | regex | 5.1 (T2) | `text/regex` |
-| M16 | test files | 8.6 | – |
+| M16 | Retired milestone | E07–E08 | – |
 | I0 | lowercase `ok/err` | 2.1 | `results/lowercase-names` |
 | I1 | multi-file positions | 2.1 | (guard test in `diagnostic.rs`) |
 | I2 | `::` paths | 2.1 | `modules/paths` |
@@ -69,7 +68,7 @@ Stage N = phase N for N = 1…7. Post-MVP milestones that were never started (M1
 | T3–T6 | slices, patterns, formats, docs | 5.2 | `text/slices`, `text/patterns`, `text/formats` |
 | L0–L1 ⚠ | S35, library path, `env`, `tty` | 6.1 | `modules/library-path`, `std/env-tty` |
 | L2–L4 ⚠ | `term`, `layout`, `prompt` | 6.2 | `libs/term`, `libs/layout`, `libs/prompt` |
-| L5 ⚠ | live output research | `considerations/live-output.md`, 8.7 | – |
+| L5 ⚠ | Terminal research | `considerations/live-output.md` | – |
 | L6 ⚠ | guide, tooling | 6.3 | `libs/examples` |
 | X0–X1 | hook protocol | 7.1 | `types/special-methods` |
 | X2 | generic `def` | 7.2 | `types/generics` |
@@ -78,34 +77,27 @@ Stage N = phase N for N = 1…7. Post-MVP milestones that were never started (M1
 ## Decisions and questions
 | ID | family | where now |
 |---|---|---|
-| S1–S36 | syntax decisions (Rounds 1–13) | `decisions.md` (table maps each to its step) |
+| S1–S38 | syntax decisions (Rounds 1–15) | `decisions.md` (table maps each to its step) |
 | D1–D29 ⚠ | stage-1 architecture decisions | `architecture.md` §3 |
 | Q1–Q30 ⚠ | stage-1 questions | `architecture.md` §4 |
-| stage-2 Q1–Q8 ⚠ | modules/classes open questions | `phase-2-modules-classes.md` Decisions |
+| stage-2 Q1–Q8 ⚠ | Module and class decisions | `phase-2-modules-classes.md` |
 | stage-3 Q1–Q6 ⚠ | accumulator questions | `phase-3-accumulators.md` Decisions |
-| Q-S21 … Q-S27 | open syntax questions | `decisions.md` end, `phase-8-backlog.md` 8.12 |
+| Q-S21 … Q-S27 | Historical syntax questions | See the review record and implemented S26–S30. |
 | U / D marks | user decision / agent default | every phase file |
 | PROV, DECIDED, OPEN | decision status words | `decisions.md` |
 
 ## Research IDs
 | ID | family | where now |
 |---|---|---|
-| RS L1–L7 ⚠ | locked points of reactive state (= S33 1–7) | `considerations/reactive-state.md` |
-| RS decisions 1–20 | open reactive-state decisions | same file, Decisions |
-| RS order 0–7 | reactive-state implementation order | same file; `phase-8-backlog.md` 8.8; replaced by phase 10 (`phase-10-state.md` §5) |
-| RS marks M1/M2 ⚠ | per cycle / per arm | same file (not milestones M1/M2) |
-| RS rules 1–8 (§3.4) | `@needs` rules | same file |
-| R6 D1–D9 ⚠, rules 1–41 | adversarial review (`.memory/research-reactive-state/reports/06-review.md`) | cited in `reactive-state.md`, `concurrency.md` |
-| LO decisions 1–14 | live-output decisions | `considerations/live-output.md` |
-| V1–V5 | live-output minimal path | `live-output.md`; `phase-8-backlog.md` 8.7 |
-| LO F0–F7 ⚠ | live-output full path (≠ phase-4 F0–F4) | `live-output.md`; 8.8 |
-| concurrency L0–L3 ⚠ | integration levels | `considerations/concurrency.md`; L3 → 8.11 |
+| RS, R6 | Historical state research, formerly 8.8 | [Phase 10 §4](phase-10-state.md) and S38 |
+| LO V1–V5, F0–F7 ⚠ | Historical terminal research, formerly 8.7 | [Terminal notes](considerations/live-output.md) |
+| Concurrency L0–L3 ⚠ | Worker VMs, formerly 8.11 | [Phase 9](phase-9-concurrency.md) |
 
 ## Tooling-local IDs (not migrated; stay in the tooling READMEs)
 | ID | family | where |
 |---|---|---|
-| LSP L0–L3 ⚠ | editor features (L0 grammar, L1 diagnostics, L2 navigation, L3 signature help) | `tooling/lsp/README.md` |
-| DAP D0–D6 ⚠ | debugger steps (D5 conditional breakpoints, D6 `runInTerminal` open) | `tooling/dap/README.md` |
+| LSP L0–L6 ⚠ | Editor features | [Language server](../tooling/lsp/README.md) · backlog K |
+| DAP D0–D7 ⚠ | Debugger features | [Debug adapter](../tooling/dap/README.md) · backlog L |
 
 ## Error codes
 E/R codes are stable and unchanged (`compiler/src/diagnostic.rs` `E_CODES`, `vm` `ErrorKind`); each is introduced in the step that lists it in its "Errors" line. `compiler/tests/codes.rs` checks every code appears in some golden `.stderr`.

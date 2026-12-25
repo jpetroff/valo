@@ -1,0 +1,11 @@
+error[R0502]: `js::eval` is not available: the host does not offer JavaScript (`js`)
+    ╭─[ <std>/dom.vl:38:5 ]
+    │
+ 38 │     js::eval('((e) => \{ if (!e) throw new Error({s} + " matches no element"); return {code}; \})(document.querySelector({s}))')
+    │     ──────────────────────────────────────────────────────────────┬─────────────────────────────────────────────────────────────  
+    │                                                                   ╰─────────────────────────────────────────────────────────────── not available here
+────╯
+stack trace (most recent call first):
+  0: dom::on_element at <std>/dom.vl:38:5
+  1: dom::text       at <std>/dom.vl:12:5
+  2: <main>          at outside_browser.vl:9:7

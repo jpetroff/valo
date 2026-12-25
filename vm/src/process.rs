@@ -249,7 +249,7 @@ impl Pipeline {
             if code.is_some() {
                 continue;
             }
-            #[cfg(unix)]
+            #[cfg(all(unix, feature = "rustix"))]
             {
                 let pid = i32::try_from(child.id())
                     .ok()
@@ -258,7 +258,7 @@ impl Pipeline {
                     let _ = rustix::process::kill_process(pid, rustix::process::Signal::TERM);
                 }
             }
-            #[cfg(not(unix))]
+            #[cfg(not(all(unix, feature = "rustix")))]
             let _ = child.kill();
         }
     }
@@ -296,9 +296,20 @@ impl Pipeline {
     }
 }
 
+/// Whether this build runs commands (12.8). Without them the compiler drops
+/// what follows a call of this.
+#[inline(always)]
+fn compiled() -> io::Result<()> {
+    match cfg!(feature = "proc") {
+        true => Ok(()),
+        false => Err(crate::host::unsupported("this build runs no programs")),
+    }
+}
+
 /// Run a pipeline to its end (`$(…)`). An error if a program cannot start
 /// or the time runs out (the programs are then ended).
 pub fn run(cmds: &[Vec<String>], opts: &Options<'_>) -> io::Result<Output> {
+    compiled()?;
     let mut p = Pipeline::start(cmds, opts)?;
     let deadline = opts.timeout.map(|t| p.started + t);
     if !p.wait_until(deadline) {
@@ -341,7 +352,8 @@ pub type Shared = Arc<Mutex<Table>>;
 
 /// Start `cmds` in the background; its number. A program that cannot
 /// start is a pipeline that ended with code 127 and says why on stderr.
-pub fn start(table: &Shared, cmds: &[Vec<String>], opts: &Options<'_>) -> i64 {
+pub fn start(table: &Shared, cmds: &[Vec<String>], opts: &Options<'_>) -> io::Result<i64> {
+    compiled()?;
     let entry = match Pipeline::start(cmds, opts) {
         Ok(p) => Entry::Started(p),
         Err(e) => Entry::Failed(format!("{e}\n")),
@@ -350,7 +362,7 @@ pub fn start(table: &Shared, cmds: &[Vec<String>], opts: &Options<'_>) -> i64 {
     let id = t.next;
     t.next += 1;
     t.entries.insert(id, Arc::new(Mutex::new(entry)));
-    id
+    Ok(id)
 }
 
 fn entry(table: &Shared, id: i64) -> io::Result<Arc<Mutex<Entry>>> {
@@ -363,6 +375,7 @@ fn entry(table: &Shared, id: i64) -> io::Result<Arc<Mutex<Entry>>> {
 
 /// The state of background pipeline `id`; never waits.
 pub fn poll(table: &Shared, id: i64) -> io::Result<Snapshot> {
+    compiled()?;
     let e = entry(table, id)?;
     let mut e = lock(&e);
     Ok(match &mut *e {
@@ -379,6 +392,7 @@ pub fn poll(table: &Shared, id: i64) -> io::Result<Snapshot> {
 
 /// Wait for background pipeline `id` to end.
 pub fn wait(table: &Shared, id: i64) -> io::Result<Output> {
+    compiled()?;
     let e = entry(table, id)?;
     let mut pause = Duration::from_micros(200);
     loop {
@@ -407,6 +421,7 @@ pub fn wait(table: &Shared, id: i64) -> io::Result<Output> {
 
 /// End background pipeline `id` (nothing if it has ended).
 pub fn terminate(table: &Shared, id: i64) -> io::Result<()> {
+    compiled()?;
     let e = entry(table, id)?;
     if let Entry::Started(p) = &mut *lock(&e) {
         p.terminate();
@@ -417,6 +432,9 @@ pub fn terminate(table: &Shared, id: i64) -> io::Result<()> {
 /// End every background pipeline still running (the end of a program):
 /// SIGTERM to all, then SIGKILL to those still running a second later.
 pub fn shutdown(table: &Shared) {
+    if compiled().is_err() {
+        return;
+    }
     let entries: Vec<_> = lock(table).entries.values().cloned().collect();
     for e in &entries {
         if let Entry::Started(p) = &mut *lock(e) {

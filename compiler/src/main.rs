@@ -17,7 +17,7 @@
 //! valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
 //! valo fmt   <file|dir>… [--check] [--indent 2|4|tab]   (rewrite in place; `--check` only lists)
 //! valo fmt   --stdin [--check] [--indent 2|4|tab]       (stdin → stdout, for editors and Prettier)
-//! valo build <file> [-o out]          (not implemented yet)
+//! valo build <file> [-o out]          (bytecode for `valo-vm`, 12.9; takes the flags of `check`)
 //! valo -v | --version                 (version, build date, git branch and commit; see build.rs)
 //! ```
 //!
@@ -44,7 +44,8 @@
 //! | add a new `--dump` format          | `enum Dump` + `dump_text`                            |
 //! | add a `valo fmt` option            | `Command::Fmt` + `fmt_options` (→ `FormatOptions`)  |
 //! | allow another `--indent` value     | `enum Indent` + `fmt_options`; `IndentUnit::is_supported` in `format.rs` |
-//! | change exit codes                  | the `EXIT_*` constants                               |
+//! | change exit codes                  | the `EXIT_*` constants, here and in `vm/src/runner.rs` |
+//! | change what `check` and `build` share | `CompileArgs`, `with_loader`                      |
 //!
 //! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
@@ -54,26 +55,34 @@
 //! - `Result<SourceMap, ExitCode>` — using the error side to carry "stop with
 //!   this exit code" (*Option and Result*).
 //! - `eprint!` / `eprintln!` write to stderr, `print!` to stdout (*Macros*).
-//! - `#[cfg(target_family = "wasm")]` — two versions of `on_vm_stack`, one
-//!   compiled for WebAssembly and one for everything else.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::rc::Rc;
+use std::sync::LazyLock;
 
 use clap::error::ErrorKind as ClapErrorKind;
 use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
+#[cfg(feature = "cache")]
+use valo_compiler::cache::{Cache, Job};
+use valo_compiler::capabilities::Target;
 use valo_compiler::diagnostic::{self, ColorChoice, Diagnostic};
+use valo_compiler::embed::write_whole;
 use valo_compiler::format::{FormatError, FormatOptions, IndentUnit, format};
-use valo_compiler::modules::{self, DiskLoader};
+use valo_compiler::interface::{Interfaces, WithInterfaces};
+use valo_compiler::modules::{self, DiskLoader, Loader};
+#[cfg(feature = "cache")]
+use valo_compiler::modules::{Input, Recording};
 use valo_compiler::span::SourceMap;
 use valo_compiler::{CompileOptions, ast, compile_program, lexer, parse_source, resolve};
+use valo_vm::artifact;
+use valo_vm::capability::Caps;
 use valo_vm::event::Script;
 use valo_vm::host::{Host, ScriptHost, StdHost};
+use valo_vm::runner::{self, EXIT_USAGE};
 use valo_vm::vm::{Options as VmOptions, Vm};
 
-const EXIT_RUNTIME: u8 = 1;
 const EXIT_COMPILE: u8 = 2;
-const EXIT_USAGE: u8 = 64;
 /// `valo fmt --check`: a file would change.
 const EXIT_UNFORMATTED: u8 = 1;
 /// A formatter bug (sysexits `EX_SOFTWARE`).
@@ -91,7 +100,7 @@ const EXIT_INTERNAL: u8 = 70;
 #[derive(Debug, Parser)]
 #[command(
     name = "valo",
-    version = VERSION,
+    version = version(),
     disable_version_flag = true,
     about,
     subcommand_negates_reqs = true,
@@ -107,24 +116,64 @@ struct Cli {
     /// When to colour error messages.
     #[arg(long, value_enum, global = true, default_value = "auto")]
     color: Color,
-    /// Print the version, the date of the build, its branch and commit.
-    // RUST: `ArgAction::Version` makes clap print `VERSION` and stop
+    /// Print the version, the date of the build, its branch and commit, and
+    /// what this build can do.
+    // RUST: `ArgAction::Version` makes clap print `version()` and stop
     // (`ErrorKind::DisplayVersion`); the field itself holds nothing.
     #[arg(short = 'v', long, action = ArgAction::Version, value_parser = clap::value_parser!(bool))]
     version: (),
 }
 
-/// `valo --version`: the package version and what `build.rs` found out about
-/// the build (UTC date and time, git branch and commit).
-const VERSION: &str = concat!(
-    env!("CARGO_PKG_VERSION"),
-    "\nbuilt:  ",
-    env!("VALO_BUILD_DATE"),
-    "\nbranch: ",
-    env!("VALO_BUILD_BRANCH"),
-    "\ncommit: ",
-    env!("VALO_BUILD_COMMIT"),
-);
+/// `valo --version`: the package version, what `build.rs` found out about
+/// the build (UTC date and time, git branch and commit), and what programs
+/// can use in it (12.8).
+fn version() -> &'static str {
+    // RUST: `LazyLock` computes the text on first use and keeps it for the
+    // rest of the process, so a `&'static str` to it can be handed out.
+    static TEXT: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            concat!(
+                env!("CARGO_PKG_VERSION"),
+                "\nbuilt:  ",
+                env!("VALO_BUILD_DATE"),
+                "\nbranch: ",
+                env!("VALO_BUILD_BRANCH"),
+                "\ncommit: ",
+                env!("VALO_BUILD_COMMIT"),
+                "\nhas:    {}",
+            ),
+            Target::native().available
+        )
+    });
+    &TEXT
+}
+
+/// `--deny`: capabilities separated by commas.
+fn caps(list: &str) -> Result<Caps, String> {
+    Caps::parse(list)
+        .map_err(|name| format!("there is no capability `{name}`; there are: {}", Caps::ALL))
+}
+
+/// `valo check --target` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum CheckTarget {
+    /// This `valo` (the default).
+    Native,
+    /// A web page.
+    Browser,
+    /// A Rust application that allows its scripts nothing but computing.
+    Embedded,
+}
+
+impl CheckTarget {
+    fn target(self) -> Target {
+        match self {
+            CheckTarget::Native => Target::native(),
+            CheckTarget::Browser => Target::BROWSER,
+            CheckTarget::Embedded => Target::embedded(Caps::NONE, Caps::NONE),
+        }
+    }
+}
 
 /// `--color` values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -147,12 +196,23 @@ struct RunArgs {
     /// before the folders of `VALO_PATH`).
     #[arg(long, value_name = "DIR")]
     lib: Vec<PathBuf>,
+    /// Run without these parts of the standard library, separated by commas
+    /// (`net,proc`; `valo --version` lists all). A program that uses one is
+    /// refused (E0508).
+    #[arg(long, value_name = "PARTS", value_parser = caps)]
+    deny: Option<Caps>,
     /// Trace every executed instruction to stderr (debugging aid).
     #[arg(long)]
     trace_exec: bool,
     /// Print an intermediate representation to stderr before running.
     #[arg(long, value_enum)]
     dump: Option<Dump>,
+    /// Compile the program even if it has not changed since the last run,
+    /// and keep nothing of it. `VALO_CACHE=off` does the same for all runs,
+    /// `VALO_CACHE=DIR` names the folder.
+    #[cfg(feature = "cache")]
+    #[arg(long)]
+    no_cache: bool,
     /// Play keys, window sizes and HTTP clients from FILE on a virtual
     /// clock instead of reading the terminal and the network (tests;
     /// `<ms> key <name>`, `<ms> resize <columns> <rows>`, `<ms> request
@@ -178,26 +238,42 @@ struct RunArgs {
 }
 
 impl RunArgs {
+    #[cfg(feature = "cache")]
+    fn no_cache(&self) -> bool {
+        self.no_cache
+    }
+
+    #[cfg(not(feature = "cache"))]
+    fn no_cache(&self) -> bool {
+        false
+    }
+
     /// Whether any flag of a run was given (they mean nothing to a subcommand).
     fn any_flag(&self) -> bool {
         self.echo
             || self.trace_exec
             || !self.lib.is_empty()
+            || self.deny.is_some()
             || self.dump.is_some()
             || self.events.is_some()
+            || self.no_cache()
     }
 }
 
 /// Subcommands. EXTEND: a new subcommand is a new variant here.
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Compile a source file to bytecode (not implemented yet).
+    /// Compile a source file to bytecode, which `valo-vm` runs without the
+    /// compiler.
     Build {
         /// Source file (`.vl`).
         file: PathBuf,
-        /// Output bytecode file (defaults to the input with a `.vlc` extension).
-        #[arg(short, long)]
+        /// Bytecode file to write (default: the source file with the
+        /// extension `.vlc`).
+        #[arg(short, long, value_name = "OUT")]
         out: Option<PathBuf>,
+        #[command(flatten)]
+        compile: CompileArgs,
     },
     /// Format source files: normalise indentation, blank lines and trailing
     /// spaces; keep comments, strings and line breaks.
@@ -220,14 +296,33 @@ enum Command {
     Check {
         /// Source file (`.vl`).
         file: PathBuf,
-        /// Search this folder for imported libraries (may be repeated; comes
-        /// before the folders of `VALO_PATH`).
-        #[arg(long, value_name = "DIR")]
-        lib: Vec<PathBuf>,
         /// Print an intermediate representation to stdout.
         #[arg(long, value_enum)]
         dump: Option<Dump>,
+        #[command(flatten)]
+        compile: CompileArgs,
     },
+}
+
+/// What `check` and `build` need to know about the program's surroundings.
+#[derive(Debug, Args)]
+struct CompileArgs {
+    /// Search this folder for imported libraries (may be repeated; comes
+    /// before the folders of `VALO_PATH`).
+    #[arg(long, value_name = "DIR")]
+    lib: Vec<PathBuf>,
+    /// Where the program will run: using what is missing there is an
+    /// error (E0508).
+    #[arg(long, value_enum, default_value = "native")]
+    target: CheckTarget,
+    /// The target without these parts of the standard library, separated
+    /// by commas (`net,proc`).
+    #[arg(long, value_name = "PARTS", value_parser = caps)]
+    deny: Option<Caps>,
+    /// The program runs in an application that offers the module NAME,
+    /// declared in FILE (`app=api/app.vla`; may be repeated).
+    #[arg(long, value_name = "NAME=FILE")]
+    interface: Vec<String>,
 }
 
 /// `valo fmt --indent` values.
@@ -271,34 +366,7 @@ fn main() -> ExitCode {
             };
         }
     };
-    on_vm_stack(cli)
-}
-
-/// Run `cli` on a thread with the stack the VM needs: it nests its dispatch
-/// loop when built-ins call back into valo (`map`, …), so it gets a big stack
-/// of its own (M8).
-#[cfg(not(target_family = "wasm"))]
-fn on_vm_stack(cli: Cli) -> ExitCode {
-    let worker = std::thread::Builder::new()
-        .stack_size(valo_vm::vm::VM_STACK_BYTES)
-        .spawn(move || command(cli));
-    match worker.map(|h| h.join()) {
-        Ok(Ok(code)) => code,
-        // A panic was already printed by the panic hook.
-        Ok(Err(_)) => ExitCode::FAILURE,
-        Err(e) => {
-            eprintln!("error: cannot start the interpreter thread: {e}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
-/// WebAssembly has no threads (WASI preview 1 and 2 refuse to start one):
-/// run on the main thread, whose stack is set when linking
-/// (`.cargo/config.toml`, `-zstack-size`).
-#[cfg(target_family = "wasm")]
-fn on_vm_stack(cli: Cli) -> ExitCode {
-    command(cli)
+    runner::on_vm_stack(move || command(cli))
 }
 
 /// Run one CLI command.
@@ -313,8 +381,11 @@ fn command(cli: Cli) -> ExitCode {
         let RunArgs {
             echo,
             lib,
+            deny,
             trace_exec,
             dump,
+            #[cfg(feature = "cache")]
+            no_cache,
             events,
             program,
         } = cli.run;
@@ -332,8 +403,11 @@ fn command(cli: Cli) -> ExitCode {
         }
         let flags = RunFlags {
             echo,
+            deny: deny.unwrap_or_default(),
             trace_exec,
             dump,
+            #[cfg(feature = "cache")]
+            cache: if no_cache { None } else { Cache::of_user() },
             events,
             args: program.collect(),
         };
@@ -341,12 +415,21 @@ fn command(cli: Cli) -> ExitCode {
     };
     if cli.run.any_flag() {
         eprintln!(
-            "error: --echo, --lib, --trace-exec and --dump before a subcommand belong to running a file; put the subcommand's own flags after its name"
+            "error: --echo, --lib, --deny, --trace-exec and --dump before a subcommand belong to running a file; put the subcommand's own flags after its name"
         );
         return ExitCode::from(EXIT_USAGE);
     }
     match command {
-        Command::Check { file, lib, dump } => check(&file, &DiskLoader::new(lib), dump, color),
+        Command::Check {
+            file,
+            dump,
+            compile,
+        } => with_loader(compile, |loader, opts| {
+            check(&file, loader, dump, opts, color)
+        }),
+        Command::Build { file, out, compile } => with_loader(compile, |loader, opts| {
+            build(&file, out, loader, opts, color)
+        }),
         Command::Fmt {
             files,
             check,
@@ -360,13 +443,43 @@ fn command(cli: Cli) -> ExitCode {
                 fmt_files(&files, &opts, check, color)
             }
         }
-        Command::Build { .. } => {
-            eprintln!(
-                "error: `valo build` is not implemented yet (bytecode files are planned after the MVP)"
-            );
-            ExitCode::from(EXIT_USAGE)
-        }
     }
+}
+
+/// Run `f` with the loader and the options that `args` ask for.
+fn with_loader(
+    args: CompileArgs,
+    f: impl FnOnce(&dyn Loader, CompileOptions) -> ExitCode,
+) -> ExitCode {
+    let interfaces = match interfaces(&args.interface) {
+        Ok(i) => i,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    let opts = CompileOptions {
+        target: args.target.target().without(args.deny.unwrap_or_default()),
+        ..CompileOptions::default()
+    };
+    let loader = WithInterfaces {
+        loader: &DiskLoader::new(args.lib),
+        interfaces: &interfaces,
+    };
+    f(&loader, opts)
+}
+
+/// `--interface NAME=FILE`: the declarations of an application's modules.
+fn interfaces(flags: &[String]) -> Result<Interfaces, String> {
+    let mut out = Interfaces::new();
+    for flag in flags {
+        let Some((name, file)) = flag.split_once('=') else {
+            return Err(format!("--interface {flag}: expected NAME=FILE"));
+        };
+        let text = std::fs::read_to_string(file).map_err(|e| format!("cannot read {file}: {e}"))?;
+        out.add(name, file, &text).map_err(|e| e.to_string())?;
+    }
+    Ok(out)
 }
 
 /// Read the main file and identify it (`Located::key`); on failure print an
@@ -376,6 +489,13 @@ fn load(path: &Path) -> Result<(SourceMap, String), ExitCode> {
         Ok(text) => {
             let at = DiskLoader::locate(path);
             Ok((SourceMap::new(at.name, text), at.key))
+        }
+        Err(_) if path.extension().is_some_and(|e| e == "vlc") && path.is_file() => {
+            eprintln!(
+                "error: {} is compiled: run it with `valo-vm`",
+                path.display()
+            );
+            Err(ExitCode::from(EXIT_USAGE))
         }
         Err(e) => {
             eprintln!("error: cannot read {}: {e}", path.display());
@@ -395,9 +515,9 @@ fn report(sm: &SourceMap, diags: &[Diagnostic], color: bool) -> ExitCode {
 fn dump_text(
     sm: &mut SourceMap,
     key: &str,
-    loader: &DiskLoader,
+    loader: &dyn Loader,
     dump: Dump,
-    echo: bool,
+    opts: CompileOptions,
     color: bool,
 ) -> Result<String, ExitCode> {
     let result = match dump {
@@ -413,8 +533,7 @@ fn dump_text(
         Dump::Resolved => modules::load(sm, key, loader)
             .and_then(|m| resolve::resolve(&m))
             .map(|r| resolve::dump(&r, sm)),
-        Dump::Bytecode => compile(sm, key, loader, CompileOptions { echo })
-            .map(|p| valo_vm::disasm::disassemble(&p)),
+        Dump::Bytecode => compile(sm, key, loader, opts).map(|p| valo_vm::disasm::disassemble(&p)),
     };
     result.map_err(|d| report(sm, &d, color))
 }
@@ -423,20 +542,26 @@ fn dump_text(
 fn compile(
     sm: &mut SourceMap,
     key: &str,
-    loader: &DiskLoader,
+    loader: &dyn Loader,
     opts: CompileOptions,
 ) -> Result<valo_vm::chunk::Program, Vec<Diagnostic>> {
     compile_program(sm, key, loader, opts)
 }
 
 /// `valo check`: compile only (or print a dump to stdout).
-fn check(path: &Path, loader: &DiskLoader, dump: Option<Dump>, color: bool) -> ExitCode {
+fn check(
+    path: &Path,
+    loader: &dyn Loader,
+    dump: Option<Dump>,
+    opts: CompileOptions,
+    color: bool,
+) -> ExitCode {
     let (mut sm, key) = match load(path) {
         Ok(loaded) => loaded,
         Err(code) => return code,
     };
     if let Some(d) = dump {
-        return match dump_text(&mut sm, &key, loader, d, false, color) {
+        return match dump_text(&mut sm, &key, loader, d, opts, color) {
             Ok(text) => {
                 print!("{text}");
                 ExitCode::SUCCESS
@@ -444,17 +569,61 @@ fn check(path: &Path, loader: &DiskLoader, dump: Option<Dump>, color: bool) -> E
             Err(code) => code,
         };
     }
-    match compile(&mut sm, &key, loader, CompileOptions::default()) {
+    match compile(&mut sm, &key, loader, opts) {
         Ok(_) => ExitCode::SUCCESS,
         Err(diags) => report(&sm, &diags, color),
     }
 }
 
+/// `valo build`: compile to a bytecode file (12.9).
+fn build(
+    path: &Path,
+    out: Option<PathBuf>,
+    loader: &dyn Loader,
+    opts: CompileOptions,
+    color: bool,
+) -> ExitCode {
+    let out = out.unwrap_or_else(|| path.with_extension("vlc"));
+    // Both exist and are one file: the source would be gone.
+    if modules::canonical(path) == modules::canonical(&out) {
+        eprintln!(
+            "error: {} is the source file; choose another with -o",
+            out.display()
+        );
+        return ExitCode::from(EXIT_USAGE);
+    }
+    let (mut sm, key) = match load(path) {
+        Ok(loaded) => loaded,
+        Err(code) => return code,
+    };
+    let program = match compile(&mut sm, &key, loader, opts) {
+        Ok(p) => p,
+        Err(diags) => return report(&sm, &diags, color),
+    };
+    let bytes = match artifact::encode(&program) {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            eprintln!("error: {}: {e}", path.display());
+            return ExitCode::from(EXIT_INTERNAL);
+        }
+    };
+    if let Err(e) = write_whole(&out, &bytes) {
+        eprintln!("error: cannot write {}: {e}", out.display());
+        return ExitCode::from(EXIT_USAGE);
+    }
+    ExitCode::SUCCESS
+}
+
 /// The flags of `valo FILE`.
 struct RunFlags {
     echo: bool,
+    /// What the program does without (12.8).
+    deny: Caps,
     trace_exec: bool,
     dump: Option<Dump>,
+    /// Where compiled programs are kept (12.10).
+    #[cfg(feature = "cache")]
+    cache: Option<Cache>,
     events: Option<PathBuf>,
     /// The program's arguments (11.1).
     args: Vec<String>,
@@ -489,8 +658,11 @@ fn host_for(
 fn run(path: &Path, loader: &DiskLoader, flags: RunFlags, color: bool) -> ExitCode {
     let RunFlags {
         echo,
+        deny,
         trace_exec,
         dump,
+        #[cfg(feature = "cache")]
+        cache,
         events,
         args,
     } = flags;
@@ -498,14 +670,26 @@ fn run(path: &Path, loader: &DiskLoader, flags: RunFlags, color: bool) -> ExitCo
         Ok(loaded) => loaded,
         Err(code) => return code,
     };
+    let opts = CompileOptions {
+        echo,
+        target: Target::native().without(deny),
+    };
     if let Some(d) = dump {
         // A copy: compiling below adds the imported files again.
-        match dump_text(&mut sm.clone(), &key, loader, d, echo, color) {
+        match dump_text(&mut sm.clone(), &key, loader, d, opts, color) {
             Ok(text) => eprint!("{text}"),
             Err(code) => return code,
         }
     }
-    let program = match compile(&mut sm, &key, loader, CompileOptions { echo }) {
+    #[cfg(feature = "cache")]
+    let compiled = {
+        // `--dump` is for looking at the compiler.
+        let cache = cache.as_ref().filter(|_| dump.is_none());
+        cached(cache, &mut sm, &key, loader, opts)
+    };
+    #[cfg(not(feature = "cache"))]
+    let compiled = compile(&mut sm, &key, loader, opts).map(|p| (p, None));
+    let (program, kept) = match compiled {
         Ok(p) => p,
         Err(diags) => return report(&sm, &diags, color),
     };
@@ -514,28 +698,62 @@ fn run(path: &Path, loader: &DiskLoader, flags: RunFlags, color: bool) -> ExitCo
         Ok(host) => host,
         Err(code) => return code,
     };
-    let result = Vm::new(host.as_mut(), VmOptions { trace_exec }).run(&program);
-    // Buffered program output goes out before any error message.
-    let flushed = host.flush();
-    let code = match &result {
-        Ok(_) => Some(0),
-        // `env::exit(code)` (11.1): a normal end with the program's code.
-        Err(err) => err.exit_code(),
-    };
-    match result {
-        _ if code.is_some() => match flushed {
-            Ok(()) => ExitCode::from(code.unwrap_or(0)),
-            Err(e) => {
-                eprintln!("error[R0501]: cannot write output: {e}");
-                ExitCode::from(EXIT_RUNTIME)
-            }
+    let result = Vm::new(
+        host.as_mut(),
+        VmOptions {
+            trace_exec,
+            deny,
+            nesting: None,
         },
-        Ok(_) => ExitCode::SUCCESS,
-        Err(err) => {
-            eprint!("{}", diagnostic::render_runtime(&sm, &err, color));
-            ExitCode::from(EXIT_RUNTIME)
-        }
+    )
+    .run(Rc::new(program));
+    runner::finish(host.as_mut(), result, |e| {
+        let sm = kept.map_or(sm, |sources: Sources| sources());
+        diagnostic::render_runtime(&sm, e, color)
+    })
+}
+
+/// Makes the source map of a program that was not compiled now: only an error
+/// needs it.
+type Sources = Box<dyn FnOnce() -> SourceMap>;
+
+/// `compile`, unless `cache` has the program (12.10).
+#[cfg(feature = "cache")]
+fn cached(
+    cache: Option<&Cache>,
+    sm: &mut SourceMap,
+    key: &str,
+    loader: &DiskLoader,
+    opts: CompileOptions,
+) -> Result<(valo_vm::chunk::Program, Option<Sources>), Vec<Diagnostic>> {
+    let Some(cache) = cache else {
+        return Ok((compile(sm, key, loader, opts)?, None));
+    };
+    let (name, text) = (sm.main().name.clone(), sm.main().text.clone());
+    // Names and folders can be relative to this one.
+    let here = std::env::current_dir().unwrap_or_default();
+    let search = format!("{} {:?}", here.display(), loader.libraries);
+    let interfaces = Interfaces::new();
+    let job = Job {
+        name: &name,
+        key,
+        text: &text,
+        options: opts,
+        interfaces: &interfaces,
+        search: &search,
+    };
+    if let Some(found) = cache.find(&job) {
+        let (program, sources) = found.into_parts();
+        return Ok((program, Some(Box::new(move || sources.source_map()))));
     }
+    let recording = Recording::new(loader);
+    let program = compile(sm, key, &recording, opts)?;
+    let mut inputs = vec![Input::read(Path::new(key), &text)];
+    inputs.extend(recording.into_inputs());
+    if let Ok(bytes) = artifact::encode(&program) {
+        cache.store(&job, sm, &inputs, &bytes);
+    }
+    Ok((program, None))
 }
 
 /// The `valo fmt` options from its flags.

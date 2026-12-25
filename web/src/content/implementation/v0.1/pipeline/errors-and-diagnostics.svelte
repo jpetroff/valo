@@ -51,7 +51,7 @@ rendered format with a stable code.</p>
 
 <p>Codes are stable once used by a golden test. Catalogues: <code>E_CODES</code>
 (<code>diagnostic.rs</code>; retired: <code>E_RETIRED = [&quot;E0202&quot;]</code>) and <code>ErrorKind::ALL</code>
-(<code>error.rs</code>); the design catalogue is <code>.memory/plan-stage-1.md</code> §5.
+(<code>error.rs</code>).
 <code>compiler/tests/codes.rs</code> requires a golden test per live code (§10.6).
 Find a producer with <code>grep -rn &#39;&quot;E0101&quot;&#39; compiler/src</code>.</p>
 
@@ -66,7 +66,7 @@ Find a producer with <code>grep -rn &#39;&quot;E0101&quot;&#39; compiler/src</co
 <tbody><tr>
 <td>E00xx</td>
 <td>lexer</td>
-<td>E0001 unexpected character · E0002 int literal out of range · E0003 inconsistent dedent · E0004 unterminated string · E0005 invalid escape · E0006 tabs and spaces mixed · E0007 unterminated interpolation · E0008 empty interpolation · E0009 syntax not supported yet · E0010 malformed number · E0011 invalid regex · E0012 malformed format spec · E0013 unterminated command · E0014 shell syntax in a command · E0015 malformed command</td>
+<td>E0001 unexpected character · E0002 int literal out of range · E0003 inconsistent dedent · E0004 unterminated string · E0005 invalid escape · E0006 tabs and spaces mixed · E0007 unterminated interpolation · E0008 empty interpolation · E0009 reserved syntax · E0010 malformed number · E0011 invalid regex · E0012 malformed format spec · E0013 unterminated command · E0014 shell syntax in a command · E0015 malformed command</td>
 </tr>
 <tr>
 <td>E01xx</td>
@@ -368,7 +368,7 @@ is R0402/R0403.</p>
 </tr>
 <tr>
 <td align="right">64</td>
-<td>usage error, unreadable main file, <code>valo build</code> (unimplemented)</td>
+<td>usage error or unreadable main file</td>
 <td><code>EXIT_USAGE</code> (BSD <code>EX_USAGE</code>)</td>
 </tr>
 <tr>
@@ -392,7 +392,7 @@ from &quot;script failed while running&quot; (1).</p>
 </thead>
 <tbody><tr>
 <td>new compile error</td>
-<td><code>Diagnostic::new(&quot;E0xxx&quot;, …)</code> in the stage; entry in <code>E_CODES</code>; <code>.memory/plan-stage-1.md</code> §5; golden test</td>
+<td><code>Diagnostic::new(&quot;E0xxx&quot;, …)</code> in the stage; entry in <code>E_CODES</code>; golden test</td>
 </tr>
 <tr>
 <td>new runtime error</td>

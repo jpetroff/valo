@@ -12,12 +12,11 @@ File: [`compiler/src/main.rs`](../../compiler/src/main.rs).
 ## 9.1 Synopsis
 
 ```text
-valo [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode] <file> [args]…
-valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
+valo [--lib DIR]… [--deny PARTS] [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode] <file> [args]…
+valo check <file> [--lib DIR]… [--deny PARTS] [--target native|browser|embedded] [--interface NAME=FILE]… [--dump tokens|ast|resolved|bytecode]
 valo fmt   <file|dir>… [--check] [--indent 2|4|tab]     rewrite in place; dir = every .vl below it
 valo fmt   --stdin [--check] [--indent 2|4|tab]         stdin → stdout
-valo build <file> [-o|--out FILE]                       not implemented (M11): error, exit 64
-valo -h|--help | -v|--version                           version, build date (UTC), git branch and commit
+valo -h|--help | -v|--version                           version, build date (UTC), git branch and commit, capabilities
 global: --color auto|always|never                       (default auto)
 ```
 
@@ -25,6 +24,9 @@ global: --color auto|always|never                       (default auto)
 |------|--------|
 | `--echo` | print the value of every top-level expression line (`ECHO` after each; not `let`/`fn`) |
 | `--lib DIR` | library search folder for bare `import name`; repeatable, earlier first, before `VALO_PATH` (§4.7) |
+| `--deny PARTS` | capabilities the program does without, separated by commas: `net,proc` (§7, *Capabilities*); E0508 where it uses one |
+| `check --target T` | check for this `valo` (default), a web page, or an application that allows nothing |
+| `check --interface NAME=FILE` | the program runs in a Rust application that offers module NAME, declared in FILE ([ch. 16](16-embedding.md)) |
 | `--trace-exec` | one stderr line per executed instruction with the written register (§7.3) |
 | `--dump tokens` | token list of the main file (§3) |
 | `--dump ast` | S-expression AST of the main file, before desugaring (§4) |
@@ -93,14 +95,68 @@ pub fn check_program(sm: &mut SourceMap, main_key: &str, loader: &dyn Loader) ->
 pub struct CompileOptions { pub echo: bool }
 ```
 
-## 9.4 valo-vm
+## 9.4 valo build and valo-vm
 
-`vm/src/bin/valo-vm.rs` is a placeholder for a runner of precompiled
-`.vlc` files (requires bytecode serialisation, M11). It prints
-`valo-vm VERSION: not implemented: runs precompiled .vlc files` and exits
-with 2.
+```bash
+valo build tool.vl          # writes tool.vlc
+valo-vm tool.vlc one two    # env::args() is ['one', 'two']
+```
 
-## 9.5 Change points
+`build` compiles as `check` does (`CompileArgs`, `with_loader`) and writes the
+file format of [16.3](16-embedding.md) (`artifact::encode`) next to its place,
+then renames it. `-o` names the file; the source is never overwritten.
+`valo-vm` (`vm/src/bin/valo-vm.rs`) has no compiler: it decodes and verifies
+the file and runs it on `StdHost`.
+
+What both commands share is in `vm/src/runner.rs`: the thread with a big stack,
+`finish` (flush, error, exit code) and `render_history` (the stack trace).
+Without the source an error is one line and a place:
+
+```text
+error[R0102]: division by zero: 1 // 0
+  at tool.vl:3:7
+stack trace (most recent call first):
+  0: <main> at tool.vl:3:7
+```
+
+A file runs only on a `valo-vm` of the same version, and only if that has the
+capabilities the program needs. Library files are named in it by their path on
+the machine that built it. `valo-vm` exits with 64 for a file it cannot use.
+
+## 9.5 Compiled programs are kept
+
+`valo FILE` keeps what it compiled (`compiler/src/cache.rs`) and compiles
+again only after a change. A hit takes about a third of the time of a miss:
+
+| Program | Without | Miss | Hit |
+|---|---|---|---|
+| `counter.vl` | 2.6 ms | 2.9 ms | 0.9 ms |
+| `search.vl` | 2.9 ms | 3.2 ms | 1.0 ms |
+| `chat.vl` | 4.6 ms | 5.1 ms | 1.3 ms |
+| `rich.vl` | 9.1 ms | 9.7 ms | 2.7 ms |
+
+(Whole runs, of which starting the process is 0.4 ms.)
+
+The folder is `$XDG_CACHE_HOME/valo` or `~/.cache/valo`, `%LOCALAPPDATA%\valo`
+on Windows, or `VALO_CACHE`. `VALO_CACHE=off` and `--no-cache` switch it off.
+Deleting it is always safe.
+
+- The **name** of an entry is a hash of the compiler (`build.rs` hashes its
+  sources), the main file's name and path, the options, and the folders that are
+  searched. A changed program replaces its entry.
+- An entry lists its **inputs**: hashes of the files that were read, library
+  files that did not exist, and where links led. `find` checks all of them;
+  times of files do not count.
+- A **damaged** entry fails its checksum. Whatever is wrong, the program is
+  compiled again, silently.
+- **Errors look the same**: the source map is made from the files just read.
+- The VM **trusts** bytecode. The folder is made with mode 0700 and not used if
+  it belongs to someone else or others can write to it.
+- Above 64 MiB the oldest entries go.
+
+`check`, `build` and programs with errors leave nothing there.
+
+## 9.6 Change points
 
 | Change | Location |
 |--------|----------|
@@ -109,4 +165,5 @@ with 2.
 | `valo fmt` option | `Command::Fmt` → `fmt_options` → `format::FormatOptions` |
 | another `--indent` value | `enum Indent`, `fmt_options`; `IndentUnit::is_supported` (`format.rs`) |
 | new dump | `enum Dump` + arm in `dump_text` |
-| exit codes | `EXIT_RUNTIME`, `EXIT_COMPILE`, `EXIT_USAGE`, `EXIT_UNFORMATTED`, `EXIT_INTERNAL` |
+| what decides whether a kept program is used | `Job::entry`, `modules::Input` (`cache.rs`) |
+| exit codes | `EXIT_COMPILE`, `EXIT_UNFORMATTED`, `EXIT_INTERNAL`; `EXIT_RUNTIME`, `EXIT_USAGE` in `vm/src/runner.rs` |

@@ -164,6 +164,10 @@ fn lock(h: &Handles) -> MutexGuard<'_, Table> {
 /// Run `op` on the real file system; open files live in `handles`.
 pub fn run(op: FsOp<'_>, handles: &Handles) -> io::Result<FsOut> {
     use FsOut::Done;
+    // A build without `fs` (12.8) holds none of the code below.
+    if !cfg!(feature = "fs") {
+        return Err(crate::host::unsupported("this build has no files"));
+    }
     Ok(match op {
         FsOp::Exists(p) => FsOut::Bool(Path::new(p).try_exists().unwrap_or(false)),
         FsOp::Stat(p) => FsOut::Info(info(&fs::symlink_metadata(p)?)),

@@ -347,9 +347,7 @@ print(describe(circle(r=1.5)))      # → circle of 1.5
 print(map([circle(r=1.0), rect(w=1.0, h=2.0)], area))   # → [3.0, 2.0]
 ```
 
-`def shape as circle | rect` is an alias for a union of two record types. Tagged
-unions with variants declared inside one `def` are planned
-([§1.12](01-core-syntax.md#112-reserved-syntax)).
+`def shape as circle | rect` gives the name `shape` to the union of the two record types.
 
 ## 7.9 State values: `@state`
 

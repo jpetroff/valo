@@ -32,6 +32,7 @@ use std::rc::Rc;
 use thiserror::Error;
 
 use crate::builtins::{native_id, native_method, native_methods};
+use crate::capability::Missing;
 use crate::chunk::{SrcSpan, Type, TypeDesc};
 use crate::signature::mentions_function;
 use crate::suggest::suggest;
@@ -100,6 +101,8 @@ pub enum ErrorKind {
     /// R0501 writing to stdout/stderr or reading stdin failed, or a key was read
     /// outside of raw mode.
     HostIo,
+    /// R0502 a capability (12.8) that this build or the host does not offer.
+    Unavailable,
     /// R0901 malformed bytecode or an opcode this build does not implement.
     Internal,
     /// R1001 the `commit` method of a `@state` type rejected a value (S38).
@@ -137,6 +140,7 @@ impl ErrorKind {
         ErrorKind::UnwrapNone,
         ErrorKind::UnwrapErr,
         ErrorKind::HostIo,
+        ErrorKind::Unavailable,
         ErrorKind::UnhandledErr,
         ErrorKind::AssertionFailed,
         ErrorKind::Interrupted,
@@ -172,6 +176,7 @@ impl ErrorKind {
             ErrorKind::UnwrapNone => "value is none",
             ErrorKind::UnwrapErr => "value is an err",
             ErrorKind::HostIo => "input/output failed",
+            ErrorKind::Unavailable => "not available here",
             ErrorKind::UnhandledErr => "err not handled",
             ErrorKind::AssertionFailed => "this is false",
             ErrorKind::StateRejected => "rejected by `commit`",
@@ -215,6 +220,7 @@ impl ErrorKind {
             ErrorKind::Interrupted => "R0801",
             ErrorKind::Exit(_) => "R0802",
             ErrorKind::HostIo => "R0501",
+            ErrorKind::Unavailable => "R0502",
             ErrorKind::Internal => "R0901",
         }
     }
@@ -703,6 +709,10 @@ impl RuntimeError {
                     false => err.help("its result is not declared; give it a type"),
                 }
             }
+            Value::Host(h) if mentions_function(ty, types, 4) => {
+                let own = h.import.sig.as_type(h.import.sig.params.len());
+                err.note(format!("its signature is {own}"))
+            }
             _ => err,
         }
     }
@@ -1028,6 +1038,22 @@ impl RuntimeError {
         RuntimeError::new(
             ErrorKind::HostIo,
             format!("cannot read standard input: {reason}"),
+        )
+    }
+
+    /// R0502 the built-in `native` needs what is `missing` (12.8).
+    pub fn unavailable(native: &str, missing: Missing) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::Unavailable,
+            format!("`{native}` is not available: {missing}"),
+        )
+    }
+
+    /// R0502 the program cannot start, for these reasons (12.8).
+    pub fn cannot_start(why: &[String]) -> RuntimeError {
+        RuntimeError::new(
+            ErrorKind::Unavailable,
+            format!("the program cannot start: {}", why.join("; ")),
         )
     }
 

@@ -181,15 +181,14 @@ print(user_count * Δt + _tmp)           # → 7
 These words are **reserved** and cannot be used as names:
 
 ```text
-and       as        assert    def       elif      else      false
-fn        for       from      if        import    in        let
-match     mock      none      not       or        overload  pub
-self      test      then      true
+and       as        assert    def       defer     elif      else
+false     fn        for       from      if        import    in
+let       match     mock      none      not       on        or
+overload  pub       self      test      then      true      with
 ```
 
-`test` and `mock` are reserved for features that are not implemented yet
-([§1.12](#112-reserved-syntax)). Words that look like keywords but are not, and
-may be used as names: `ok`, `err`, `any`, `tail`, `acc`, and the names of the
+You can use
+`ok`, `err`, `any`, `tail`, `acc`, and the names of the
 built-in types (`int`, `str`, …), which live in a namespace of their own
 ([§4.9](04-values-and-types.md#49-type-annotations)).
 
@@ -457,16 +456,8 @@ an `err`, which stops the program
 
 ## 1.12 Reserved syntax
 
-The lexer already recognises these forms, so that programs written today keep
-working when they arrive; for now they are rejected with E0009 ("not supported
-yet"):
-
-| Syntax                                 | Planned meaning                   |
-|----------------------------------------|-----------------------------------|
-| `[f(a, b) for (a, b) in pairs]`        | destructuring loop variables      |
-| list, tuple and dict patterns, `1 \| 2` in a pattern | richer `match` patterns |
-| `def name as` + lines `\| a(…)`        | tagged unions                     |
-| `test 'name':`, `mock f = …`           | tests                             |
+The lexer recognizes some tokens that the grammar does not accept in a given position.
+The parser reports E0009 for reserved syntax. Check the [grammar](02-grammar.md) for accepted forms.
 
 A backtick is E0001: commands are written `$(…)` ([§1.13](#113-commands)).
 
@@ -520,4 +511,3 @@ The characters a shell would treat specially (`;` `&` `>` `<` `*` `?` `~` `$` ``
 redirect anything, so it is an error with a hint at what to write instead. A command
 without its `)` is E0013; an empty command, an empty side of `|`, or `{*xs}` glued to
 other text is E0015.
-

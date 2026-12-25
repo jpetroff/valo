@@ -1,22 +1,24 @@
 //! Build script of the `valo` CLI: records when and from what it was built,
 //! for `valo --version` (`VERSION` in `src/main.rs`).
 //!
-//! Sets three compile-time variables (read with `env!`):
+//! Sets four compile-time variables (read with `env!`):
 //!
 //! | variable            | value                                   | override with        |
 //! |---------------------|-----------------------------------------|----------------------|
 //! | `VALO_BUILD_DATE`   | UTC date and time, `2026-12-10 16:20 UTC` | `SOURCE_DATE_EPOCH` (seconds) |
 //! | `VALO_BUILD_BRANCH` | the git branch checked out              | `VALO_BUILD_BRANCH`  |
 //! | `VALO_BUILD_COMMIT` | short commit hash                       | `VALO_BUILD_COMMIT`  |
+//! | `VALO_BUILD_SOURCES` | hash of the sources, for the cache (12.10) | –                 |
 //!
 //! Outside a git checkout (a crates.io download, a source tarball) branch
 //! and commit are `unknown`. A detached HEAD (CI checking out a tag or a
 //! pull request) takes the branch from GitHub Actions' variables.
 //!
-//! Cargo reruns this script when the commit or the branch changes, not on
-//! every build: a plain `cargo build` after editing a file keeps the date of
-//! the previous run. Release builds (CI) always start fresh.
+//! Cargo reruns this script when the commit, the branch or a source file of the
+//! compiler or the VM changes, not on every build. Release builds (CI) always
+//! start fresh.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -42,9 +44,44 @@ fn main() {
                 .map_or(0, |d| d.as_secs())
         });
 
+    println!("cargo:rustc-env=VALO_BUILD_SOURCES={}", sources());
     println!("cargo:rustc-env=VALO_BUILD_DATE={}", utc(seconds));
     println!("cargo:rustc-env=VALO_BUILD_BRANCH={branch}");
     println!("cargo:rustc-env=VALO_BUILD_COMMIT={commit}");
+}
+
+/// A hash of the sources of the compiler and the VM: what one compiler kept is
+/// nothing for another one (`src/cache.rs`, 12.10). Downloaded from crates.io
+/// the VM is elsewhere; then its version, which `cache.rs` adds, has to do.
+fn sources() -> String {
+    let package = std::path::PathBuf::from(env("CARGO_MANIFEST_DIR").unwrap_or_default());
+    let mut files = Vec::new();
+    for dir in ["src", "../vm/src"] {
+        let dir = package.join(dir);
+        if dir.is_dir() {
+            println!("cargo:rerun-if-changed={}", dir.display());
+            list(&dir, &mut files);
+        }
+    }
+    files.sort();
+    let mut hash = DefaultHasher::new();
+    env("CARGO_PKG_VERSION").hash(&mut hash);
+    for file in files {
+        // Not where the package is.
+        file.strip_prefix(&package).unwrap_or(&file).hash(&mut hash);
+        std::fs::read(&file).unwrap_or_default().hash(&mut hash);
+    }
+    format!("{:016x}", hash.finish())
+}
+
+/// All files in `dir` and the folders in it.
+fn list(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        match entry.path() {
+            path if path.is_dir() => list(&path, out),
+            path => out.push(path),
+        }
+    }
 }
 
 /// A non-empty environment variable.

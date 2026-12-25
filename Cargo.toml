@@ -1,6 +1,7 @@
-# Workspace manifest: one repository, four crates (Rust packages).
+# Workspace manifest: one repository, several crates (Rust packages).
 #   compiler/     valo-compiler  lexer, parser, codegen + the `valo` CLI
 #   vm/           valo-vm        bytecode format + interpreter (no compiler dependency)
+#   embed/        valo-embed     compiled Valo programs inside a Rust application (phase 12)
 #   tooling/lsp/  valo-lsp       language server for editors (uses the compiler)
 #   tooling/dap/  valo-dap       debug adapter for editors (uses the compiler and the VM)
 #   tooling/web/  valo-web       valo in a browser: WebAssembly + JavaScript glue (11.6)
@@ -8,7 +9,9 @@
 # Explained in docs/impl/01-rust-primer.md ("Cargo, crates and workspaces").
 
 [workspace]
-members = ["compiler", "vm", "tooling/lsp", "tooling/dap", "tooling/web"]
+members = ["compiler", "vm", "embed", "tooling/lsp", "tooling/dap", "tooling/web"]
+# An application that embeds Valo, built on its own (`make test-consumer`).
+exclude = ["embed/tests/consumer"]
 resolver = "3"
 
 # Fields shared by both crates (`version.workspace = true` in their manifests).
@@ -23,12 +26,12 @@ license = "GPL-3.0-or-later"
 # To add a library: put it here, then reference it from compiler/ or vm/.
 [workspace.dependencies]
 # Internal crates
-valo-vm = { path = "vm", version = "0.1.0", default-features = false } # members turn on `net` (11.4)
+valo-vm = { path = "vm", version = "0.1.0", default-features = false } # members turn on what they need (12.8)
 valo-compiler = { path = "compiler", version = "0.1.0" }
 
 # Runtime / library dependencies
 indexmap = "2.14.2" # dicts that keep insertion order (Q24)
-regex = "1.13.2" # regex literals and values (S24): linear-time search
+regex = { version = "1.13.2", default-features = false, features = ["std"] } # the vm adds `perf` and `unicode`; regex literals and values (S24): linear-time search
 regex-syntax = "0.8.12" # where a regex literal is wrong (compiler)
 serde = { version = "1.0.229", features = ["derive", "rc"] } # serde_json (std `json`); `Program` bytes for worker VMs (9.1)
 postcard = { version = "1.1", default-features = false, features = ["alloc"] } # `Program` as bytes for worker VMs (9.1), later `.vlc` files (8.1)

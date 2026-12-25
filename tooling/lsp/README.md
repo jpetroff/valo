@@ -13,12 +13,12 @@ The server grows in steps. Each step turns on one LSP capability in
 
 | Step | Feature | LSP | Built on | Status |
 |------|---------|-----|----------|--------|
-| **L0** | highlighting, comment toggle, brackets, Enter-indent, folding | — (declarative, `tooling/vscode`) | `.memory/syntax.md` | done |
+| **L0** | highlighting, comment toggle, brackets, Enter-indent, folding | — (declarative, `tooling/vscode`) | [syntax](../../docs/lang/01-core-syntax.md) | done |
 | **L1** | errors as you type | `textDocument/publishDiagnostics`, full text sync | `compile_program`, `Diagnostic` | done |
-| **L2** | navigation | `definition`, `references`, `documentHighlight`, `rename` + `prepareRename`, `hover`, `documentSymbol` | `resolve::Resolved` (`uses`, `locals`, `globals` spans), `ast::Item::Fn` for signatures | next |
+| **L2** | navigation | `definition`, `references`, `documentHighlight`, `rename` + `prepareRename`, `hover`, `documentSymbol` | `resolve::Resolved` (`uses`, `locals`, `globals` spans), `ast::Item::Fn` for signatures | definition and hover done |
 | **L3** | writing help | `completion` (keywords, globals, in-scope locals, keyword args), `signatureHelp` (keyword-only defaults, S19), `semanticTokens` (param / local / global fn / built-in) | resolver must expose the scope at an offset | |
 | **L4** | fixes | `codeAction` quick fixes from `help` lines (did-you-mean E0201, "pass by name" E0421), `inlayHint` (param names), `formatting` | `help` kept structured in `Diagnostic`; `valo_compiler::format` | `formatting` done |
-| **L5** | grows with the language | see below | | |
+| **L5** | workspace and standard library navigation | see [K01–K12](../../notes/phase-8-backlog.md) | incremental indexing | planned |
 | **L6** | debugger | Debug Adapter Protocol: a separate binary, `valo-dap` | see [`tooling/dap/README.md`](../dap/README.md) (steps D0–D7) | D0–D4 done |
 
 `hover`, `definition` (L2) and `signatureHelp` (L3) are done (I4,
@@ -59,10 +59,11 @@ Every language milestone adds a tooling item:
 | M8/C0 lists, dicts, comprehensions | comprehension loop variables in scope; completion after `.` for records/dicts (later) |
 | M9 diagnostics quality | multi-error recovery shows more errors at once in L1; did-you-mean → L4 quick fixes |
 | M10 runtime type checks | types in hover and signature help |
-| M12 `match` | exhaustiveness diagnostics; constructor completion |
-| M13 records, unions | outline entries for `def`; field completion; go to field definition |
-| ~~S26 imports~~ (I3) | **done**: errors go to the file they are in; open files are re-checked when one changes, with unsaved texts (`EditorLoader`). Still open: workspace index, cross-file definition (I4), incremental recomputation (`salsa`) |
+| K05 | Complete constructors and display match coverage diagnostics when available. |
+| K02, K04 | Outline entries for `def`, field completion and navigation to field definitions. |
+| ~~S26 imports~~ (I3) | **done**: errors go to the file they are in; open files are re-checked when one changes, with unsaved texts (`EditorLoader`). Still open: workspace indexing and incremental recomputation (K10) |
 | ~~S35 libraries~~ (L1) | **done**: hover and go to definition through `import term`, also into a library that is open but not saved |
-| S22 effects | inlay hints `io` / `pure` on `fn` headers |
-| S25 tests | code lens "run test" above `test '…':` blocks |
-| M11 bytecode debug info | debug `.vlc` files (D6 in `tooling/dap/README.md`, which has the debugger's own checklist) |
+| K08 | Show parameter hints and any effect information supplied by the target. |
+| K09 | Format a selected range. |
+| K11 | Navigate into standard library sources. |
+| K12 | Offer run and debug code lenses when the host supplies test targets. |

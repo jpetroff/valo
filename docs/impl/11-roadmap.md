@@ -1,12 +1,6 @@
 # 11 Milestones and roadmap
 
-**Abstract.** The implementation grew by milestones, each widening the
-same pipeline without replacing a stage. This section maps each completed
-milestone to the components it touched, lists the planned work, and
-records the recurring extension recipes. Authoritative plans:
-`.memory/plan-stage-1.md` (MVP M0–M10, post-MVP list, open questions §7)
-and `.memory/plan-stage-2.md` … `plan-stage-7.md`; syntax:
-`.memory/decisions-syntax.md`.
+The [phase index](../../notes/README.md) records completed work and the [syntax decisions](../../notes/decisions.md) explain language rules. The table below maps milestones to compiler and VM components.
 
 ## 11.1 Completed milestones
 
@@ -43,18 +37,15 @@ and `.memory/plan-stage-2.md` … `plan-stage-7.md`; syntax:
 
 ## 11.2 Planned work
 
-| Item | Content |
-|------|---------|
-| M11 | bytecode files: serialised `Program` with magic, version, source hash; `valo build`; `valo-vm file.vlc`; load-time verifier (jump targets, registers < `num_regs`, indices) |
-| M12 rest | remaining `match` features (exhaustiveness) |
-| M13 | tagged unions, `validate` (nested coercion, Q28) |
-| phase 9 later | tasks fed by events (S33 `on`), `task::cancel`, `detach=true` for `$&(…)`, effect handler over tasks and commands, Windows (§14.5) |
-| M16 | test files, `valo test`, `test`/`mock` blocks |
-| effects | effect handler over `Host` (`--dry-run`, `--record`, `--replay`); effect inference (`valo check --effects`) |
-| later | persistent lists, sets, triple-quoted strings, static type inference, delta-compressed line info, fused compare-jump, immediate operands |
-| tooling | per-milestone checklists in `tooling/lsp/README.md` and `tooling/dap/README.md` (DAP D5 conditional breakpoints/logpoints/evaluate, D6 terminal I/O and `.vlc`, D7 step back) |
+The [active backlog](../../notes/phase-8-backlog.md) has three areas of work.
 
-Open design questions with defaults: `.memory/plan-stage-1.md` §7.
+| Area | Backlog IDs | Planned work |
+|---|---|---|
+| [Compiler and VM performance](../../notes/phase-8-backlog.md) | I01–I10 | Benchmark shared collections and startup time. Reduce repeated type checks and native callbacks. Evaluate bytecode optimizations, compact source locations and an intermediate representation. |
+| [Editor support](../../tooling/lsp/README.md) | K01–K12 | Add safe rename, references, outlines, completion, semantic tokens, quick fixes, hints, range formatting, workspace indexing and navigation into the standard library. |
+| [Debugging](../../tooling/dap/README.md) | L01–L11 | Evaluate expressions in paused frames, improve breakpoints and inspection, support terminal input, list loaded sources and debug worker VMs. |
+
+Some tooling features depend on the target. For example, the editor can offer run and debug actions when the host supplies test targets, and reverse stepping requires execution history.
 
 ## 11.3 Extension recipes
 

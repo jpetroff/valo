@@ -86,7 +86,7 @@
 </p>
 <p>Reserved words:</p>
 <p class="font-mono text-spark-body leading-7">
-  and as assert def elif else false fn for from if import in let match mock none not or overload pub self test then true
+  and as assert def defer elif else false fn for from if import in let match mock none not on or overload pub self test then true with
 </p>
 
 <h2>Numbers, bool, none and unit</h2>

@@ -211,7 +211,7 @@ pub fn run_program(
     cmds: Receiver<Command>,
 ) -> i32 {
     let sm = launch.sm;
-    let program = match compile_modules(&launch.modules, &sm, CompileOptions::default()) {
+    let program = match compile_modules(&launch.modules, &sm, CompileOptions::native()) {
         Ok(p) => p,
         Err(diags) => {
             out.output("stderr", &diagnostic::render(&sm, &diags, false));

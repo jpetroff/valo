@@ -25,9 +25,8 @@ Make user container types work with built-ins: (1) one checked **hook protocol**
 - **D** a prelude fn calls only the hook of its own name; `iter` is the shared fallback; results stay plain lists (`map(t, f)` is a list; `t->map(f)` keeps a tree). Own methods win over the wrapped value. Hook results checked (R0206 `hook_result`); depth limit R0301 shared. `fn -()` and `fn -(other)` may coexist (unary under its own key).
 - **D** new prelude natives `head`, `last` (`T | none`), `sort(xs, key=…)`, `min`, `max` (use `<` and its hook; list/str/tuple/`iter`).
 - **U** generic `def name<T, …> as` for aliases, records, classes; **D** args required at use (bare `tree` E0403); erased at runtime; methods may have own type vars.
-- **U** std `tree` = immutable rose tree only (binary/search trees wait for tagged unions, 8.3).
+- **U** std `tree` provides immutable rose trees.
 - **U** `json::encode` keeps its name. **D** `json::value` is the JSON value type; additions below.
-- Open, not in this phase: overridable `==` (S30 stays field comparison), reflected operators (`2 * v` stays R0201 + help), user dict keys/hashing, lazy iterators, format-spec hook.
 
 ## 7.1 hook-protocol (X0, X1) — done
 Goldens: `types/special-methods` (X1 part: hooks, iter_fallback, prelude, hook_shape E0705, hook_result/contains_result R0206, sort_mixed, neg_twice).
