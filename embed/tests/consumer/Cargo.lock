@@ -345,7 +345,6 @@ version = "0.0.0"
 dependencies = [
  "valo-compiler",
  "valo-embed",
- "valo-vm",
 ]
 
 [[package]]

@@ -416,3 +416,19 @@ Same machine as 12.0, release:
 | `examples/rich.vl` | 91,302 B | 432 µs | 49 µs |
 
 Cargo runs the build script again when a source changes, and does nothing in an unchanged tree. Tests: `compiler/tests/embed.rs`, `artifact.rs`, `verify.rs`.
+
+### 12.6
+
+[`embed/src`](../embed/src/lib.rs): `Engine`, `Script`, `Instance`, `Module`, `ValoResult`, `LoadError`, `CallError`. The consumer is the application of [§1](#1-first-release-and-acceptance-example).
+
+- **D** A callback may return `Result<T, E>` with any `E` that can be printed, not only `String`. `&str` is an argument type, too.
+- **D** Wrong arguments of a call are a `Fault` with R0207 or R0204, not a case of their own.
+- **D** Registering checks names against the modules of valo; an unused module or function is no error.
+- **Found** · Nested callbacks run on the stack of the application. In a debug build 200 levels need 9 MiB, and overflowing it ends the process. `Engine::nesting` limits them; the default is 200 with optimisation, 25 without.
+
+| Levels | Debug | Release |
+|---|---|---|
+| 20 | 1.0 MiB | 0.1 MiB |
+| 100 | 4.7 MiB | 0.3 MiB |
+
+Tests: `embed/tests/api.rs`, documentation examples (three must not compile), `make test-consumer`.

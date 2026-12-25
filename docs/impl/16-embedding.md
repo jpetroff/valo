@@ -104,3 +104,26 @@ that was looked for and would have been taken. Cargo gets the first ones as
 they are, and for the others the nearest folder that exists. Cargo looks at
 everything in a folder, so the package itself, which holds `target/`, is never
 among them.
+
+## 16.5 The Rust interface
+
+Files: [`embed/src/`](../../embed/src/lib.rs).
+
+`Engine` collects the bindings, `Script` holds a decoded `Rc<Program>`, and
+`Instance` a VM. Loading goes through `Vm::missing`, `Vm::link_errors` and
+`Vm::init` in this order, so each kind of failure has its own `LoadError`.
+
+A Rust type implements `Boundary::valo_type` once; registration, linking and
+the messages of failed conversions all use it. The traits are sealed.
+`HostFunction<Args>` is implemented for closures of zero to eight arguments;
+`Args` keeps these implementations apart.
+
+Errors are copied out of the VM with their positions resolved, hold no `Rc`,
+and can go to other threads.
+
+**Stack.** The VM runs on the thread of the application, not on one of its
+own. Every nested callback (`map` in `map`) is a Rust recursion, and
+overflowing the stack ends the process. `examples/stack.rs` measures it: 3.5
+KiB for a level with optimisation, 48 KiB without. `Options::nesting` lowers
+`MAX_REENTRY`, and `valo_embed::NESTING` is 200 or 25, which leaves room on the
+2 MiB of a thread nobody configured.

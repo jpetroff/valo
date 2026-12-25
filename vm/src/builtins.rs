@@ -57,7 +57,7 @@ use crate::net::{NetEvent, NetOp, NetOut, Response};
 use crate::text;
 use crate::tty;
 use crate::value::{Dict, ErrVal, Key, Value, quote};
-use crate::vm::{MAX_REENTRY, Vm, dict_key, values_equal};
+use crate::vm::{Vm, dict_key, values_equal};
 
 /// One parameter of a built-in function.
 /// The name of the method behind `v[k]`: `fn [](k)` (S36).
@@ -2289,8 +2289,8 @@ fn json_ready(vm: &mut Vm<'_>, v: &Value, depth: usize) -> Result<Option<Value>,
     match v {
         Value::Obj(_) => match vm.hook(v, "json")? {
             Some(r) => {
-                if depth >= MAX_REENTRY {
-                    return Err(RuntimeError::json_hook_overflow(MAX_REENTRY));
+                if depth >= vm.max_reentry() {
+                    return Err(RuntimeError::json_hook_overflow(vm.max_reentry()));
                 }
                 let r = json_ready(vm, &r, depth + 1)?.unwrap_or(r);
                 if json::find_unencodable(&r, &mut Vec::new()).is_some() {

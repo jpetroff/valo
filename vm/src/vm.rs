@@ -105,6 +105,9 @@ pub struct Options {
     /// Capabilities the program does not get even if the host offers them
     /// (`valo --deny`, 12.8).
     pub deny: Caps,
+    /// Fewer nested calls through built-ins than `MAX_REENTRY`: for a thread
+    /// with less stack than `VM_STACK_BYTES` (12.6).
+    pub nesting: Option<usize>,
 }
 
 /// How far a VM with an embedded program is (`init`, `invoke`, 12.2).
@@ -1484,8 +1487,9 @@ impl<'h> Vm<'h> {
             self.stack.truncate(ra);
             return Ok(v);
         }
-        if self.reentry_depth >= MAX_REENTRY {
-            return Err(RuntimeError::reentry_overflow(MAX_REENTRY));
+        let max = self.max_reentry();
+        if self.reentry_depth >= max {
+            return Err(RuntimeError::reentry_overflow(max));
         }
         self.call(ra, nargs, false)?;
         self.frame_mut().reentry = true;
@@ -1493,6 +1497,16 @@ impl<'h> Vm<'h> {
         let result = self.execute();
         self.reentry_depth -= 1;
         result
+    }
+
+    /// How many calls through built-ins can be nested.
+    pub(crate) fn max_reentry(&self) -> usize {
+        self.options.nesting.unwrap_or(MAX_REENTRY).min(MAX_REENTRY)
+    }
+
+    /// Write out what the host holds back.
+    pub fn flush(&mut self) -> std::io::Result<()> {
+        self.host.flush()
     }
 
     /// The code of a method.

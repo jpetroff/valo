@@ -628,7 +628,15 @@ fn run(path: &Path, loader: &dyn Loader, flags: RunFlags, color: bool) -> ExitCo
         Ok(host) => host,
         Err(code) => return code,
     };
-    let result = Vm::new(host.as_mut(), VmOptions { trace_exec, deny }).run(Rc::new(program));
+    let result = Vm::new(
+        host.as_mut(),
+        VmOptions {
+            trace_exec,
+            deny,
+            nesting: None,
+        },
+    )
+    .run(Rc::new(program));
     // Buffered program output goes out before any error message.
     let flushed = host.flush();
     let code = match &result {
