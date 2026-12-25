@@ -37,11 +37,10 @@ The [phase index](../../notes/README.md) records completed work and the [syntax 
 
 ## 11.2 Planned work
 
-The [active backlog](../../notes/phase-8-backlog.md) has four areas of work.
+The [active backlog](../../notes/phase-8-backlog.md) has three areas of work.
 
 | Area | Backlog IDs | Planned work |
 |---|---|---|
-| [Rust embedding](../../notes/phase-12-embedding.md) | A01–A08 | Compile Valo during a Cargo build, verify the embedded program and initialize it once. Let Rust call public Valo functions and bind typed Rust callbacks to each VM. |
 | [Compiler and VM performance](../../notes/phase-8-backlog.md) | I01–I10 | Benchmark shared collections and startup time. Reduce repeated type checks and native callbacks. Evaluate bytecode optimizations, compact source locations and an intermediate representation. |
 | [Editor support](../../tooling/lsp/README.md) | K01–K12 | Add safe rename, references, outlines, completion, semantic tokens, quick fixes, hints, range formatting, workspace indexing and navigation into the standard library. |
 | [Debugging](../../tooling/dap/README.md) | L01–L11 | Evaluate expressions in paused frames, improve breakpoints and inspection, support terminal input, list loaded sources and debug worker VMs. |

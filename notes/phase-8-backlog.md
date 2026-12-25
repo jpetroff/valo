@@ -1,24 +1,8 @@
 # Valo backlog
 
-The active backlog has **44 items** in four groups. IDs such as A01 are review IDs. Phase numbers and older implementation IDs stay unchanged. [Dropped ideas](dropped.md) are recorded separately.
+The active backlog has **33 items** in three groups. IDs such as A01 are review IDs. Phase numbers and older implementation IDs stay unchanged. [Dropped ideas](dropped.md) are recorded separately.
 
-## A · Rust embedding
-
-Follow [phase 12](phase-12-embedding.md) for the API, implementation order and acceptance tests. The target is a Rust executable that embeds its own compiled Valo and supports calls in both directions.
-
-| ID | Step | Deliverable |
-|---|---|---|
-| A01 | 12.0 | Runtime crate and an independent Rust consumer fixture |
-| A02 | 12.1 | Public root functions exported by resolved global slot |
-| A03 | 12.2 | Initialize once, invoke repeatedly and recover after errors |
-| A04 | 12.3 | Type-check imports against application-provided declarations |
-| A05 | 12.4 | Bind Rust callbacks and their state to each VM |
-| A06 | 12.5 | Cargo build-time compilation and verified, versioned embedded bytecode |
-| A07 | 12.6 | Typed calls, conversions, diagnostics and host permissions |
-| A08 | 12.7 | Verify the executable in isolation, measure costs and document usage |
-| A09 | 12.8 | Capabilities: optional parts of a build, rejected early where they are missing |
-| A10 | 12.9 | `valo build` and the VM-only runner `valo-vm` |
-| A11 | 12.10 | Compiled programs reused between runs |
+A01–A11 (Rust embedding, capabilities, compiled files and the cache) are done: [phase 12](phase-12-embedding.md).
 
 ## I · Runtime and compiler performance
 

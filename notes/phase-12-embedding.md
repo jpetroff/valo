@@ -1,13 +1,13 @@
 # Phase 12 — Embedding Valo in Rust
 
-**Status** · In progress, see the [step log](#7-step-log). Baseline `2a42c79`. Step IDs 12.0–12.10. Steps 12.8–12.10 were added on 2026-12-25 and run in the order of [§6](#6-sequencing).
+**Status** · Done 2026-12-25, see the [step log](#7-step-log). Baseline `2a42c79`. Step IDs 12.0–12.10. Steps 12.8–12.10 were added on 2026-12-25 and run in the order of [§6](#6-sequencing).
 **U** marks the requested outcome. **D** marks a proposed implementation choice, open to revision during implementation.
 
 **U** A Rust application can ship compiled Valo inside its executable, call exposed Valo functions repeatedly, and let those functions call selected Rust APIs in the same process.
 
 **D** Target trusted, application-owned scripts built with the executable first. Keep the existing register VM, source syntax, compiler/VM dependency direction and CLI behavior. A build script runs the compiler. A runtime instance owns the initialized VM and Rust callbacks and borrows the application's effect host.
 
-[Backlog A01–A08](phase-8-backlog.md) covers trusted application code built with its Rust host. See the [linking research](considerations/modular-linking.md) and [task portability notes](phase-9-concurrency.md).
+Backlog items A01–A08 cover trusted application code built with its Rust host. See the [linking research](considerations/modular-linking.md) and [task portability notes](phase-9-concurrency.md).
 
 ## 1. First release and acceptance example
 
@@ -463,3 +463,44 @@ Tests: [`runner.rs`](../vm/tests/runner.rs) runs every golden program without fl
 - **D** Downloaded from crates.io the compiler cannot hash the sources of its VM. There the versions and the fingerprint of the built-ins stand in.
 
 Tests: [`cache.rs`](../compiler/tests/cache.rs), `golden_from_the_cache` (every golden program twice, output and errors byte for byte), [`compile.rs`](../embed/tests/compile.rs).
+
+### 12.7
+
+Verified on 2026-12-25, Linux x86-64, the machine of 12.0.
+
+| Check | Result |
+|---|---|
+| `make ci` equivalent (format, Clippy, all workspace tests) | passed |
+| `make test-builds` (no features, each alone, `compile`) | passed |
+| `make test-consumer`, debug and release, copied executable in an empty folder | passed |
+| `valo` on WASI under Node, compiled and from the cache | passed |
+| `tooling/web/test.mjs` | passed |
+
+[`ci.yml`](../.github/workflows/ci.yml) runs the first three on GitHub. It has not run there yet. macOS and Windows were not tested.
+
+Release profile, medians of 51 runs. Compiling costs what it did in 12.0; decoding now includes the verifier.
+
+| Program | Compile | Decode and verify | of it verify |
+|---|---|---|---|
+| counter | 0.23 ms | 58 µs | 3 µs |
+| search | 0.43 ms | 80 µs | 4 µs |
+| chat | 1.75 ms | 202 µs | 21 µs |
+| rich | 4.42 ms | 446 µs | 50 µs |
+
+| Through `valo-embed` | Time |
+|---|---|
+| Start a small program with one function of the application | 3.7 µs |
+| Call `price(x)` | 0.15 µs |
+| Call a function that calls Rust | 0.16 µs |
+| 100 lists of 100 ints, there and back | 93 µs |
+
+| Executable | 12.0 | Now |
+|---|---|---|
+| `valo` | 5,195,824 B | 5,409,120 B |
+| Consumer | 4,741,272 B | 2,528,768 B |
+| `valo-vm` | – | 3,368,544 B |
+
+- **Found** · WASI has no process ids, and asking for one panics. `valo build` and the cache named their temporary files with it. `wasm.yml` now runs its program twice with a cache.
+- **Found** · Two terminal tests started `valo` through a shell without the environment of the tests and wrote to the user's cache.
+
+Documentation: [the guide of `valo-embed`](../embed/README.md), [chapter 10](../docs/lang/10-rust-embedding.md) for the language side, [chapter 16](../docs/impl/16-embedding.md) for the implementation.

@@ -1,0 +1,38 @@
+# What `make ci` checks on a developer's machine, and what a workspace build
+# cannot show (12.7): builds with parts left out, and a Rust application that
+# embeds valo, built on its own and run without the repository.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  workspace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: make ci
+
+  embedding:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Custom builds
+        run: make test-builds
+      - name: An application, debug
+        run: make test-consumer
+      - name: An application, release
+        run: make test-consumer PROFILE=release

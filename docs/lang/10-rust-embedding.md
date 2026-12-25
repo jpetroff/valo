@@ -1,17 +1,68 @@
-# 10. Embedding Valo in Rust
+# 10. Embedding valo in Rust
 
-**Planned.** The current CLI compiles and runs a [.vl source file](03-running-and-tooling.md). The embedding API described here is a design for Rust applications. It is not available in the current release.
+A Rust application can carry valo programs in its executable, call their public
+functions, and offer functions of its own to them. The programs are compiled
+when the application is built: it ships no source files and no compiler.
 
-## What the application would do
+The Rust side (setting up Cargo, `build.rs`, types, errors) is in the
+[guide of `valo-embed`](../../embed/README.md). This chapter is about the
+programs.
 
-A Rust executable would include its own compiled Valo program. Rust would call public functions from the root module, and Valo could call Rust functions that the application explicitly provides.
+## 10.1 A program for an application
 
-For example, the [pricing example](../../notes/phase-12-embedding.md) exposes a Valo function called `price`. It adds a base amount of 2 to its argument and calls a Rust function named `app::double`. Calling `price(19)` from Rust would return 42. A second call with 20 would return 44, using the same initialized VM.
+```text
+import app
 
-## How the parts fit together
+let base = 2
+fn helper(x: int) -> int = x + base
+pub fn price(x: int) -> int = app::double(helper(x))
+```
 
-1. **Build.** A Cargo build script would compile the application’s Valo sources, check imports against the Rust application’s declarations and include the resulting bytecode in the executable.
-2. **Load.** The application would register its callbacks and supply a host for I/O. Loading would verify the bytecode and callback signatures before running module initialization.
-3. **Call.** Rust would invoke an exported function by name. The API would convert arguments and results, report failures with source locations and keep private helpers internal.
+- The application calls the **`pub fn`s of the main file**, here `price`. It
+  cannot call `helper`, or functions of imported files.
+- **Top-level code runs once**, when the program starts. `base` is there for all
+  calls that follow.
+- Arguments and results are `()`, bools, ints, floats, strs, lists and values
+  that may be `none`. A function that can fail returns `T ! err`: the application
+  gets the `err` as a value.
+- A **runtime error** ends the call, not the program: the application gets code,
+  message and trace, and can call again.
+- After `env::exit(code)` the program is closed. The application goes on.
 
-The [implementation plan](../../notes/phase-12-embedding.md) covers the proposed Rust API, compiler and VM changes, and acceptance tests. See [modules and libraries](08-modules-and-libraries.md) for imports available today.
+## 10.2 Functions of the application
+
+`app` in the example is a module that the application declares in a file:
+
+```text
+## Twice as much.
+pub fn double(n: int) -> int
+```
+
+Programs use it like any other module, and calls are checked against it. The
+declarations have annotations and no bodies; default values, named types,
+type parameters and overloads are not possible there (E0509). When a program is
+started, valo compares them with the Rust functions, so a program never runs with
+functions that do not fit.
+
+## 10.3 What a program may use
+
+An embedded program can compute and print. Files, the network, processes, the
+clock and so on have to be allowed by the application; what is not allowed is an
+error when the application is built:
+
+```text
+error[E0508]: `fs::read` is not available here: it needs files
+```
+
+An application can also make a part optional. The program then starts without it,
+and a call that needs it is the runtime error R0502. Tasks (`task::spawn`) do not
+work in embedded programs.
+
+## 10.4 Checking a program
+
+```bash
+valo check --target embedded --interface app=api/app.vla scripts/pricing.vl
+```
+
+reports the same errors as building the application. `--interface` names the
+module and the file that declares it.

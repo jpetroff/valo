@@ -396,6 +396,19 @@ fn logical(root: &Path, path: &Path) -> String {
     up.chain(down).collect::<Vec<_>>().join("/")
 }
 
+/// A number that no other running process has.
+#[cfg(not(target_family = "wasm"))]
+fn process() -> u128 {
+    std::process::id().into()
+}
+
+/// WebAssembly has no process ids (asking for one panics): the time will do.
+#[cfg(target_family = "wasm")]
+fn process() -> u128 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    now.map_or(0, |t| t.as_nanos())
+}
+
 /// Write a file so that nobody ever sees half of it.
 pub fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     // `-o /dev/stdout`: nothing that could be replaced.
@@ -409,7 +422,7 @@ pub fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     static COUNT: AtomicU32 = AtomicU32::new(0);
     let n = COUNT.fetch_add(1, Ordering::Relaxed);
     let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(format!(".{}-{n}.tmp", std::process::id()));
+    name.push(format!(".{}-{n}.tmp", process()));
     let temporary = path.with_file_name(name);
     let written =
         std::fs::write(&temporary, bytes).and_then(|()| std::fs::rename(&temporary, path));

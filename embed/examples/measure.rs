@@ -1,21 +1,20 @@
 //! Costs of the embedding path (`cargo run --release -p valo-embed --example
 //! measure -- FILE…`): compile, size of the bytecode, decode, start a
-//! small decoded program in another VM, and call one of its functions.
+//! small decoded program in another VM, and call its functions through the
+//! public interface: alone, with a function of the application, with lists.
 //! Medians of `SAMPLES` runs on this machine; not a test.
 
 use std::hint::black_box;
 use std::path::Path;
-use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use valo_compiler::embed::Builder;
 use valo_compiler::modules::DiskLoader;
 use valo_compiler::span::SourceMap;
-use valo_compiler::{CompileOptions, compile_program, compile_source};
+use valo_compiler::{CompileOptions, compile_program};
+use valo_embed::{Engine, Module, RestrictedHost, Script};
 use valo_vm::artifact;
-use valo_vm::host::TestHost;
-use valo_vm::value::Value;
 use valo_vm::verify::verify;
-use valo_vm::vm::{Options, Vm};
 
 const SAMPLES: usize = 51;
 
@@ -59,24 +58,49 @@ fn main() {
 
 /// Starting and calling a small program that is decoded already.
 fn calls() {
-    let text = "let base = 2\nfn helper(x: int) -> int = x + base\npub fn price(x: int) -> int = 2 * helper(x)\n";
-    let sm = SourceMap::new("price.vl", text);
-    let program = compile_source(&sm, CompileOptions::default()).expect("compiles");
-    let program = Rc::new(program);
-    let start = |host: &mut TestHost| {
-        let mut vm = Vm::new(host, Options::default());
-        vm.init(&program).expect("starts");
+    let dir = std::env::temp_dir().join(format!("valo-measure-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let text = "import app\nlet base = 2\nfn helper(x: int) -> int = x + base\n\
+        pub fn price(x: int) -> int = 2 * helper(x)\n\
+        pub fn asks(x: int) -> int = app::double(helper(x))\n\
+        pub fn same(xs: list<list<int>>) -> list<list<int>> = xs\n";
+    std::fs::write(dir.join("price.vl"), text).expect("written");
+    let compiled = Builder::new()
+        .root(&dir)
+        .module_text("app", "pub fn double(n: int) -> int\n")
+        .compile("price.vl");
+    let _ = std::fs::remove_dir_all(&dir);
+    let script = Script::decode(&compiled.expect("compiles").bytes).expect("reads back");
+    let engine = || {
+        let app = Module::new("app").function("double", |n: i64| n * 2);
+        let mut engine = Engine::new();
+        engine.register(app.expect("a name")).expect("one module");
+        engine
     };
-    println!("start: {:.2?}", median(|| start(&mut TestHost::default())));
-    let mut host = TestHost::default();
-    let mut vm = Vm::new(&mut host, Options::default());
-    vm.init(&program).expect("starts");
-    let slot = program.exports[0].slot;
+    let start = || {
+        let mut host = RestrictedHost::new();
+        engine()
+            .load_script(&mut host, &script)
+            .expect("starts")
+            .finish()
+    };
+    println!("start: {:.2?}", median(start));
+    let mut host = RestrictedHost::new();
+    let mut i = engine().load_script(&mut host, &script).expect("starts");
     const CALLS: u32 = 10_000;
+    for name in ["price", "asks"] {
+        let time = median(|| {
+            for x in 0..CALLS {
+                let y: i64 = i.call(name, (i64::from(x),)).expect("runs");
+                black_box(y);
+            }
+        });
+        println!("call {name}: {:.2?}", time / CALLS);
+    }
+    let lists = vec![(0..100).collect::<Vec<i64>>(); 100];
     let time = median(|| {
-        for x in 0..CALLS {
-            black_box(vm.invoke(slot, vec![Value::Int(x.into())])).expect("runs");
-        }
+        i.call::<_, Vec<Vec<i64>>>("same", (lists.clone(),))
+            .expect("runs")
     });
-    println!("call: {:.2?}", time / CALLS);
+    println!("100 lists of 100 there and back: {time:.2?}");
 }

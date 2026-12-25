@@ -9,7 +9,7 @@ This guide summarizes Valo’s design and engineering conventions. For current b
 - A **strict, immutable, expression-oriented, indentation-based scripting language** (Python-like surface, Pydantic-strict annotations)
   for text/JSON/ops scripting. Source `.vl` → hand-written lexer → Pratt parser → desugar → resolver → **register bytecode** → VM.
   Guiding model: **Lua 5.x** (`lvm.c`, `lcode.c` FuncState/freereg, `ldo.c`); every deviation is listed as a D-decision.
-- `valo-compiler` supplies `valo FILE`, `valo check` and `valo fmt`. `valo-vm` owns the bytecode format and runtime and has no compiler dependency. Editor tools live in `tooling/` and Valo libraries in `libs/`.
+- `valo-compiler` supplies `valo FILE`, `valo check`, `valo fmt` and `valo build`. `valo-vm` owns the bytecode format and runtime, has no compiler dependency and runs `.vlc` files. `valo-embed` runs compiled programs inside a Rust application. Editor tools live in `tooling/` and Valo libraries in `libs/`.
 - Scripts use typed results, argv-safe commands, text and JSON operations, and source-level diagnostics. Runtime I/O goes through `Host`.
 - Each VM keeps its `Rc` values on one thread. Worker VMs receive copies of captures and return copied results (S37).
 - The language uses explicit partial application and immutable values. It has no exceptions, `null`, assignments, `for` or `while` statements, `return`, inheritance or automatic currying.
@@ -181,7 +181,6 @@ This guide summarizes Valo’s design and engineering conventions. For current b
 
 | Area | Scope |
 |---|---|
-| [Rust embedding](notes/phase-12-embedding.md) · A01–A08 | Compile Valo with a Rust application, call public functions repeatedly and bind typed Rust callbacks per VM. |
 | [Compiler and VM](notes/phase-8-backlog.md) · I01–I10 | Benchmark collection sharing, reduce re-entry and redundant checks, and evaluate bytecode and compiler optimizations. |
 | [Language server](tooling/lsp/README.md) · K01–K12 | Improve navigation, completion, diagnostics, formatting and workspace indexing. |
 | [Debugger](tooling/dap/README.md) · L01–L11 | Improve evaluation, breakpoints, terminal sessions, inspection and worker debugging. |

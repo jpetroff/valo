@@ -16,6 +16,7 @@ valo/                      Cargo workspace
 │        │ depends on (bytecode types)
 │        ▼
 ├── vm/        valo-vm         bytecode format, values, interpreter
+├── embed/     valo-embed      valo programs inside Rust applications
 ├── libs/                      extension libraries in valo: colours, tables, prompts (see libs/README.md)
 ├── examples/                  programs to try
 ├── docs/                      textbook, and the language guide
@@ -75,6 +76,8 @@ cargo fmt --check
 - `valo-vm` (`vm/`) owns the bytecode format and runtime
   (uses `indexmap` for dicts, `serde` and `serde_json` for the std module `json`,
   `regex`, and for the std module `tty` `rustix` (Unix) and `unicode-width`).
+- `valo-embed` (`embed/`): runs compiled programs inside a Rust application
+  ([guide](embed/README.md), [language side](docs/lang/10-rust-embedding.md)).
 - `valo-lsp` (`tooling/lsp/`): language server built on `valo-compiler`
   (uses `lsp-server`, `lsp-types`, `serde_json`).
 - `valo-dap` (`tooling/dap/`): debug adapter built on `valo-compiler` and
@@ -91,9 +94,8 @@ they work: [docs/impl/12-editor-tooling.md](docs/impl/12-editor-tooling.md) and
 
 ## Roadmap
 
-The [active backlog](notes/phase-8-backlog.md) groups planned work into four areas.
+The [active backlog](notes/phase-8-backlog.md) groups planned work.
 
-- [Rust embedding](docs/lang/10-rust-embedding.md) would let a Rust application ship compiled Valo, call its public functions and provide callbacks.
 - [Performance work](docs/impl/11-roadmap.md#112-planned-work) targets collection costs, bytecode size, native callbacks and startup time.
 - [Editor support](tooling/lsp/README.md) includes safe rename, completion, quick fixes and workspace indexing.
 - [Debugging](tooling/dap/README.md) includes expression evaluation, conditional breakpoints, terminal input and worker inspection.

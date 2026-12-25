@@ -10,7 +10,7 @@ Language and tooling docs for users live in `docs/`; this folder is the *why* an
 | `architecture.md` | pipeline, modules, instruction encoding, opcodes, data shapes, D1–D29, Q1–Q30, testing strategy |
 | `decisions.md` | Syntax decisions, implementation status and retired decision IDs |
 | `phase-1-core.md` … `phase-7-type-extensions.md` | done phases: steps, decisions, error codes, perf numbers, golden folders |
-| [Active backlog](phase-8-backlog.md) | 44 items across Rust embedding, performance, editor support and debugging |
+| [Active backlog](phase-8-backlog.md) | 33 items across performance, editor support and debugging |
 | [Dropped ideas](dropped.md) | 120 brief descriptions in nine groups, excluded from planning |
 | `phase-9-concurrency.md` | tasks on worker VMs, `$(…)` commands, `$&(…)` background processes (S37) |
 | `phase-10-state.md` | `@state`, loops, frames, `defer`, `on`, `immediate_set` (S38): model, invariants, plan 10.0–10.9, step log |
@@ -85,7 +85,7 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 12.4 | host-linking | A05 | done | `compiler/tests/link.rs` | phase-12-embedding |
 | 12.5 | embedded-artifacts | A06 | done | `compiler/tests/embed.rs`, `make test-consumer` | phase-12-embedding |
 | 12.6 | typed-facade | A07 | done | `embed/tests/api.rs`, `make test-consumer` | phase-12-embedding |
-| 12.7 | release-verification | A08 | planned | Standalone consumer, workspace CI | phase-12-embedding |
+| 12.7 | release-verification | A08 | done | `ci.yml`, `make test-builds`, `make test-consumer` | phase-12-embedding |
 | 12.8 | capabilities | A09 | done | `modules/capabilities`, custom builds | phase-12-embedding |
 | 12.9 | build-and-runner | A10 | done | `vm/tests/runner.rs`, `compiler/tests/cli.rs` | phase-12-embedding |
 | 12.10 | disk-cache | A11 | done | `compiler/tests/cache.rs`, `golden_from_the_cache`, `embed/tests/compile.rs` | phase-12-embedding |

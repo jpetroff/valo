@@ -110,6 +110,9 @@ valo/
 │   │   ├── overload.rs   overload families, Kinds (§6.11)
 │   │   ├── pattern.rs    match reachability (§6.12)
 │   │   ├── codegen.rs    compile, FuncState (§6)
+│   │   ├── interface.rs  modules that an application declares (§16.1)
+│   │   ├── embed.rs      Builder for build scripts (§16.4)
+│   │   ├── cache.rs      compiled programs kept between runs (§9.5)
 │   │   ├── capabilities.rs  what a program needs of its target, E0508 (§7)
 │   │   ├── diagnostic.rs Diagnostic, E_CODES, render, render_runtime (§8)
 │   │   ├── format.rs     source formatter (§12.5)
@@ -128,9 +131,14 @@ valo/
 │       ├── json.rs       std module json natives
 │       ├── host.rs       Host, StdHost, TestHost (§7.9)
 │       ├── tty.rs        key decoding, raw mode, text width
+│       ├── capability.rs Cap, Caps; restricted.rs: RestrictedHost
+│       ├── artifact.rs   bytecode files (§16.3); verify.rs: checks them
+│       ├── link.rs       functions of the application (§16.2)
+│       ├── runner.rs     what `valo FILE` and `valo-vm` share (§9.4)
 │       ├── debug.rs      DebugHook, VmView, LineTable (§13)
 │       ├── error.rs      RuntimeError, ErrorKind (§8.4); suggest.rs: did-you-mean
 │       └── bin/valo-vm.rs runs `.vlc` files without the compiler
+├── embed/              valo-embed: the Rust interface (§16.5), tests/consumer/: an application
 ├── tooling/            lsp/ (valo-lsp), dap/ (valo-dap), vscode/, prettier-plugin-valo/ (§12, §13)
 ├── libs/               extension libraries in valo: term, layout, prompt (guide: libs/README.md)
 ├── examples/           sample programs

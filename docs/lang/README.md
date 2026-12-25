@@ -3,7 +3,7 @@
 valo is a small, functional scripting language: indentation-based, expression-oriented,
 with immutable values, strict type annotations that are checked when the program runs,
 errors as values, and a compiler and virtual machine written in Rust. This manual
-describes the language as implemented today, with a separate preview in chapter 10. The compiler and VM are described
+describes the language as implemented today. The compiler and VM are described
 in the [implementation docs](../impl/README.md).
 
 ## Chapters
@@ -12,14 +12,14 @@ in the [implementation docs](../impl/README.md).
 |---|---------|----------------|
 | 1 | [Core syntax](01-core-syntax.md) | source text, lines and indentation, comments, names and keywords, literals, string interpolation and formats, operators and precedence |
 | 2 | [Formal grammar](02-grammar.md) | the normative specification: lexical grammar, layout algorithm, EBNF, binding powers, desugaring, static rules |
-| 3 | [Running and compiling](03-running-and-tooling.md) | `valo FILE`, `check`, `fmt`; flags, exit codes, environment variables; VS Code, language server, debugger, Prettier |
+| 3 | [Running and compiling](03-running-and-tooling.md) | `valo FILE`, `check`, `fmt`, `build` and `valo-vm`; flags, exit codes, environment variables; VS Code, language server, debugger, Prettier |
 | 4 | [Values and types](04-values-and-types.md) | int, float, bool, none, str, regex, list, tuple, dict, comprehensions, functions as values, type annotations, equality and order, function types |
 | 5 | [Bindings and functions](05-bindings-and-functions.md) | `let`, scope and globals, `fn`, generics, keyword arguments and defaults, lambdas, closures, partials with `_`, the pipe, tail calls, `@acc`, `@tail`, overloads |
 | 6 | [Control flow and errors](06-control-flow-and-errors.md) | `if`, blocks, `match` and patterns, clauses, `ok`/`err` and `?`, unhandled errors, `assert`, runtime errors, repetition |
 | 7 | [Records, classes and methods](07-records-and-classes.md) | `def`: aliases, records, methods, classes, special methods, operator methods, generic types |
 | 8 | [Modules and libraries](08-modules-and-libraries.md) | `import`, `pub`, module paths, the library search path, writing a library |
 | 9 | [Standard functions and libraries](09-standard-library.md) | the prelude, methods of the built-in types, `io`, `fs`, `env`, `tty`, `json`, `tree`, `task`, `time`, `proc`; the libraries `term`, `layout`, `prompt` |
-| 10 | [Embedding Valo in Rust](10-rust-embedding.md) | **Planned** · A Rust application would call Valo functions and provide callbacks. |
+| 10 | [Embedding Valo in Rust](10-rust-embedding.md) | programs inside a Rust application: what it calls, what it offers, what it allows |
 | 11 | [States and loops](11-states-and-loops.md) | `@state`, `with` loops in frames, `set`, `defer`, `on`, `immediate_set`, keys and clocks as sources, tasks, child loops |
 | A | [Error codes](appendix-a-error-codes.md) | every `E` and `R` code with its meaning |
 
@@ -80,4 +80,4 @@ mac   85% warn
 
 ## Development plans
 
-The [roadmap](../impl/11-roadmap.md#112-planned-work) covers Rust embedding, runtime and compiler performance, editor support and debugging.
+The [roadmap](../impl/11-roadmap.md#112-planned-work) covers runtime and compiler performance, editor support and debugging.
