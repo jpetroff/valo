@@ -902,6 +902,7 @@ dependencies = [
  "thiserror",
  "tungstenite",
  "unicode-width",
+ "valo-compiler",
 ]
 
 [[package]]

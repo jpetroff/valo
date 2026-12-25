@@ -65,6 +65,7 @@ pub mod opcode;
 pub mod portable;
 pub mod process;
 pub mod restricted;
+pub mod runner;
 pub mod signature;
 pub mod state;
 pub mod state_loop;

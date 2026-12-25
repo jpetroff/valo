@@ -87,7 +87,7 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 12.6 | typed-facade | A07 | done | `embed/tests/api.rs`, `make test-consumer` | phase-12-embedding |
 | 12.7 | release-verification | A08 | planned | Standalone consumer, workspace CI | phase-12-embedding |
 | 12.8 | capabilities | A09 | done | `modules/capabilities`, custom builds | phase-12-embedding |
-| 12.9 | build-and-runner | A10 | planned | `compiler/tests/build.rs` | phase-12-embedding |
+| 12.9 | build-and-runner | A10 | done | `vm/tests/runner.rs`, `compiler/tests/cli.rs` | phase-12-embedding |
 | 12.10 | disk-cache | A11 | planned | `compiler/tests/cache.rs` | phase-12-embedding |
 
 The backlog also tracks editor and debugger work as K01–K12 and L01–L11. Review IDs are distinct from the original implementation codes. Group N was an optional history review and carries no development tasks.

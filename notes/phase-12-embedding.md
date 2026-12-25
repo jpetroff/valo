@@ -432,3 +432,13 @@ Cargo runs the build script again when a source changes, and does nothing in an 
 | 100 | 4.7 MiB | 0.3 MiB |
 
 Tests: `embed/tests/api.rs`, documentation examples (three must not compile), `make test-consumer`.
+
+### 12.9
+
+`valo build FILE [-o OUT]` with the flags of `valo check`, and `valo-vm FILE.vlc [ARGS]`. [`runner.rs`](../vm/src/runner.rs) holds what `valo FILE` and `valo-vm` share: thread, flushing, exit codes, stack trace.
+
+- **D** `build` refuses to overwrite its source. `valo tool.vlc` says to use `valo-vm`.
+- **D** Without source text an error has one line with its place. The access path (`rows[1][3]:`) and the text of a failed `assert` are missing.
+- **Open** · A `.vlc` file names libraries by their absolute path on the build machine.
+
+Tests: [`runner.rs`](../vm/tests/runner.rs) runs every golden program without flags through `valo-vm` and compares output, exit code and trace. `build_writes_bytecode` in `compiler/tests/cli.rs`.

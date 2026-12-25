@@ -65,6 +65,8 @@ rustix = { workspace = true, optional = true }
 
 # Libraries used only by tests (`cargo test`).
 [dev-dependencies]
+# For tests/runner.rs. (No version: this circle is not published.)
+valo-compiler = { path = "../compiler", default-features = false }
 insta.workspace = true
 proptest.workspace = true
 

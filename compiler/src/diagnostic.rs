@@ -18,7 +18,7 @@
 //! |----------------------------------------------|--------------------------------------------------|
 //! | create an error in a compiler stage          | `Diagnostic::new(code, message, span)` + `.label()`, `.with()`, `.help()` |
 //! | change how compile errors look               | `render` (ariadne `Config`, labels)              |
-//! | change how runtime errors look               | `render_runtime` (trace truncation: `TRACE_HEAD`, `TRACE_TAIL`) |
+//! | change how runtime errors look               | `render_runtime`; its trace: `render_history` in `vm/src/runner.rs` |
 //! | change when colours are used                 | `ColorChoice` (`--color`)                         |
 //!
 //! Compile and runtime errors share one layout (M9): our own rustc-style
@@ -37,6 +37,7 @@ use std::fmt::Write as _;
 use ariadne::{Config, IndexType, Label, Report, ReportKind, sources};
 use valo_vm::chunk::SrcSpan;
 use valo_vm::error::{ErrorKind, RuntimeError};
+use valo_vm::runner;
 
 use crate::span::{SourceMap, Span};
 use crate::token::TokenKind;
@@ -385,11 +386,6 @@ fn one_line(text: &str) -> String {
     text.to_string()
 }
 
-/// Innermost stack-trace entries shown for a long trace.
-const TRACE_HEAD: usize = 10;
-/// Outermost stack-trace entries shown for a long trace.
-const TRACE_TAIL: usize = 5;
-
 /// Render a runtime error: header, source box of the innermost frame's
 /// instruction (M9), notes and stack trace (plan §5). A trace longer than 15
 /// entries shows the innermost 10 and the outermost 5; a frame that made
@@ -441,77 +437,11 @@ pub fn render_runtime(sm: &SourceMap, err: &RuntimeError, color: bool) -> String
         let span = Span::new(span.start as usize, span.end as usize);
         out.push_str(&snippet(sm, span, err.label(), &[], &[], color));
     }
-    // R0601: where the err came from and how it got here (D26, Q21).
-    if let Some(trail) = &err.trail {
-        let at = |site: &valo_vm::error::Site| {
-            let file = sm.file_at(site.span.start);
-            let (l, c) = file.line_col(site.span.start);
-            format!("{} at {}:{l}:{c}", site.fn_name, file.name)
-        };
-        if !trail.context.is_empty() {
-            out.push_str("  context (outermost first):\n");
-            for msg in trail.context.iter().rev() {
-                let _ = writeln!(out, "    {msg}");
-            }
-        }
-        let _ = writeln!(out, "  origin: {}", at(&trail.origin));
-        if !trail.propagated.is_empty() {
-            out.push_str("  propagated by `?` in:\n");
-            for site in &trail.propagated {
-                let _ = writeln!(out, "    {}", at(site));
-            }
-        }
-    }
-    for note in &err.notes {
-        let _ = writeln!(out, "  {note}");
-    }
-    if !err.trace.is_empty() {
-        out.push_str("stack trace (most recent call first):\n");
-        // Long traces (deep recursion) keep the innermost `TRACE_HEAD` and
-        // the outermost `TRACE_TAIL` entries.
-        let n = err.trace.len();
-        let shown: Vec<usize> = if n > TRACE_HEAD + TRACE_TAIL {
-            (0..TRACE_HEAD).chain(n - TRACE_TAIL..n).collect()
-        } else {
-            (0..n).collect()
-        };
-        // Align the "at" column: width of the longest function name shown,
-        // and of the largest index.
-        let width = shown
-            .iter()
-            .map(|&i| err.trace[i].fn_name.chars().count())
-            .max()
-            .unwrap_or(0);
-        let iw = (n - 1).to_string().len();
-        for (k, &i) in shown.iter().enumerate() {
-            if k > 0 && shown[k - 1] + 1 != i {
-                let omitted = i - shown[k - 1] - 1;
-                let _ = writeln!(out, "  {:iw$}  ... {omitted} frames omitted ...", "");
-            }
-            let t = &err.trace[i];
-            // A built-in running a callback (`<native map>`, M8) has no
-            // source position.
-            if t.native {
-                let _ = writeln!(out, "  {i:>iw$}: {}", t.fn_name);
-                continue;
-            }
-            let file = sm.file_at(t.span.start);
-            let (l, c) = file.line_col(t.span.start);
-            let _ = writeln!(
-                out,
-                "  {i:>iw$}: {:<width$} at {}:{l}:{c}",
-                t.fn_name, file.name
-            );
-            if t.tail_calls > 0 {
-                let s = if t.tail_calls == 1 { "" } else { "s" };
-                let _ = writeln!(
-                    out,
-                    "  {:iw$}  (... {} tail call{s} elided ...)",
-                    "", t.tail_calls
-                );
-            }
-        }
-    }
+    runner::render_history(&mut out, err, &|pos| {
+        let file = sm.file_at(pos);
+        let (l, c) = file.line_col(pos);
+        format!("{}:{l}:{c}", file.name)
+    });
     out
 }
 

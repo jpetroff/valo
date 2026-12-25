@@ -95,9 +95,33 @@ pub fn check_program(sm: &mut SourceMap, main_key: &str, loader: &dyn Loader) ->
 pub struct CompileOptions { pub echo: bool }
 ```
 
-## 9.4 valo-vm
+## 9.4 valo build and valo-vm
 
-The driver passes the compiled program and its I/O host to the VM. The VM library owns the instruction format and executes the program independently of the compiler. See [the embedding plan](../../notes/phase-12-embedding.md) for the proposed Rust API.
+```bash
+valo build tool.vl          # writes tool.vlc
+valo-vm tool.vlc one two    # env::args() is ['one', 'two']
+```
+
+`build` compiles as `check` does (`CompileArgs`, `with_loader`) and writes the
+file format of [16.3](16-embedding.md) (`artifact::encode`) next to its place,
+then renames it. `-o` names the file; the source is never overwritten.
+`valo-vm` (`vm/src/bin/valo-vm.rs`) has no compiler: it decodes and verifies
+the file and runs it on `StdHost`.
+
+What both commands share is in `vm/src/runner.rs`: the thread with a big stack,
+`finish` (flush, error, exit code) and `render_history` (the stack trace).
+Without the source an error is one line and a place:
+
+```text
+error[R0102]: division by zero: 1 // 0
+  at tool.vl:3:7
+stack trace (most recent call first):
+  0: <main> at tool.vl:3:7
+```
+
+A file runs only on a `valo-vm` of the same version, and only if that has the
+capabilities the program needs. Library files are named in it by their path on
+the machine that built it. `valo-vm` exits with 64 for a file it cannot use.
 
 ## 9.5 Change points
 
@@ -108,4 +132,4 @@ The driver passes the compiled program and its I/O host to the VM. The VM librar
 | `valo fmt` option | `Command::Fmt` → `fmt_options` → `format::FormatOptions` |
 | another `--indent` value | `enum Indent`, `fmt_options`; `IndentUnit::is_supported` (`format.rs`) |
 | new dump | `enum Dump` + arm in `dump_text` |
-| exit codes | `EXIT_RUNTIME`, `EXIT_COMPILE`, `EXIT_USAGE`, `EXIT_UNFORMATTED`, `EXIT_INTERNAL` |
+| exit codes | `EXIT_COMPILE`, `EXIT_UNFORMATTED`, `EXIT_INTERNAL`; `EXIT_RUNTIME`, `EXIT_USAGE` in `vm/src/runner.rs` |

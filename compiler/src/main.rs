@@ -17,7 +17,7 @@
 //! valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
 //! valo fmt   <file|dir>… [--check] [--indent 2|4|tab]   (rewrite in place; `--check` only lists)
 //! valo fmt   --stdin [--check] [--indent 2|4|tab]       (stdin → stdout, for editors and Prettier)
-//! valo build <file> [-o out]          (not implemented yet)
+//! valo build <file> [-o out]          (bytecode for `valo-vm`, 12.9; takes the flags of `check`)
 //! valo -v | --version                 (version, build date, git branch and commit; see build.rs)
 //! ```
 //!
@@ -44,7 +44,8 @@
 //! | add a new `--dump` format          | `enum Dump` + `dump_text`                            |
 //! | add a `valo fmt` option            | `Command::Fmt` + `fmt_options` (→ `FormatOptions`)  |
 //! | allow another `--indent` value     | `enum Indent` + `fmt_options`; `IndentUnit::is_supported` in `format.rs` |
-//! | change exit codes                  | the `EXIT_*` constants                               |
+//! | change exit codes                  | the `EXIT_*` constants, here and in `vm/src/runner.rs` |
+//! | change what `check` and `build` share | `CompileArgs`, `with_loader`                      |
 //!
 //! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
@@ -54,8 +55,6 @@
 //! - `Result<SourceMap, ExitCode>` — using the error side to carry "stop with
 //!   this exit code" (*Option and Result*).
 //! - `eprint!` / `eprintln!` write to stderr, `print!` to stdout (*Macros*).
-//! - `#[cfg(target_family = "wasm")]` — two versions of `on_vm_stack`, one
-//!   compiled for WebAssembly and one for everything else.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -66,19 +65,20 @@ use clap::error::ErrorKind as ClapErrorKind;
 use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
 use valo_compiler::capabilities::Target;
 use valo_compiler::diagnostic::{self, ColorChoice, Diagnostic};
+use valo_compiler::embed::write_whole;
 use valo_compiler::format::{FormatError, FormatOptions, IndentUnit, format};
 use valo_compiler::interface::{Interfaces, WithInterfaces};
 use valo_compiler::modules::{self, DiskLoader, Loader};
 use valo_compiler::span::SourceMap;
 use valo_compiler::{CompileOptions, ast, compile_program, lexer, parse_source, resolve};
+use valo_vm::artifact;
 use valo_vm::capability::Caps;
 use valo_vm::event::Script;
 use valo_vm::host::{Host, ScriptHost, StdHost};
+use valo_vm::runner::{self, EXIT_USAGE};
 use valo_vm::vm::{Options as VmOptions, Vm};
 
-const EXIT_RUNTIME: u8 = 1;
 const EXIT_COMPILE: u8 = 2;
-const EXIT_USAGE: u8 = 64;
 /// `valo fmt --check`: a file would change.
 const EXIT_UNFORMATTED: u8 = 1;
 /// A formatter bug (sysexits `EX_SOFTWARE`).
@@ -242,13 +242,17 @@ impl RunArgs {
 /// Subcommands. EXTEND: a new subcommand is a new variant here.
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Compile a source file to bytecode (not implemented yet).
+    /// Compile a source file to bytecode, which `valo-vm` runs without the
+    /// compiler.
     Build {
         /// Source file (`.vl`).
         file: PathBuf,
-        /// Output bytecode file (defaults to the input with a `.vlc` extension).
-        #[arg(short, long)]
+        /// Bytecode file to write (default: the source file with the
+        /// extension `.vlc`).
+        #[arg(short, long, value_name = "OUT")]
         out: Option<PathBuf>,
+        #[command(flatten)]
+        compile: CompileArgs,
     },
     /// Format source files: normalise indentation, blank lines and trailing
     /// spaces; keep comments, strings and line breaks.
@@ -271,26 +275,33 @@ enum Command {
     Check {
         /// Source file (`.vl`).
         file: PathBuf,
-        /// Search this folder for imported libraries (may be repeated; comes
-        /// before the folders of `VALO_PATH`).
-        #[arg(long, value_name = "DIR")]
-        lib: Vec<PathBuf>,
         /// Print an intermediate representation to stdout.
         #[arg(long, value_enum)]
         dump: Option<Dump>,
-        /// Where the program will run: using what is missing there is an
-        /// error (E0508).
-        #[arg(long, value_enum, default_value = "native")]
-        target: CheckTarget,
-        /// The target without these parts of the standard library, separated
-        /// by commas (`net,proc`).
-        #[arg(long, value_name = "PARTS", value_parser = caps)]
-        deny: Option<Caps>,
-        /// The program runs in an application that offers the module NAME,
-        /// declared in FILE (`app=api/app.vla`; may be repeated).
-        #[arg(long, value_name = "NAME=FILE")]
-        interface: Vec<String>,
+        #[command(flatten)]
+        compile: CompileArgs,
     },
+}
+
+/// What `check` and `build` need to know about the program's surroundings.
+#[derive(Debug, Args)]
+struct CompileArgs {
+    /// Search this folder for imported libraries (may be repeated; comes
+    /// before the folders of `VALO_PATH`).
+    #[arg(long, value_name = "DIR")]
+    lib: Vec<PathBuf>,
+    /// Where the program will run: using what is missing there is an
+    /// error (E0508).
+    #[arg(long, value_enum, default_value = "native")]
+    target: CheckTarget,
+    /// The target without these parts of the standard library, separated
+    /// by commas (`net,proc`).
+    #[arg(long, value_name = "PARTS", value_parser = caps)]
+    deny: Option<Caps>,
+    /// The program runs in an application that offers the module NAME,
+    /// declared in FILE (`app=api/app.vla`; may be repeated).
+    #[arg(long, value_name = "NAME=FILE")]
+    interface: Vec<String>,
 }
 
 /// `valo fmt --indent` values.
@@ -334,34 +345,7 @@ fn main() -> ExitCode {
             };
         }
     };
-    on_vm_stack(cli)
-}
-
-/// Run `cli` on a thread with the stack the VM needs: it nests its dispatch
-/// loop when built-ins call back into valo (`map`, …), so it gets a big stack
-/// of its own (M8).
-#[cfg(not(target_family = "wasm"))]
-fn on_vm_stack(cli: Cli) -> ExitCode {
-    let worker = std::thread::Builder::new()
-        .stack_size(valo_vm::vm::VM_STACK_BYTES)
-        .spawn(move || command(cli));
-    match worker.map(|h| h.join()) {
-        Ok(Ok(code)) => code,
-        // A panic was already printed by the panic hook.
-        Ok(Err(_)) => ExitCode::FAILURE,
-        Err(e) => {
-            eprintln!("error: cannot start the interpreter thread: {e}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
-/// WebAssembly has no threads (WASI preview 1 and 2 refuse to start one):
-/// run on the main thread, whose stack is set when linking
-/// (`.cargo/config.toml`, `-zstack-size`).
-#[cfg(target_family = "wasm")]
-fn on_vm_stack(cli: Cli) -> ExitCode {
-    command(cli)
+    runner::on_vm_stack(move || command(cli))
 }
 
 /// Run one CLI command.
@@ -413,29 +397,14 @@ fn command(cli: Cli) -> ExitCode {
     match command {
         Command::Check {
             file,
-            lib,
             dump,
-            target,
-            deny,
-            interface,
-        } => {
-            let interfaces = match interfaces(&interface) {
-                Ok(i) => i,
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    return ExitCode::from(EXIT_USAGE);
-                }
-            };
-            let opts = CompileOptions {
-                target: target.target().without(deny.unwrap_or_default()),
-                ..CompileOptions::default()
-            };
-            let loader = WithInterfaces {
-                loader: &DiskLoader::new(lib),
-                interfaces: &interfaces,
-            };
-            check(&file, &loader, dump, opts, color)
-        }
+            compile,
+        } => with_loader(compile, |loader, opts| {
+            check(&file, loader, dump, opts, color)
+        }),
+        Command::Build { file, out, compile } => with_loader(compile, |loader, opts| {
+            build(&file, out, loader, opts, color)
+        }),
         Command::Fmt {
             files,
             check,
@@ -449,13 +418,30 @@ fn command(cli: Cli) -> ExitCode {
                 fmt_files(&files, &opts, check, color)
             }
         }
-        Command::Build { .. } => {
-            eprintln!(
-                "error: `valo build` is not implemented yet (bytecode files are planned after the MVP)"
-            );
-            ExitCode::from(EXIT_USAGE)
-        }
     }
+}
+
+/// Run `f` with the loader and the options that `args` ask for.
+fn with_loader(
+    args: CompileArgs,
+    f: impl FnOnce(&dyn Loader, CompileOptions) -> ExitCode,
+) -> ExitCode {
+    let interfaces = match interfaces(&args.interface) {
+        Ok(i) => i,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    let opts = CompileOptions {
+        target: args.target.target().without(args.deny.unwrap_or_default()),
+        ..CompileOptions::default()
+    };
+    let loader = WithInterfaces {
+        loader: &DiskLoader::new(args.lib),
+        interfaces: &interfaces,
+    };
+    f(&loader, opts)
 }
 
 /// `--interface NAME=FILE`: the declarations of an application's modules.
@@ -478,6 +464,13 @@ fn load(path: &Path) -> Result<(SourceMap, String), ExitCode> {
         Ok(text) => {
             let at = DiskLoader::locate(path);
             Ok((SourceMap::new(at.name, text), at.key))
+        }
+        Err(_) if path.extension().is_some_and(|e| e == "vlc") && path.is_file() => {
+            eprintln!(
+                "error: {} is compiled: run it with `valo-vm`",
+                path.display()
+            );
+            Err(ExitCode::from(EXIT_USAGE))
         }
         Err(e) => {
             eprintln!("error: cannot read {}: {e}", path.display());
@@ -555,6 +548,45 @@ fn check(
         Ok(_) => ExitCode::SUCCESS,
         Err(diags) => report(&sm, &diags, color),
     }
+}
+
+/// `valo build`: compile to a bytecode file (12.9).
+fn build(
+    path: &Path,
+    out: Option<PathBuf>,
+    loader: &dyn Loader,
+    opts: CompileOptions,
+    color: bool,
+) -> ExitCode {
+    let out = out.unwrap_or_else(|| path.with_extension("vlc"));
+    // Both exist and are one file: the source would be gone.
+    if modules::canonical(path) == modules::canonical(&out) {
+        eprintln!(
+            "error: {} is the source file; choose another with -o",
+            out.display()
+        );
+        return ExitCode::from(EXIT_USAGE);
+    }
+    let (mut sm, key) = match load(path) {
+        Ok(loaded) => loaded,
+        Err(code) => return code,
+    };
+    let program = match compile(&mut sm, &key, loader, opts) {
+        Ok(p) => p,
+        Err(diags) => return report(&sm, &diags, color),
+    };
+    let bytes = match artifact::encode(&program) {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            eprintln!("error: {}: {e}", path.display());
+            return ExitCode::from(EXIT_INTERNAL);
+        }
+    };
+    if let Err(e) = write_whole(&out, &bytes) {
+        eprintln!("error: cannot write {}: {e}", out.display());
+        return ExitCode::from(EXIT_USAGE);
+    }
+    ExitCode::SUCCESS
 }
 
 /// The flags of `valo FILE`.
@@ -637,27 +669,9 @@ fn run(path: &Path, loader: &dyn Loader, flags: RunFlags, color: bool) -> ExitCo
         },
     )
     .run(Rc::new(program));
-    // Buffered program output goes out before any error message.
-    let flushed = host.flush();
-    let code = match &result {
-        Ok(_) => Some(0),
-        // `env::exit(code)` (11.1): a normal end with the program's code.
-        Err(err) => err.exit_code(),
-    };
-    match result {
-        _ if code.is_some() => match flushed {
-            Ok(()) => ExitCode::from(code.unwrap_or(0)),
-            Err(e) => {
-                eprintln!("error[R0501]: cannot write output: {e}");
-                ExitCode::from(EXIT_RUNTIME)
-            }
-        },
-        Ok(_) => ExitCode::SUCCESS,
-        Err(err) => {
-            eprint!("{}", diagnostic::render_runtime(&sm, &err, color));
-            ExitCode::from(EXIT_RUNTIME)
-        }
-    }
+    runner::finish(host.as_mut(), result, |e| {
+        diagnostic::render_runtime(&sm, e, color)
+    })
 }
 
 /// The `valo fmt` options from its flags.

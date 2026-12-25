@@ -8,6 +8,8 @@
 //!
 //! **Textbook chapter:** `docs/impl/10-testing.md`.
 
+mod common;
+
 use std::process::Command;
 
 fn valo() -> Command {
@@ -383,4 +385,65 @@ fn fmt_files_and_check() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("e.vl:"));
     assert_eq!((read("e.vl"), read("a.vl")), (broken.into(), tidy.into()));
     assert_eq!(fmt(&["missing.vl"]).0, Some(64));
+}
+
+/// `valo build` (12.9). That the result runs is tested in `vm/tests/runner.rs`.
+#[test]
+fn build_writes_bytecode() {
+    use valo_vm::artifact;
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli-build");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+    write("a.vl", "import fs\nprint(fs::exists('x'))\n");
+    write("bad.vl", "print(nothing)\n");
+    write("app.vla", "pub fn f() -> int\n");
+    write("app.vl", "import app\nprint(app::f())\n");
+    let build = |args: &[&str]| {
+        let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_valo"));
+        common::set_env(&mut cmd);
+        let out = cmd
+            .current_dir(&dir)
+            .arg("build")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.stdout.is_empty());
+        (
+            out.status.code().unwrap(),
+            String::from_utf8(out.stderr).unwrap(),
+        )
+    };
+    let program = |name: &str| artifact::decode(&std::fs::read(dir.join(name)).unwrap()).unwrap();
+
+    assert_eq!(build(&["a.vl"]), (0, String::new()));
+    assert_eq!(program("a.vlc").files[0].name.to_string(), "a.vl");
+    assert_eq!(build(&["a.vl", "-o", "out/b.bin"]).0, 0);
+    program("out/b.bin");
+    assert_eq!(build(&["app.vl", "--interface", "app=app.vla"]).0, 0);
+    assert_eq!(program("app.vlc").imports.len(), 1);
+
+    let (code, err) = build(&["bad.vl"]);
+    assert!(code == 2 && err.starts_with("error[E0201]"), "{err}");
+    assert!(!dir.join("bad.vlc").exists());
+    let (code, err) = build(&["a.vl", "-o", "e.vlc", "--target", "embedded"]);
+    assert!(code == 2 && err.starts_with("error[E0508]"), "{err}");
+    assert_eq!(build(&["missing.vl"]).0, 64);
+    // The source survives.
+    assert_eq!(build(&["a.vl", "-o", "./a.vl"]).0, 64);
+    assert!(
+        std::fs::read_to_string(dir.join("a.vl"))
+            .unwrap()
+            .starts_with("import")
+    );
+    // Nothing is left behind.
+    let names = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name());
+    assert!(
+        names
+            .into_iter()
+            .all(|n| !n.to_string_lossy().contains("tmp"))
+    );
 }

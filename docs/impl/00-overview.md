@@ -130,7 +130,7 @@ valo/
 │       ├── tty.rs        key decoding, raw mode, text width
 │       ├── debug.rs      DebugHook, VmView, LineTable (§13)
 │       ├── error.rs      RuntimeError, ErrorKind (§8.4); suggest.rs: did-you-mean
-│       └── bin/valo-vm.rs placeholder binary
+│       └── bin/valo-vm.rs runs `.vlc` files without the compiler
 ├── tooling/            lsp/ (valo-lsp), dap/ (valo-dap), vscode/, prettier-plugin-valo/ (§12, §13)
 ├── libs/               extension libraries in valo: term, layout, prompt (guide: libs/README.md)
 ├── examples/           sample programs
