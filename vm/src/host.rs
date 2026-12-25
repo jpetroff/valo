@@ -32,6 +32,7 @@ use std::io::{self, BufWriter, IsTerminal, Write};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::capability::{Cap, Caps};
 use crate::event::{Event, Notifier, SCRIPT_EPOCH, Script};
 use crate::files::{self, FsOp, FsOut, Info};
 use crate::net::{self, NetOp, NetOut};
@@ -54,6 +55,13 @@ pub enum JsOp<'a> {
 
 /// Side effects the VM may perform.
 pub trait Host {
+    /// What this host offers (12.8): the program gets a capability only if
+    /// the host names it here. Nothing by default, so that a new host never
+    /// allows an effect by accident. Offering one does not promise that it
+    /// succeeds: `tty` without a terminal is an err the program can handle.
+    fn capabilities(&self) -> Caps {
+        Caps::NONE
+    }
     /// Write text to standard output.
     fn write_stdout(&mut self, s: &str) -> io::Result<()>;
     /// Write text to standard error (diagnostic output such as `--trace-exec`).
@@ -352,6 +360,9 @@ type Overlay = Arc<Mutex<Vec<(String, Option<String>)>>>;
 const SIZE_CHECK: Duration = Duration::from_millis(100);
 
 impl StdHost {
+    /// Everything but JavaScript.
+    pub const CAPABILITIES: Caps = Caps::ALL.minus(Caps::of(&[Cap::Js]));
+
     /// A host writing to this process's stdout/stderr.
     pub fn new() -> StdHost {
         StdHost {
@@ -417,7 +428,7 @@ impl StdHost {
     }
 
     /// Wait at most `slice` for a key or a task; `None` if neither came.
-    #[cfg(unix)]
+    #[cfg(all(unix, feature = "rustix"))]
     fn poll_slice(&mut self, slice: Duration, keys: bool) -> io::Result<Option<Event>> {
         use rustix::event::{PollFd, PollFlags, Timespec, poll};
         let timeout = Timespec::try_from(slice).unwrap_or_default();
@@ -445,7 +456,7 @@ impl StdHost {
         Ok(None)
     }
 
-    #[cfg(not(unix))]
+    #[cfg(not(all(unix, feature = "rustix")))]
     fn poll_slice(&mut self, slice: Duration, _keys: bool) -> io::Result<Option<Event>> {
         Ok(self.tasks.wait(Some(slice)).map(Event::TaskDone))
     }
@@ -500,6 +511,10 @@ impl Default for StdHost {
 }
 
 impl Host for StdHost {
+    fn capabilities(&self) -> Caps {
+        StdHost::CAPABILITIES
+    }
+
     fn write_stdout(&mut self, s: &str) -> io::Result<()> {
         // `write_all` returns `Err` if the pipe is closed, which the VM
         // reports as R0501.
@@ -610,7 +625,7 @@ impl Host for StdHost {
     }
 
     fn enter_raw(&mut self) -> io::Result<()> {
-        if !self.is_terminal(Stream::Input) {
+        if !cfg!(feature = "tty") || !self.is_terminal(Stream::Input) {
             return Err(not_a_terminal());
         }
         self.input()?.enter_raw()
@@ -688,7 +703,7 @@ impl Host for StdHost {
     fn start_command(&mut self, cmds: &[Vec<String>]) -> io::Result<i64> {
         self.out().flush()?;
         let opts = self.command_options(&process::Options::default());
-        Ok(process::start(&self.procs, cmds, &opts))
+        process::start(&self.procs, cmds, &opts)
     }
 
     fn poll_command(&mut self, id: i64) -> io::Result<process::Snapshot> {
@@ -801,6 +816,16 @@ impl TestHost {
 }
 
 impl Host for TestHost {
+    /// No commands, tasks or JavaScript; a network if `net` plays one.
+    fn capabilities(&self) -> Caps {
+        let never = Caps::of(&[Cap::Proc, Cap::Task, Cap::Js]);
+        let net = Caps::of(&[Cap::Net]);
+        match self.net {
+            Some(_) => Caps::ALL.minus(never),
+            None => Caps::ALL.minus(never.or(net)),
+        }
+    }
+
     fn write_stdout(&mut self, s: &str) -> io::Result<()> {
         self.stdout.push_str(s);
         Ok(())
@@ -1030,6 +1055,9 @@ impl ScriptHost {
 }
 
 impl Host for ScriptHost {
+    fn capabilities(&self) -> Caps {
+        self.out.capabilities()
+    }
     fn write_stdout(&mut self, s: &str) -> io::Result<()> {
         self.out.write_stdout(s)
     }

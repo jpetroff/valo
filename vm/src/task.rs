@@ -175,6 +175,9 @@ fn cannot_start(why: &str) -> RuntimeError {
 
 /// `task::start(f)`: run `f()` in a new task; its number.
 pub fn spawn(vm: &mut Vm<'_>, f: Value) -> Result<i64, RuntimeError> {
+    if !cfg!(feature = "task") {
+        return Err(cannot_start("this build has no tasks"));
+    }
     if vm.tasks.is_none() {
         let notifier = vm.host().notifier();
         let Some(program) = vm.program.as_ref() else {
@@ -376,6 +379,10 @@ fn no_task(id: i64) -> RuntimeError {
 
 /// The runtime of `vm`, if it ever started a task (or is a task).
 fn runtime(vm: &Vm<'_>) -> Option<(Arc<Runtime>, Rc<Protos>)> {
+    // Lets the compiler drop what follows in a build without tasks (12.8).
+    if !cfg!(feature = "task") {
+        return None;
+    }
     let local = vm.tasks.as_ref()?;
     Some((Arc::clone(&local.rt), Rc::clone(&local.protos)))
 }

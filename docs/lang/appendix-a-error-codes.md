@@ -84,6 +84,7 @@ E0202 is retired: rebinding a name in the same scope is allowed.
 | E0505 | a module used as a value |
 | E0506 | an expression line (or other statement) in an imported file |
 | E0507 | a name before `::` that is neither a built-in type nor an imported module |
+| E0508 | a function that needs something the target of the program does not have ([§9.14](09-standard-library.md#914-what-a-build-offers)) |
 
 ### Overloads and patterns (E06xx)
 
@@ -157,6 +158,7 @@ E0202 is retired: rebinding a name in the same scope is allowed.
 | R0402 | `unwrap` of `none` |
 | R0403 | `unwrap` of an `err` |
 | R0501 | reading or writing standard input/output failed, `tty::read_key` outside of `tty::raw`, input read in a task, or a task or background command that cannot start |
+| R0502 | the build or the host does not offer what the program needs ([§9.14](09-standard-library.md#914-what-a-build-offers)) |
 | R0601 | an `err` reached the top level ([§6.6](06-control-flow-and-errors.md#66-unhandled-errors)) |
 | R0701 | a failed `assert` |
 | R0801 | the run was stopped from outside (the debugger's Stop button) |

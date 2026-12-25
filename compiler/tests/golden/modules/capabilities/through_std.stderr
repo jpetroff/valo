@@ -1,0 +1,9 @@
+error[E0508]: `http::file` is not available here: it needs files
+   ╭─[ through_std.vl:6:7 ]
+   │
+ 6 │ print(http::file('x'))
+   │       ─────┬────  
+   │            ╰────── needs the capability `fs` (through `fs::read`)
+   │ 
+   │ Help: the target of this program offers: stdin, env, tty, proc, task, net, time, random, json
+───╯

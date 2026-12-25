@@ -141,6 +141,13 @@ test('compile errors: code 2 and diagnostics', () => {
   assert.deepEqual(valo.check("print('fine')\n", {}), []);
 });
 
+test('what a page does not have is a compile error', () => {
+  const r = valo.run("print('starts')\nprint($(ls))\n", {});
+  assert.equal(r.code, 2);
+  assert.equal(r.stdout, '');
+  assert.deepEqual(r.diagnostics.map((d) => d.code), ['E0508']);
+});
+
 test('runtime errors: code 1 and the message on stderr', () => {
   const r = valo.run('print(1 // 0)\n', {});
   assert.equal(r.code, 1);

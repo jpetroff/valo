@@ -59,6 +59,7 @@
 use std::rc::Rc;
 
 use crate::builtins::{io_message, new_err};
+use crate::capability::Cap;
 use crate::chunk::{RecordType, STATE_FIELDS, StateType, TypeId};
 use crate::error::{ErrorKind, RuntimeError};
 use crate::event::Event;
@@ -1429,6 +1430,9 @@ impl Driver for VmLoop<'_, '_> {
             }
             if !servers.is_empty() {
                 limit = Some(limit.map_or(NET_SLICE, |l| l.min(NET_SLICE)));
+            }
+            if limit.is_some_and(|l| l > 0.0) {
+                self.vm.need(Cap::Time, "waiting in a `with` loop")?;
             }
             if keys.is_none() && !tasks {
                 match limit {

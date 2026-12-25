@@ -377,6 +377,7 @@ mod tests {
                 std: false,
                 line_starts: vec![0],
             }],
+            needs: Default::default(),
         }
     }
 

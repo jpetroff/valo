@@ -86,7 +86,7 @@ Status: **done** = implemented and tested on `main`; **planned** = not started. 
 | 12.5 | embedded-artifacts | A06 | planned | Artifact and rebuild tests | phase-12-embedding |
 | 12.6 | typed-facade | A07 | planned | Rust API and docs tests | phase-12-embedding |
 | 12.7 | release-verification | A08 | planned | Standalone consumer, workspace CI | phase-12-embedding |
-| 12.8 | capabilities | A09 | planned | `modules/capabilities`, custom builds | phase-12-embedding |
+| 12.8 | capabilities | A09 | done | `modules/capabilities`, custom builds | phase-12-embedding |
 | 12.9 | build-and-runner | A10 | planned | `compiler/tests/build.rs` | phase-12-embedding |
 | 12.10 | disk-cache | A11 | planned | `compiler/tests/cache.rs` | phase-12-embedding |
 

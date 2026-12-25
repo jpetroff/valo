@@ -35,6 +35,7 @@
 
 use std::rc::Rc;
 
+use crate::capability::Needs;
 use crate::opcode::Instr;
 use serde::{Deserialize, Serialize};
 
@@ -577,6 +578,8 @@ pub struct Program {
     pub natives: Vec<FnSig>,
     /// The source files, in order of `base`; never empty, main file first.
     pub files: Vec<FileDesc>,
+    /// The capabilities it uses (12.8).
+    pub needs: Needs,
 }
 
 /// One source file of a program: enough to turn a position into
@@ -806,6 +809,7 @@ impl ProtoBuilder {
                 std: false,
                 line_starts: vec![0],
             }],
+            needs: Needs::default(),
         }
     }
 }
@@ -838,6 +842,7 @@ mod tests {
                     line_starts: vec![0, 2],
                 },
             ],
+            needs: Needs::default(),
         };
         assert_eq!(p.line_col(0), (1, 1));
         assert_eq!(p.line_col(4), (2, 2));

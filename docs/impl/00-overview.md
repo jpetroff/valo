@@ -110,6 +110,7 @@ valo/
 │   │   ├── overload.rs   overload families, Kinds (§6.11)
 │   │   ├── pattern.rs    match reachability (§6.12)
 │   │   ├── codegen.rs    compile, FuncState (§6)
+│   │   ├── capabilities.rs  what a program needs of its target, E0508 (§7)
 │   │   ├── diagnostic.rs Diagnostic, E_CODES, render, render_runtime (§8)
 │   │   ├── format.rs     source formatter (§12.5)
 │   │   └── snapshots/    insta snapshots (§10.2)

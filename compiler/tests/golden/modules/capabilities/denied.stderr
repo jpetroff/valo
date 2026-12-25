@@ -1,0 +1,27 @@
+error[E0508]: `fs::read` is not available here: it needs files
+   ╭─[ denied.vl:6:26 ]
+   │
+ 6 │ fn load(p: str) -> any = fs::read(p)
+   │                          ────┬───  
+   │                              ╰───── needs the capability `fs`
+   │ 
+   │ Help: the target of this program offers: stdin, env, tty, task, time, random, json
+───╯
+error[E0508]: `http::listen` is not available here: it needs the network
+   ╭─[ denied.vl:9:17 ]
+   │
+ 9 │ if false: print(http::listen(0))
+   │                 ──────┬─────  
+   │                       ╰─────── needs the capability `net` (through `http::listen_of`)
+   │ 
+   │ Help: the target of this program offers: stdin, env, tty, task, time, random, json
+───╯
+error[E0508]: `proc::pipe` is not available here: it needs commands
+    ╭─[ denied.vl:11:7 ]
+    │
+ 11 │ print($(ls))
+    │       ──┬─  
+    │         ╰─── needs the capability `proc` (through `proc::exec`)
+    │ 
+    │ Help: the target of this program offers: stdin, env, tty, task, time, random, json
+────╯

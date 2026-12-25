@@ -1,0 +1,6 @@
+# A function of a standard module needs what it uses inside: the error is in
+# the program, and names the built-in behind it (12.8).
+import http
+
+print(http::json([1]))
+print(http::file('x'))

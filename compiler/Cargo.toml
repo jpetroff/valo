@@ -18,9 +18,23 @@ name = "valo"
 path = "src/main.rs"
 
 [features]
-default = ["net"]
-# The std module `http` (11.4); `--no-default-features` leaves it out.
+default = ["full"]
+# What the `valo` command can do, passed on to the VM (12.8): a smaller one is
+# `cargo build -p valo-compiler --no-default-features --features fs,json`.
+full = ["valo-vm/full"]
+stdin = ["valo-vm/stdin"]
+fs = ["valo-vm/fs"]
+env = ["valo-vm/env"]
+tty = ["valo-vm/tty"]
+proc = ["valo-vm/proc"]
+task = ["valo-vm/task"]
 net = ["valo-vm/net"]
+js = ["valo-vm/js"]
+time = ["valo-vm/time"]
+random = ["valo-vm/random"]
+json = ["valo-vm/json"]
+regex-perf = ["valo-vm/regex-perf"]
+regex-unicode = ["valo-vm/regex-unicode"]
 
 [dependencies]
 ariadne.workspace = true

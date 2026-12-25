@@ -12,11 +12,11 @@ File: [`compiler/src/main.rs`](../../compiler/src/main.rs).
 ## 9.1 Synopsis
 
 ```text
-valo [--lib DIR]… [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode] <file> [args]…
-valo check <file> [--lib DIR]… [--dump tokens|ast|resolved|bytecode]
+valo [--lib DIR]… [--deny PARTS] [--echo] [--trace-exec] [--dump tokens|ast|resolved|bytecode] <file> [args]…
+valo check <file> [--lib DIR]… [--deny PARTS] [--target native|browser|embedded] [--dump tokens|ast|resolved|bytecode]
 valo fmt   <file|dir>… [--check] [--indent 2|4|tab]     rewrite in place; dir = every .vl below it
 valo fmt   --stdin [--check] [--indent 2|4|tab]         stdin → stdout
-valo -h|--help | -v|--version                           version, build date (UTC), git branch and commit
+valo -h|--help | -v|--version                           version, build date (UTC), git branch and commit, capabilities
 global: --color auto|always|never                       (default auto)
 ```
 
@@ -24,6 +24,8 @@ global: --color auto|always|never                       (default auto)
 |------|--------|
 | `--echo` | print the value of every top-level expression line (`ECHO` after each; not `let`/`fn`) |
 | `--lib DIR` | library search folder for bare `import name`; repeatable, earlier first, before `VALO_PATH` (§4.7) |
+| `--deny PARTS` | capabilities the program does without, separated by commas: `net,proc` (§7, *Capabilities*); E0508 where it uses one |
+| `check --target T` | check for this `valo` (default), a web page, or an application that allows nothing |
 | `--trace-exec` | one stderr line per executed instruction with the written register (§7.3) |
 | `--dump tokens` | token list of the main file (§3) |
 | `--dump ast` | S-expression AST of the main file, before desugaring (§4) |

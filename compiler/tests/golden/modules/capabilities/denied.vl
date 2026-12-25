@@ -1,0 +1,11 @@
+# A built-in the target lacks is E0508 at every line that uses it, also when
+# only `if` leads there; a pure helper of the same module works (12.8).
+import fs
+import http
+
+fn load(p: str) -> any = fs::read(p)
+print(fs::join(['a', 'b']))
+print(load('x'))
+if false: print(http::listen(0))
+else: print('no server')
+print($(ls))

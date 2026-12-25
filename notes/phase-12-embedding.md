@@ -254,7 +254,7 @@ All decisions below are **D**. Add the named regressions before each implementat
 - **D** `Host::capabilities()` says what a host offers and defaults to nothing. Offering `tty` does not mean a terminal is attached: that stays an `err` the program can handle.
 - **D** The compiler walks what is reachable from top-level code and exports. An import alone asks for nothing.
 
-**Errors** · E0508 (compile), R0502 (run time, optional capabilities), `LinkError` (load). **Done when** a build with any subset of the features compiles, passes its tests and reports missing capabilities at the same three places.
+**Errors** · E0508 (compile), R0502 (load, and run time for optional capabilities). `Vm::missing` gives the same list as data, for the `LoadError` of the facade. **Done when** a build with any subset of the features compiles, passes its tests and reports missing capabilities at the same three places.
 
 ### 12.9 — build-and-runner
 
@@ -333,3 +333,22 @@ Baseline at `4fb4322`, Linux x86-64, Ryzen AI MAX+ 395, rustc 1.100.1, release p
 | `examples/rich.vl` | 4.74 ms | 91,270 B | 931 µs |
 
 A fresh process pays more: `valo check` takes 2.6, 2.6, 4.3 and 7.7 ms on them, of which 0.55 ms is starting the process. Binary sizes: `valo` 5,195,824 B, the consumer (VM without `net`) 4,741,272 B.
+
+### 12.8
+
+Added `Cap`/`Caps`/`Needs` ([capability.rs](../vm/src/capability.rs)), `NativeDef::cap`, the gate in `Vm::call`, the load check in `Vm::run`, `Host::capabilities`, [`RestrictedHost`](../vm/src/restricted.rs) and the compiler pass ([capabilities.rs](../compiler/src/capabilities.rs)). CLI: `--deny`, `check --target`, a `has:` line in `--version`. `make test-builds` tests the builds without features and type-checks each feature alone.
+
+- **Changed behavior** · `js::get` and the rest are R0502 outside a browser, no longer an `err`. `js::available()` is still `false`. `http::listen` on WASI, in a page or in a build without `net` is E0508, no longer an `err`.
+- **Known limit** · Reachability ignores conditions: `if false: fs::read('x')` needs `fs`.
+- A loop that has to wait without `time` is R0502, not a busy loop.
+
+Release size of `valo`, same machine as 12.0 (before: 5,195,824 B):
+
+| Features | Size |
+|---|---|
+| all | 5,263,280 B |
+| all, without `regex-perf` and `regex-unicode` | 4,748,392 B |
+| `fs,json,env` without the regex features | 4,293,040 B |
+| none | 4,050,816 B |
+
+Checks: 440 tests and golden shards, `make test-consumer`, browser build under Node (12 programs), Clippy for `wasm32-wasip1`.

@@ -19,10 +19,33 @@ name = "valo-vm"
 path = "src/bin/valo-vm.rs"
 
 [features]
-default = ["net"]
-# The std module `http` (11.4): a server and WebSockets. Without it the
-# natives return an err ("this build has no network").
-net = ["dep:httparse", "dep:tungstenite", "dep:sha1_smol"]
+default = ["full"]
+# Everything below. A smaller build names what it needs:
+# `default-features = false, features = ["fs", "json"]`. A program that uses
+# more is refused (12.8, `src/capability.rs`: one feature per capability).
+full = [
+    "stdin", "fs", "env", "tty", "proc", "task", "net", "js", "time",
+    "random", "json", "regex-perf", "regex-unicode",
+]
+stdin = []
+fs = []
+env = []
+tty = ["rustix"]
+proc = ["rustix"]
+task = ["rustix"]
+# A server and WebSockets (std `http`, 11.4), whose requests may hold JSON.
+net = ["json", "dep:httparse", "dep:tungstenite", "dep:sha1_smol"]
+# Values go to JavaScript and back as JSON.
+js = ["json"]
+time = []
+random = []
+json = ["dep:serde_json"]
+# Regexes always work. `perf` makes them faster, and the binary larger.
+# Without `unicode`, a regex with `\w`, `\d`, `\s`, `\b` or `(?i)` is an
+# error unless it says `(?-u:…)`.
+regex-perf = ["regex/perf"]
+regex-unicode = ["regex/unicode"]
+rustix = ["dep:rustix"]
 
 [dependencies]
 httparse = { workspace = true, optional = true }
@@ -33,12 +56,12 @@ postcard.workspace = true
 regex.workspace = true
 serde.workspace = true
 # `float_roundtrip`: a float that is written reads back as the same float.
-serde_json = { workspace = true, features = ["float_roundtrip"] }
+serde_json = { workspace = true, features = ["float_roundtrip"], optional = true }
 thiserror.workspace = true
 unicode-width.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-rustix.workspace = true
+rustix = { workspace = true, optional = true }
 
 # Libraries used only by tests (`cargo test`).
 [dev-dependencies]

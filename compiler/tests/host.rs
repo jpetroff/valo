@@ -6,9 +6,12 @@
 //!
 //! **Textbook chapter:** `docs/impl/10-testing.md`.
 
+use valo_compiler::capabilities::Target;
 use valo_compiler::span::SourceMap;
 use valo_compiler::{CompileOptions, compile_source};
+use valo_vm::capability::{Cap, Caps};
 use valo_vm::host::TestHost;
+use valo_vm::restricted::{Output, RestrictedHost};
 use valo_vm::vm::{Options, Vm};
 
 /// Run `program`: what it printed, and the code of its runtime error.
@@ -125,14 +128,51 @@ fn keys_need_raw_mode() {
 }
 
 #[test]
-fn no_network_is_an_err() {
-    // `TestHost` has no network: the program gets an err, not a fault (11.4).
+fn what_the_host_lacks_stops_the_program_before_it_starts() {
+    // `TestHost` has no network (12.8): nothing of the program runs, not
+    // even what comes before the line that needs it.
     let mut host = TestHost::default();
-    let program = "import http\nprint(http::listen(0))\n";
-    assert_eq!(
-        output(program, &mut host),
-        "err('cannot listen on 127.0.0.1:0: this host has no network')\n"
-    );
+    let program = "import http\nprint('hello')\nprint(http::listen(0))\n";
+    assert_eq!(run(program, &mut host), (String::new(), Some("R0502")));
+    // A function that is never used needs nothing.
+    let program = "import http\nfn f() -> any = http::listen(0)\nprint('hello')\n";
+    assert_eq!(output(program, &mut host), "hello\n");
+}
+
+#[test]
+fn an_optional_capability_fails_only_when_it_is_used() {
+    let target = Target {
+        available: Caps::ALL,
+        optional: Caps::of(&[Cap::Proc]),
+    };
+    let opts = CompileOptions {
+        target,
+        ..CompileOptions::default()
+    };
+    let text = "print('hello')\nprint($(ls))\n";
+    let program = compile_source(&SourceMap::new("t.vl", text), opts).expect("compiles");
+    let mut host = TestHost::default();
+    let error = Vm::new(&mut host, Options::default())
+        .run(&program)
+        .expect_err("no commands");
+    assert_eq!(error.kind.code(), "R0502");
+    assert!(!error.trace.is_empty());
+    assert_eq!(host.stdout, "hello\n");
+}
+
+#[test]
+fn a_restricted_program_can_only_compute() {
+    let run = |text: &str, host: &mut RestrictedHost| {
+        let sm = SourceMap::new("t.vl", text);
+        let program = compile_source(&sm, CompileOptions::default()).expect("compiles");
+        let result = Vm::new(host, Options::default()).run(&program);
+        result.map(|_| ()).map_err(|e| e.to_string())
+    };
+    let mut host = RestrictedHost::new().stdout(Output::capture(100));
+    assert_eq!(run("print([x * 2 for x in range(3)])\n", &mut host), Ok(()));
+    assert_eq!(host.captured().text(), "[0, 2, 4]\n");
+    let error = run("import fs\nfs::write('x', 'y')?\n", &mut host).unwrap_err();
+    assert!(error.contains("(`fs`)"), "{error}");
 }
 
 #[test]

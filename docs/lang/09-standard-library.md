@@ -24,6 +24,7 @@ with their documentation, on hover.
 11. [`js` and `dom`: in a browser](#911-js-and-dom-in-a-browser)
 12. [Finding the right function](#912-finding-the-right-function)
 13. [The libraries `term`, `layout` and `prompt`](#913-the-libraries-term-layout-and-prompt)
+14. [What a build offers](#914-what-a-build-offers)
 
 ---
 
@@ -822,8 +823,8 @@ run()?
 
 The program handles one event at a time; each connection has a thread of its
 own in the host, so slow clients do not hold up the others. A request that is
-never answered keeps its client waiting. Without a network (WASI, the
-`--no-default-features` build, the test host) `listen` returns an err.
+never answered keeps its client waiting. Where there is no network, a program
+that listens is refused ([§9.14](#914-what-a-build-offers)).
 
 ### A server as the source of a loop (11.5)
 
@@ -898,7 +899,7 @@ wait by spinning.
 numbers, str, list, dict, records with `json()`); a JavaScript value with no
 JSON form (a function, a DOM node, `undefined`) comes back as `none`. A path
 is property names from `globalThis`, with dots. Outside a browser,
-`available()` is `false` and the rest return an `err`.
+`available()` is `false` and the rest are R0502: ask first.
 
 | Function | Result |
 |----------|--------|
@@ -1060,4 +1061,42 @@ Host?
   1) nas
   2) pi
 Number (empty: none): ok('pi')
+```
+
+---
+
+## 9.14 What a build offers
+
+Not every valo can do everything: a web page has no processes, an application
+that embeds valo may allow no files, and a custom build may leave parts out.
+Each part has a name:
+
+| Name | Part |
+|------|------|
+| `stdin` | `io::read_line` |
+| `fs` | files and folders: `fs`, except the functions on path texts (`fs::join`, `fs::name`, …) |
+| `env` | variables, arguments, `env::cwd`, …; not `env::exit` and `env::platform` |
+| `tty` | raw mode and keys; not `tty::size`, `tty::width` and `tty::output` |
+| `proc` | `$(…)`, `$&(…)`, `proc` |
+| `task` | `task` |
+| `net` | servers and WebSockets in `http`; not `http::json`, `http::decode_form`, … |
+| `js` | `js` and `dom`, except `js::available` |
+| `time` | the clock and waiting, also in `with` loops; not `time::iso` and `time::parse_iso` |
+| `random` | `random` |
+| `json` | `json` |
+
+Printing and everything that only computes always works.
+
+A program that **uses** a missing part is refused before it runs: an error
+(E0508) at each line that uses it. Only what the program can reach counts, so
+importing a module is free, and so is a function nobody calls. A condition does
+not help: `if false: fs::read('x')` still uses `fs`. An application can declare
+a part optional; then the program runs, and a call that needs the part stops it
+with R0502. `js` is optional in the `valo` command, so that a program can ask
+`js::available()` and run in both places.
+
+```sh
+valo --version                      # the last line lists the parts
+valo --deny net,proc FILE           # run without them
+valo check --target browser FILE    # would it run in a web page?
 ```

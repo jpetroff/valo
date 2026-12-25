@@ -59,14 +59,17 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::LazyLock;
 
 use clap::error::ErrorKind as ClapErrorKind;
 use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
+use valo_compiler::capabilities::Target;
 use valo_compiler::diagnostic::{self, ColorChoice, Diagnostic};
 use valo_compiler::format::{FormatError, FormatOptions, IndentUnit, format};
 use valo_compiler::modules::{self, DiskLoader};
 use valo_compiler::span::SourceMap;
 use valo_compiler::{CompileOptions, ast, compile_program, lexer, parse_source, resolve};
+use valo_vm::capability::Caps;
 use valo_vm::event::Script;
 use valo_vm::host::{Host, ScriptHost, StdHost};
 use valo_vm::vm::{Options as VmOptions, Vm};
@@ -91,7 +94,7 @@ const EXIT_INTERNAL: u8 = 70;
 #[derive(Debug, Parser)]
 #[command(
     name = "valo",
-    version = VERSION,
+    version = version(),
     disable_version_flag = true,
     about,
     subcommand_negates_reqs = true,
@@ -107,24 +110,64 @@ struct Cli {
     /// When to colour error messages.
     #[arg(long, value_enum, global = true, default_value = "auto")]
     color: Color,
-    /// Print the version, the date of the build, its branch and commit.
-    // RUST: `ArgAction::Version` makes clap print `VERSION` and stop
+    /// Print the version, the date of the build, its branch and commit, and
+    /// what this build can do.
+    // RUST: `ArgAction::Version` makes clap print `version()` and stop
     // (`ErrorKind::DisplayVersion`); the field itself holds nothing.
     #[arg(short = 'v', long, action = ArgAction::Version, value_parser = clap::value_parser!(bool))]
     version: (),
 }
 
-/// `valo --version`: the package version and what `build.rs` found out about
-/// the build (UTC date and time, git branch and commit).
-const VERSION: &str = concat!(
-    env!("CARGO_PKG_VERSION"),
-    "\nbuilt:  ",
-    env!("VALO_BUILD_DATE"),
-    "\nbranch: ",
-    env!("VALO_BUILD_BRANCH"),
-    "\ncommit: ",
-    env!("VALO_BUILD_COMMIT"),
-);
+/// `valo --version`: the package version, what `build.rs` found out about
+/// the build (UTC date and time, git branch and commit), and what programs
+/// can use in it (12.8).
+fn version() -> &'static str {
+    // RUST: `LazyLock` computes the text on first use and keeps it for the
+    // rest of the process, so a `&'static str` to it can be handed out.
+    static TEXT: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            concat!(
+                env!("CARGO_PKG_VERSION"),
+                "\nbuilt:  ",
+                env!("VALO_BUILD_DATE"),
+                "\nbranch: ",
+                env!("VALO_BUILD_BRANCH"),
+                "\ncommit: ",
+                env!("VALO_BUILD_COMMIT"),
+                "\nhas:    {}",
+            ),
+            Target::native().available
+        )
+    });
+    &TEXT
+}
+
+/// `--deny`: capabilities separated by commas.
+fn caps(list: &str) -> Result<Caps, String> {
+    Caps::parse(list)
+        .map_err(|name| format!("there is no capability `{name}`; there are: {}", Caps::ALL))
+}
+
+/// `valo check --target` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum CheckTarget {
+    /// This `valo` (the default).
+    Native,
+    /// A web page.
+    Browser,
+    /// A Rust application that allows its scripts nothing but computing.
+    Embedded,
+}
+
+impl CheckTarget {
+    fn target(self) -> Target {
+        match self {
+            CheckTarget::Native => Target::native(),
+            CheckTarget::Browser => Target::BROWSER,
+            CheckTarget::Embedded => Target::embedded(Caps::NONE, Caps::NONE),
+        }
+    }
+}
 
 /// `--color` values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -147,6 +190,11 @@ struct RunArgs {
     /// before the folders of `VALO_PATH`).
     #[arg(long, value_name = "DIR")]
     lib: Vec<PathBuf>,
+    /// Run without these parts of the standard library, separated by commas
+    /// (`net,proc`; `valo --version` lists all). A program that uses one is
+    /// refused (E0508).
+    #[arg(long, value_name = "PARTS", value_parser = caps)]
+    deny: Option<Caps>,
     /// Trace every executed instruction to stderr (debugging aid).
     #[arg(long)]
     trace_exec: bool,
@@ -183,6 +231,7 @@ impl RunArgs {
         self.echo
             || self.trace_exec
             || !self.lib.is_empty()
+            || self.deny.is_some()
             || self.dump.is_some()
             || self.events.is_some()
     }
@@ -227,6 +276,14 @@ enum Command {
         /// Print an intermediate representation to stdout.
         #[arg(long, value_enum)]
         dump: Option<Dump>,
+        /// Where the program will run: using what is missing there is an
+        /// error (E0508).
+        #[arg(long, value_enum, default_value = "native")]
+        target: CheckTarget,
+        /// The target without these parts of the standard library, separated
+        /// by commas (`net,proc`).
+        #[arg(long, value_name = "PARTS", value_parser = caps)]
+        deny: Option<Caps>,
     },
 }
 
@@ -313,6 +370,7 @@ fn command(cli: Cli) -> ExitCode {
         let RunArgs {
             echo,
             lib,
+            deny,
             trace_exec,
             dump,
             events,
@@ -332,6 +390,7 @@ fn command(cli: Cli) -> ExitCode {
         }
         let flags = RunFlags {
             echo,
+            deny: deny.unwrap_or_default(),
             trace_exec,
             dump,
             events,
@@ -341,12 +400,24 @@ fn command(cli: Cli) -> ExitCode {
     };
     if cli.run.any_flag() {
         eprintln!(
-            "error: --echo, --lib, --trace-exec and --dump before a subcommand belong to running a file; put the subcommand's own flags after its name"
+            "error: --echo, --lib, --deny, --trace-exec and --dump before a subcommand belong to running a file; put the subcommand's own flags after its name"
         );
         return ExitCode::from(EXIT_USAGE);
     }
     match command {
-        Command::Check { file, lib, dump } => check(&file, &DiskLoader::new(lib), dump, color),
+        Command::Check {
+            file,
+            lib,
+            dump,
+            target,
+            deny,
+        } => {
+            let opts = CompileOptions {
+                target: target.target().without(deny.unwrap_or_default()),
+                ..CompileOptions::default()
+            };
+            check(&file, &DiskLoader::new(lib), dump, opts, color)
+        }
         Command::Fmt {
             files,
             check,
@@ -397,7 +468,7 @@ fn dump_text(
     key: &str,
     loader: &DiskLoader,
     dump: Dump,
-    echo: bool,
+    opts: CompileOptions,
     color: bool,
 ) -> Result<String, ExitCode> {
     let result = match dump {
@@ -413,8 +484,7 @@ fn dump_text(
         Dump::Resolved => modules::load(sm, key, loader)
             .and_then(|m| resolve::resolve(&m))
             .map(|r| resolve::dump(&r, sm)),
-        Dump::Bytecode => compile(sm, key, loader, CompileOptions { echo })
-            .map(|p| valo_vm::disasm::disassemble(&p)),
+        Dump::Bytecode => compile(sm, key, loader, opts).map(|p| valo_vm::disasm::disassemble(&p)),
     };
     result.map_err(|d| report(sm, &d, color))
 }
@@ -430,13 +500,19 @@ fn compile(
 }
 
 /// `valo check`: compile only (or print a dump to stdout).
-fn check(path: &Path, loader: &DiskLoader, dump: Option<Dump>, color: bool) -> ExitCode {
+fn check(
+    path: &Path,
+    loader: &DiskLoader,
+    dump: Option<Dump>,
+    opts: CompileOptions,
+    color: bool,
+) -> ExitCode {
     let (mut sm, key) = match load(path) {
         Ok(loaded) => loaded,
         Err(code) => return code,
     };
     if let Some(d) = dump {
-        return match dump_text(&mut sm, &key, loader, d, false, color) {
+        return match dump_text(&mut sm, &key, loader, d, opts, color) {
             Ok(text) => {
                 print!("{text}");
                 ExitCode::SUCCESS
@@ -444,7 +520,7 @@ fn check(path: &Path, loader: &DiskLoader, dump: Option<Dump>, color: bool) -> E
             Err(code) => code,
         };
     }
-    match compile(&mut sm, &key, loader, CompileOptions::default()) {
+    match compile(&mut sm, &key, loader, opts) {
         Ok(_) => ExitCode::SUCCESS,
         Err(diags) => report(&sm, &diags, color),
     }
@@ -453,6 +529,8 @@ fn check(path: &Path, loader: &DiskLoader, dump: Option<Dump>, color: bool) -> E
 /// The flags of `valo FILE`.
 struct RunFlags {
     echo: bool,
+    /// What the program does without (12.8).
+    deny: Caps,
     trace_exec: bool,
     dump: Option<Dump>,
     events: Option<PathBuf>,
@@ -489,6 +567,7 @@ fn host_for(
 fn run(path: &Path, loader: &DiskLoader, flags: RunFlags, color: bool) -> ExitCode {
     let RunFlags {
         echo,
+        deny,
         trace_exec,
         dump,
         events,
@@ -498,14 +577,18 @@ fn run(path: &Path, loader: &DiskLoader, flags: RunFlags, color: bool) -> ExitCo
         Ok(loaded) => loaded,
         Err(code) => return code,
     };
+    let opts = CompileOptions {
+        echo,
+        target: Target::native().without(deny),
+    };
     if let Some(d) = dump {
         // A copy: compiling below adds the imported files again.
-        match dump_text(&mut sm.clone(), &key, loader, d, echo, color) {
+        match dump_text(&mut sm.clone(), &key, loader, d, opts, color) {
             Ok(text) => eprint!("{text}"),
             Err(code) => return code,
         }
     }
-    let program = match compile(&mut sm, &key, loader, CompileOptions { echo }) {
+    let program = match compile(&mut sm, &key, loader, opts) {
         Ok(p) => p,
         Err(diags) => return report(&sm, &diags, color),
     };
@@ -514,7 +597,7 @@ fn run(path: &Path, loader: &DiskLoader, flags: RunFlags, color: bool) -> ExitCo
         Ok(host) => host,
         Err(code) => return code,
     };
-    let result = Vm::new(host.as_mut(), VmOptions { trace_exec }).run(&program);
+    let result = Vm::new(host.as_mut(), VmOptions { trace_exec, deny }).run(&program);
     // Buffered program output goes out before any error message.
     let flushed = host.flush();
     let code = match &result {

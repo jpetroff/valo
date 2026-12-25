@@ -66,6 +66,7 @@
 use std::rc::Rc;
 
 use crate::builtins::{INDEX_METHOD, NATIVES, NEG_METHOD, native_method};
+use crate::capability::{self, Cap, Caps, Missing};
 use crate::chunk::{
     Const, FnSig, GlobalKind, NativeId, Program, Proto, SrcSpan, Type, TypeBody, TypeDesc, UpvalSrc,
 };
@@ -99,6 +100,9 @@ pub struct Options {
     /// Print every executed instruction and the register it wrote to stderr
     /// (`valo --trace-exec`). Debugging aid only.
     pub trace_exec: bool,
+    /// Capabilities the program does not get even if the host offers them
+    /// (`valo --deny`, 12.8).
+    pub deny: Caps,
 }
 
 /// One activation record: the state of one running function.
@@ -263,6 +267,9 @@ pub struct Vm<'h> {
     /// Where effects (printing) go.
     host: &'h mut dyn Host,
     pub(crate) options: Options,
+    /// What built-ins may use (12.8): this build, the host and the options
+    /// agree on it.
+    caps: Caps,
     /// An attached debugger (`valo-dap`), called at every line start.
     hook: Option<&'h mut dyn DebugHook>,
     /// The program's types (`Program::types`, C1).
@@ -295,7 +302,9 @@ pub struct Vm<'h> {
 impl<'h> Vm<'h> {
     /// A VM that performs effects through `host`.
     pub fn new(host: &'h mut dyn Host, options: Options) -> Vm<'h> {
+        let caps = Caps::here().and(host.capabilities()).minus(options.deny);
         Vm {
+            caps,
             stack: Vec::new(),
             frames: Vec::new(),
             globals: Vec::new(),
@@ -329,12 +338,38 @@ impl<'h> Vm<'h> {
     ///
     /// When the program started tasks (S37), the run ends only after all of
     /// them; a fault or `err` of a task nothing waited for is its error.
+    ///
+    /// Nothing runs if the program requires a capability that this VM does
+    /// not have (R0502, 12.8).
     pub fn run(&mut self, program: &Program) -> Result<Value, RuntimeError> {
+        let missing = self.missing(program);
+        if !missing.is_empty() {
+            return Err(RuntimeError::cannot_start(&missing));
+        }
         self.prepare(program);
         self.program = Some(program.clone());
         let result = self.run_program(program);
         let joined = task::join(self);
         result.and_then(|v| joined.map(|()| v))
+    }
+
+    /// What built-ins may use.
+    pub fn caps(&self) -> Caps {
+        self.caps
+    }
+
+    /// The capabilities `program` requires and does not get (12.8).
+    pub fn missing(&self, program: &Program) -> Vec<Missing> {
+        capability::missing(program.needs.required, self.caps)
+    }
+
+    /// R0502 if this VM does not have `cap`, which `what` needs.
+    pub(crate) fn need(&self, cap: Cap, what: &str) -> Result<(), RuntimeError> {
+        if self.caps.has(cap) {
+            return Ok(());
+        }
+        let missing = capability::missing(Caps::of(&[cap]), self.caps);
+        Err(RuntimeError::unavailable(what, missing[0]))
     }
 
     /// The top-level code of every module, then `main`.
@@ -1210,6 +1245,9 @@ impl<'h> Vm<'h> {
                     .get(id.0 as usize)
                     .ok_or_else(|| internal("native index out of range"))?;
                 check_arg_count(def.name, def.required(), def.arity(), nargs - def.hidden())?;
+                if let Some(cap) = def.cap {
+                    self.need(cap, def.name)?;
+                }
                 // Owned arguments: moved out, `Unit` left behind (plan D12).
                 let mut args: Vec<Value> = self.stack[ra + 1..=ra + nargs]
                     .iter_mut()
@@ -1834,6 +1872,41 @@ mod tests {
             .op(Instr::abc(OpCode::RETURN, 0, 0, 0))
             .program();
         assert_eq!(run(&p).0, Ok(Value::Unit));
+    }
+
+    /// Every built-in with a capability is refused in the same way, whatever
+    /// its arguments: on loading if the program requires it, else at the
+    /// call (12.8).
+    #[test]
+    fn gated_built_ins_are_refused() {
+        for (i, def) in NATIVES.iter().enumerate() {
+            let Some(cap) = def.cap else { continue };
+            let nargs = u8::try_from(def.arity() - def.hidden()).unwrap();
+            let id = u16::try_from(i).unwrap();
+            let mut b = ProtoBuilder::new("<main>", nargs + 1)
+                .native_global(id)
+                .op(Instr::abx(OpCode::GETGLOBAL, 0, 0));
+            for r in 1..=nargs {
+                b = b.op(Instr::abc(OpCode::LOADUNIT, r, 0, 0));
+            }
+            let mut p = b
+                .op(Instr::abc(OpCode::CALL, 0, nargs, 0))
+                .op(Instr::abc(OpCode::RETURN, 0, 0, 0))
+                .program();
+            let run = |p: &Program| {
+                let mut host = crate::restricted::RestrictedHost::new();
+                let result = Vm::new(&mut host, Options::default()).run(p);
+                result.expect_err(def.name)
+            };
+            let called = run(&p);
+            assert_eq!(called.kind.code(), "R0502", "{}: {called}", def.name);
+            assert_eq!(called.trace.len(), 1, "{}", def.name);
+            assert!(called.message.contains(def.name), "{called}");
+            p.needs.required = Caps::of(&[cap]);
+            let loaded = run(&p);
+            assert_eq!(loaded.kind.code(), "R0502", "{}", def.name);
+            assert!(loaded.message.starts_with("the program cannot start"));
+        }
     }
 
     #[test]

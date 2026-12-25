@@ -71,7 +71,7 @@ struct Inbox {
     changed: Condvar,
     /// A pipe that gets a byte when a task ends, made by the first host that
     /// polls it together with the keyboard.
-    #[cfg(unix)]
+    #[cfg(all(unix, feature = "rustix"))]
     pipe: std::sync::OnceLock<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)>,
 }
 
@@ -97,7 +97,7 @@ impl Notifier {
             state.running = state.running.saturating_sub(1);
         }
         self.0.changed.notify_all();
-        #[cfg(unix)]
+        #[cfg(all(unix, feature = "rustix"))]
         if let Some((_, write)) = self.0.pipe.get() {
             // Full pipe: a byte is waiting already, which is enough.
             let _ = rustix::io::write(write, &[1]);
@@ -156,7 +156,7 @@ impl Notifier {
     /// The end of the pipe that becomes readable when a task ends; made on
     /// the first call. Before polling it, look at `take` (a task that ended
     /// before the pipe existed wrote nothing).
-    #[cfg(unix)]
+    #[cfg(all(unix, feature = "rustix"))]
     pub fn wake_fd(&self) -> std::io::Result<std::os::fd::BorrowedFd<'_>> {
         use std::os::fd::AsFd;
         if self.0.pipe.get().is_none() {
@@ -171,7 +171,7 @@ impl Notifier {
     }
 
     /// Empty the pipe of `wake_fd`.
-    #[cfg(unix)]
+    #[cfg(all(unix, feature = "rustix"))]
     pub fn drain(&self) {
         if let Some((read, _)) = self.0.pipe.get() {
             let mut buf = [0; 64];
@@ -476,7 +476,7 @@ mod tests {
         assert_eq!(n.wait(Some(Duration::from_millis(5))), None);
     }
 
-    #[cfg(unix)]
+    #[cfg(all(unix, feature = "rustix"))]
     #[test]
     fn wake_pipe() {
         use rustix::event::{PollFd, PollFlags, poll};

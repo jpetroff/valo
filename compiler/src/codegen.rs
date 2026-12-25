@@ -94,6 +94,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use valo_vm::builtins::{NATIVES, native_id};
+use valo_vm::capability::Needs;
 use valo_vm::chunk::{
     Const, FileDesc, FnSig, GlobalDesc, GlobalKind, LocalInfo, NativeId, Program, Proto, SrcSpan,
     StateType, Type, TypeCheck, TypeId, UpvalDesc, UpvalSrc,
@@ -172,6 +173,8 @@ pub fn compile(
                 line_starts: f.line_starts.clone(),
             })
             .collect(),
+        // Found by `capabilities.rs` in the finished program.
+        needs: Needs::default(),
     })
 }
 

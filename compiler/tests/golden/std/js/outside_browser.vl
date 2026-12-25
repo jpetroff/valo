@@ -1,15 +1,9 @@
-# `js` and `dom` outside a browser (11.6): `available()` is false and every
-# other function returns an err, which the program can handle.
+# `js` and `dom` outside a browser (11.6): `available()` is false, and a
+# program that asks first runs. Using them anyway is R0502 (12.8).
 import dom
 import js
 
-print(js::available())
-print(js::get('document.title'))
-print(js::set('document.title', 'x'))
-print(js::call('Math.max', [1, 3]))
-print(js::eval('1 + 1'))
+let where = if js::available(): js::get('location.href')?
+else: 'not in a browser'
+print(where)
 print(dom::text('#out', 'x'))
-print(dom::value('input'))
-match js::get('location.href'):
-    ok(url) ~> print('at {url}')
-    err(_) ~> print('not in a browser')

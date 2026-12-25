@@ -1,0 +1,7 @@
+# What is imported or defined but never reached asks for nothing (12.8).
+import http
+import task
+
+fn serve() -> any = http::listen(0)
+fn work() -> any = task::spawn(() => 1)
+print('runs')

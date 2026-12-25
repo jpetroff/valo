@@ -26,9 +26,10 @@
 use std::io;
 use std::sync::Arc;
 
+use valo_vm::capability::Caps;
 use valo_vm::event::Notifier;
 use valo_vm::files::{self, FsOp, FsOut};
-use valo_vm::host::Host;
+use valo_vm::host::{Host, StdHost};
 use valo_vm::net::{self, NetOp, NetOut};
 use valo_vm::process;
 
@@ -73,6 +74,10 @@ impl Drop for DapHost {
 }
 
 impl Host for DapHost {
+    fn capabilities(&self) -> Caps {
+        StdHost::CAPABILITIES
+    }
+
     fn write_stdout(&mut self, s: &str) -> io::Result<()> {
         self.out.output("stdout", s);
         Ok(())
@@ -141,11 +146,7 @@ impl Host for DapHost {
     }
 
     fn start_command(&mut self, cmds: &[Vec<String>]) -> io::Result<i64> {
-        Ok(process::start(
-            &self.procs,
-            cmds,
-            &process::Options::default(),
-        ))
+        process::start(&self.procs, cmds, &process::Options::default())
     }
 
     fn poll_command(&mut self, id: i64) -> io::Result<process::Snapshot> {

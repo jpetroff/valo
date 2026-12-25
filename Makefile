@@ -87,12 +87,22 @@ default-path: ## Remove the PATH override: back to the installed ~/.cargo/bin bi
 
 ##@ Test and quality
 
-.PHONY: test test-consumer test-compiler test-vm test-tooling test-golden test-prettier bless snap-update fmt fmt-check clippy lint ci doc
+.PHONY: test test-consumer test-builds test-compiler test-vm test-tooling test-golden test-prettier bless snap-update fmt fmt-check clippy lint ci doc
 test: ## Run all tests
 	$(CARGO) test --workspace
 
 test-consumer: ## Build a Rust application that embeds Valo, run it on its own (PROFILE=release)
 	embed/tests/consumer/verify.sh
+
+# Per package: with --workspace, Cargo gives every crate the features that any
+# of them asks for, and nothing is left out.
+CAPS := stdin fs env tty proc task net js time random json regex-perf regex-unicode
+test-builds: ## Custom builds: tests with no features, type-check with each alone
+	$(CARGO) test -p valo-vm --no-default-features
+	$(CARGO) test -p valo-compiler --no-default-features --lib
+	$(CARGO) test -p valo-embed --no-default-features
+	set -e; for f in $(CAPS); do echo "== $$f"; \
+	  $(CARGO) check -q -p valo-vm -p valo-compiler --no-default-features --features $$f; done
 
 test-compiler: ## Tests of the compiler crate only
 	$(CARGO) test -p valo-compiler

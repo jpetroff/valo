@@ -16,8 +16,20 @@ path = "src/lib.rs"
 
 [features]
 default = []
-# The std module `http` (11.4).
+# What the VM can do (12.8): an application names what its scripts need. The
+# host must offer it, too. Tasks do not run in embedded instances.
+stdin = ["valo-vm/stdin"]
+fs = ["valo-vm/fs"]
+env = ["valo-vm/env"]
+tty = ["valo-vm/tty"]
+proc = ["valo-vm/proc"]
 net = ["valo-vm/net"]
+js = ["valo-vm/js"]
+time = ["valo-vm/time"]
+random = ["valo-vm/random"]
+json = ["valo-vm/json"]
+regex-perf = ["valo-vm/regex-perf"]
+regex-unicode = ["valo-vm/regex-unicode"]
 
 [dependencies]
 valo-vm.workspace = true

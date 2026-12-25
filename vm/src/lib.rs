@@ -18,6 +18,8 @@
 //! | [`host`]        | the door to the outside world (`Host`, `StdHost`, `TestHost`)    | 07-virtual-machine |
 //! | [`error`]       | runtime errors (`RuntimeError`, `ErrorKind`, `R####` codes)      | 08-errors-and-diagnostics |
 //! | [`builtins`]    | native functions (`print`, `int`, `float`)                       | 07-virtual-machine |
+//! | [`capability`]  | parts a build or host may lack: `Cap`, `Caps` (12.8)              | 07-virtual-machine |
+//! | [`restricted`]  | a host that offers only what it is told to (12.8)                | 07-virtual-machine |
 //! | [`debug`]       | debugger hook (`DebugHook`), paused-VM view, line table          | 13-debugger |
 //! | [`format`](mod@format) | format specs `'{x:>8}'` (S34)                                | 07-virtual-machine |
 //! | [`text`]        | the built-ins behind the text operators (S34)                    | 07-virtual-machine |
@@ -38,6 +40,7 @@
 // RUST: `pub mod x;` declares a module whose code lives in `src/x.rs` and
 // makes it visible to other crates (the compiler uses `valo_vm::chunk`, ...).
 pub mod builtins;
+pub mod capability;
 pub mod chunk;
 pub mod codec;
 pub mod collect;
@@ -48,11 +51,15 @@ pub mod event;
 pub mod files;
 pub mod format;
 pub mod host;
+// Without the feature `json` (12.8) nothing calls it: a stand-in with the
+// same functions keeps `serde_json` out of the build.
+#[cfg_attr(not(feature = "json"), path = "json_off.rs")]
 pub mod json;
 pub mod net;
 pub mod opcode;
 pub mod portable;
 pub mod process;
+pub mod restricted;
 pub mod signature;
 pub mod state;
 pub mod state_loop;
