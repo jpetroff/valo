@@ -32,6 +32,7 @@
 //! | a new thing to ask a paused program       | a `Command` variant + an arm in `DapHook::wait` |
 //! | how values look in the Variables view     | `DapHook::variable_json` (lists, tuples, dicts and records expand: `items`) |
 //! | a new reason to stop                      | `DapHook::on_line`, `DapHook::on_error`         |
+//! | what hovering a name shows               | `DapHook::lookup`                               |
 //! | what the exception widget says            | `DapHook::exception`                            |
 //! | how stepping decides where to stop        | `Step`, `DapHook::step_done`                    |
 //! | how frames look in the Call Stack view    | `DapHook::stack_trace`                          |
@@ -55,9 +56,10 @@ use valo_vm::debug::{DebugHook, LinePos, Resume, Variable, VmView};
 use valo_vm::error::{ErrorKind, RuntimeError};
 use valo_vm::host::Host;
 use valo_vm::value::Value as VmValue;
-use valo_vm::vm::{Options as VmOptions, Vm};
+use valo_vm::vm::{Options as VmOptions, Vm, field, index};
 
 use crate::host::DapHost;
+use crate::names::{At, FnId, Names, Path, Step as PathStep};
 use crate::protocol::Outbox;
 use crate::session::Input;
 
@@ -88,15 +90,34 @@ pub enum Command {
         reference: i64,
         reply: Sender<Value>,
     },
-    /// Look a name up in frame `frame` (`None`: globals only), then in the
-    /// globals: a DAP `evaluate` response body, or `None` if not found.
+    /// Read a path (`names::Path`) in frame `frame` (`None`: globals only).
+    /// `at` is where the text stands in the source, if the client knows.
     Evaluate {
         frame: Option<usize>,
-        name: String,
-        reply: Sender<Option<Value>>,
+        text: String,
+        at: Option<At>,
+        reply: Sender<Evaluated>,
     },
     /// End the program (Stop button).
     Abort,
+}
+
+/// The answer to `Command::Evaluate`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Evaluated {
+    /// A DAP `evaluate` response body.
+    Value(Value),
+    /// A variable of the program that has no value here, and why.
+    NoValue(String),
+    /// Not a variable, or not a path.
+    Unknown(String),
+}
+
+/// What reading a path in a paused program gives (as `Evaluated`).
+enum Found {
+    Value(VmValue),
+    NoValue(String),
+    Unknown(String),
 }
 
 /// `variablesReference` of the Globals scope.
@@ -226,6 +247,7 @@ pub fn run_program(
         sm: &sm,
         sources: launch.sources,
         module_names,
+        names: Names::new(&program),
         last_lines: sm.files().iter().map(|f| last_code_line(&f.text)).collect(),
         shared,
         tx,
@@ -260,6 +282,8 @@ struct DapHook<'a> {
     sources: Vec<Value>,
     /// Name of the module in each file (`None`: the main file).
     module_names: Vec<Option<String>>,
+    /// Which function each variable belongs to.
+    names: Names,
     /// Per file: lines after this one hold no code of the user
     /// (`last_code_line`).
     last_lines: Vec<u32>,
@@ -437,20 +461,13 @@ impl DapHook<'_> {
                     let vars: Vec<Value> = vars.iter().map(|v| self.variable_json(v)).collect();
                     let _ = reply.send(json!({ "variables": vars }));
                 }
-                Ok(Command::Evaluate { frame, name, reply }) => {
-                    let locals = frame.map(|i| vm.locals(i)).unwrap_or_default();
-                    let captures = frame.map(|i| vm.captures(i)).unwrap_or_default();
-                    let global = self.global_name(vm, frame, &name);
-                    let found = locals
-                        .into_iter()
-                        .chain(captures)
-                        .find(|v| *v.name == *name)
-                        .or_else(|| vm.globals().into_iter().find(|v| *v.name == *global))
-                        .map(|v| {
-                            let j = self.variable_json(&v);
-                            json!({ "result": j["value"], "type": j["type"], "variablesReference": j["variablesReference"] })
-                        });
-                    let _ = reply.send(found);
+                Ok(Command::Evaluate {
+                    frame,
+                    text,
+                    at,
+                    reply,
+                }) => {
+                    let _ = reply.send(self.evaluate(vm, frame, &text, at));
                 }
                 Ok(Command::StackTrace {
                     start,
@@ -462,6 +479,146 @@ impl DapHook<'_> {
                 // `Err`: the session hung up.
                 Ok(Command::Abort) | Err(_) => return Resume::Abort,
             }
+        }
+    }
+
+    /// Hover, Watch and the Debug Console: the value of a path.
+    fn evaluate(
+        &mut self,
+        vm: &VmView<'_>,
+        frame: Option<usize>,
+        text: &str,
+        at: Option<At>,
+    ) -> Evaluated {
+        let Some(path) = Path::parse(text) else {
+            return Evaluated::Unknown(
+                "only names, fields and indexes can be read here (`x`, `x.field`, `x[0]`)".into(),
+            );
+        };
+        match self.read(vm, frame, &path, at) {
+            Found::Value(value) => {
+                let v = Variable {
+                    name: text.into(),
+                    value,
+                };
+                let j = self.variable_json(&v);
+                Evaluated::Value(json!({
+                    "result": j["value"],
+                    "type": j["type"],
+                    "variablesReference": j["variablesReference"],
+                }))
+            }
+            Found::NoValue(why) => Evaluated::NoValue(why),
+            Found::Unknown(why) => Evaluated::Unknown(why),
+        }
+    }
+
+    /// Read a path as the program would, without running any of its code.
+    fn read(&self, vm: &VmView<'_>, frame: Option<usize>, path: &Path, at: Option<At>) -> Found {
+        let mut value = match self.lookup(vm, frame, &path.name, at) {
+            Found::Value(v) => v,
+            other => return other,
+        };
+        for step in &path.steps {
+            let next = match step {
+                PathStep::Field(name) => field(&value, name),
+                PathStep::Index(i) => index(&value, i),
+                PathStep::IndexPath(p) => match self.read(vm, frame, p, at) {
+                    Found::Value(i) => index(&value, &i),
+                    other => return other,
+                },
+            };
+            value = match next {
+                Ok(v) => v,
+                Err(e) => return Found::NoValue(e.message),
+            };
+        }
+        Found::Value(value)
+    }
+
+    /// What `name` means in a frame. Names have lexical scope: the function
+    /// around the text (`at`; else the frame's) decides whose variable it is.
+    ///
+    /// | the variable belongs to…       | its value is                         |
+    /// |--------------------------------|--------------------------------------|
+    /// | the frame's function           | in its locals, once its `let` ran    |
+    /// | a function around that         | in its captures, if it uses the name |
+    /// | another one (a lambda inside)  | not here                             |
+    /// | no function                    | a global                             |
+    fn lookup(&self, vm: &VmView<'_>, frame: Option<usize>, name: &str, at: Option<At>) -> Found {
+        let find = |all: Vec<Variable>| all.into_iter().find(|v| *v.name == *name);
+        let running = frame.and_then(|i| {
+            let f = vm.function(i)?;
+            Some((i, f, self.names.id(&f.proto)?))
+        });
+        let mut missing = None;
+        if let Some((i, f, here)) = running {
+            let from = at.and_then(|at| self.names.fn_at(self.sm, at));
+            let owner = self.names.owner(from.unwrap_or(here), name);
+            match owner {
+                Some(o) if o == here => {
+                    if let Some(v) = find(vm.locals(i)) {
+                        return Found::Value(v.value);
+                    }
+                    missing = Some(format!("`{name}` has no value yet"));
+                }
+                Some(o) if self.names.encloses(o, here) => {
+                    return match find(vm.captures(i)) {
+                        Some(v) => Found::Value(v.value),
+                        None => Found::NoValue(format!(
+                            "`{name}` is not captured by `{}`{}",
+                            f.proto.name,
+                            self.where_to_look(vm, o),
+                        )),
+                    };
+                }
+                Some(o) => return self.elsewhere(vm, o, name),
+                None => {}
+            }
+        }
+        let global = self.global_name(vm, frame, name);
+        if let Some(v) = vm.globals().into_iter().find(|v| *v.name == *global) {
+            return Found::Value(v.value);
+        }
+        if vm.declares_global(&global) {
+            missing = Some(format!("`{name}` has no value yet"));
+        }
+        if let Some(why) = missing {
+            return Found::NoValue(why);
+        }
+        // Without a place in the source: perhaps a variable of a lambda.
+        match (running, at) {
+            (Some((_, _, here)), None) => match self.names.anywhere(here, name) {
+                Some(o) => self.elsewhere(vm, o, name),
+                None => Found::Unknown(format!("`{name}` is not defined here")),
+            },
+            _ => Found::Unknown(format!("`{name}` is not defined here")),
+        }
+    }
+
+    /// `name` is a variable of function `owner`, not of the frame.
+    fn elsewhere(&self, vm: &VmView<'_>, owner: FnId, name: &str) -> Found {
+        let hint = self.where_to_look(vm, owner);
+        let why = if hint.is_empty() {
+            ", which is not running"
+        } else {
+            &hint
+        };
+        let owner = self.names.name(owner);
+        Found::NoValue(format!("`{name}` is a variable of `{owner}`{why}"))
+    }
+
+    /// A hint if function `f` runs in another frame of the stack.
+    fn where_to_look(&self, vm: &VmView<'_>, f: FnId) -> String {
+        // Deep recursion: the frames a user would scroll to.
+        let runs = |i| vm.function(i).and_then(|c| self.names.id(&c.proto)) == Some(f);
+        if (0..vm.depth().min(1000)).any(runs) {
+            format!(
+                ": select `{}` in the Call Stack to see it",
+                self.names.name(f)
+            )
+        } else {
+            String::new()
         }
     }
 

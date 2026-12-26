@@ -62,7 +62,8 @@ use valo_compiler::span::SourceMap;
 use valo_compiler::{CompileOptions, compile_modules, diagnostic};
 use valo_vm::debug::{LinePos, LineTable};
 
-use crate::program::{self, Command, Exception, Launch, Shared, StepKind};
+use crate::names::At;
+use crate::program::{self, Command, Evaluated, Exception, Launch, Shared, StepKind};
 use crate::protocol::Outbox;
 
 /// The only thread valo programs have; DAP still wants an id for it.
@@ -375,8 +376,8 @@ impl Session {
                     None => self.out.fail(req, "the program is not stopped"),
                 }
             }
-            // Hover, Watch and the Debug Console. D3 evaluates names only;
-            // expressions need the compiler in a paused frame (D5).
+            // Hover, Watch and the Debug Console: names, fields and indexes.
+            // Other expressions need the compiler in a paused frame (L01).
             "evaluate" => self.evaluate(req, args),
             other => self.out.fail(
                 req,
@@ -393,13 +394,14 @@ impl Session {
     fn launch(&mut self, req: &Value, args: &Value) {
         let Some(name) = args["program"].as_str().filter(|p| !p.is_empty()) else {
             self.out
-                .fail(req, "launch: `program` (path to a .vl file) is required");
+                .fail_shown(req, "launch: `program` (path to a .vl file) is required");
             return;
         };
         let text = match std::fs::read_to_string(name) {
             Ok(text) => text,
             Err(e) => {
-                self.out.fail(req, &format!("cannot read {name}: {e}"));
+                self.out
+                    .fail_shown(req, &format!("cannot read {name}: {e}"));
                 return;
             }
         };
@@ -416,7 +418,7 @@ impl Session {
             Err(diags) => {
                 self.out
                     .output("stderr", &diagnostic::render(&sm, &diags, false));
-                self.out.fail(
+                self.out.fail_shown(
                     req,
                     &format!("{name} has compile errors (shown in the Debug Console)"),
                 );
@@ -522,33 +524,46 @@ impl Session {
         json!({ "breakpoints": breakpoints })
     }
 
-    /// `evaluate`: a bare name, looked up in the frame's locals, then in the
-    /// globals.
+    /// `evaluate`: the value of a path (`x`, `rows[0].id`) in a frame.
+    ///
+    /// Hovering must never bother the user. A variable without a value here
+    /// says so in the popover; for everything else the request fails quietly,
+    /// and VS Code shows the hover of the language server instead.
     fn evaluate(&mut self, req: &Value, args: &Value) {
-        let expr = args["expression"].as_str().unwrap_or("").trim();
-        // `limit`, or `json::limit` (a module's global).
-        let is_name = |s: &str| {
-            s.starts_with(|c: char| c.is_alphabetic() || c == '_')
-                && s.chars().all(|c| c.is_alphanumeric() || c == '_')
-        };
-        if !expr.split("::").all(is_name) {
-            self.out.fail(
-                req,
-                "only variable names can be evaluated yet (expressions: step D5)",
-            );
-            return;
-        }
+        let text = args["expression"].as_str().unwrap_or("").trim().to_string();
         // Frame ids are `2i` (`DapHook::stack_trace`); odd ids are labels.
         let frame = args["frameId"]
             .as_i64()
             .filter(|id| *id >= 0 && id % 2 == 0)
             .map(|id| (id / 2) as usize);
-        let name = expr.to_string();
-        match self.ask(|reply| Command::Evaluate { frame, name, reply }) {
+        let at = self.place(args);
+        match self.ask(|reply| Command::Evaluate {
+            frame,
+            text,
+            at,
+            reply,
+        }) {
             None => self.out.fail(req, "the program is not stopped"),
-            Some(None) => self.out.fail(req, &format!("`{expr}` is not defined here")),
-            Some(Some(body)) => self.out.respond(req, body),
+            Some(Evaluated::Value(body)) => self.out.respond(req, body),
+            Some(Evaluated::NoValue(why)) if args["context"] == "hover" => self
+                .out
+                .respond(req, json!({ "result": why, "variablesReference": 0 })),
+            Some(Evaluated::NoValue(why) | Evaluated::Unknown(why)) => self.out.fail(req, &why),
         }
+    }
+
+    /// Where the hovered text is (`source`, `line`, `column`), if the client
+    /// says so and the file belongs to the program.
+    fn place(&self, args: &Value) -> Option<At> {
+        let number = |key: &str| u32::try_from(args[key].as_u64()?).ok();
+        let line = number("line")?;
+        let path = canonical(args["source"]["path"].as_str()?);
+        let files = &self.program.as_ref()?.files;
+        Some(At {
+            file: files.iter().position(|f| f.path == path)?,
+            line,
+            column: number("column").unwrap_or(1),
+        })
     }
 
     /// Start the launched program on its own thread.

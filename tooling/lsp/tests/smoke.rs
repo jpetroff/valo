@@ -186,6 +186,58 @@ fn unsupported_requests_get_an_error_not_silence() {
     ed.stop();
 }
 
+/// Only variables are evaluated by a debug hover.
+#[test]
+fn expressions_for_debug_hovers() {
+    let ed = Editor::start();
+    ed.open(
+        "def point as\n    x: int\n\n\
+         fn f(p: point, n: int = 1) -> int = p.x + n # p here\n\
+         let q = point(x=1)\n\
+         print('q {f(q, n=2)}')\n",
+    );
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+    let mut id = 10;
+    let mut at = |line: u32, character: u32| {
+        id += 1;
+        ed.request(
+            id,
+            valo_lsp::server::EXPRESSION_AT,
+            json!({ "textDocument": { "uri": URI }, "position": { "line": line, "character": character } }),
+        );
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        let found = resp.response_result.expect("never an error");
+        found["expression"].as_str().map(str::to_string)
+    };
+    assert_eq!(at(3, 5).as_deref(), Some("p")); // the parameter
+    assert_eq!(at(3, 38).as_deref(), Some("p.x"));
+    assert_eq!(at(3, 42).as_deref(), Some("n"));
+    assert_eq!(at(4, 4).as_deref(), Some("q"));
+    assert_eq!(at(5, 12).as_deref(), Some("q")); // inside `{…}`
+    // Functions, types, keywords, comments, text, names of arguments.
+    for (line, character) in [
+        (3, 3),
+        (3, 9),
+        (3, 0),
+        (3, 46),
+        (4, 9),
+        (4, 14),
+        (5, 7),
+        (5, 1),
+    ] {
+        assert_eq!(at(line, character), None, "{line}:{character}");
+    }
+    // Garbage gets an answer too: an error would be shown to the user.
+    ed.request(50, HoverRequest::METHOD, json!({ "position": 3 }));
+    let Message::Response(resp) = ed.recv() else {
+        panic!("expected a response")
+    };
+    assert_eq!(resp.response_result.expect("no error"), json!(null));
+    ed.stop();
+}
+
 /// Errors go to the file they are in; files that import a changed one are
 /// checked again, with unsaved texts (I3).
 #[test]

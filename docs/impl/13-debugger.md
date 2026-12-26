@@ -80,7 +80,8 @@ supported (no `attach`). `threads` returns the single thread
 | `configurationDone` | start the program thread |
 | `threads`, `stackTrace` (paged: `startFrame`, `levels`) | |
 | `continue`, `next`, `stepIn`, `stepOut`, `pause`, `terminate`, `disconnect` | |
-| `scopes`, `variables`, `evaluate` (bare names) | D3 |
+| `scopes`, `variables` | D3 |
+| `evaluate` (names, fields, indexes) | a path is read, no code runs (§13.5) |
 
 ## 13.3 VS Code integration
 
@@ -95,6 +96,7 @@ substitution (`${file}`, `${workspaceFolder}`).
 |-----------------------------|------|
 | `registerDebugAdapterDescriptorFactory` (`ValoDebugAdapterFactory`) | `DebugAdapterExecutable`: `valo.debugger.path`, else `target/debug/valo-dap` in the checkout, else `PATH` (`findBinary`) |
 | `registerDebugConfigurationProvider` (`ValoConfigurationProvider`) | F5 without `launch.json` → debug the active `.vl` file |
+| `registerEvaluatableExpressionProvider` (`ValoExpressionProvider`) | asks `valo-lsp` (`valo/expressionAt`) what the mouse is over; only variables and paths are evaluated |
 | `registerDebugAdapterTrackerFactory` (`traceFactory`) | log messages to *Valo Debug Adapter* when `valo.trace.debugger` is on |
 
 Commands `valo.runFile` / `valo.debugFile` add editor-title buttons;
@@ -113,6 +115,7 @@ Commands `valo.runFile` / `valo.debugFile` add editor-title buttons;
 |---------------------------|------|
 | `main.rs` | reader thread; runs the session; `process::exit` ends a still-running program |
 | `protocol.rs` | framing; `Outbox` assigns `seq` and writes whole messages under a `Mutex` (two writers) |
+| `names.rs` | `Path` (`rows[0].id`), `Names` (whose variable a name is) |
 | `session.rs` | protocol state machine, one arm per request (`Session::handle_request`); `capabilities`; `launch`; `start` spawns the program thread (stack `VM_STACK_BYTES`, `catch_unwind`: a panic becomes an exit code) |
 | `program.rs` | program thread: `run_program`; `DapHook` (`on_line`, `on_error`, `step_done`, `stack_trace`, `variable_json`, `global_name`); `last_code_line`; `LIST_REF_BASE` |
 | `host.rs` | `DapHost`: `print` → `output` event; stdin at EOF; no terminal |
@@ -176,14 +179,29 @@ a module frame denotes that module's global (`global_name`, displayed
 a `let` starts after its initialiser; with shadowing only the latest is
 shown. Scopes: *Locals*, *Closure* (only if the closure captured
 something: `Closure::captures` named by `Proto::upvals`; partial
-temporaries `$a0` hidden), *Globals* (methods hidden). `evaluate` (hover)
-resolves locals → captures → globals. Values render as inside other
+temporaries `$a0` hidden), *Globals* (methods hidden). Values render as inside other
 values (`Value::repr`: quoted strings, `ok(1)`). Non-empty lists, tuples,
 dicts, records and classes are expandable via `variablesReference =
 LIST_REF_BASE + k` (valid until resume): children `[0]`, `['key']`,
 fields, or `value` for a class. Accumulators show as parameters; a value
 already moved by `TAKE` shows as `()`. While a callback runs, the Call
 Stack shows a `<native map>` label frame.
+
+**Hover and Watch** (`names.rs`, `DapHook::evaluate`). `evaluate` takes a
+*path*: a name, then `.field`, `[0]`, `['key']` or `[i]`. Names have lexical
+scope: `Names` maps each function to its text and its variables, and the
+function around the hovered place (`source`, `line`, `column`) decides whose
+variable a name is. Locals → captures → globals; a variable of another
+function is never shown as if it were the frame's.
+
+| Result | Hover | Watch, Debug Console |
+|--------|-------|----------------------|
+| `Evaluated::Value` | the value | the value |
+| `Evaluated::NoValue`: a variable without a value here | the reason, as the text of the popover | the reason, in that row |
+| `Evaluated::Unknown`: anything else | none; the hover of `valo-lsp` appears | the reason, in that row |
+
+A failed request never opens a notification: `Outbox::fail` sends
+`showUser: false`. Only `launch` uses `fail_shown`.
 
 **Exceptions** (D4). Filters `runtime` and `assert` stop before
 unwinding with all frames and registers intact; the editor shows

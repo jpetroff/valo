@@ -69,9 +69,15 @@ impl Client {
     }
 
     fn response(&mut self, command: &str) -> Value {
-        self.wait_for(command, |m| {
+        let resp = self.wait_for(command, |m| {
             m["type"] == "response" && m["command"] == command
-        })
+        });
+        // Only a failed launch may open a notification in the editor.
+        if resp["success"] == false {
+            let shown = &resp["body"]["error"]["showUser"];
+            assert_eq!(*shown, command == "launch", "{resp:#}");
+        }
+        resp
     }
 
     fn event(&mut self, event: &str) -> Value {
@@ -520,12 +526,37 @@ impl Client {
             .collect()
     }
 
-    /// `evaluate` in frame `frame_id`; `Ok(result)` or `Err(message)`.
+    /// Hover in frame `frame_id`: `Ok(popover text)`, or `Err(message)` if
+    /// the client gets nothing to show.
     fn evaluate(&mut self, expression: &str, frame_id: i64) -> Result<String, String> {
-        self.request(
-            "evaluate",
+        self.evaluate_with(
             json!({ "expression": expression, "frameId": frame_id, "context": "hover" }),
-        );
+        )
+    }
+
+    /// The same in the Watch view.
+    fn watch(&mut self, expression: &str, frame_id: i64) -> Result<String, String> {
+        self.evaluate_with(
+            json!({ "expression": expression, "frameId": frame_id, "context": "watch" }),
+        )
+    }
+
+    /// Hover over the text at `line`:`column` of `file`, as VS Code sends it.
+    fn hover_at(
+        &mut self,
+        expression: &str,
+        frame_id: i64,
+        file: &str,
+        (line, column): (u32, u32),
+    ) -> Result<String, String> {
+        self.evaluate_with(json!({
+            "expression": expression, "frameId": frame_id, "context": "hover",
+            "source": { "path": file }, "line": line, "column": column,
+        }))
+    }
+
+    fn evaluate_with(&mut self, args: Value) -> Result<String, String> {
+        self.request("evaluate", args);
         let resp = self.response("evaluate");
         if resp["success"] == true {
             Ok(resp["body"]["result"].as_str().unwrap().to_string())
@@ -587,8 +618,10 @@ fn variables_show_locals_and_globals() {
     // Hover: names resolve in the frame, then in the globals.
     assert_eq!(c.evaluate("x", 0), Ok("30".to_string()));
     assert_eq!(c.evaluate("base", 0), Ok("10".to_string()));
-    assert!(c.evaluate("a", 2).unwrap_err().contains("not defined"));
-    assert!(c.evaluate("x + 1", 0).unwrap_err().contains("D5"));
+    assert_eq!(
+        c.evaluate("a", 2),
+        Ok("`a` is a variable of `f`: select `f` in the Call Stack to see it".to_string())
+    );
 
     c.resume();
     assert_eq!(c.event("exited")["body"]["exitCode"], 0);
@@ -1177,5 +1210,95 @@ fn loops_show_their_states() {
     c.resume();
     assert_eq!(c.event("exited")["body"]["exitCode"], 0);
     assert_eq!(c.output("stdout"), "0\n1\n");
+    c.disconnect();
+}
+
+/// What hovers over names that have no value get: a reason in the popover if
+/// it is a variable, else nothing (the client then shows the type).
+#[test]
+fn hovers_explain_missing_values() {
+    let text = "let late = 5\n\
+                fn outer(a: int, b: int) -> int\n    let f = c =>\n        a + c\n    let x = f(b)\n    x + 1\n\n\
+                fn other(a: int) -> int = a + 1\n\n\
+                print(outer(10, 20) + other(1))\nlet later = 6\n";
+    let file = program("dap_hover.vl", text);
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.breakpoints(&file, &[4, 5]);
+    c.request("configurationDone", json!({}));
+
+    // In `outer`, before `f` runs.
+    assert_eq!(
+        names(&c.stopped("breakpoint")),
+        [("outer", 5), ("<main>", 10)]
+    );
+    let ok = |s: &str| Ok(s.to_string());
+    assert_eq!(c.evaluate("x", 0), ok("`x` has no value yet"));
+    assert_eq!(c.evaluate("later", 0), ok("`later` has no value yet"));
+    let not_running = "`c` is a variable of `f`, which is not running";
+    assert_eq!(c.evaluate("c", 0), ok(not_running));
+    assert_eq!(c.hover_at("c", 0, &file, (4, 13)), ok(not_running));
+    // `a` is a parameter of both fns: the place decides which one is meant.
+    assert_eq!(c.hover_at("a", 0, &file, (4, 9)), ok("10"));
+    assert_eq!(
+        c.hover_at("a", 0, &file, (8, 27)),
+        ok("`a` is a variable of `other`, which is not running")
+    );
+    assert_eq!(c.hover_at("late", 0, &file, (1, 5)), ok("5"));
+    // In the Watch view the same is an error of that row.
+    assert_eq!(c.watch("x", 0), Err("`x` has no value yet".to_string()));
+    assert_eq!(c.watch("a", 0), ok("10"));
+    // Not variables: no popover from the debugger.
+    for text in ["if", "x + 1", "f(1)", "nothing", "int", "print", "", "# a"] {
+        assert!(c.evaluate(text, 0).is_err(), "{text}");
+    }
+
+    // In `f`: `b` of `outer` is not captured.
+    c.resume();
+    assert_eq!(
+        names(&c.stopped("breakpoint")),
+        [("f", 4), ("outer", 5), ("<main>", 10)]
+    );
+    assert_eq!(c.evaluate("c", 0), ok("20"));
+    assert_eq!(c.evaluate("a", 0), ok("10"));
+    assert_eq!(
+        c.evaluate("b", 0),
+        ok("`b` is not captured by `f`: select `outer` in the Call Stack to see it")
+    );
+    assert_eq!(c.evaluate("b", 2), ok("20"));
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    // The program is gone: still quiet (checked in `response`).
+    assert!(c.evaluate("a", 0).is_err());
+    c.disconnect();
+}
+
+/// Fields and indexes can be read in a hover and in the Watch view.
+#[test]
+fn paths_can_be_evaluated() {
+    let file = program(
+        "dap_paths.vl",
+        "def point as\n    x: int\n    tags: list<str>\n\
+         let i = 1\nlet p = point(x=7, tags=['a', 'b'])\nlet d = {'host': p, 'n': 2}\nprint(d.n)\n",
+    );
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.breakpoints(&file, &[7]);
+    c.request("configurationDone", json!({}));
+    c.stopped("breakpoint");
+    for (path, value) in [
+        ("p.x", "7"),
+        ("p.tags[0]", "'a'"),
+        ("p.tags[i]", "'b'"),
+        ("d['host'].tags", "['a', 'b']"),
+        ("d.host.x", "7"),
+    ] {
+        assert_eq!(c.evaluate(path, 0), Ok(value.to_string()), "{path}");
+    }
+    let why = c.evaluate("p.tags[5]", 0).unwrap();
+    assert!(why.contains("out of range"), "{why}");
+    assert!(c.watch("p.y", 0).unwrap_err().contains('y'));
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
     c.disconnect();
 }

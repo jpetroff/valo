@@ -61,7 +61,7 @@ use crate::builtins::NATIVES;
 use crate::chunk::{GlobalDesc, GlobalKind, NativeId, Program, Proto, SrcSpan};
 use crate::error::RuntimeError;
 use crate::opcode::OpCode;
-use crate::value::Value;
+use crate::value::{Closure, Value};
 use crate::vm::Frame;
 
 /// A source line of a program.
@@ -171,6 +171,18 @@ impl VmView<'_> {
             span: f.closure.proto.spans.get(pc).copied().unwrap_or_default(),
             tail_calls: f.tail_calls,
         })
+    }
+
+    /// The function that frame `i` runs.
+    pub fn function(&self, i: usize) -> Option<&Rc<Closure>> {
+        self.frame_at(i).map(|(f, _)| &f.closure)
+    }
+
+    /// Whether the program has a top-level binding `name` (which may have no
+    /// value yet).
+    pub fn declares_global(&self, name: &str) -> bool {
+        let mut all = self.global_descs.iter();
+        all.any(|g| g.kind == GlobalKind::User && *g.name == *name)
     }
 
     /// The named locals of frame `i` that hold a value at its current pc

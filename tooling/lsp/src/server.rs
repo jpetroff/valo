@@ -64,6 +64,7 @@ use lsp_types::{
     SignatureHelpOptions, TextDocumentPositionParams, TextDocumentSyncCapability,
     TextDocumentSyncKind, TextEdit, Uri,
 };
+use serde_json::json;
 use valo_compiler::check_program;
 use valo_compiler::format::{FormatError, FormatOptions, IndentUnit, format};
 use valo_compiler::modules::{self, Libraries, Loader, Located};
@@ -73,6 +74,12 @@ use crate::analysis::Analysis;
 use crate::convert::Converter;
 use crate::line_index::LineIndex;
 use crate::uri::{path_to_uri, uri_to_path};
+
+/// What the debugger evaluates at a place (`Analysis::expression_at`). Not
+/// part of LSP: the extension asks before VS Code shows a debug hover, so
+/// that nothing but variables is evaluated. The parameters are those of a
+/// hover; the result is `{ range, expression }` or `null`.
+pub const EXPRESSION_AT: &str = "valo/expressionAt";
 
 /// Errors that end the server (broken connection, protocol violations).
 pub type ServerError = Box<dyn Error + Send + Sync>;
@@ -168,6 +175,16 @@ impl Server {
             Completion::METHOD => self
                 .at_cursor(req.params, |a, text, at| a.completion(text, at))
                 .and_then(serde_json::to_value),
+            EXPRESSION_AT => self
+                .at_cursor(req.params, |a, text, at| {
+                    let span = a.expression_at(text, at)?;
+                    let ix = LineIndex::new(text);
+                    let range =
+                        Range::new(ix.position(text, span.start), ix.position(text, span.end));
+                    let expression = &text[span.start as usize..span.end as usize];
+                    Some(json!({ "range": range, "expression": expression }))
+                })
+                .and_then(serde_json::to_value),
             Formatting::METHOD => self.formatting(req.params).and_then(serde_json::to_value),
             method => {
                 let resp = Response::new_err(
@@ -195,7 +212,15 @@ impl Server {
         answer: impl Fn(&Analysis, &str, usize) -> Option<T>,
     ) -> Result<Option<T>, serde_json::Error> {
         // The parameters of these requests all start with the position.
-        let p: TextDocumentPositionParams = serde_json::from_value(params)?;
+        let p: TextDocumentPositionParams = match serde_json::from_value(params) {
+            Ok(p) => p,
+            // The editor sends these requests as the mouse moves: an error
+            // would open a notification each time.
+            Err(e) => {
+                eprintln!("valo-lsp: bad position: {e}");
+                return Ok(None);
+            }
+        };
         let uri = p.text_document.uri.as_str();
         let (Some(doc), Some(analysis)) = (self.docs.get(uri), self.analyses.get(uri)) else {
             return Ok(None);

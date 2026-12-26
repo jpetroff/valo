@@ -17,6 +17,7 @@
 //! | go to definition  | `Analysis::definition`      | `Use`, `GlobalInfo`, `DefInfo` |
 //! | signature help    | `Analysis::signature_help`  | the tokens before the cursor |
 //! | completion        | `Analysis::completion`      | the same: keyword arguments |
+//! | hover while debugging | `Analysis::expression_at` | `Use`, the tokens before the word |
 //!
 //! Built-in functions have no source file to jump to; their types and
 //! documentation come from the compiler's headers (`headers.rs`).
@@ -125,6 +126,27 @@ impl Analysis {
                 ix.position(text, word.span.end),
             )),
         })
+    }
+
+    /// What a debugger evaluates when the mouse is at byte `offset` of
+    /// `text`: a variable, or fields and indexes of one up to the word at
+    /// `offset` (`c.current` in `c.current.n`). `None` for everything whose
+    /// hover says more than its value: functions, types, keywords, text.
+    pub fn expression_at(&self, text: &str, offset: usize) -> Option<Span> {
+        let (root, span) = path_at(text, offset)?;
+        // `self` is a keyword, so it has no `Use`.
+        if root.name == "self" {
+            return Some(span);
+        }
+        match self.target(text, &root) {
+            Some(Res::Global(g)) => {
+                let slot = self.resolved.globals[g.0 as usize].slot;
+                matches!(slot, GlobalSlot::Let).then_some(span)
+            }
+            Some(_) => Some(span),
+            // Of an edited text only the top-level names are known.
+            None => (text != self.sm.main().text).then_some(span),
+        }
     }
 
     /// Where the word at byte `offset` of `text` is defined: a name, or the
@@ -554,6 +576,54 @@ fn word_at(text: &str, offset: usize) -> Option<Word> {
     word_of(&tokens, i)
 }
 
+/// The variable that the word at byte `offset` of `text` reads from, and the
+/// span from there to the end of the word: `rows` and `rows[0].id` at `id`.
+/// `None` if a call comes in between, as in `f(1).id`.
+fn path_at(text: &str, offset: usize) -> Option<(Word, Span)> {
+    let tokens = lex(text).tokens;
+    let kind = |k: usize| tokens.get(k).map(|t| &t.kind);
+    let is_name = |k: usize| {
+        matches!(
+            kind(k),
+            Some(TokenKind::Ident(_) | TokenKind::Kw(Keyword::SelfValue))
+        )
+    };
+    let at = offset as u32;
+    let i = (0..tokens.len())
+        .find(|&k| is_name(k) && tokens[k].span.start <= at && at <= tokens[k].span.end)?;
+    let mut first = i;
+    while first >= 2 && kind(first - 1) == Some(&TokenKind::Dot) {
+        first -= 2;
+        // Over `[…]`, to what is indexed.
+        while kind(first) == Some(&TokenKind::RBracket) {
+            let mut depth = 0;
+            first = (0..=first).rev().find(|&k| {
+                match tokens[k].kind {
+                    TokenKind::RBracket => depth += 1,
+                    TokenKind::LBracket => depth -= 1,
+                    _ => {}
+                }
+                depth == 0
+            })?;
+            first = first.checked_sub(1)?;
+        }
+        if !is_name(first) {
+            return None;
+        }
+    }
+    let root = match kind(first) {
+        Some(TokenKind::Kw(_)) => Word {
+            name: "self".to_string(),
+            span: tokens[first].span,
+        },
+        _ => word_of(&tokens, first)?,
+    };
+    // Hovering the module of `m::limit` means the whole path.
+    let end = tokens[i].span.end.max(root.span.end) as usize;
+    let span = Span::new(root.span.start as usize, end);
+    Some((root, span))
+}
+
 /// The keyword `in` at byte `offset` of `text` (of `x in v`, `x not in v`,
 /// or a comprehension's `for x in xs`, which has no method to show).
 fn in_at(text: &str, offset: usize) -> Option<Word> {
@@ -744,6 +814,33 @@ mod tests {
         assert_eq!(fns(src), ["f"]);
         assert_eq!(fns("fn f() -> int\n    fn g() -> int = f(^"), ["g", "f"]);
         assert!(fns("fn f() -> int\n    1\nf(^").is_empty());
+    }
+
+    #[test]
+    fn debugger_paths() {
+        let path = |src: &str| {
+            let at = src.find('^').unwrap();
+            let text = src.replace('^', "");
+            path_at(&text, at).map(|(root, span)| {
+                let text = &text[span.start as usize..span.end as usize];
+                (root.name, text.to_string())
+            })
+        };
+        let some = |root: &str, text: &str| Some((root.to_string(), text.to_string()));
+        assert_eq!(path("c.curr^ent.n"), some("c", "c.current"));
+        assert_eq!(path("c.current.n^"), some("c", "c.current.n"));
+        assert_eq!(path("^c.current.n"), some("c", "c"));
+        assert_eq!(
+            path("rows[f(1)[0]][2].i^d"),
+            some("rows", "rows[f(1)[0]][2].id")
+        );
+        assert_eq!(path("rows[^i]"), some("i", "i"));
+        assert_eq!(path("m::li^mit"), some("m::limit", "m::limit"));
+        assert_eq!(path("self.^x"), some("self", "self.x"));
+        assert_eq!(path("print('a {b^} c')"), some("b", "b"));
+        for none in ["f(1).i^d", "1 +^ 2", "'a^b'", "# a^b", "i^f x: 1"] {
+            assert_eq!(path(none), None, "{none}");
+        }
     }
 
     #[test]

@@ -15,6 +15,7 @@ tooling/dap/
 │   ├── lib.rs        crate map
 │   ├── protocol.rs   Content-Length framing, Outbox (responses + events, seq numbers)
 │   ├── session.rs    the session state machine, one arm per DAP request
+│   ├── names.rs      whose variable a name is; paths such as `rows[0].id`
 │   ├── program.rs    the program thread: runs the VM; DapHook stops it and answers
 │   └── host.rs       DapHost: `print` → `output` events in the Debug Console
 └── tests/smoke.rs    starts the real binary and plays VS Code's part
@@ -152,9 +153,13 @@ pub struct Proto { /* … */ pub locals: Vec<LocalInfo> }
   `Display` (as `print` shows them) and their `type_name`. An omitted
   parameter whose default the prologue has not computed yet shows as
   `(default not computed yet)`.
-- **Hover and Watch** (`evaluate`): a bare name is looked up in the frame's
-  locals, then the globals (`Command::Evaluate`). Anything else is an error
-  until D5. VS Code sends the word under the mouse as `expression`.
+- **Hover and Watch** (`evaluate`): a name, or a path such as `rows[0].id`
+  (`names::Path`), is looked up with lexical scope (`Command::Evaluate`,
+  `DapHook::lookup`): the function around the hovered text decides whose
+  variable it is. A variable without a value explains itself in the popover
+  ("`b` is not captured by `f`"). Other expressions wait for L01.
+- **No notifications**: `Outbox::fail` never asks the client to show an error
+  in the corner; only a failed `launch` does (`fail_shown`).
 - Non-empty lists (M8), tuples and dicts (C0) get a `variablesReference`, so the
   UI can expand them; references are only valid while stopped, so they are
   handed out per stop.

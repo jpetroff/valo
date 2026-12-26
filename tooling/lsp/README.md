@@ -28,6 +28,11 @@ options in `format_options`: 2 or 4 spaces or tabs, other tab sizes → 2 spaces
 `rangeFormatting` is not offered. `completion` (L3) offers keyword arguments
 only, so far (A4). The rest of L2 and L3 is open.
 
+`valo/expressionAt` is not part of LSP: the VS Code extension asks it what a
+debug hover should evaluate (`Analysis::expression_at`): a variable or a path
+(`c.current.n`), else `null`. Requests about a place in a document never
+answer with an error, which VS Code would show as a notification.
+
 ### L2 notes
 
 - A request carries `(uri, position)`. `LineIndex::offset` (already written
