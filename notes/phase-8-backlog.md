@@ -47,14 +47,14 @@ Formerly 8.10. Compare each change with the current [VM and compiler](architectu
 | ID | Work |
 |---|---|
 | L01 | Evaluate expressions and calls in paused frames. |
-| L02 | Conditional, hit-count and function breakpoints, plus logpoints. |
+| L02 | Conditional and function breakpoints. (Hit counts and logpoints are done.) |
 | L03 | Integrated terminal, stdin, launch arguments, working directory and environment. |
 | L04 | Debug `.vlc` artifacts and check source identity when checksums are available. |
 | L05 | List loaded sources. |
 | L06 | Step back and reverse-continue when replay data is available. |
 | L07 | Inspect task stacks and stop at breakpoints in worker VMs. |
 | L08 | Expose a dry-run launch option when supported by the host. |
-| L09 | Page lists and verify stepping through callbacks and early returns. |
+| L09 | Verify stepping through callbacks and early returns. |
 | L10 | Show exception source snippets and annotated variable types. |
 | L11 | Display tagged union variant names when provided by the target. |
 

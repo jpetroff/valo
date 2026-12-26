@@ -19,7 +19,7 @@ The server grows in steps. Each step turns on one LSP capability in
 | **L3** | writing help | `completion` (keywords, globals, in-scope locals, keyword args), `signatureHelp` (keyword-only defaults, S19), `semanticTokens` (param / local / global fn / built-in) | resolver must expose the scope at an offset | |
 | **L4** | fixes | `codeAction` quick fixes from `help` lines (did-you-mean E0201, "pass by name" E0421), `inlayHint` (param names), `formatting` | `help` kept structured in `Diagnostic`; `valo_compiler::format` | `formatting` done |
 | **L5** | workspace and standard library navigation | see [K01–K12](../../notes/phase-8-backlog.md) | incremental indexing | planned |
-| **L6** | debugger | Debug Adapter Protocol: a separate binary, `valo-dap` | see [`tooling/dap/README.md`](../dap/README.md) (steps D0–D7) | D0–D4 done |
+| **L6** | debugger | Debug Adapter Protocol: a separate binary, `valo-dap` | see [`tooling/dap/README.md`](../dap/README.md) (steps D0–D7) | D0–D4 done, D5 in part |
 
 `hover`, `definition` (L2) and `signatureHelp` (L3) are done (I4,
 `src/analysis.rs`), also across files. `formatting` (L4) runs `valo fmt` on
@@ -32,6 +32,11 @@ only, so far (A4). The rest of L2 and L3 is open.
 debug hover should evaluate (`Analysis::expression_at`): a variable or a path
 (`c.current.n`), else `null`. Requests about a place in a document never
 answer with an error, which VS Code would show as a notification.
+
+`textDocument/inlineValue` (`Analysis::inline_values`): while the debugger is
+stopped, VS Code writes the values of variables at the end of their lines. The
+server says which names stand where, up to the stopped line and only of the
+function that runs; VS Code takes the values from the debugger's scopes.
 
 ### L2 notes
 
