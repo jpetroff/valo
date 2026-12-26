@@ -80,10 +80,19 @@ plain state of a std `@state` type (`keyboard`, `ticks`) and lets a native
 `("keys", ctrl_c)` or `("every", s)`. `state::run` opens a marked state as a source
 (`Loop::make_source`), records a `Source` per state in `Running`, and
 switches raw mode on for keys (off in `Driver::close`, or as soon as the
-input ends). `VmLoop::wait` looks, in this order, at tasks that items wait
-for (`Loop::pending_tasks`, `task::finished`, `task::wait`), at ticks that
+input ends). `VmLoop::wait` looks, in this order, at a key that is there
+(`Host::next_event` with no time left; not if the last call brought a key:
+`keys_first`), at tasks that items wait for (`Loop::pending_tasks`,
+`task::finished`, `task::wait`), at servers' events (below), at ticks that
 are due (one per call: none is merged), then asks `Host::next_event` with
-the time limit cut at the next tick. A key or tick becomes a `Pulse`, which
+the time limit cut at the next tick. So keys and everything else take turns:
+a loop with a tick, a request or a finished task always waiting still gets a
+key after at most one of them, and a held key does not stop the clock.
+Everything else is served in rounds (`VmLoop::next_in_round`): tasks, each
+server and each clock (`Slot::served`) have one turn, in the order above,
+before any has a second; a new round starts when nothing is left in this one.
+A loop that keeps up starts one at every wait, so the rounds change the order
+only when something would be held back. A key or tick becomes a `Pulse`, which
 `Driver::input` turns into the source's next value (`count + 1`, `key`).
 Raw mode makes no signal of Ctrl+C, so `VmLoop::wait` ends the program at the
 key `ctrl-c` with `RuntimeError::exit(130)`, the way of `env::exit`: the states
@@ -95,7 +104,7 @@ work with the states and then the function it returns with the result.
 
 *Servers* (11.5). `http::incoming(port)` marks a `listener` with
 `("net", server, convert)`; `Source::Net` is polled through `Host::net`
-(`NetOp::Next`): `VmLoop::wait` takes an event that is there before ticks,
+(`NetOp::Next`): `VmLoop::wait` takes an event that is there before ticks (in a round),
 blocks in `Next` when one server is all there is to wait for, and waits in
 20 ms slices otherwise. `Driver::input` returns a field mask with the new
 value, so a server's event changes `count` and its own field only
@@ -139,6 +148,7 @@ root, which keeps the `err` in `Running::failed` and resets the VM's frames
 |------|-------|
 | scheduling invariants 1–5 over random schedules (proptest), ranks, closing | `vm/src/state_loop/tests.rs` |
 | programs, by step | `compiler/tests/golden/state/{values,with,defer,on,immediate,sources,nested,errors,host}` |
+| keys in a real terminal beside a fast clock, in a busy loop | `compiler/tests/tty.rs` |
 | timed input | `<name>.events` next to a golden: `ScriptHost` plays keys and resizes on a virtual clock, so a golden that waits takes no time |
 | hovers, Loop scope | `tooling/lsp/tests/smoke.rs` (`states`), `tooling/dap/tests/smoke.rs` (`loops_show_their_states`) |
 

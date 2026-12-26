@@ -1,0 +1,11 @@
+# A server that always has a request waiting does not keep keys away: they
+# take turns, so `q` ends the loop before the last requests are read.
+import http
+import tty
+
+with http::incoming(8080)? as srv, tty::keys()? as keys while keys.current.key != 'q':
+    on srv.request:
+        http::reply(srv.current.request, 'ok')?
+    on keys.key if keys.current.count > 0:
+        print('key {keys.current.key}')
+print('end')

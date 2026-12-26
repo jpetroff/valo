@@ -1,0 +1,5 @@
+key a
+[http] GET /1 → 200 ok
+key b
+[http] GET /2 → 200 ok
+end

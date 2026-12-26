@@ -446,7 +446,8 @@ selectors and values quoted by `json::encode`.
 
 **Events** (10.1, `event.rs`). `next_event(timeout)` returns `Key`,
 `Resize`, `TaskDone(id)`, `Timeout`, `InputEnd` (raw mode, input ended) or
-`End` (no limit and nothing can happen). `StdHost` polls stdin (in raw mode)
+`End` (no limit and nothing can happen); with a limit of 0 it returns what is
+there already, keys included. `StdHost` polls stdin (in raw mode)
 and a wake pipe that the task runtime writes when a task ends
 (`Notifier`), in slices of 0.1 s so that it notices a new window size
 (no SIGWINCH handler). `TestHost` plays a `Script` of timed events on a

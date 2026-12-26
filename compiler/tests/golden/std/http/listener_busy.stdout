@@ -1,0 +1,9 @@
+0.00s tick 0
+[http] GET /1 → 200 ok
+[http] GET /2 → 200 ok
+0.06s tick 1
+[http] GET /3 → 200 ok
+[http] GET /4 → 200 ok
+0.12s tick 2
+[http] GET /5 → 200 ok
+0.15s end
