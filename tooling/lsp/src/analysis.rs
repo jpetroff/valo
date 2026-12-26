@@ -17,6 +17,7 @@
 //! | go to definition  | `Analysis::definition`      | `Use`, `GlobalInfo`, `DefInfo` |
 //! | signature help    | `Analysis::signature_help`  | the tokens before the cursor |
 //! | completion        | `Analysis::completion`      | the same: keyword arguments |
+//! | values while debugging | `Analysis::inline_values` | `Use`, `functions` |
 //! | hover while debugging | `Analysis::expression_at` | `Use`, the tokens before the word |
 //!
 //! Built-in functions have no source file to jump to; their types and
@@ -32,11 +33,14 @@
 //! | find which call the cursor is in    | `open_call`                        |
 //! | find what the cursor is on          | `word_at`, `Analysis::target`      |
 
+use std::collections::{HashMap, HashSet};
+
 use lsp_types::{
     CompletionItem, CompletionItemKind, Documentation, Hover, HoverContents, Location,
     MarkupContent, MarkupKind, ParameterInformation, ParameterLabel, Range, SignatureHelp,
     SignatureInformation,
 };
+use valo_compiler::ast::{Expr, ExprKind, FnDef, Item, LambdaOrigin, Program};
 use valo_compiler::headers;
 use valo_compiler::lexer::lex;
 use valo_compiler::modules::{Module, Target};
@@ -147,6 +151,87 @@ impl Analysis {
             // Of an edited text only the top-level names are known.
             None => (text != self.sm.main().text).then_some(span),
         }
+    }
+
+    /// The variables whose values a debugger shows at the ends of the lines,
+    /// when the program is paused at byte `stop` of `text`: name and span,
+    /// once per line. They are the ones that the code above `stop` in the
+    /// same function sees; the code of the lambdas in it has not run, or in
+    /// another frame.
+    pub fn inline_values(&self, text: &str, stop: usize) -> Vec<(String, Span)> {
+        if text != self.sm.main().text {
+            return Vec::new();
+        }
+        let Some(main) = self.modules.last() else {
+            return Vec::new();
+        };
+        let stop = stop as u32;
+        let fns = functions(&main.program);
+        let holds = |f: &Span, at: u32| f.start <= at && at <= f.end;
+        // The innermost function is the one that starts last.
+        let here = fns
+            .iter()
+            .filter(|f| holds(f, stop))
+            .max_by_key(|f| f.start);
+        let line_end = text[stop as usize..]
+            .find('\n')
+            .map_or(text.len(), |n| stop as usize + n) as u32;
+        let shown = |s: Span| {
+            let inner = fns.iter().filter(|f| Some(*f) != here);
+            let mut inner = inner.filter(|f| here.is_none_or(|h| holds(h, f.start)));
+            s.start < line_end
+                && here.is_none_or(|h| holds(h, s.start))
+                && !inner.any(|f| holds(f, s.start))
+        };
+        let r = &self.resolved;
+        // The program is about to run the line of `stop`: a `let` there has
+        // no value yet.
+        let line_start = text[..stop as usize].rfind('\n').map_or(0, |n| n + 1) as u32;
+        let locals = r.locals.iter().enumerate();
+        let locals = locals
+            .filter(|(_, l)| l.param || l.span.start < line_start)
+            .map(|(i, l)| (l.span, Res::Local(BindingId(i as u32))));
+        let globals = r.globals.iter().enumerate();
+        let globals = globals
+            .filter(|(_, g)| matches!(g.slot, GlobalSlot::Let) && g.span.start < line_start)
+            .map(|(i, g)| (g.span, Res::Global(GlobalId(i as u32))));
+        let uses = r.uses.iter().map(|u| (u.span, u.res));
+        let mut found: Vec<(&str, Span, VarId)> = locals
+            .chain(globals)
+            .chain(uses)
+            .filter(|(span, _)| shown(*span))
+            // The value of a function says little.
+            .filter(|(_, res)| r.sig(*res).is_none())
+            .filter_map(|(span, res)| {
+                let (id, name) = match res {
+                    Res::Global(g) => {
+                        let global = &r.globals[g.0 as usize];
+                        let is_let = matches!(global.slot, GlobalSlot::Let);
+                        (is_let.then_some(VarId::Global(g))?, &global.name)
+                    }
+                    other => {
+                        let b = other.binding()?;
+                        (VarId::Local(b), &r.locals[b.0 as usize].name)
+                    }
+                };
+                let named = !name.starts_with('$') && name != "_";
+                // A use through a path (`m::x`) names another module's.
+                let plain = text.get(span.start as usize..span.end as usize) == Some(name);
+                (named && plain).then_some((name.as_str(), span, id))
+            })
+            .collect();
+        found.sort_by_key(|(_, span, _)| span.start);
+        // The debugger looks values up by name, so of several variables with
+        // one name only the latest can be shown (`let x = x + 1`).
+        let latest: HashMap<&str, VarId> = found.iter().map(|(n, _, id)| (*n, *id)).collect();
+        found.retain(|(name, _, id)| latest[name] == *id);
+        let line = |s: Span| self.sm.main().line_col(s.start).0;
+        let mut seen = HashSet::new();
+        found.retain(|(name, span, _)| seen.insert((*name, line(*span))));
+        found
+            .into_iter()
+            .map(|(name, span, _)| (name.to_string(), span))
+            .collect()
     }
 
     /// Where the word at byte `offset` of `text` is defined: a name, or the
@@ -504,6 +589,48 @@ fn add_paragraph(doc: &mut String, text: &str) {
         doc.push_str("\n\n");
     }
     doc.push_str(text);
+}
+
+/// A variable, wherever it is used from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VarId {
+    Local(BindingId),
+    Global(GlobalId),
+}
+
+/// The text of every function in a file that runs in a frame of its own:
+/// `fn`s, methods and lambdas, in no particular order.
+fn functions(program: &Program) -> Vec<Span> {
+    fn function(d: &FnDef, out: &mut Vec<Span>) {
+        out.push(d.span);
+        expr(&d.body, out);
+    }
+    fn item(item: &Item, out: &mut Vec<Span>) {
+        match item {
+            Item::Expr(e) => expr(e, out),
+            Item::Let(b) => expr(&b.init, out),
+            Item::Fn(d) => function(d, out),
+            Item::Def(d) => {
+                out.push(d.span);
+                d.methods.iter().for_each(|m| function(m, out));
+            }
+        }
+    }
+    fn expr(e: &Expr, out: &mut Vec<Span>) {
+        match &e.kind {
+            // `f(a, _)`: its text belongs to the code around it.
+            ExprKind::Lambda(l) if matches!(l.origin, LambdaOrigin::Partial(_)) => {}
+            ExprKind::Lambda(l) => {
+                out.push(e.span);
+                expr(&l.body, out);
+            }
+            ExprKind::Block(items) => items.iter().for_each(|i| item(i, out)),
+            _ => e.children(&mut |x| expr(x, out)),
+        }
+    }
+    let mut out = Vec::new();
+    program.items.iter().for_each(|i| item(i, &mut out));
+    out
 }
 
 /// A name or path in a text.

@@ -55,14 +55,14 @@ use lsp_types::notification::{
     Notification as LspNotification, PublishDiagnostics,
 };
 use lsp_types::request::{
-    Completion, Formatting, GotoDefinition, HoverRequest, Request as LspRequest,
-    SignatureHelpRequest,
+    Completion, Formatting, GotoDefinition, HoverRequest, InlineValueRequest,
+    Request as LspRequest, SignatureHelpRequest,
 };
 use lsp_types::{
     CompletionOptions, DocumentFormattingParams, FormattingOptions, GotoDefinitionResponse,
-    HoverProviderCapability, OneOf, Position, PublishDiagnosticsParams, Range, ServerCapabilities,
-    SignatureHelpOptions, TextDocumentPositionParams, TextDocumentSyncCapability,
-    TextDocumentSyncKind, TextEdit, Uri,
+    HoverProviderCapability, InlineValue, InlineValueParams, InlineValueVariableLookup, OneOf,
+    Position, PublishDiagnosticsParams, Range, ServerCapabilities, SignatureHelpOptions,
+    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Uri,
 };
 use serde_json::json;
 use valo_compiler::check_program;
@@ -105,6 +105,8 @@ pub fn capabilities() -> ServerCapabilities {
         completion_provider: Some(CompletionOptions::default()),
         // Format Document: `valo fmt` on the editor's text.
         document_formatting_provider: Some(OneOf::Left(true)),
+        // While debugging: values at the ends of the lines.
+        inline_value_provider: Some(OneOf::Left(true)),
         ..Default::default()
     }
 }
@@ -185,6 +187,9 @@ impl Server {
                     Some(json!({ "range": range, "expression": expression }))
                 })
                 .and_then(serde_json::to_value),
+            InlineValueRequest::METHOD => self
+                .inline_values(req.params)
+                .and_then(serde_json::to_value),
             Formatting::METHOD => self.formatting(req.params).and_then(serde_json::to_value),
             method => {
                 let resp = Response::new_err(
@@ -229,6 +234,40 @@ impl Server {
         // A bug here must not end the server (as in `check`).
         let found = catch_unwind(AssertUnwindSafe(|| answer(analysis, &doc.text, offset)));
         Ok(found.unwrap_or_default())
+    }
+
+    /// `textDocument/inlineValue`: which variables to show at the ends of the
+    /// lines while the program is paused. The editor takes the values from
+    /// the scopes of the frame (`InlineValueVariableLookup`), and leaves out
+    /// names that have none.
+    fn inline_values(
+        &self,
+        params: serde_json::Value,
+    ) -> Result<Option<Vec<InlineValue>>, serde_json::Error> {
+        let p: InlineValueParams = serde_json::from_value(params)?;
+        let uri = p.text_document.uri.as_str();
+        let (Some(doc), Some(analysis)) = (self.docs.get(uri), self.analyses.get(uri)) else {
+            return Ok(None);
+        };
+        let ix = LineIndex::new(&doc.text);
+        let stop = ix.offset(&doc.text, p.context.stopped_location.start) as usize;
+        // A bug here must not end the server (as in `check`).
+        let found = catch_unwind(AssertUnwindSafe(|| analysis.inline_values(&doc.text, stop)));
+        let visible = p.range.start.line..=p.range.end.line;
+        let values = found
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(name, span)| InlineValueVariableLookup {
+                range: Range::new(
+                    ix.position(&doc.text, span.start),
+                    ix.position(&doc.text, span.end),
+                ),
+                variable_name: Some(name),
+                case_sensitive_lookup: true,
+            })
+            .filter(|v| visible.contains(&v.range.start.line))
+            .map(InlineValue::from);
+        Ok(Some(values.collect()))
     }
 
     /// `textDocument/formatting`: the whole document, formatted, as one edit

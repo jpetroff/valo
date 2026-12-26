@@ -19,8 +19,8 @@ use lsp_types::notification::{
     Notification as _, PublishDiagnostics,
 };
 use lsp_types::request::{
-    Completion, Formatting, GotoDefinition, HoverRequest, Initialize, References, Request as _,
-    Shutdown, SignatureHelpRequest,
+    Completion, Formatting, GotoDefinition, HoverRequest, Initialize, InlineValueRequest,
+    References, Request as _, Shutdown, SignatureHelpRequest,
 };
 use lsp_types::{NumberOrString, Position, PublishDiagnosticsParams, Range};
 use serde_json::json;
@@ -235,6 +235,69 @@ fn expressions_for_debug_hovers() {
         panic!("expected a response")
     };
     assert_eq!(resp.response_result.expect("no error"), json!(null));
+    ed.stop();
+}
+
+/// The values shown at the ends of the lines while debugging: those of the
+/// paused function, above the stop.
+#[test]
+fn inline_values() {
+    let ed = Editor::start();
+    ed.open(
+        "let base = 10\n\
+         fn f(a: int, b: int = 2) -> int\n\
+         \x20   let x = a + b\n\
+         \x20   let g = c =>\n\
+         \x20       c + a * a\n\
+         \x20   let x = g(x) * base\n\
+         \x20   let y = x\n\
+         \x20   y\n\
+         print(f(base))\n",
+    );
+    assert_eq!(ed.diagnostics().diagnostics, Vec::new());
+    let mut id = 10;
+    let mut at = |line: u32, character: u32| -> Vec<(String, u64)> {
+        id += 1;
+        let place = json!({ "line": line, "character": character });
+        ed.request(
+            id,
+            InlineValueRequest::METHOD,
+            json!({
+                "textDocument": { "uri": URI },
+                "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 9, "character": 0 } },
+                "context": { "frameId": 0, "stoppedLocation": { "start": place, "end": place } },
+            }),
+        );
+        let Message::Response(resp) = ed.recv() else {
+            panic!("expected a response")
+        };
+        let found = resp.response_result.expect("never an error");
+        let found = found.as_array().unwrap().iter();
+        found
+            .map(|v| {
+                let name = v["variableName"].as_str().unwrap().to_string();
+                (name, v["range"]["start"]["line"].as_u64().unwrap())
+            })
+            .collect()
+    };
+    let list = |found: Vec<(String, u64)>| -> Vec<String> {
+        found.iter().map(|(n, l)| format!("{n}:{l}")).collect()
+    };
+    // In `f`, before the second `x` is made: the first one. Nothing from
+    // inside the lambda.
+    assert_eq!(
+        list(at(5, 12)),
+        ["a:1", "b:1", "x:2", "a:2", "b:2", "x:5", "base:5"]
+    );
+    // After it, the first `x` has no place to be shown.
+    assert_eq!(
+        list(at(6, 12)),
+        ["a:1", "b:1", "a:2", "b:2", "x:5", "base:5", "x:6"]
+    );
+    // In the lambda: its own.
+    assert_eq!(list(at(4, 8)), ["c:3", "c:4", "a:4"]);
+    // At the top level: nothing from inside `f`.
+    assert_eq!(list(at(8, 0)), ["base:0", "base:8"]);
     ed.stop();
 }
 
