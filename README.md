@@ -75,7 +75,7 @@ cargo fmt --check
 - `valo-compiler` (`compiler/`): turns `.vl` source into bytecode, and provides the `valo` CLI.
 - `valo-vm` (`vm/`) owns the bytecode format and runtime
   (uses `indexmap` for dicts, `serde` and `serde_json` for the std module `json`,
-  `regex`, and for the std module `tty` `rustix` (Unix) and `unicode-width`).
+  `regex`, and for the std module `tty` `rustix`, `signal-hook` (Unix) and `unicode-width`).
 - `valo-embed` (`embed/`): runs compiled programs inside a Rust application
   ([guide](embed/README.md), [language side](docs/lang/10-rust-embedding.md)).
 - `valo-lsp` (`tooling/lsp/`): language server built on `valo-compiler`

@@ -603,7 +603,7 @@ A program that reads standard input to its end is in
 | `tty::raw<T>(f: () -> T ! err) -> T ! err` | the result of `f()`, called in raw mode: keys arrive at once and are not shown. The terminal is always restored. An err without a terminal |
 | `tty::read_key() -> str ! err` | the name of the next key (`a`, `enter`, `up`, `ctrl-c`, …), only inside `tty::raw` (R0501 outside) |
 | `tty::wait_key(ms: int) -> str \| none ! err` | like `read_key`, but waits at most `ms` milliseconds (negative: no limit): `ok(none)` if no key came. A task that ends or a new window size does not end the wait |
-| `tty::keys() -> state<tty::keyboard> ! err` | a source of keys for a `with` loop ([§11.5](11-states-and-loops.md#115-sources-and-tasks)): `key` is the last key, `count` how many came. An err without a terminal |
+| `tty::keys(ctrl_c: bool = false) -> state<tty::keyboard> ! err` | a source of keys for a `with` loop ([§11.5](11-states-and-loops.md#115-sources-and-tasks)): `key` is the last key, `count` how many came. Ctrl+C ends the program with exit code 130; with `ctrl_c=true` it is the key `ctrl-c`. An err without a terminal |
 
 ```valo EDITOR=vi
 import env
@@ -618,9 +618,10 @@ print(tty::raw(() => tty::read_key()))                      # → err('no raw mo
 ```
 
 The last line ran without a terminal; in one, it waits for a key and prints, for
-example, `ok('a')` or `ok('enter')`. In raw mode
-Ctrl+C is a key like any other: a loop that reads keys must handle `'ctrl-c'`. The
-names of all keys, the errors and the limits are in
+example, `ok('a')` or `ok('enter')`. Inside `tty::raw`
+Ctrl+C is a key like any other: code that calls `tty::read_key` must handle
+`'ctrl-c'`. A `with` loop over `tty::keys()` needs no such care: there Ctrl+C ends
+the program. The names of all keys, the errors and the limits are in
 [libs/README.md](../../libs/README.md#tty-the-terminal).
 
 ---

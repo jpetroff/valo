@@ -26,7 +26,8 @@
 //!
 //! Exit codes (plan D16): 0 ok, 1 runtime error, 2 compile error,
 //! 64 usage error or unreadable source file; a program may choose its own
-//! with `env::exit(code)` (11.1). `valo fmt`: 1 when `--check`
+//! with `env::exit(code)` (11.1), and Ctrl+C in a loop over `tty::keys()`
+//! gives 130. `valo fmt`: 1 when `--check`
 //! finds a file that would change, 2 when a file has errors (it is left
 //! alone), 70 for a formatter bug (`FormatError::Internal`).
 //!
@@ -638,7 +639,11 @@ fn host_for(
 ) -> Result<Box<dyn Host>, ExitCode> {
     let file = file.display().to_string();
     let Some(path) = events else {
-        return Ok(Box::new(StdHost::new().with_program(file, args)));
+        return Ok(Box::new(
+            StdHost::new()
+                .with_program(file, args)
+                .restoring_on_signals(),
+        ));
     };
     let text = std::fs::read_to_string(path).map_err(|e| {
         eprintln!("error: cannot read {}: {e}", path.display());

@@ -163,6 +163,7 @@ imports it; `Span` (compiler) and `SrcSpan` (VM) are distinct types with
 Third-party crates: `thiserror`, `ariadne` (diagnostic rendering), `clap`
 (CLI), `indexmap` (ordered dicts), `regex`/`regex-syntax`, `serde`/
 `serde_json` (std `json`, LSP/DAP messages), `rustix` (termios),
+`signal-hook` (signals in raw mode),
 `unicode-width`, `lsp-server`/`lsp-types`; tests: `insta`, `proptest`,
 `pretty_assertions`. MSRV 1.85, edition 2024.
 

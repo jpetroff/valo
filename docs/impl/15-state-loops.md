@@ -77,7 +77,7 @@ for a deeper path a comparison with the value before the last change
 code in `std/tty.vl` and `std/time.vl` (now modules with code): each makes a
 plain state of a std `@state` type (`keyboard`, `ticks`) and lets a native
 (`tty::keys_of`, `time::every_of`) add a hidden fourth value that marks it:
-`("keys",)` or `("every", s)`. `state::run` opens a marked state as a source
+`("keys", ctrl_c)` or `("every", s)`. `state::run` opens a marked state as a source
 (`Loop::make_source`), records a `Source` per state in `Running`, and
 switches raw mode on for keys (off in `Driver::close`, or as soon as the
 input ends). `VmLoop::wait` looks, in this order, at tasks that items wait
@@ -85,6 +85,10 @@ for (`Loop::pending_tasks`, `task::finished`, `task::wait`), at ticks that
 are due (one per call: none is merged), then asks `Host::next_event` with
 the time limit cut at the next tick. A key or tick becomes a `Pulse`, which
 `Driver::input` turns into the source's next value (`count + 1`, `key`).
+Raw mode makes no signal of Ctrl+C, so `VmLoop::wait` ends the program at the
+key `ctrl-c` with `RuntimeError::exit(130)`, the way of `env::exit`: the states
+close and the terminal is restored. `tty::keys(ctrl_c=true)` lets it pass as a
+`Pulse`.
 `defer(when=t)` passes `t` as the fifth argument of `state::later`
 (`Ready::Task(t.id)`); when the task has ended, `Driver::work` calls the
 work with the states and then the function it returns with the result.

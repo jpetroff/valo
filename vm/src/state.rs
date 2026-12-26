@@ -270,11 +270,16 @@ fn with_fields(
     })))
 }
 
+/// The exit code after Ctrl+C in a loop with keys: that of a shell for a
+/// program ended by SIGINT, `128 + 2`.
+const INTERRUPTED: u8 = 130;
+
 /// What makes a source change (10.7).
 #[derive(Debug, Clone, PartialEq)]
 enum Source {
-    /// `tty::keys()`; `ended` once no key will come.
-    Keys { ended: bool },
+    /// `tty::keys()`; `ended` once no key will come. Ctrl+C ends the
+    /// program unless `ctrl_c`: then it is a key like any other.
+    Keys { ctrl_c: bool, ended: bool },
     /// `time::every(period)`; the next tick is due at `next`.
     Every { period: f64, next: f64 },
     /// `http::listener()` (11.5): the events of server number `server`;
@@ -288,7 +293,7 @@ enum Source {
 }
 
 /// The source that the hidden fourth value of a state not yet opened marks
-/// it as: `("keys",)`, `("every", seconds)` or `("net", server, convert)`.
+/// it as: `("keys", ctrl_c)`, `("every", seconds)` or `("net", server, convert)`.
 /// The first tick of `every` is set when the loop opens.
 fn source_of(s: &Value) -> Option<Source> {
     let Value::Obj(o) = s else { return None };
@@ -296,7 +301,10 @@ fn source_of(s: &Value) -> Option<Source> {
         return None;
     };
     match &mark[..] {
-        [Value::Str(k)] if &**k == "keys" => Some(Source::Keys { ended: false }),
+        [Value::Str(k), Value::Bool(ctrl_c)] if &**k == "keys" => Some(Source::Keys {
+            ctrl_c: *ctrl_c,
+            ended: false,
+        }),
         [Value::Str(k), Value::Float(period)] if &**k == "every" => Some(Source::Every {
             period: *period,
             next: *period,
@@ -324,14 +332,19 @@ fn marked(native: &str, s: &Value, mark: Vec<Value>) -> Result<Value, RuntimeErr
     })))
 }
 
-/// `tty::keys_of(s)`: `s` as the source of keys of a loop, or an err if
-/// standard input is not a terminal.
+/// `tty::keys_of(s, ctrl_c)`: `s` as the source of keys of a loop, or an err
+/// if standard input is not a terminal. `ctrl_c`: Ctrl+C is a key, too, and
+/// does not end the program.
 pub fn keys_of(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     if !vm.host().is_terminal(Stream::Input) {
         let msg = "no keys: standard input is not a terminal";
         return Ok(new_err(vm, Value::Str(msg.into())));
     }
-    let s = marked("tty::keys", &args[0], vec![Value::Str("keys".into())])?;
+    let Value::Bool(_) = args[1] else {
+        return Err(RuntimeError::native_arg("tty::keys", "a bool", &args[1]));
+    };
+    let mark = vec![Value::Str("keys".into()), args[1].clone()];
+    let s = marked("tty::keys", &args[0], mark)?;
     Ok(Value::Ok(Rc::new(s)))
 }
 
@@ -1139,7 +1152,7 @@ impl VmLoop<'_, '_> {
         let r = self.running();
         let mut any = false;
         for slot in r.slots.iter_mut().flatten() {
-            if let Some(Source::Keys { ended }) = &mut slot.source {
+            if let Some(Source::Keys { ended, .. }) = &mut slot.source {
                 *ended = true;
                 any = true;
             }
@@ -1416,11 +1429,15 @@ impl Driver for VmLoop<'_, '_> {
             };
             let mut limit = until.map(|u| (u - now).max(0.0));
             let r = self.running();
-            let keys = r.slots.iter().enumerate().find_map(|(i, s)| match s {
-                Some(slot) if matches!(slot.source, Some(Source::Keys { ended: false })) => {
-                    Some((i, slot.group))
+            let keys = r.slots.iter().enumerate().find_map(|(i, s)| {
+                let slot = s.as_ref()?;
+                match slot.source {
+                    Some(Source::Keys {
+                        ctrl_c,
+                        ended: false,
+                    }) => Some((i, slot.group, ctrl_c)),
+                    _ => None,
                 }
-                _ => None,
             });
             let tasks = !r.lp.pending_tasks().is_empty();
             let servers = r.servers();
@@ -1448,7 +1465,13 @@ impl Driver for VmLoop<'_, '_> {
             }
             match self.vm.host().next_event(limit) {
                 Ok(Event::Key(key)) => {
-                    if let Some((state, group)) = keys {
+                    if let Some((state, group, ctrl_c)) = keys {
+                        // Raw mode makes no signal of Ctrl+C: end the program
+                        // here, as SIGINT would, but with the loop closed and
+                        // the terminal restored.
+                        if key == "ctrl-c" && !ctrl_c {
+                            return Err(RuntimeError::exit(INTERRUPTED));
+                        }
                         let what = What::Key(key);
                         return Ok(Wake::Input(Pulse { state, group, what }));
                     }

@@ -975,7 +975,7 @@ pub static NATIVES: &[NativeDef] = &[
     // ---- 10.7: sources (S38, `state.rs`) ----
     NativeDef {
         name: "tty::keys_of",
-        params: &[req("s")],
+        params: &[req("s"), req("ctrl_c")],
         effect: true,
         cap: Some(Cap::Tty),
         f: gate(Cap::Tty, crate::state::keys_of),

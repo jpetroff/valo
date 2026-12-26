@@ -177,6 +177,92 @@ fn restored_after_ctrl_c_and_err() {
     assert_eq!(out, format!("{RESET}err('interrupted')\r\n"));
 }
 
+/// In a `with` loop over `tty::keys()` Ctrl+C ends the program with the exit
+/// code of SIGINT, also inside of `tty::raw`; with `ctrl_c=true` it is a key.
+#[test]
+fn ctrl_c_ends_a_loop_over_keys() {
+    let looped = |keys: &str| {
+        format!(
+            "\
+import tty
+fn all() -> str ! err
+    with {keys}? as keys while keys.current.key != 'ctrl-c':
+        print('key {{keys.current.key}}')
+    ok('done')
+"
+        )
+    };
+    let plain = looped("tty::keys()");
+    let option = looped("tty::keys(ctrl_c=true)");
+    for (test, program, code, end) in [
+        ("ctrl_c_loop", format!("{plain}print(all())\n"), 130, ""),
+        (
+            "ctrl_c_loop_in_raw",
+            format!("{plain}print(tty::raw(all))\n"),
+            130,
+            "",
+        ),
+        (
+            "ctrl_c_loop_key",
+            format!("{option}print(all())\n"),
+            0,
+            "ok('done')\r\n",
+        ),
+    ] {
+        let mut t = Pty::open(80, 24);
+        let before = t.settings();
+        t.valo(test, &program);
+        t.expect("key \r\n");
+        t.send("a");
+        t.expect("key a\r\n");
+        t.send("\x03");
+        assert_eq!(t.wait(), Some(code), "{test}");
+        assert_eq!(t.settings(), before, "{test}");
+        assert_eq!(t.rest(), format!("{RESET}{end}"), "{test}");
+    }
+}
+
+/// A signal from elsewhere ends the program as always, with the terminal
+/// restored: while it waits for a key, while it is busy, and after raw mode.
+#[test]
+fn restored_after_signals() {
+    use rustix::process::{Resource, Rlimit, Signal, getrlimit, setrlimit};
+    // SIGQUIT leaves no core files behind.
+    let limit = Rlimit {
+        current: Some(0),
+        ..getrlimit(Resource::Core)
+    };
+    setrlimit(Resource::Core, limit).expect("switch core files off");
+    let waits = "import tty\nfn f() -> str ! err\n    print('go')\n    tty::read_key()\n";
+    let busy = "import tty\nimport time\nfn f() -> () ! err\n    print('go')\n    \
+                tty::wait_key(0)?\n    ok(time::sleep(60.0))\n";
+    let waits = format!("{waits}print(tty::raw(f))\n");
+    let busy = format!("{busy}print(tty::raw(f))\n");
+    let after = "import tty\nimport time\nprint(is_ok(tty::raw(() => tty::wait_key(0))))\n\
+                 print('go')\ntty::raw(() => ok(()))\ntime::sleep(60.0)\n";
+    for (test, program, signal, end) in [
+        ("signal_term", waits.as_str(), Signal::TERM, RESET),
+        ("signal_int", &waits, Signal::INT, RESET),
+        ("signal_hup", &waits, Signal::HUP, RESET),
+        ("signal_quit", &waits, Signal::QUIT, RESET),
+        ("signal_busy", &busy, Signal::TERM, RESET),
+        // Nothing to restore any more: nothing is written.
+        ("signal_after_raw", after, Signal::TERM, ""),
+    ] {
+        let mut t = Pty::open(80, 24);
+        let before = t.settings();
+        t.valo(test, program);
+        t.expect("go\r\n");
+        if test == "signal_after_raw" {
+            t.expect(RESET);
+        }
+        t.signal(signal);
+        assert_eq!(t.wait(), None, "{test}");
+        assert_eq!(t.settings(), before, "{test}");
+        assert_eq!(t.rest(), end, "{test}");
+    }
+}
+
 #[test]
 fn restored_after_runtime_error() {
     let (code, out) = restored("restored_after_runtime_error", "x", "x");

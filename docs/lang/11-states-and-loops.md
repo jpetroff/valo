@@ -207,6 +207,7 @@ with tty::keys()? as keys, counter() as c while keys.current.key != 'q':
 | one per frame | keys and ticks are never merged: each is applied in its own frame, last in the apply step. One that comes while the loop is busy waits for the next frame |
 | `set` on a source | R1003 |
 | keys | the loop holds the terminal in raw mode while it runs; `tty::keys()` is an err without a terminal |
+| Ctrl+C | closes the loop, restores the terminal and ends the program with exit code 130; what follows the loop does not run. A task still running is waited for; a second Ctrl+C ends the program at once. With `tty::keys(ctrl_c=true)` it is the key `'ctrl-c'`, for a program that must save or ask first: its `while` or an `on` line has to end the loop |
 | long work | goes to a task: `defer(when=task::spawn(() => find(q)), key='find') r => s->set(hits = r)`. Its result is never dropped by `immediate_set` |
 
 `on` stands directly in the body of a `with` (E0909) and names fields of its

@@ -86,7 +86,9 @@ fn run(file: String, args: Vec<String>) -> ExitCode {
             return ExitCode::from(EXIT_USAGE);
         }
     };
-    let mut host = StdHost::new().with_program(file, args);
+    let mut host = StdHost::new()
+        .with_program(file, args)
+        .restoring_on_signals();
     let result = Vm::new(&mut host, Options::default()).run(program.clone());
     runner::finish(&mut host, result, |e| runner::render(&program, e))
 }

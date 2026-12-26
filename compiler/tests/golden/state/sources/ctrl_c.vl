@@ -1,0 +1,7 @@
+# Ctrl+C ends the program with exit code 130, as SIGINT would: the key never
+# reaches the loop, nothing after the loop runs. Keys before it are applied.
+import tty
+
+with tty::keys()? as keys while keys.current.key != 'q':
+    print('key={keys.current.key}')
+print('not reached')

@@ -166,8 +166,9 @@ Type, then Enter: ok('ab')
 ```
 
 In raw mode keys arrive at once and are not shown. Ctrl+C, Ctrl+Z, Ctrl+S, … are
-keys like any other: **a loop that reads keys must handle `ctrl-c`**, or the user
-cannot end the program. Long work without reading keys cannot be interrupted.
+keys like any other: **code that calls `read_key` must handle `ctrl-c`**, or the user
+cannot end the program. (A `with` loop over `tty::keys()` ends the program at Ctrl+C
+by itself, unless it is opened with `tty::keys(ctrl_c=true)`.) Long work without reading keys cannot be interrupted.
 `print` works as usual (`\n` starts a new line).
 
 - `f` takes no arguments and returns `ok(…)` or `err(…)`. Pass a function by its
@@ -793,6 +794,8 @@ ignores keys, and its view is one line. `view` fits the prompt itself; call `fit
   program. So the message `checking …` in front of a long step is not seen before that step
   is done.
 - All of it goes to standard output. `io::eprint(text)` writes to standard error.
-- If a program is killed (SIGTERM, SIGKILL) in raw mode or in a prompt, the terminal stays
-  raw and the cursor hidden: the command `reset` helps.
+- If SIGTERM, SIGINT, SIGHUP or SIGQUIT ends `valo` in raw mode or in a prompt, the terminal
+  is restored first. After SIGKILL, which no program can notice, it stays raw and the cursor
+  hidden: the command `reset` helps. So it does after a signal that ends an application that
+  embeds Valo.
 - Under the debugger there is no terminal and no input.

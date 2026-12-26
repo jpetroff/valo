@@ -94,7 +94,7 @@ intended.
 | `host.rs` | programs on a `TestHost` with scripted keys, variables, window size |
 | `common/pty.rs` | `Pty`: pseudo-terminal driver (send keys, read output, resize, compare termios before/after) |
 | `common/screen.rs` | `Screen`: minimal terminal emulator (visible lines after output and resizes) |
-| `tty.rs` | keys, raw mode, window size; terminal restored after ok, err, runtime error and Ctrl+C |
+| `tty.rs` | keys, raw mode, window size; terminal restored after ok, err, runtime error, Ctrl+C and signals |
 | `term.rs`, `prompt.rs` | libraries `term`, `prompt` in a `Pty` (`prompt.rs` inspects the `Screen`) |
 | `guide.rs` | runs every program in `libs/README.md` and compares with the guide; `examples/rich.vl` |
 | `smoke.rs` | crate links |
