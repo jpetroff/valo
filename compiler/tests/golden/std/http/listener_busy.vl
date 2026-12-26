@@ -1,0 +1,13 @@
+# A server that always has a request waiting does not hold back the clock:
+# they are served in turns.
+import http
+import time
+
+let t0 = time::now()
+with http::incoming(8080)? as srv, time::every(0.05) as tick while tick.current.count < 3:
+    on srv.request:
+        http::reply(srv.current.request, 'ok')?
+        time::sleep(0.03)
+    on tick.count:
+        print('{time::now() - t0:.2}s tick {tick.current.count}')
+print('{time::now() - t0:.2}s end')

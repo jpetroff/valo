@@ -1,0 +1,23 @@
+# Sources that always have something waiting are served in rounds: one event
+# of each before the next of any. The fast clock and the tasks, a new one as
+# soon as the last has ended, do not hold back the slow clock.
+import task
+import time
+
+@state
+def work as
+    n: int = 0
+
+let t0 = time::now()
+with time::every(0.01) as fast, time::every(0.05) as slow, work() as w while slow.current.count < 3:
+    on w.n:
+        let t = task::spawn(() => 1)
+        defer(when=t) r => w->set(n = w.current.n + r)
+        task::wait(t)    # it has ended before the next wait
+        print('{time::now() - t0:.2}s task {w.current.n}')
+    on fast.count:
+        print('{time::now() - t0:.2}s fast {fast.current.count}')
+    on slow.count:
+        print('{time::now() - t0:.2}s slow {slow.current.count}')
+    time::sleep(0.03)
+print('{time::now() - t0:.2}s end')

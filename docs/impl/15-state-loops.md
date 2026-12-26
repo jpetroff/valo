@@ -87,7 +87,12 @@ input ends). `VmLoop::wait` looks, in this order, at a key that is there
 are due (one per call: none is merged), then asks `Host::next_event` with
 the time limit cut at the next tick. So keys and everything else take turns:
 a loop with a tick, a request or a finished task always waiting still gets a
-key after at most one of them, and a held key does not stop the clock. A key or tick becomes a `Pulse`, which
+key after at most one of them, and a held key does not stop the clock.
+Everything else is served in rounds (`VmLoop::next_in_round`): tasks, each
+server and each clock (`Slot::served`) have one turn, in the order above,
+before any has a second; a new round starts when nothing is left in this one.
+A loop that keeps up starts one at every wait, so the rounds change the order
+only when something would be held back. A key or tick becomes a `Pulse`, which
 `Driver::input` turns into the source's next value (`count + 1`, `key`).
 `defer(when=t)` passes `t` as the fifth argument of `state::later`
 (`Ready::Task(t.id)`); when the task has ended, `Driver::work` calls the
@@ -95,7 +100,7 @@ work with the states and then the function it returns with the result.
 
 *Servers* (11.5). `http::incoming(port)` marks a `listener` with
 `("net", server, convert)`; `Source::Net` is polled through `Host::net`
-(`NetOp::Next`): `VmLoop::wait` takes an event that is there before ticks,
+(`NetOp::Next`): `VmLoop::wait` takes an event that is there before ticks (in a round),
 blocks in `Next` when one server is all there is to wait for, and waits in
 20 ms slices otherwise. `Driver::input` returns a field mask with the new
 value, so a server's event changes `count` and its own field only
