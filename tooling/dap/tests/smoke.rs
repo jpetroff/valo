@@ -69,9 +69,15 @@ impl Client {
     }
 
     fn response(&mut self, command: &str) -> Value {
-        self.wait_for(command, |m| {
+        let resp = self.wait_for(command, |m| {
             m["type"] == "response" && m["command"] == command
-        })
+        });
+        // Only a failed launch may open a notification in the editor.
+        if resp["success"] == false {
+            let shown = &resp["body"]["error"]["showUser"];
+            assert_eq!(*shown, command == "launch", "{resp:#}");
+        }
+        resp
     }
 
     fn event(&mut self, event: &str) -> Value {
@@ -520,12 +526,37 @@ impl Client {
             .collect()
     }
 
-    /// `evaluate` in frame `frame_id`; `Ok(result)` or `Err(message)`.
+    /// Hover in frame `frame_id`: `Ok(popover text)`, or `Err(message)` if
+    /// the client gets nothing to show.
     fn evaluate(&mut self, expression: &str, frame_id: i64) -> Result<String, String> {
-        self.request(
-            "evaluate",
+        self.evaluate_with(
             json!({ "expression": expression, "frameId": frame_id, "context": "hover" }),
-        );
+        )
+    }
+
+    /// The same in the Watch view.
+    fn watch(&mut self, expression: &str, frame_id: i64) -> Result<String, String> {
+        self.evaluate_with(
+            json!({ "expression": expression, "frameId": frame_id, "context": "watch" }),
+        )
+    }
+
+    /// Hover over the text at `line`:`column` of `file`, as VS Code sends it.
+    fn hover_at(
+        &mut self,
+        expression: &str,
+        frame_id: i64,
+        file: &str,
+        (line, column): (u32, u32),
+    ) -> Result<String, String> {
+        self.evaluate_with(json!({
+            "expression": expression, "frameId": frame_id, "context": "hover",
+            "source": { "path": file }, "line": line, "column": column,
+        }))
+    }
+
+    fn evaluate_with(&mut self, args: Value) -> Result<String, String> {
+        self.request("evaluate", args);
         let resp = self.response("evaluate");
         if resp["success"] == true {
             Ok(resp["body"]["result"].as_str().unwrap().to_string())
@@ -587,8 +618,10 @@ fn variables_show_locals_and_globals() {
     // Hover: names resolve in the frame, then in the globals.
     assert_eq!(c.evaluate("x", 0), Ok("30".to_string()));
     assert_eq!(c.evaluate("base", 0), Ok("10".to_string()));
-    assert!(c.evaluate("a", 2).unwrap_err().contains("not defined"));
-    assert!(c.evaluate("x + 1", 0).unwrap_err().contains("D5"));
+    assert_eq!(
+        c.evaluate("a", 2),
+        Ok("`a` is a variable of `f`: select `f` in the Call Stack to see it".to_string())
+    );
 
     c.resume();
     assert_eq!(c.event("exited")["body"]["exitCode"], 0);
@@ -985,6 +1018,22 @@ fn imported_modules_can_be_debugged() {
     assert_eq!(c.evaluate("factor", 0), Ok("3".to_string()));
     assert_eq!(c.evaluate("factor", 2), Ok("10".to_string()));
     assert_eq!(c.evaluate("dap_mod_lib::factor", 2), Ok("3".to_string()));
+    // Nor do the Globals mix them up (inline values look names up there).
+    for (frame, value) in [(0, "3"), (2, "10")] {
+        c.request("scopes", json!({ "frameId": frame }));
+        let scopes = c.response("scopes")["body"]["scopes"].clone();
+        let globals = scopes.as_array().unwrap().last().unwrap().clone();
+        assert_eq!(globals["name"], "Globals");
+        let shown = c.variables(globals["variablesReference"].as_i64().unwrap());
+        let factors: Vec<&str> = shown
+            .iter()
+            .filter(|(name, ..)| name == "factor")
+            .map(|(_, value, _)| value.as_str())
+            .collect();
+        assert_eq!(factors, [value], "frame {frame}");
+        // The file's own come first.
+        assert!(!shown[0].0.contains("::"), "{shown:?}");
+    }
     c.request("stackTrace", json!({ "threadId": 1 }));
     let frames = c.response("stackTrace")["body"]["stackFrames"].clone();
     assert_eq!(frames[0]["source"]["name"], "dap_mod_lib.vl");
@@ -1109,6 +1158,26 @@ fn standard_modules_are_stepped_over() {
     let source = &prune.unwrap()["source"];
     assert_eq!(source["name"], "<std>/json.vl");
     assert!(source["path"].is_null());
+    // The client asks for its text.
+    let reference = source["sourceReference"].as_i64().unwrap();
+    let ask = json!({ "sourceReference": reference, "source": source });
+    c.request("source", ask);
+    let text = c.response("source")["body"]["content"].clone();
+    assert!(text.as_str().unwrap().contains("prune"), "{text}");
+    c.request("source", json!({ "sourceReference": 99 }));
+    assert_eq!(c.response("source")["success"], false);
+    c.request(
+        "setBreakpoints",
+        json!({ "source": source, "breakpoints": [{ "line": 5 }] }),
+    );
+    let bps = c.response("setBreakpoints")["body"]["breakpoints"].clone();
+    assert_eq!(bps[0]["verified"], false);
+    assert!(
+        bps[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("standard modules")
+    );
     c.resume();
     assert_eq!(c.event("exited")["body"]["exitCode"], 0);
     assert_eq!(c.output("stdout"), "{}\n");
@@ -1177,5 +1246,453 @@ fn loops_show_their_states() {
     c.resume();
     assert_eq!(c.event("exited")["body"]["exitCode"], 0);
     assert_eq!(c.output("stdout"), "0\n1\n");
+    c.disconnect();
+}
+
+/// What hovers over names that have no value get: a reason in the popover if
+/// it is a variable, else nothing (the client then shows the type).
+#[test]
+fn hovers_explain_missing_values() {
+    let text = "let late = 5\n\
+                fn outer(a: int, b: int) -> int\n    let f = c =>\n        a + c\n    let x = f(b)\n    x + 1\n\n\
+                fn other(a: int) -> int = a + 1\n\n\
+                print(outer(10, 20) + other(1))\nlet later = 6\n";
+    let file = program("dap_hover.vl", text);
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.breakpoints(&file, &[4, 5]);
+    c.request("configurationDone", json!({}));
+
+    // In `outer`, before `f` runs.
+    assert_eq!(
+        names(&c.stopped("breakpoint")),
+        [("outer", 5), ("<main>", 10)]
+    );
+    let ok = |s: &str| Ok(s.to_string());
+    assert_eq!(c.evaluate("x", 0), ok("`x` has no value yet"));
+    assert_eq!(c.evaluate("later", 0), ok("`later` has no value yet"));
+    let not_running = "`c` is a variable of `f`, which is not running";
+    assert_eq!(c.evaluate("c", 0), ok(not_running));
+    assert_eq!(c.hover_at("c", 0, &file, (4, 13)), ok(not_running));
+    // `a` is a parameter of both fns: the place decides which one is meant.
+    assert_eq!(c.hover_at("a", 0, &file, (4, 9)), ok("10"));
+    assert_eq!(
+        c.hover_at("a", 0, &file, (8, 27)),
+        ok("`a` is a variable of `other`, which is not running")
+    );
+    assert_eq!(c.hover_at("late", 0, &file, (1, 5)), ok("5"));
+    // In the Watch view the same is an error of that row.
+    assert_eq!(c.watch("x", 0), Err("`x` has no value yet".to_string()));
+    assert_eq!(c.watch("a", 0), ok("10"));
+    // Not variables: no popover from the debugger.
+    for text in ["if", "x + 1", "f(1)", "nothing", "int", "print", "", "# a"] {
+        assert!(c.evaluate(text, 0).is_err(), "{text}");
+    }
+
+    // In `f`: `b` of `outer` is not captured.
+    c.resume();
+    assert_eq!(
+        names(&c.stopped("breakpoint")),
+        [("f", 4), ("outer", 5), ("<main>", 10)]
+    );
+    assert_eq!(c.evaluate("c", 0), ok("20"));
+    assert_eq!(c.evaluate("a", 0), ok("10"));
+    assert_eq!(
+        c.evaluate("b", 0),
+        ok("`b` is not captured by `f`: select `outer` in the Call Stack to see it")
+    );
+    assert_eq!(c.evaluate("b", 2), ok("20"));
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    // The program is gone: still quiet (checked in `response`).
+    assert!(c.evaluate("a", 0).is_err());
+    c.disconnect();
+}
+
+/// Fields and indexes can be read in a hover and in the Watch view.
+#[test]
+fn paths_can_be_evaluated() {
+    let file = program(
+        "dap_paths.vl",
+        "def point as\n    x: int\n    tags: list<str>\n\
+         let i = 1\nlet p = point(x=7, tags=['a', 'b'])\nlet d = {'host': p, 'n': 2}\nprint(d.n)\n",
+    );
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.breakpoints(&file, &[7]);
+    c.request("configurationDone", json!({}));
+    c.stopped("breakpoint");
+    for (path, value) in [
+        ("p.x", "7"),
+        ("p.tags[0]", "'a'"),
+        ("p.tags[i]", "'b'"),
+        ("d['host'].tags", "['a', 'b']"),
+        ("d.host.x", "7"),
+    ] {
+        assert_eq!(c.evaluate(path, 0), Ok(value.to_string()), "{path}");
+    }
+    let why = c.evaluate("p.tags[5]", 0).unwrap();
+    assert!(why.contains("out of range"), "{why}");
+    assert!(c.watch("p.y", 0).unwrap_err().contains('y'));
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    c.disconnect();
+}
+
+/// `variables` of what `expression` expands to, as `(name, value)`.
+fn expand(c: &mut Client, expression: &str, frame_id: i64) -> Vec<(String, String)> {
+    c.request(
+        "evaluate",
+        json!({ "expression": expression, "frameId": frame_id, "context": "watch" }),
+    );
+    let reference = c.response("evaluate")["body"]["variablesReference"]
+        .as_i64()
+        .unwrap();
+    c.request("variables", json!({ "variablesReference": reference }));
+    let rows = c.response("variables")["body"]["variables"].clone();
+    let text = |v: &Value| v.as_str().unwrap().to_string();
+    let rows = rows.as_array().unwrap().iter();
+    rows.map(|r| (text(&r["name"]), text(&r["value"])))
+        .collect()
+}
+
+fn pairs(rows: &[(String, String)]) -> Vec<(&str, &str)> {
+    rows.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect()
+}
+
+/// A function value shows its header, its place and what it captured.
+#[test]
+fn functions_can_be_inspected() {
+    let text = "fn add(a: int, b: int, by: int = 1) -> int = (a + b) * by\n\n\
+                fn outer(a: int) -> int\n\
+                \x20   fn go(n: int) -> int\n\
+                \x20       if n == 0: a\n\
+                \x20       else: 1 + go(n - 1)\n\
+                \x20   let f = c =>\n\
+                \x20       go(c) + 1\n\
+                \x20   let g = add(a, _)\n\
+                \x20   print(map([1], x =>\n\
+                \x20       f(x) + g(x)\n\
+                \x20   ))\n\
+                \x20   f(1)\n\n\
+                print(outer(10))\n";
+    let file = program("dap_functions.vl", text);
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.breakpoints(&file, &[5, 11]);
+    c.request("configurationDone", json!({}));
+
+    // The callback has no name: the stack says which fn it is in.
+    assert_eq!(
+        names(&c.stopped("breakpoint")),
+        [
+            ("<lambda@10:20> in outer", 11),
+            ("<native map>", 0),
+            ("outer", 10),
+            ("<main>", 15)
+        ]
+    );
+    let f = expand(&mut c, "f", 0);
+    assert_eq!(
+        pairs(&f),
+        [
+            ("signature", "c => …"),
+            ("defined at", "dap_functions.vl:7:13"),
+            ("go", "<fn go/1>"),
+        ]
+    );
+    let g = expand(&mut c, "g", 0);
+    assert_eq!(
+        pairs(&g),
+        [
+            ("signature", "add(a, _)"),
+            ("defined at", "dap_functions.vl:9:13"),
+            ("fixed argument 1", "10"),
+        ]
+    );
+    let go = expand(&mut c, "go", 2);
+    assert_eq!(
+        pairs(&go),
+        [
+            ("signature", "go(n: int) -> int"),
+            ("defined at", "dap_functions.vl:4:8"),
+            ("a", "10"),
+        ]
+    );
+    let add = expand(&mut c, "add", 0);
+    assert_eq!(add[0].1, "add(a: int, b: int, by: int = …) -> int");
+
+    // The link to the definition.
+    c.request("evaluate", json!({ "expression": "f", "frameId": 0 }));
+    let link = c.response("evaluate")["body"]["valueLocationReference"].clone();
+    c.request("locations", json!({ "locationReference": link }));
+    let place = c.response("locations")["body"].clone();
+    assert_eq!((&place["line"], &place["column"]), (&json!(7), &json!(13)));
+    assert_eq!(place["source"]["name"], "dap_functions.vl");
+    c.request("locations", json!({ "locationReference": 999_999 }));
+    assert_eq!(c.response("locations")["success"], false);
+
+    // A local fn knows itself, although it does not capture itself.
+    c.resume();
+    assert_eq!(c.stopped("breakpoint")[0], ("go".to_string(), 5));
+    assert_eq!(c.evaluate("go", 0), Ok("<fn go/1>".to_string()));
+    c.breakpoints(&file, &[]);
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    c.disconnect();
+}
+
+/// An `err` shows its history, and a stop at an error the whole trace.
+#[test]
+fn errors_show_where_they_come_from() {
+    let text = "fn load(n: int) -> int ! err\n\
+                \x20   err('no {n}')\n\n\
+                fn start() -> int ! err\n\
+                \x20   context(load(3), 'starting')?\n\n\
+                let good = ok([1])\n\
+                let r = start()\n\
+                print(is_err(r))\n\
+                map([1], x => r?)\n\
+                r?\n";
+    let file = program("dap_err_trail.vl", text);
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.exception_filters(&["runtime", "assert"]);
+    c.breakpoints(&file, &[9]);
+    c.request("configurationDone", json!({}));
+    c.stopped("breakpoint");
+    assert_eq!(pairs(&expand(&mut c, "good", 0)), [("value", "[1]")]);
+    let r = expand(&mut c, "r", 0);
+    assert_eq!(
+        pairs(&r),
+        [
+            ("error", "'no 3'"),
+            ("context", "starting"),
+            ("origin", "load at dap_err_trail.vl:2:5"),
+            ("propagated by ?", "start at dap_err_trail.vl:5:5"),
+        ]
+    );
+    c.resume();
+    c.stopped("exception");
+    c.request("exceptionInfo", json!({ "threadId": 1 }));
+    let info = c.response("exceptionInfo")["body"].clone();
+    let trace = info["details"]["stackTrace"].as_str().unwrap().to_string();
+    assert!(trace.contains("origin: load at"), "{trace}");
+    assert!(trace.contains("propagated by `?` in:"), "{trace}");
+    assert!(trace.contains("stack trace (most recent call first):"));
+    let said = info["description"].as_str().unwrap();
+    assert!(said.contains("context: starting"), "{said}");
+    // The same words as at the end of the run (`valo FILE`).
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 1);
+    let stderr = c.output("stderr");
+    assert!(
+        stderr.ends_with(trace.split_once("stack trace").unwrap().1),
+        "{stderr}\n---\n{trace}"
+    );
+    c.disconnect();
+}
+
+/// An error in a task ends the program where it is waited for; the trace
+/// shows the task's own frames first.
+#[test]
+fn errors_of_tasks_keep_their_frames() {
+    let file = program(
+        "dap_task_err.vl",
+        "import task\n\nfn boom(n: int) -> int\n    1 // n\n\nlet t = task::spawn(() => boom(0))\nprint(task::wait(t))\n",
+    );
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.exception_filters(&["runtime"]);
+    c.request("configurationDone", json!({}));
+    assert_eq!(
+        names(&c.stopped("exception")),
+        [("task::wait", 21), ("<main>", 7)]
+    );
+    c.request("exceptionInfo", json!({ "threadId": 1 }));
+    let info = c.response("exceptionInfo")["body"].clone();
+    let trace = info["details"]["stackTrace"].as_str().unwrap();
+    let (boom, main) = (trace.find(": boom "), trace.find("<main>"));
+    assert!(boom.is_some() && boom < main, "{trace}");
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 1);
+    c.disconnect();
+}
+
+impl Client {
+    /// `setBreakpoints` with everything a breakpoint can have.
+    fn breakpoints_with(&mut self, file: &str, list: Value) -> Vec<Value> {
+        self.request(
+            "setBreakpoints",
+            json!({ "source": { "path": file }, "breakpoints": list }),
+        );
+        let r = self.response("setBreakpoints");
+        r["body"]["breakpoints"].as_array().unwrap().clone()
+    }
+}
+
+/// A logpoint writes and goes on: it neither stops nor ends a step.
+#[test]
+fn logpoints_write_and_never_stop() {
+    let file = program(
+        "dap_logpoints.vl",
+        "fn double(n: int) -> int\n    let r = n * 2\n    r\n\n\
+         let xs = ['a', 'b']\nlet y = double(4)\nprint(y)\n",
+    );
+    let mut c = Client::start();
+    let launch = c.launch_with(json!({ "program": file, "stopOnEntry": true }));
+    assert_eq!(launch["success"], true, "{launch:#}");
+    let bps = c.breakpoints_with(
+        &file,
+        json!([
+            { "line": 3, "logMessage": "n = {n}, r = {r}, {xs[0]} {xs} \\{x} {xs[7]} {nope}" },
+            { "line": 7, "logMessage": "{n + 1}" },
+            { "line": 7, "condition": "y > 3" },
+        ]),
+    );
+    assert_eq!(bps[0]["verified"], true, "{bps:#?}");
+    for bad in &bps[1..] {
+        assert_eq!(bad["verified"], false);
+        assert!(bad["message"].is_string(), "{bad:#}");
+    }
+    c.request("configurationDone", json!({}));
+    c.stopped("entry");
+    c.step("next");
+    assert_eq!(names(&c.stopped("step")), [("<main>", 5)]);
+    c.step("next");
+    assert_eq!(names(&c.stopped("step")), [("<main>", 6)]);
+    // Over the call, with the logpoint inside.
+    c.step("next");
+    assert_eq!(names(&c.stopped("step")), [("<main>", 7)]);
+    let log = c.output("console");
+    assert!(log.starts_with("n = 4, r = 8, a ['a', 'b'] {x} {"), "{log}");
+    assert_eq!(log.lines().count(), 1, "{log}");
+    let event = c.log.iter().find(|m| m["body"]["category"] == "console");
+    let event = event.unwrap();
+    assert_eq!(event["body"]["line"], 3);
+    assert_eq!(event["body"]["source"]["path"], file.as_str());
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    assert_eq!(c.output("stdout"), "8\n");
+    c.disconnect();
+}
+
+/// Hit counts, for breakpoints and logpoints. Sending a breakpoint again
+/// (the client does when any other in the file changes) keeps its count.
+#[test]
+fn hit_counts_choose_the_visits() {
+    let file = program(
+        "dap_hit_counts.vl",
+        "fn f(n: int) -> int\n    let r = n * 2\n    r\n\n\
+         print(f(1) + f(2) + f(3) + f(4) + f(5) + f(6) + f(7) + f(8) + f(9))\n",
+    );
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    let list = json!([
+        { "line": 2, "hitCondition": "% 4" },
+        { "line": 3, "hitCondition": "> 7", "logMessage": "r {r}" },
+        { "line": 5, "hitCondition": "often" },
+    ]);
+    let bps = c.breakpoints_with(&file, list.clone());
+    assert_eq!(bps[0]["verified"], true, "{bps:#?}");
+    assert_eq!(bps[2]["verified"], false, "{bps:#?}");
+    c.request("configurationDone", json!({}));
+    c.stopped("breakpoint");
+    assert_eq!(c.evaluate("n", 0), Ok("4".to_string()));
+    let again = c.breakpoints_with(&file, list);
+    assert_eq!(again[0]["id"], bps[0]["id"]);
+    c.resume();
+    c.stopped("breakpoint");
+    assert_eq!(c.evaluate("n", 0), Ok("8".to_string()));
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    assert_eq!(c.output("console"), "r 16\nr 18\n");
+    c.disconnect();
+}
+
+/// Long values are cut, big ones come in pages, and every part says how
+/// source code reads it ("Add to Watch", "Copy Value").
+#[test]
+fn big_values_come_in_parts() {
+    let file = program(
+        "dap_big.vl",
+        "def point as\n    x: int\n    tags: list<str>\n\n\
+         let xs = range(0, 5000)\nlet p = point(x = 1, tags = ['a'])\n\
+         let d = {'k': [1, 2], 'it\\'s': [3]}\nprint(len(xs))\n",
+    );
+    let mut c = Client::start();
+    let launch = c.launch(&file);
+    assert_eq!(launch["success"], true, "{launch:#}");
+    c.breakpoints(&file, &[8]);
+    c.request("configurationDone", json!({}));
+    c.stopped("breakpoint");
+
+    let ask = |c: &mut Client, args: Value| -> Vec<Value> {
+        c.request("variables", args);
+        let r = c.response("variables");
+        r["body"]["variables"].as_array().unwrap().clone()
+    };
+    let globals = ask(&mut c, json!({ "variablesReference": 1 }));
+    let find = |rows: &[Value], name: &str| -> Value {
+        let row = rows.iter().find(|v| v["name"] == name);
+        row.unwrap_or_else(|| panic!("{name} in {rows:#?}")).clone()
+    };
+    let xs = find(&globals, "xs");
+    assert_eq!(xs["indexedVariables"], 5000);
+    let shown = xs["value"].as_str().unwrap();
+    assert!(shown.starts_with("[0, 1, 2, ") && shown.ends_with('…'));
+    assert_eq!(shown.chars().count(), 1001);
+    let page = json!({ "variablesReference": xs["variablesReference"], "filter": "indexed",
+                       "start": 4900, "count": 100 });
+    let page = ask(&mut c, page);
+    assert_eq!(page.len(), 100);
+    assert_eq!(page[0]["name"], "[4900]");
+    assert_eq!(page[0]["value"], "4900");
+    assert_eq!(page[0]["evaluateName"], "xs[4900]");
+    // All of it, for the clipboard.
+    let whole = c.evaluate_with(json!({
+        "expression": "xs", "frameId": 0, "context": "clipboard",
+    }));
+    assert!(whole.unwrap().ends_with("4998, 4999]"));
+
+    // Each `evaluateName` reads the value of its row.
+    for name in ["p", "d"] {
+        let mut open = vec![find(&globals, name)];
+        assert!(open[0]["indexedVariables"].is_null());
+        let mut seen = 0;
+        while let Some(row) = open.pop() {
+            seen += 1;
+            let path = row["evaluateName"].as_str().unwrap();
+            let value = row["value"].as_str().unwrap().to_string();
+            assert_eq!(c.watch(path, 0), Ok(value), "{path}");
+            if row["variablesReference"] != 0 {
+                open.extend(ask(
+                    &mut c,
+                    json!({ "variablesReference": row["variablesReference"] }),
+                ));
+            }
+        }
+        assert_eq!(seen, if name == "p" { 4 } else { 6 }, "{name}");
+    }
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    c.disconnect();
+}
+
+/// A log message says why a name has no value, without advice that only
+/// helps while the program is stopped.
+#[test]
+fn logpoints_explain_missing_values() {
+    let file = program(
+        "dap_log_missing.vl",
+        "fn outer(a: int, b: int) -> int\n    let f = c =>\n        a + c\n    let x = f(b)\n    x + 1\n\n\
+         print(outer(10, 20))\n",
+    );
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.breakpoints_with(&file, json!([{ "line": 3, "logMessage": "{a} {b}" }]));
+    c.request("configurationDone", json!({}));
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    assert_eq!(c.output("console"), "10 {`b` is not captured by `f`}\n");
     c.disconnect();
 }

@@ -62,7 +62,9 @@ use valo_compiler::span::SourceMap;
 use valo_compiler::{CompileOptions, compile_modules, diagnostic};
 use valo_vm::debug::{LinePos, LineTable};
 
-use crate::program::{self, Command, Exception, Launch, Shared, StepKind};
+use crate::breakpoints::Breakpoint;
+use crate::names::At;
+use crate::program::{self, Command, Evaluated, Exception, Launch, Shared, StepKind};
 use crate::protocol::Outbox;
 
 /// The only thread valo programs have; DAP still wants an id for it.
@@ -118,8 +120,12 @@ pub fn capabilities() -> Value {
         ],
         // The exception widget in the editor (`exceptionInfo`).
         "supportsExceptionInfoRequest": true,
-        // EXTEND (D5): "supportsConditionalBreakpoints", "supportsHitConditionalBreakpoints",
-        // "supportsLogPoints", "supportsFunctionBreakpoints", …
+        // "Copy Value" asks for the value again, with context "clipboard".
+        "supportsClipboardContext": true,
+        // `breakpoints.rs`.
+        "supportsHitConditionalBreakpoints": true,
+        "supportsLogPoints": true,
+        // EXTEND (D5): "supportsConditionalBreakpoints", "supportsFunctionBreakpoints", …
     })
 }
 
@@ -127,6 +133,8 @@ pub fn capabilities() -> Value {
 struct Program {
     /// `launch` arguments, until `configurationDone` starts the program.
     pending: Option<Launch>,
+    /// The text of the files, to turn positions into places.
+    sm: SourceMap,
     /// Its source files, in the order of `valo_vm::chunk::Program::files`.
     files: Vec<ProgramFile>,
 }
@@ -135,6 +143,8 @@ struct Program {
 struct ProgramFile {
     /// Canonical path, to match `setBreakpoints` sources against.
     path: String,
+    /// Its DAP `Source` object: `{name, path}`.
+    source: Value,
     /// Lines where a breakpoint can stop (`LineTable::lines`).
     lines: BTreeSet<u32>,
 }
@@ -262,7 +272,8 @@ impl Session {
                         "description": e.description,
                         // valo has no try/catch: every runtime error is unhandled.
                         "breakMode": "unhandled",
-                        "details": { "message": e.description, "typeName": "runtime error" },
+                        "details": { "message": e.description, "typeName": "runtime error",
+                                     "stackTrace": e.trace },
                     }),
                 ),
                 _ => self.out.fail(req, "the program is not stopped at an error"),
@@ -325,58 +336,49 @@ impl Session {
             // (odd ids: tail-call notes) have none.
             "scopes" => {
                 let id = args["frameId"].as_i64().unwrap_or(-1);
-                if !self.stopped {
-                    self.out.fail(req, "the program is not stopped");
-                } else if id < 0 || id % 2 == 1 {
+                let frame = (id / 2) as usize;
+                if id < 0 || id % 2 == 1 {
                     self.out.respond(req, json!({ "scopes": [] }));
                 } else {
-                    let frame = (id / 2) as usize;
-                    let mut scopes = vec![json!(
-                        { "name": "Locals", "presentationHint": "locals",
-                          "variablesReference": program::locals_ref(frame), "expensive": false }
-                    )];
-                    // Closure: the values a lambda or local fn captured
-                    // (M6); only shown when there are any.
-                    let captures = program::captures_ref(frame);
-                    let has_captures = self
-                        .ask(|reply| Command::Variables {
-                            reference: captures,
-                            reply,
-                        })
-                        .is_some_and(|b| b["variables"].as_array().is_some_and(|v| !v.is_empty()));
-                    if has_captures {
-                        scopes.push(json!(
-                            { "name": "Closure", "variablesReference": captures, "expensive": false }
-                        ));
+                    match self.ask(|reply| Command::Scopes { frame, reply }) {
+                        Some(body) => self.out.respond(req, body),
+                        None => self.out.fail(req, "the program is not stopped"),
                     }
-                    // Loop: the `with` loop that runs (S38), if any.
-                    let has_loop = self
-                        .ask(|reply| Command::Variables {
-                            reference: program::LOOP_REF,
-                            reply,
-                        })
-                        .is_some_and(|b| b["variables"].as_array().is_some_and(|v| !v.is_empty()));
-                    if has_loop {
-                        scopes.push(json!(
-                            { "name": "Loop", "variablesReference": program::LOOP_REF, "expensive": false }
-                        ));
-                    }
-                    scopes.push(json!(
-                        { "name": "Globals",
-                          "variablesReference": program::GLOBALS_REF, "expensive": false }
-                    ));
-                    self.out.respond(req, json!({ "scopes": scopes }));
                 }
             }
             "variables" => {
                 let reference = args["variablesReference"].as_i64().unwrap_or(0);
-                match self.ask(|reply| Command::Variables { reference, reply }) {
+                let number = |key: &str| args[key].as_u64().filter(|n| *n > 0);
+                let start = number("start").unwrap_or(0) as usize;
+                let count = number("count").map_or(usize::MAX, |n| n as usize);
+                match self.ask(|reply| Command::Variables {
+                    reference,
+                    start,
+                    count,
+                    reply,
+                }) {
                     Some(body) => self.out.respond(req, body),
                     None => self.out.fail(req, "the program is not stopped"),
                 }
             }
-            // Hover, Watch and the Debug Console. D3 evaluates names only;
-            // expressions need the compiler in a paused frame (D5).
+            // Where a function in the Variables view is defined.
+            "locations" => match self.location(args) {
+                Some(body) => self.out.respond(req, body),
+                None => self.out.fail(req, "no such place"),
+            },
+            // The text of a standard module, which is no file.
+            "source" => {
+                // The reference is in `source`; at the top for old clients.
+                let id = args["source"]["sourceReference"].as_u64();
+                let id = id.or(args["sourceReference"].as_u64()).unwrap_or(0) as usize;
+                let files = self.program.as_ref().map_or(&[][..], |p| p.sm.files());
+                match id.checked_sub(1).and_then(|i| files.get(i)) {
+                    Some(file) => self.out.respond(req, json!({ "content": file.text })),
+                    None => self.out.fail(req, "no such source"),
+                }
+            }
+            // Hover, Watch and the Debug Console: names, fields and indexes.
+            // Other expressions need the compiler in a paused frame (L01).
             "evaluate" => self.evaluate(req, args),
             other => self.out.fail(
                 req,
@@ -393,13 +395,14 @@ impl Session {
     fn launch(&mut self, req: &Value, args: &Value) {
         let Some(name) = args["program"].as_str().filter(|p| !p.is_empty()) else {
             self.out
-                .fail(req, "launch: `program` (path to a .vl file) is required");
+                .fail_shown(req, "launch: `program` (path to a .vl file) is required");
             return;
         };
         let text = match std::fs::read_to_string(name) {
             Ok(text) => text,
             Err(e) => {
-                self.out.fail(req, &format!("cannot read {name}: {e}"));
+                self.out
+                    .fail_shown(req, &format!("cannot read {name}: {e}"));
                 return;
             }
         };
@@ -416,7 +419,7 @@ impl Session {
             Err(diags) => {
                 self.out
                     .output("stderr", &diagnostic::render(&sm, &diags, false));
-                self.out.fail(
+                self.out.fail_shown(
                     req,
                     &format!("{name} has compile errors (shown in the Debug Console)"),
                 );
@@ -424,17 +427,18 @@ impl Session {
             }
         };
         let mut files = Vec::new();
-        let mut sources = Vec::new();
         for (i, file) in sm.files().iter().enumerate() {
             if file.std {
-                // Not a file that a client can open, nor a place to stop.
-                sources.push(json!({
-                    "name": file.name,
-                    "origin": "standard module",
-                    "presentationHint": "deemphasize",
-                }));
+                // Not a place to stop, nor a file that a client can open: it
+                // asks for the text (`source`) by this number.
                 files.push(ProgramFile {
                     path: file.name.clone(),
+                    source: json!({
+                        "name": file.name,
+                        "sourceReference": i + 1,
+                        "origin": "standard module",
+                        "presentationHint": "deemphasize",
+                    }),
                     lines: BTreeSet::new(),
                 });
                 continue;
@@ -443,22 +447,27 @@ impl Session {
             let file_name = Path::new(&path)
                 .file_name()
                 .map_or_else(|| path.clone(), |f| f.to_string_lossy().into_owned());
-            sources.push(json!({ "name": file_name, "path": path }));
             // Lines with code, minus the implicit end of `<main>` after the
             // last line (`program::last_code_line`).
             let last = program::last_code_line(&file.text);
             let mut lines = table.lines(i).clone();
             lines.retain(|&l| l <= last);
-            files.push(ProgramFile { path, lines });
+            files.push(ProgramFile {
+                source: json!({ "name": file_name, "path": path }),
+                path,
+                lines,
+            });
         }
+        let sources = files.iter().map(|f| f.source.clone()).collect();
         self.program = Some(Program {
             pending: Some(Launch {
-                sm,
+                sm: sm.clone(),
                 modules,
                 sources,
                 debug: args["noDebug"] != true,
                 stop_on_entry: args["stopOnEntry"] == true,
             }),
+            sm,
             files,
         });
         self.out.respond(req, json!({}));
@@ -469,10 +478,11 @@ impl Session {
     /// time; they replace the previous ones. Each is verified: moved to the
     /// next line with code, or rejected past the last one.
     fn set_breakpoints(&mut self, args: &Value) -> Value {
-        let requested: Vec<u64> = args["breakpoints"]
-            .as_array()
-            .map(|bps| bps.iter().filter_map(|bp| bp["line"].as_u64()).collect())
-            .unwrap_or_default();
+        let requested = args["breakpoints"].as_array().map_or(&[][..], |b| b);
+        let requested: Vec<(u64, &Value)> = requested
+            .iter()
+            .filter_map(|bp| Some((bp["line"].as_u64()?, bp)))
+            .collect();
         let path = args["source"]["path"].as_str().map(canonical);
         let ours = self.program.as_ref().and_then(|p| {
             p.files
@@ -481,74 +491,128 @@ impl Session {
                 .find(|(_, f)| Some(&f.path) == path.as_ref())
         });
         let Some((index, file)) = ours else {
-            // A file the program does not use.
+            let why = match args["source"]["sourceReference"].as_u64() {
+                Some(id) if id > 0 => "the debugger does not stop in standard modules",
+                _ => "this file is not part of the running program",
+            };
             let breakpoints: Vec<Value> = requested
                 .iter()
-                .map(|line| {
+                .map(|(line, _)| {
                     json!({ "verified": false, "line": line,
-                                    "message": "this file is not part of the running program" })
+                                    "message": why })
                 })
                 .collect();
             return json!({ "breakpoints": breakpoints });
         };
         // The breakpoints of the other files stay.
-        let mut table: BTreeMap<LinePos, i64> = lock(&self.shared.breakpoints)
-            .iter()
-            .filter(|(at, _)| at.file != index)
-            .map(|(at, id)| (*at, *id))
-            .collect();
+        let mut shared = lock(&self.shared.breakpoints);
+        let (old, mut table): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut *shared)
+            .into_iter()
+            .partition(|(at, _)| at.file == index);
         let mut breakpoints = Vec::new();
-        for &line in &requested {
+        for (line, request) in requested {
+            let mut refuse = |why: &str| {
+                breakpoints.push(json!({ "verified": false, "line": line, "message": why }));
+            };
             let actual = u32::try_from(line)
                 .ok()
                 .and_then(|l| file.lines.range(l..).next().copied());
             let Some(actual) = actual else {
-                breakpoints.push(json!({ "verified": false, "line": line,
-                                         "message": "no code on or after this line" }));
+                refuse("no code on or after this line");
                 continue;
             };
-            // Two requests that land on one line share a breakpoint.
+            let mut new = match Breakpoint::new(self.next_breakpoint_id, request) {
+                Ok(new) => new,
+                Err(why) => {
+                    refuse(&why);
+                    continue;
+                }
+            };
+            self.next_breakpoint_id += 1;
             let at = LinePos {
                 file: index,
                 line: actual,
             };
-            let id = *table.entry(at).or_insert_with(|| {
-                self.next_breakpoint_id += 1;
-                self.next_breakpoint_id - 1
-            });
+            // Any change in a file sends all of its breakpoints again: one
+            // that was here goes on counting.
+            if let Some(same) = old.get(&at).filter(|b| b.same_as(&new)) {
+                new = same.clone();
+            }
+            // Two requests that land on one line share a breakpoint. One
+            // that stops wins over a logpoint.
+            let id = match table.get(&at) {
+                Some(there) if new.is_logpoint() || !there.is_logpoint() => there.id,
+                _ => {
+                    let id = new.id;
+                    table.insert(at, new);
+                    id
+                }
+            };
             breakpoints.push(json!({ "id": id, "verified": true, "line": actual }));
         }
-        *lock(&self.shared.breakpoints) = table;
+        *shared = table;
         json!({ "breakpoints": breakpoints })
     }
 
-    /// `evaluate`: a bare name, looked up in the frame's locals, then in the
-    /// globals.
-    fn evaluate(&mut self, req: &Value, args: &Value) {
-        let expr = args["expression"].as_str().unwrap_or("").trim();
-        // `limit`, or `json::limit` (a module's global).
-        let is_name = |s: &str| {
-            s.starts_with(|c: char| c.is_alphabetic() || c == '_')
-                && s.chars().all(|c| c.is_alphanumeric() || c == '_')
-        };
-        if !expr.split("::").all(is_name) {
-            self.out.fail(
-                req,
-                "only variable names can be evaluated yet (expressions: step D5)",
-            );
-            return;
+    /// `locations`: the place behind a `valueLocationReference`
+    /// (`program::location_ref`).
+    fn location(&self, args: &Value) -> Option<Value> {
+        let reference = args["locationReference"].as_i64()?;
+        let pos = u32::try_from(reference.checked_sub(1)?).ok()?;
+        let program = self.program.as_ref()?;
+        let last = program.sm.files().last()?;
+        if pos > last.end() {
+            return None;
         }
+        let file = program.sm.file_index(pos);
+        let (line, column) = program.sm.line_col(pos);
+        let source = &program.files[file].source;
+        Some(json!({ "source": source, "line": line, "column": column }))
+    }
+
+    /// `evaluate`: the value of a path (`x`, `rows[0].id`) in a frame.
+    ///
+    /// Hovering must never bother the user. A variable without a value here
+    /// says so in the popover; for everything else the request fails quietly,
+    /// and VS Code shows the hover of the language server instead.
+    fn evaluate(&mut self, req: &Value, args: &Value) {
+        let text = args["expression"].as_str().unwrap_or("").trim().to_string();
         // Frame ids are `2i` (`DapHook::stack_trace`); odd ids are labels.
         let frame = args["frameId"]
             .as_i64()
             .filter(|id| *id >= 0 && id % 2 == 0)
             .map(|id| (id / 2) as usize);
-        let name = expr.to_string();
-        match self.ask(|reply| Command::Evaluate { frame, name, reply }) {
+        let at = self.place(args);
+        // "Copy Value" wants all of a value that the views cut.
+        let whole = args["context"] == "clipboard";
+        match self.ask(|reply| Command::Evaluate {
+            frame,
+            text,
+            at,
+            whole,
+            reply,
+        }) {
             None => self.out.fail(req, "the program is not stopped"),
-            Some(None) => self.out.fail(req, &format!("`{expr}` is not defined here")),
-            Some(Some(body)) => self.out.respond(req, body),
+            Some(Evaluated::Value(body)) => self.out.respond(req, body),
+            Some(Evaluated::NoValue(why)) if args["context"] == "hover" => self
+                .out
+                .respond(req, json!({ "result": why, "variablesReference": 0 })),
+            Some(Evaluated::NoValue(why) | Evaluated::Unknown(why)) => self.out.fail(req, &why),
         }
+    }
+
+    /// Where the hovered text is (`source`, `line`, `column`), if the client
+    /// says so and the file belongs to the program.
+    fn place(&self, args: &Value) -> Option<At> {
+        let number = |key: &str| u32::try_from(args[key].as_u64()?).ok();
+        let line = number("line")?;
+        let path = canonical(args["source"]["path"].as_str()?);
+        let files = &self.program.as_ref()?.files;
+        Some(At {
+            file: files.iter().position(|f| f.path == path)?,
+            line,
+            column: number("column").unwrap_or(1),
+        })
     }
 
     /// Start the launched program on its own thread.

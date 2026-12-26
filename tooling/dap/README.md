@@ -15,6 +15,8 @@ tooling/dap/
 │   ├── lib.rs        crate map
 │   ├── protocol.rs   Content-Length framing, Outbox (responses + events, seq numbers)
 │   ├── session.rs    the session state machine, one arm per DAP request
+│   ├── inspect.rs    what a value shows when it is expanded
+│   ├── names.rs      whose variable a name is; paths such as `rows[0].id`
 │   ├── program.rs    the program thread: runs the VM; DapHook stops it and answers
 │   └── host.rs       DapHost: `print` → `output` events in the Debug Console
 └── tests/smoke.rs    starts the real binary and plays VS Code's part
@@ -36,7 +38,7 @@ part of the new requests.
 | **D2** | step over / into / out | `next`, `stepIn`, `stepOut`; `stopped {reason: step}` | none: `VmView::depth` was enough | **done** |
 | **D3** | see variables: parameters, locals, globals; hover a name | `scopes`, `variables`, `evaluate` for bare names (`supportsEvaluateForHovers`) | **compiler**: local-variable debug info (`Proto::locals`: name, register, live pc range); `VmView::locals`, `VmView::globals` | **done** |
 | **D4** | stop *at* a runtime error with all frames intact | `setExceptionBreakpoints` filters (`runtime`, `assert`), `exceptionInfo` (`supportsExceptionInfoRequest`); `stopped {reason: exception}` | `DebugHook::on_error`, called in `Vm::run` **before** `unwind` clears the frames | **done** |
-| **D5** | conditional breakpoints, hit counts, logpoints, function breakpoints | `supportsConditionalBreakpoints`, `supportsHitConditionalBreakpoints`, `supportsLogPoints`, `setFunctionBreakpoints` | evaluate an expression in a paused frame: compile against the frame's locals; calls need the M8 re-entry mechanism | next |
+| **D5** | ~~hit counts, logpoints~~, conditional breakpoints, function breakpoints | `supportsConditionalBreakpoints`, `supportsHitConditionalBreakpoints`, `supportsLogPoints`, `setFunctionBreakpoints` | evaluate an expression in a paused frame: compile against the frame's locals; calls need the M8 re-entry mechanism | hit counts and logpoints **done** |
 | **D6** | Integrated terminal, stdin, launch arguments, working directory, environment and embedded artifacts | `runInTerminal`, `loadedSources`, `Source.checksums` | Source locations and checksums from the target when available | planned |
 | **D7** | Step back and reverse-continue | `supportsStepBack`, `stepBack`, `reverseContinue` | Requires execution history from the target | conditional |
 
@@ -146,18 +148,29 @@ pub struct Proto { /* … */ pub locals: Vec<LocalInfo> }
   top-level bindings that have a value, without built-ins (a `let` not run
   yet is not shown; a name defined twice shows its later slot).
 - **Adapter** (`session.rs`, `program.rs`): `scopes` gives each stack frame
-  a *Locals* scope (`variablesReference` = `2 + frame`) and the shared
-  *Globals* scope (`1`); label frames have none. `variables` asks the
+  a *Locals* scope (`locals_ref(frame)`) and a *Globals* scope: `1` in the
+  main file, one per module elsewhere (`globals_ref(file)`); label frames
+  have none. `variables` asks the
   stopped program thread (`Command::Variables`), which formats values with
   `Display` (as `print` shows them) and their `type_name`. An omitted
   parameter whose default the prologue has not computed yet shows as
   `(default not computed yet)`.
-- **Hover and Watch** (`evaluate`): a bare name is looked up in the frame's
-  locals, then the globals (`Command::Evaluate`). Anything else is an error
-  until D5. VS Code sends the word under the mouse as `expression`.
-- Non-empty lists (M8), tuples and dicts (C0) get a `variablesReference`, so the
-  UI can expand them; references are only valid while stopped, so they are
+- **Hover and Watch** (`evaluate`): a name, or a path such as `rows[0].id`
+  (`names::Path`), is looked up with lexical scope (`Command::Evaluate`,
+  `DapHook::lookup`): the function around the hovered text decides whose
+  variable it is. A variable without a value explains itself in the popover
+  ("`b` is not captured by `f`"). Other expressions wait for L01.
+- **No notifications**: `Outbox::fail` never asks the client to show an error
+  in the corner; only a failed `launch` does (`fail_shown`).
+- Values with parts get a `variablesReference`, so the UI can expand them
+  (`inspect.rs`): lists, tuples, dicts, records, `ok`, `err` (its history) and
+  functions (header, place, captured values); references are only valid while stopped, so they are
   handed out per stop.
+
+- **Big values**: a value is cut after 1,000 characters (`inspect::shown`);
+  *Copy Value* gets all of it (`supportsClipboardContext`). More than 100
+  parts come in pages (`indexedVariables`).
+- **Standard modules** have no file: `source` sends their text.
 
 ### D4: how stopping at errors is built
 
@@ -174,8 +187,8 @@ pub struct Proto { /* … */ pub locals: Vec<LocalInfo> }
   client that never sends it gets no exception stops.
 - **Adapter** (`program.rs`): `DapHook::on_error` checks the flag, builds
   an `Exception` (code + message as `valo FILE` prints it, with the asserted
-  source text and `left:`/`right:` notes) and stops with reason
-  `exception`. The `stopped` event carries it as `text`; `exceptionInfo`
+  source text and `left:`/`right:` notes, and the stack trace of `valo FILE`)
+  and stops with reason `exception`. The `stopped` event carries it as `text`; `exceptionInfo`
   answers the editor's exception widget (`breakMode: "unhandled"`: valo has
   no try/catch).
 - **After the stop**: Continue, a step or Stop all let the error go on: the
@@ -185,6 +198,19 @@ pub struct Proto { /* … */ pub locals: Vec<LocalInfo> }
 - Stack overflow (R0301) stops with 200 000 frames: `stackTrace` paging
   keeps that cheap.
 
+### D5: hit counts and logpoints
+
+`breakpoints.rs`: a line maps to a `Breakpoint`, whose `reach` counts the
+visit and says what to do.
+
+- **Hit count**: `5` (only the 5th time), `>= 5`, `> 5`, `% 5` (every 5th).
+- **Log message**: `n = {n}, first: {xs[0]}`; what stands in braces is a path,
+  as in Watch, and `\{` is a brace. It goes to the Debug Console with a link to
+  the line. A logpoint never stops and never ends a step.
+- A text that cannot be read makes the breakpoint unverified, with the reason
+  on it. So does a condition, which needs L01.
+- Still open: conditions and function breakpoints.
+
 ## Language milestones → debugger checklist
 
 Like the grammar and the language server, the debugger follows the language.
@@ -193,8 +219,8 @@ Every milestone checks this table.
 | Milestone | Debugger work |
 |-----------|---------------|
 | ~~M6~~ lambdas, closures, `f(a, _)` | **done**: a **Closure** scope listing captured values (`VmView::captures`, names from `Proto::upvals`; only for frames that captured something; hover finds them too); frames are named `<lambda@l:c>` / `<partial f@l:c>`; stepping into a partial enters the partial's frame, then the callee |
-| ~~M7~~ strings, `none`, `ok/err`, `?`, I/O | **done**: quoted strings in Variables and hover (`Value::repr`); R0601 exception text lists the `err`'s context and origin; `DapHost` reads/writes files, `io::read_line` returns `none` (no stdin yet). Still open: stdin → D6 `runInTerminal`; logpoint text `"x = {x}"` reuses interpolation (D5); `?` early return shows as a step out (works through the ordinary depth rule, untested) |
-| M8 lists, `map/filter/reduce`, comprehensions | expandable lists (`indexedVariables`, paged); `<native map>` frames between callbacks; stepping into a lambda passed to `map`; evaluate can call functions (re-entry) |
+| ~~M7~~ strings, `none`, `ok/err`, `?`, I/O | **done**: quoted strings in Variables and hover (`Value::repr`); R0601 exception text lists the `err`'s context and origin; `DapHost` reads/writes files, `io::read_line` returns `none` (no stdin yet). Still open: stdin → D6 `runInTerminal`; `?` early return shows as a step out (works through the ordinary depth rule, untested) |
+| M8 lists, `map/filter/reduce`, comprehensions | **done**: expandable lists (`indexedVariables`, paged); `<native map>` frames between callbacks; stepping into a lambda passed to `map`. Still open: evaluate can call functions (re-entry, L01) |
 | ~~C0 tuples, dicts~~ | **done**: expandable, dict entries named `['key']` |
 | ~~C2 methods~~ | **done**: `self` in Locals, classes expand, methods hidden from Globals |
 | ~~C1 records~~ | **done**: expandable; stepping into a constructor shows its fields as locals |

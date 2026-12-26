@@ -10,7 +10,10 @@ indentation-based scripting language (`.vl` files).
 - **Format Document** (and format on save) with `valo fmt`, via the language server
 - Run and debug `.vl` files (F5, or ▷ in the editor title) via the `valo-dap`
   debug adapter: breakpoints, call stack, stepping, variables, hover,
-  stopping at runtime errors, pause, stop; output in the Debug Console (`tooling/dap/README.md`).
+  stopping at runtime errors, pause, stop; output in the Debug Console (`tooling/dap/README.md`)
+- While debugging: values at the end of each line (setting `debug.inlineValues`),
+  hit counts (`5`, `>= 5`, `% 5`) and logpoints (`n = {n}`), what a function
+  captured and a link to where it is defined, the source of standard modules
 
 The language server and debug adapter must be installed separately:
 

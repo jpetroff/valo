@@ -128,16 +128,27 @@ impl Outbox {
         }));
     }
 
-    /// A failed response. VS Code shows `body.error.format` to the user
-    /// (for `launch`: as a dialog).
+    /// A failed response. The client shows the message where it asked (in the
+    /// Watch row, in the Debug Console) or nowhere, but never as a
+    /// notification: most requests are not something the user did.
     pub fn fail(&self, req: &Value, message: &str) {
+        self.failure(req, message, false);
+    }
+
+    /// A failed response that the user must see: VS Code opens a dialog or a
+    /// notification. Only for what the user started, such as `launch`.
+    pub fn fail_shown(&self, req: &Value, message: &str) {
+        self.failure(req, message, true);
+    }
+
+    fn failure(&self, req: &Value, message: &str, show_user: bool) {
         self.send(json!({
             "type": "response",
             "request_seq": req["seq"],
             "command": req["command"],
             "success": false,
             "message": message,
-            "body": { "error": { "id": 1, "format": message, "showUser": true } },
+            "body": { "error": { "id": 1, "format": message, "showUser": show_user } },
         }));
     }
 

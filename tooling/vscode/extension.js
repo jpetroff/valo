@@ -28,14 +28,15 @@
 //
 // Where to change things:
 //   which binaries are started   → `findBinary` (`valo-lsp`, `valo-dap`)
-//   which files the server sees  → `documentSelector` in `startClient`
+//   which files the server sees  → `DOCUMENTS`
 //   launch.json defaults         → `ValoConfigurationProvider`, package.json `debuggers`
+//   what a debug hover evaluates → `ValoExpressionProvider`, `valo/expressionAt` in tooling/lsp
 //   new commands                 → package.json `contributes.commands` + `registerCommand` here
 
 const fs = require('fs');
 const path = require('path');
 const vscode = require('vscode');
-const { LanguageClient } = require('vscode-languageclient/node');
+const { LanguageClient, RevealOutputChannelOn } = require('vscode-languageclient/node');
 
 /** @type {LanguageClient | undefined} */
 let client;
@@ -152,6 +153,48 @@ function startFile(uri, noDebug) {
   );
 }
 
+// What the client sends to the server: every document whose language id is
+// `valo` (package.json maps `.vl` files to it), on disk or unsaved.
+const DOCUMENTS = [
+  { scheme: 'file', language: 'valo' },
+  { scheme: 'untitled', language: 'valo' },
+];
+
+/**
+ * While a program is paused, VS Code evaluates what the mouse is over. This
+ * says what that is: a variable or a path such as `c.current.n`. For anything
+ * else (keywords, functions, comments, text) the answer is "nothing", and the
+ * normal hover appears.
+ * @implements {vscode.EvaluatableExpressionProvider}
+ */
+class ValoExpressionProvider {
+  /**
+   * @param {vscode.TextDocument} document
+   * @param {vscode.Position} position
+   * @param {vscode.CancellationToken} token
+   */
+  async provideEvaluatableExpression(document, position, token) {
+    try {
+      // The server does not know the text of a standard module that the
+      // debugger opened (scheme `debug`).
+      if (client?.isRunning() && DOCUMENTS.some((d) => d.scheme === document.uri.scheme)) {
+        const found = await client.sendRequest(
+          'valo/expressionAt',
+          client.code2ProtocolConverter.asTextDocumentPositionParams(document, position),
+          token,
+        );
+        return found
+          ? new vscode.EvaluatableExpression(client.protocol2CodeConverter.asRange(found.range), found.expression)
+          : undefined;
+      }
+    } catch {
+      // A valo-lsp from before this request.
+    }
+    const word = document.getWordRangeAtPosition(position, /[A-Za-z_][A-Za-z0-9_]*/);
+    return word && new vscode.EvaluatableExpression(word);
+  }
+}
+
 /** @param {vscode.LogOutputChannel} output */
 async function startClient(output) {
   const command = serverCommand();
@@ -162,10 +205,12 @@ async function startClient(output) {
     // Server: a child process speaking LSP over its stdin/stdout.
     { command, args: [] },
     {
-      // Client: send the server every document whose language id is `valo`
-      // (package.json maps `.vl` files to it), on disk or unsaved.
-      documentSelector: [{ language: 'valo' }],
+      documentSelector: DOCUMENTS,
       outputChannel: output,
+      // By default a failed request, even a hover, opens a notification. The
+      // errors are in the output channel; a server that does not start or
+      // stops is still reported.
+      revealOutputChannelOn: RevealOutputChannelOn.Never,
     },
   );
   try {
@@ -196,6 +241,7 @@ async function activate(context) {
     // Debugger (docs/13-debugger.md): adapter process + launch defaults.
     vscode.debug.registerDebugAdapterDescriptorFactory('valo', new ValoDebugAdapterFactory()),
     vscode.debug.registerDebugConfigurationProvider('valo', new ValoConfigurationProvider()),
+    vscode.languages.registerEvaluatableExpressionProvider({ language: 'valo' }, new ValoExpressionProvider()),
     vscode.debug.registerDebugAdapterTrackerFactory('valo', traceFactory(dapOutput)),
     vscode.commands.registerCommand('valo.runFile', (uri) => startFile(uri, true)),
     vscode.commands.registerCommand('valo.debugFile', (uri) => startFile(uri, false)),

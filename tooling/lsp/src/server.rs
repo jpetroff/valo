@@ -55,15 +55,16 @@ use lsp_types::notification::{
     Notification as LspNotification, PublishDiagnostics,
 };
 use lsp_types::request::{
-    Completion, Formatting, GotoDefinition, HoverRequest, Request as LspRequest,
-    SignatureHelpRequest,
+    Completion, Formatting, GotoDefinition, HoverRequest, InlineValueRequest,
+    Request as LspRequest, SignatureHelpRequest,
 };
 use lsp_types::{
     CompletionOptions, DocumentFormattingParams, FormattingOptions, GotoDefinitionResponse,
-    HoverProviderCapability, OneOf, Position, PublishDiagnosticsParams, Range, ServerCapabilities,
-    SignatureHelpOptions, TextDocumentPositionParams, TextDocumentSyncCapability,
-    TextDocumentSyncKind, TextEdit, Uri,
+    HoverProviderCapability, InlineValue, InlineValueParams, InlineValueVariableLookup, OneOf,
+    Position, PublishDiagnosticsParams, Range, ServerCapabilities, SignatureHelpOptions,
+    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Uri,
 };
+use serde_json::json;
 use valo_compiler::check_program;
 use valo_compiler::format::{FormatError, FormatOptions, IndentUnit, format};
 use valo_compiler::modules::{self, Libraries, Loader, Located};
@@ -73,6 +74,12 @@ use crate::analysis::Analysis;
 use crate::convert::Converter;
 use crate::line_index::LineIndex;
 use crate::uri::{path_to_uri, uri_to_path};
+
+/// What the debugger evaluates at a place (`Analysis::expression_at`). Not
+/// part of LSP: the extension asks before VS Code shows a debug hover, so
+/// that nothing but variables is evaluated. The parameters are those of a
+/// hover; the result is `{ range, expression }` or `null`.
+pub const EXPRESSION_AT: &str = "valo/expressionAt";
 
 /// Errors that end the server (broken connection, protocol violations).
 pub type ServerError = Box<dyn Error + Send + Sync>;
@@ -98,6 +105,8 @@ pub fn capabilities() -> ServerCapabilities {
         completion_provider: Some(CompletionOptions::default()),
         // Format Document: `valo fmt` on the editor's text.
         document_formatting_provider: Some(OneOf::Left(true)),
+        // While debugging: values at the ends of the lines.
+        inline_value_provider: Some(OneOf::Left(true)),
         ..Default::default()
     }
 }
@@ -168,6 +177,19 @@ impl Server {
             Completion::METHOD => self
                 .at_cursor(req.params, |a, text, at| a.completion(text, at))
                 .and_then(serde_json::to_value),
+            EXPRESSION_AT => self
+                .at_cursor(req.params, |a, text, at| {
+                    let span = a.expression_at(text, at)?;
+                    let ix = LineIndex::new(text);
+                    let range =
+                        Range::new(ix.position(text, span.start), ix.position(text, span.end));
+                    let expression = &text[span.start as usize..span.end as usize];
+                    Some(json!({ "range": range, "expression": expression }))
+                })
+                .and_then(serde_json::to_value),
+            InlineValueRequest::METHOD => self
+                .inline_values(req.params)
+                .and_then(serde_json::to_value),
             Formatting::METHOD => self.formatting(req.params).and_then(serde_json::to_value),
             method => {
                 let resp = Response::new_err(
@@ -195,7 +217,15 @@ impl Server {
         answer: impl Fn(&Analysis, &str, usize) -> Option<T>,
     ) -> Result<Option<T>, serde_json::Error> {
         // The parameters of these requests all start with the position.
-        let p: TextDocumentPositionParams = serde_json::from_value(params)?;
+        let p: TextDocumentPositionParams = match serde_json::from_value(params) {
+            Ok(p) => p,
+            // The editor sends these requests as the mouse moves: an error
+            // would open a notification each time.
+            Err(e) => {
+                eprintln!("valo-lsp: bad position: {e}");
+                return Ok(None);
+            }
+        };
         let uri = p.text_document.uri.as_str();
         let (Some(doc), Some(analysis)) = (self.docs.get(uri), self.analyses.get(uri)) else {
             return Ok(None);
@@ -204,6 +234,40 @@ impl Server {
         // A bug here must not end the server (as in `check`).
         let found = catch_unwind(AssertUnwindSafe(|| answer(analysis, &doc.text, offset)));
         Ok(found.unwrap_or_default())
+    }
+
+    /// `textDocument/inlineValue`: which variables to show at the ends of the
+    /// lines while the program is paused. The editor takes the values from
+    /// the scopes of the frame (`InlineValueVariableLookup`), and leaves out
+    /// names that have none.
+    fn inline_values(
+        &self,
+        params: serde_json::Value,
+    ) -> Result<Option<Vec<InlineValue>>, serde_json::Error> {
+        let p: InlineValueParams = serde_json::from_value(params)?;
+        let uri = p.text_document.uri.as_str();
+        let (Some(doc), Some(analysis)) = (self.docs.get(uri), self.analyses.get(uri)) else {
+            return Ok(None);
+        };
+        let ix = LineIndex::new(&doc.text);
+        let stop = ix.offset(&doc.text, p.context.stopped_location.start) as usize;
+        // A bug here must not end the server (as in `check`).
+        let found = catch_unwind(AssertUnwindSafe(|| analysis.inline_values(&doc.text, stop)));
+        let visible = p.range.start.line..=p.range.end.line;
+        let values = found
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(name, span)| InlineValueVariableLookup {
+                range: Range::new(
+                    ix.position(&doc.text, span.start),
+                    ix.position(&doc.text, span.end),
+                ),
+                variable_name: Some(name),
+                case_sensitive_lookup: true,
+            })
+            .filter(|v| visible.contains(&v.range.start.line))
+            .map(InlineValue::from);
+        Ok(Some(values.collect()))
     }
 
     /// `textDocument/formatting`: the whole document, formatted, as one edit

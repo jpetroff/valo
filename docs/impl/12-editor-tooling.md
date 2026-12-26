@@ -78,7 +78,7 @@ typing.
                                                 → check_program (§0.1)
    ◀── textDocument/publishDiagnostics ──────── convert::diagnostic
    ── didChange {full text} ──────────────────▶ re-check all open documents
-   ── hover / definition / signatureHelp / completion / formatting ─▶ Server::handle_request
+   ── hover / definition / signatureHelp / completion / formatting / inlineValue ─▶ Server::handle_request
    ── shutdown, exit
 ```
 
@@ -86,14 +86,14 @@ typing.
 |---------------------------|------|
 | `main.rs` | stdio transport (`lsp_server::Connection::stdio`), handshake |
 | `server.rs` | message loop, open documents (`HashMap` by URI), `capabilities`, `handle_request`, `handle_notification`, `publish`, `format_options` |
-| `analysis.rs` | `Analysis`: hover, definition, signature help, completion |
+| `analysis.rs` | `Analysis`: hover, definition, signature help, completion, inline values |
 | `convert.rs` | compiler `Diagnostic` → LSP `Diagnostic` |
 | `line_index.rs` | byte offset ↔ LSP position |
 | `uri.rs` | file URI ↔ path |
 | `../tests/smoke.rs` | editor-side protocol against `server::run` over `Connection::memory()` |
 
 Capabilities: full text sync, hover, definition, signature help (triggers
-`(`, `,`, `=`), completion, document formatting. Libraries:
+`(`, `,`, `=`), completion, document formatting, inline values. Libraries:
 `lsp-server` (rust-analyzer's synchronous transport) and `lsp-types`; a
 synchronous loop suffices because the compiler is synchronous and fast.
 
@@ -119,6 +119,8 @@ document.
 | signature help | `Analysis::signature_help` | token scan before the cursor (`open_call`), no tree needed |
 | completion | `Analysis::completion` | same scan: keyword arguments of the open call |
 | formatting | `Server::formatting` | `format::format` (§12.5) |
+| inline values | `Analysis::inline_values` | while the debugger is stopped: the variables between the start of the running function and the stopped line, from `Resolved::uses` and `locals`; the client fills in the values from the debugger's scopes |
+| `valo/expressionAt` | `Analysis::expression_at` | not in LSP: the variable or path (`c.current.n`) at a place, for the extension's debug hovers; `null` for keywords, comments and text |
 
 When the current text differs from the analysed one, spans are stale, so
 names are looked up by spelling in `Resolved::scopes`
