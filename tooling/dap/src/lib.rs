@@ -17,7 +17,7 @@
 //! breakpoints, call stack, continue, pause, stop on entry, step over / in /
 //! out, variables and hover, stopping at runtime errors and failed asserts
 //! (exception filters), terminate; program output and errors in the Debug
-//! Console. Conditional breakpoints and logpoints are next (D5).
+//! Console. Conditional and function breakpoints are next (D5).
 //!
 //! **Textbook chapter:** `docs/impl/13-debugger.md`.
 //!
@@ -28,12 +28,14 @@
 //! | [`protocol`]    | message framing (`Content-Length`), `Outbox` for responses and events |
 //! | [`session`]     | the session state machine: one arm per DAP request             |
 //! | [`program`]     | the program thread: runs the VM, its debug hook stops and answers |
+//! | [`breakpoints`] | hit counts and logpoints |
 //! | [`inspect`]     | what a value shows when it is expanded: parts, captures, an `err`'s history |
 //! | [`names`]       | whose variable a name is; `x.f[0]` as typed in hover, Watch and logpoints |
 //! | [`host`]        | `DapHost`: the program's `print` output becomes `output` events |
 //! | `main.rs`       | stdio wiring: reader thread → channel → `session::run`         |
 //! | `tests/smoke.rs`| starts the real binary and plays VS Code's part of a session    |
 
+pub mod breakpoints;
 pub mod host;
 pub mod inspect;
 pub mod names;

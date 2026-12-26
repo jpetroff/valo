@@ -60,6 +60,7 @@ use valo_vm::runner::render_history;
 use valo_vm::value::Value as VmValue;
 use valo_vm::vm::{Options as VmOptions, Vm, field, index};
 
+use crate::breakpoints::{Breakpoint, Part, Reached};
 use crate::host::DapHost;
 use crate::inspect::{self, Cell};
 use crate::names::{At, FnId, Names, Path, Step as PathStep};
@@ -86,6 +87,8 @@ pub enum Command {
     },
     /// Run until the step is done (`next`, `stepIn`, `stepOut`).
     Step(StepKind),
+    /// The scopes of a frame as a DAP `scopes` response body.
+    Scopes { frame: usize, reply: Sender<Value> },
     /// The children of a `variablesReference` (`GLOBALS_REF`,
     /// `locals_ref(frame)` or `captures_ref(frame)`) as a DAP `variables`
     /// response body.
@@ -125,6 +128,15 @@ enum Found {
 
 /// `variablesReference` of the Globals scope.
 pub const GLOBALS_REF: i64 = 1;
+
+/// `variablesReference` of the Globals scope of a frame whose code is in
+/// file `file`. A module sees its own globals under their short names.
+pub fn globals_ref(file: usize) -> i64 {
+    match file {
+        0 => GLOBALS_REF,
+        _ => LOOP_REF - file as i64,
+    }
+}
 
 /// `variablesReference` of the Locals scope of frame `i` (innermost = 0).
 /// References only need to stay valid while the program is stopped.
@@ -189,8 +201,8 @@ pub fn last_code_line(text: &str) -> u32 {
 /// State the session changes while the program runs.
 #[derive(Debug, Default)]
 pub struct Shared {
-    /// Breakpoints: place → breakpoint id.
-    pub breakpoints: Mutex<BTreeMap<LinePos, i64>>,
+    /// Breakpoints and logpoints, by place.
+    pub breakpoints: Mutex<BTreeMap<LinePos, Breakpoint>>,
     /// Stop at the next line start (`pause`).
     pub pause: AtomicBool,
     /// End the program at the next line start (`terminate`, `disconnect`).
@@ -262,6 +274,7 @@ pub fn run_program(
         names: Names::new(&program),
         last_lines: sm.files().iter().map(|f| last_code_line(&f.text)).collect(),
         shared,
+        out,
         tx,
         cmds,
         entry: launch.stop_on_entry,
@@ -300,6 +313,8 @@ struct DapHook<'a> {
     /// (`last_code_line`).
     last_lines: Vec<u32>,
     shared: &'a Shared,
+    /// The Debug Console, for logpoints.
+    out: &'a Outbox,
     /// To the session: `Input::Stopped`.
     tx: Sender<Input>,
     /// From the session, while stopped.
@@ -334,15 +349,19 @@ impl DebugHook for DapHook<'_> {
             .breakpoints
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .get(&at)
-            .copied();
+            .get_mut(&at)
+            .map_or(Reached::Nothing, Breakpoint::reach);
+        // A logpoint is no stop: a step or a pause goes on past it.
+        if let Reached::Log(message) = &breakpoint {
+            self.log(vm, at, message);
+        }
         // `swap` also clears a pause request that this stop answers.
         let pause = self.shared.pause.swap(false, Ordering::SeqCst);
         let (reason, hit) = if entry {
             ("entry", None)
         } else if pause {
             ("pause", None)
-        } else if let Some(id) = breakpoint {
+        } else if let Reached::Stop(id) = breakpoint {
             ("breakpoint", Some(id))
         } else if self.step_done(vm) {
             ("step", None)
@@ -386,6 +405,29 @@ impl DebugHook for DapHook<'_> {
 }
 
 impl DapHook<'_> {
+    /// Write the message of a logpoint, with a link to its line.
+    fn log(&self, vm: &VmView<'_>, at: LinePos, message: &[Part]) {
+        let mut text = String::new();
+        for part in message {
+            match part {
+                Part::Text(t) => text.push_str(t),
+                // As `'{x}'` in valo: a str without quotes.
+                Part::Path(path) => match self.read_text(vm, path) {
+                    Found::Value(v) => text.push_str(&v.to_string()),
+                    Found::NoValue(why) | Found::Unknown(why) => {
+                        text.push_str(&format!("{{{why}}}"));
+                    }
+                },
+            }
+        }
+        text.push('\n');
+        self.out.event(
+            "output",
+            json!({ "category": "console", "output": text,
+                    "source": self.sources[at.file], "line": at.line }),
+        );
+    }
+
     /// The error as `valo FILE` prints its first lines: a failed `assert`
     /// quotes its source text (the span of the failing instruction), and
     /// notes such as `left: 4` follow on their own lines.
@@ -478,9 +520,13 @@ impl DapHook<'_> {
                 Ok(Command::Variables { reference, reply }) => {
                     let vars: Vec<Value> = if reference >= LIST_REF_BASE {
                         self.rows(reference)
+                    } else if let Some(file) = self.globals_file(reference) {
+                        let vars = self.globals(vm, file);
+                        let vars = vars.iter();
+                        vars.map(|v| self.variable_json(&v.name, &v.value))
+                            .collect()
                     } else {
                         let vars = match usize::try_from(reference - locals_ref(0)) {
-                            _ if reference == GLOBALS_REF => vm.globals(),
                             _ if reference == LOOP_REF => vm.running_loop(),
                             Ok(k) if k % 2 == 0 => vm.locals(k / 2),
                             Ok(k) => vm.captures(k / 2),
@@ -491,6 +537,9 @@ impl DapHook<'_> {
                             .collect()
                     };
                     let _ = reply.send(json!({ "variables": vars }));
+                }
+                Ok(Command::Scopes { frame, reply }) => {
+                    let _ = reply.send(self.scopes(vm, frame));
                 }
                 Ok(Command::Evaluate {
                     frame,
@@ -511,6 +560,60 @@ impl DapHook<'_> {
                 Ok(Command::Abort) | Err(_) => return Resume::Abort,
             }
         }
+    }
+
+    /// The scopes of a frame: its locals, what its function captured (M6),
+    /// the `with` loop that runs (S38), both only if there are any, and the
+    /// globals.
+    fn scopes(&self, vm: &VmView<'_>, frame: usize) -> Value {
+        let mut scopes = vec![json!({
+            "name": "Locals", "presentationHint": "locals",
+            "variablesReference": locals_ref(frame), "expensive": false,
+        })];
+        let mut add = |name: &str, reference: i64| {
+            scopes
+                .push(json!({ "name": name, "variablesReference": reference, "expensive": false }));
+        };
+        if !vm.captures(frame).is_empty() {
+            add("Closure", captures_ref(frame));
+        }
+        if !vm.running_loop().is_empty() {
+            add("Loop", LOOP_REF);
+        }
+        add("Globals", globals_ref(self.file_of(vm, Some(frame))));
+        json!({ "scopes": scopes })
+    }
+
+    /// The file that the code of a frame is in; `None`: the main file.
+    fn file_of(&self, vm: &VmView<'_>, frame: Option<usize>) -> usize {
+        frame
+            .and_then(|i| vm.frame(i))
+            .map_or(0, |f| self.sm.file_index(f.span.start))
+    }
+
+    /// The file of a `globals_ref`.
+    fn globals_file(&self, reference: i64) -> Option<usize> {
+        (0..self.module_names.len()).find(|&file| globals_ref(file) == reference)
+    }
+
+    /// The globals as the code of a file sees them. In a module, `limit` is
+    /// its own `json::limit`; those of the main file, which it cannot see,
+    /// are left out, as they may have the same names.
+    fn globals(&self, vm: &VmView<'_>, file: usize) -> Vec<Variable> {
+        let all = vm.globals();
+        let Some(module) = &self.module_names[file] else {
+            return all;
+        };
+        let prefix = format!("{module}::");
+        let (own, others): (Vec<_>, Vec<_>) = all
+            .into_iter()
+            .filter(|v| v.name.contains("::"))
+            .partition(|v| v.name.starts_with(&prefix));
+        let own = own.into_iter().map(|v| Variable {
+            name: v.name[prefix.len()..].into(),
+            value: v.value,
+        });
+        own.chain(others).collect()
     }
 
     /// Hover, Watch and the Debug Console: the value of a path.
@@ -534,6 +637,14 @@ impl DapHook<'_> {
             }
             Found::NoValue(why) => Evaluated::NoValue(why),
             Found::Unknown(why) => Evaluated::Unknown(why),
+        }
+    }
+
+    /// The value of a path in the running function (logpoints).
+    fn read_text(&self, vm: &VmView<'_>, path: &str) -> Found {
+        match Path::parse(path) {
+            Some(path) => self.read(vm, Some(0), &path, None),
+            None => Found::Unknown("not a path".into()),
         }
     }
 
@@ -652,10 +763,7 @@ impl DapHook<'_> {
     /// What the global slot of `name` is called, seen from a frame: a
     /// module's own `limit` is `json::limit`.
     fn global_name(&self, vm: &VmView<'_>, frame: Option<usize>, name: &str) -> String {
-        let file = frame
-            .and_then(|i| vm.frame(i))
-            .map_or(0, |f| self.sm.file_index(f.span.start));
-        match &self.module_names[file] {
+        match &self.module_names[self.file_of(vm, frame)] {
             Some(m) if !name.contains("::") => format!("{m}::{name}"),
             _ => name.to_string(),
         }

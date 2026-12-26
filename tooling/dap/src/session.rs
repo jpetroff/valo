@@ -62,6 +62,7 @@ use valo_compiler::span::SourceMap;
 use valo_compiler::{CompileOptions, compile_modules, diagnostic};
 use valo_vm::debug::{LinePos, LineTable};
 
+use crate::breakpoints::Breakpoint;
 use crate::names::At;
 use crate::program::{self, Command, Evaluated, Exception, Launch, Shared, StepKind};
 use crate::protocol::Outbox;
@@ -119,8 +120,10 @@ pub fn capabilities() -> Value {
         ],
         // The exception widget in the editor (`exceptionInfo`).
         "supportsExceptionInfoRequest": true,
-        // EXTEND (D5): "supportsConditionalBreakpoints", "supportsHitConditionalBreakpoints",
-        // "supportsLogPoints", "supportsFunctionBreakpoints", …
+        // `breakpoints.rs`.
+        "supportsHitConditionalBreakpoints": true,
+        "supportsLogPoints": true,
+        // EXTEND (D5): "supportsConditionalBreakpoints", "supportsFunctionBreakpoints", …
     })
 }
 
@@ -331,47 +334,14 @@ impl Session {
             // (odd ids: tail-call notes) have none.
             "scopes" => {
                 let id = args["frameId"].as_i64().unwrap_or(-1);
-                if !self.stopped {
-                    self.out.fail(req, "the program is not stopped");
-                } else if id < 0 || id % 2 == 1 {
+                let frame = (id / 2) as usize;
+                if id < 0 || id % 2 == 1 {
                     self.out.respond(req, json!({ "scopes": [] }));
                 } else {
-                    let frame = (id / 2) as usize;
-                    let mut scopes = vec![json!(
-                        { "name": "Locals", "presentationHint": "locals",
-                          "variablesReference": program::locals_ref(frame), "expensive": false }
-                    )];
-                    // Closure: the values a lambda or local fn captured
-                    // (M6); only shown when there are any.
-                    let captures = program::captures_ref(frame);
-                    let has_captures = self
-                        .ask(|reply| Command::Variables {
-                            reference: captures,
-                            reply,
-                        })
-                        .is_some_and(|b| b["variables"].as_array().is_some_and(|v| !v.is_empty()));
-                    if has_captures {
-                        scopes.push(json!(
-                            { "name": "Closure", "variablesReference": captures, "expensive": false }
-                        ));
+                    match self.ask(|reply| Command::Scopes { frame, reply }) {
+                        Some(body) => self.out.respond(req, body),
+                        None => self.out.fail(req, "the program is not stopped"),
                     }
-                    // Loop: the `with` loop that runs (S38), if any.
-                    let has_loop = self
-                        .ask(|reply| Command::Variables {
-                            reference: program::LOOP_REF,
-                            reply,
-                        })
-                        .is_some_and(|b| b["variables"].as_array().is_some_and(|v| !v.is_empty()));
-                    if has_loop {
-                        scopes.push(json!(
-                            { "name": "Loop", "variablesReference": program::LOOP_REF, "expensive": false }
-                        ));
-                    }
-                    scopes.push(json!(
-                        { "name": "Globals",
-                          "variablesReference": program::GLOBALS_REF, "expensive": false }
-                    ));
-                    self.out.respond(req, json!({ "scopes": scopes }));
                 }
             }
             "variables" => {
@@ -485,10 +455,11 @@ impl Session {
     /// time; they replace the previous ones. Each is verified: moved to the
     /// next line with code, or rejected past the last one.
     fn set_breakpoints(&mut self, args: &Value) -> Value {
-        let requested: Vec<u64> = args["breakpoints"]
-            .as_array()
-            .map(|bps| bps.iter().filter_map(|bp| bp["line"].as_u64()).collect())
-            .unwrap_or_default();
+        let requested = args["breakpoints"].as_array().map_or(&[][..], |b| b);
+        let requested: Vec<(u64, &Value)> = requested
+            .iter()
+            .filter_map(|bp| Some((bp["line"].as_u64()?, bp)))
+            .collect();
         let path = args["source"]["path"].as_str().map(canonical);
         let ours = self.program.as_ref().and_then(|p| {
             p.files
@@ -500,7 +471,7 @@ impl Session {
             // A file the program does not use.
             let breakpoints: Vec<Value> = requested
                 .iter()
-                .map(|line| {
+                .map(|(line, _)| {
                     json!({ "verified": false, "line": line,
                                     "message": "this file is not part of the running program" })
                 })
@@ -508,33 +479,52 @@ impl Session {
             return json!({ "breakpoints": breakpoints });
         };
         // The breakpoints of the other files stay.
-        let mut table: BTreeMap<LinePos, i64> = lock(&self.shared.breakpoints)
-            .iter()
-            .filter(|(at, _)| at.file != index)
-            .map(|(at, id)| (*at, *id))
-            .collect();
+        let mut shared = lock(&self.shared.breakpoints);
+        let (old, mut table): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut *shared)
+            .into_iter()
+            .partition(|(at, _)| at.file == index);
         let mut breakpoints = Vec::new();
-        for &line in &requested {
+        for (line, request) in requested {
+            let mut refuse = |why: &str| {
+                breakpoints.push(json!({ "verified": false, "line": line, "message": why }));
+            };
             let actual = u32::try_from(line)
                 .ok()
                 .and_then(|l| file.lines.range(l..).next().copied());
             let Some(actual) = actual else {
-                breakpoints.push(json!({ "verified": false, "line": line,
-                                         "message": "no code on or after this line" }));
+                refuse("no code on or after this line");
                 continue;
             };
-            // Two requests that land on one line share a breakpoint.
+            let mut new = match Breakpoint::new(self.next_breakpoint_id, request) {
+                Ok(new) => new,
+                Err(why) => {
+                    refuse(&why);
+                    continue;
+                }
+            };
+            self.next_breakpoint_id += 1;
             let at = LinePos {
                 file: index,
                 line: actual,
             };
-            let id = *table.entry(at).or_insert_with(|| {
-                self.next_breakpoint_id += 1;
-                self.next_breakpoint_id - 1
-            });
+            // Any change in a file sends all of its breakpoints again: one
+            // that was here goes on counting.
+            if let Some(same) = old.get(&at).filter(|b| b.same_as(&new)) {
+                new = same.clone();
+            }
+            // Two requests that land on one line share a breakpoint. One
+            // that stops wins over a logpoint.
+            let id = match table.get(&at) {
+                Some(there) if new.is_logpoint() || !there.is_logpoint() => there.id,
+                _ => {
+                    let id = new.id;
+                    table.insert(at, new);
+                    id
+                }
+            };
             breakpoints.push(json!({ "id": id, "verified": true, "line": actual }));
         }
-        *lock(&self.shared.breakpoints) = table;
+        *shared = table;
         json!({ "breakpoints": breakpoints })
     }
 

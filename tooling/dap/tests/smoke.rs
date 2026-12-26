@@ -1018,6 +1018,20 @@ fn imported_modules_can_be_debugged() {
     assert_eq!(c.evaluate("factor", 0), Ok("3".to_string()));
     assert_eq!(c.evaluate("factor", 2), Ok("10".to_string()));
     assert_eq!(c.evaluate("dap_mod_lib::factor", 2), Ok("3".to_string()));
+    // Nor do the Globals mix them up (inline values look names up there).
+    for (frame, value) in [(0, "3"), (2, "10")] {
+        c.request("scopes", json!({ "frameId": frame }));
+        let scopes = c.response("scopes")["body"]["scopes"].clone();
+        let globals = scopes.as_array().unwrap().last().unwrap().clone();
+        assert_eq!(globals["name"], "Globals");
+        let shown = c.variables(globals["variablesReference"].as_i64().unwrap());
+        let factors: Vec<&str> = shown
+            .iter()
+            .filter(|(name, ..)| name == "factor")
+            .map(|(_, value, _)| value.as_str())
+            .collect();
+        assert_eq!(factors, [value], "frame {frame}");
+    }
     c.request("stackTrace", json!({ "threadId": 1 }));
     let frames = c.response("stackTrace")["body"]["stackFrames"].clone();
     assert_eq!(frames[0]["source"]["name"], "dap_mod_lib.vl");
@@ -1480,5 +1494,96 @@ fn errors_of_tasks_keep_their_frames() {
     assert!(boom.is_some() && boom < main, "{trace}");
     c.resume();
     assert_eq!(c.event("exited")["body"]["exitCode"], 1);
+    c.disconnect();
+}
+
+impl Client {
+    /// `setBreakpoints` with everything a breakpoint can have.
+    fn breakpoints_with(&mut self, file: &str, list: Value) -> Vec<Value> {
+        self.request(
+            "setBreakpoints",
+            json!({ "source": { "path": file }, "breakpoints": list }),
+        );
+        let r = self.response("setBreakpoints");
+        r["body"]["breakpoints"].as_array().unwrap().clone()
+    }
+}
+
+/// A logpoint writes and goes on: it neither stops nor ends a step.
+#[test]
+fn logpoints_write_and_never_stop() {
+    let file = program(
+        "dap_logpoints.vl",
+        "fn double(n: int) -> int\n    let r = n * 2\n    r\n\n\
+         let xs = ['a', 'b']\nlet y = double(4)\nprint(y)\n",
+    );
+    let mut c = Client::start();
+    let launch = c.launch_with(json!({ "program": file, "stopOnEntry": true }));
+    assert_eq!(launch["success"], true, "{launch:#}");
+    let bps = c.breakpoints_with(
+        &file,
+        json!([
+            { "line": 3, "logMessage": "n = {n}, r = {r}, {xs[0]} {xs} \\{x} {xs[7]} {nope}" },
+            { "line": 7, "logMessage": "{n + 1}" },
+            { "line": 7, "condition": "y > 3" },
+        ]),
+    );
+    assert_eq!(bps[0]["verified"], true, "{bps:#?}");
+    for bad in &bps[1..] {
+        assert_eq!(bad["verified"], false);
+        assert!(bad["message"].is_string(), "{bad:#}");
+    }
+    c.request("configurationDone", json!({}));
+    c.stopped("entry");
+    c.step("next");
+    assert_eq!(names(&c.stopped("step")), [("<main>", 5)]);
+    c.step("next");
+    assert_eq!(names(&c.stopped("step")), [("<main>", 6)]);
+    // Over the call, with the logpoint inside.
+    c.step("next");
+    assert_eq!(names(&c.stopped("step")), [("<main>", 7)]);
+    let log = c.output("console");
+    assert!(log.starts_with("n = 4, r = 8, a ['a', 'b'] {x} {"), "{log}");
+    assert_eq!(log.lines().count(), 1, "{log}");
+    let event = c.log.iter().find(|m| m["body"]["category"] == "console");
+    let event = event.unwrap();
+    assert_eq!(event["body"]["line"], 3);
+    assert_eq!(event["body"]["source"]["path"], file.as_str());
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    assert_eq!(c.output("stdout"), "8\n");
+    c.disconnect();
+}
+
+/// Hit counts, for breakpoints and logpoints. Sending a breakpoint again
+/// (the client does when any other in the file changes) keeps its count.
+#[test]
+fn hit_counts_choose_the_visits() {
+    let file = program(
+        "dap_hit_counts.vl",
+        "fn f(n: int) -> int\n    let r = n * 2\n    r\n\n\
+         print(f(1) + f(2) + f(3) + f(4) + f(5) + f(6) + f(7) + f(8) + f(9))\n",
+    );
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    let list = json!([
+        { "line": 2, "hitCondition": "% 4" },
+        { "line": 3, "hitCondition": "> 7", "logMessage": "r {r}" },
+        { "line": 5, "hitCondition": "often" },
+    ]);
+    let bps = c.breakpoints_with(&file, list.clone());
+    assert_eq!(bps[0]["verified"], true, "{bps:#?}");
+    assert_eq!(bps[2]["verified"], false, "{bps:#?}");
+    c.request("configurationDone", json!({}));
+    c.stopped("breakpoint");
+    assert_eq!(c.evaluate("n", 0), Ok("4".to_string()));
+    let again = c.breakpoints_with(&file, list);
+    assert_eq!(again[0]["id"], bps[0]["id"]);
+    c.resume();
+    c.stopped("breakpoint");
+    assert_eq!(c.evaluate("n", 0), Ok("8".to_string()));
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    assert_eq!(c.output("console"), "r 16\nr 18\n");
     c.disconnect();
 }
