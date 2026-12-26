@@ -126,7 +126,8 @@ pub enum Evaluated {
 /// What reading a path in a paused program gives (as `Evaluated`).
 enum Found {
     Value(VmValue),
-    NoValue(String),
+    /// Why, and a hint what to do about it while the program is stopped.
+    NoValue(String, String),
     Unknown(String),
 }
 
@@ -418,7 +419,7 @@ impl DapHook<'_> {
                 // As `'{x}'` in valo: a str without quotes.
                 Part::Path(path) => match self.read_text(vm, path) {
                     Found::Value(v) => text.push_str(&v.to_string()),
-                    Found::NoValue(why) | Found::Unknown(why) => {
+                    Found::NoValue(why, _) | Found::Unknown(why) => {
                         text.push_str(&format!("{{{why}}}"));
                     }
                 },
@@ -593,24 +594,31 @@ impl DapHook<'_> {
         (0..self.module_names.len()).find(|&file| globals_ref(file) == reference)
     }
 
-    /// The globals as the code of a file sees them. In a module, `limit` is
-    /// its own `json::limit`; those of the main file, which it cannot see,
-    /// are left out, as they may have the same names.
+    /// The globals as the code of a file sees them, its own first. In a
+    /// module, `limit` is its own `json::limit`; those of the main file,
+    /// which it cannot see, are left out, as they may have the same names.
     fn globals(&self, vm: &VmView<'_>, file: usize) -> Vec<Variable> {
-        let all = vm.globals();
-        let Some(module) = &self.module_names[file] else {
-            return all;
-        };
-        let prefix = format!("{module}::");
-        let (own, others): (Vec<_>, Vec<_>) = all
+        let (mut others, main): (Vec<_>, Vec<_>) = vm
+            .globals()
             .into_iter()
-            .filter(|v| v.name.contains("::"))
-            .partition(|v| v.name.starts_with(&prefix));
-        let own = own.into_iter().map(|v| Variable {
-            name: v.name[prefix.len()..].into(),
-            value: v.value,
-        });
-        own.chain(others).collect()
+            .partition(|v| v.name.contains("::"));
+        let own = match &self.module_names[file] {
+            None => main,
+            Some(module) => {
+                let prefix = format!("{module}::");
+                let (own, rest): (Vec<_>, Vec<_>) = others
+                    .into_iter()
+                    .partition(|v| v.name.starts_with(&prefix));
+                others = rest;
+                own.into_iter()
+                    .map(|v| Variable {
+                        name: v.name[prefix.len()..].into(),
+                        value: v.value,
+                    })
+                    .collect()
+            }
+        };
+        own.into_iter().chain(others).collect()
     }
 
     /// Hover, Watch and the Debug Console: the value of a path.
@@ -636,7 +644,7 @@ impl DapHook<'_> {
                 }
                 Evaluated::Value(body)
             }
-            Found::NoValue(why) => Evaluated::NoValue(why),
+            Found::NoValue(why, hint) => Evaluated::NoValue(why + &hint),
             Found::Unknown(why) => Evaluated::Unknown(why),
         }
     }
@@ -666,7 +674,7 @@ impl DapHook<'_> {
             };
             value = match next {
                 Ok(v) => v,
-                Err(e) => return Found::NoValue(e.message),
+                Err(e) => return Found::NoValue(e.message, String::new()),
             };
         }
         Found::Value(value)
@@ -704,11 +712,10 @@ impl DapHook<'_> {
                         None if self.names.is_called(here, name, o) => {
                             Found::Value(VmValue::Closure(Rc::clone(f)))
                         }
-                        None => Found::NoValue(format!(
-                            "`{name}` is not captured by `{}`{}",
-                            f.proto.name,
+                        None => Found::NoValue(
+                            format!("`{name}` is not captured by `{}`", f.proto.name),
                             self.where_to_look(vm, o),
-                        )),
+                        ),
                     };
                 }
                 Some(o) => return self.elsewhere(vm, o, name),
@@ -723,7 +730,7 @@ impl DapHook<'_> {
             missing = Some(format!("`{name}` has no value yet"));
         }
         if let Some(why) = missing {
-            return Found::NoValue(why);
+            return Found::NoValue(why, String::new());
         }
         // Without a place in the source: perhaps a variable of a lambda.
         match (running, at) {
@@ -738,13 +745,12 @@ impl DapHook<'_> {
     /// `name` is a variable of function `owner`, not of the frame.
     fn elsewhere(&self, vm: &VmView<'_>, owner: FnId, name: &str) -> Found {
         let hint = self.where_to_look(vm, owner);
-        let why = if hint.is_empty() {
-            ", which is not running"
-        } else {
-            &hint
+        let gone = match hint.is_empty() {
+            true => ", which is not running",
+            false => "",
         };
         let owner = self.names.name(owner);
-        Found::NoValue(format!("`{name}` is a variable of `{owner}`{why}"))
+        Found::NoValue(format!("`{name}` is a variable of `{owner}`{gone}"), hint)
     }
 
     /// A hint if function `f` runs in another frame of the stack.

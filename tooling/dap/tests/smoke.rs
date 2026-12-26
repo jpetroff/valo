@@ -1031,6 +1031,8 @@ fn imported_modules_can_be_debugged() {
             .map(|(_, value, _)| value.as_str())
             .collect();
         assert_eq!(factors, [value], "frame {frame}");
+        // The file's own come first.
+        assert!(!shown[0].0.contains("::"), "{shown:?}");
     }
     c.request("stackTrace", json!({ "threadId": 1 }));
     let frames = c.response("stackTrace")["body"]["stackFrames"].clone();
@@ -1674,5 +1676,23 @@ fn big_values_come_in_parts() {
     }
     c.resume();
     assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    c.disconnect();
+}
+
+/// A log message says why a name has no value, without advice that only
+/// helps while the program is stopped.
+#[test]
+fn logpoints_explain_missing_values() {
+    let file = program(
+        "dap_log_missing.vl",
+        "fn outer(a: int, b: int) -> int\n    let f = c =>\n        a + c\n    let x = f(b)\n    x + 1\n\n\
+         print(outer(10, 20))\n",
+    );
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.breakpoints_with(&file, json!([{ "line": 3, "logMessage": "{a} {b}" }]));
+    c.request("configurationDone", json!({}));
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    assert_eq!(c.output("console"), "10 {`b` is not captured by `f`}\n");
     c.disconnect();
 }

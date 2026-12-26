@@ -136,10 +136,9 @@ fn start_of(v: &Value, left: &mut usize) -> Value {
         Value::List(xs) => Value::List(Rc::new(items(xs, left))),
         Value::Tuple(xs) => Value::Tuple(items(xs, left).into()),
         Value::Dict(d) => {
-            let entries = d.iter().map_while(|(k, v)| {
-                let entry = (*left > 0).then(|| (k.clone(), start_of(v, left)));
-                entry
-            });
+            let entries = d
+                .iter()
+                .map_while(|(k, v)| (*left > 0).then(|| (k.clone(), start_of(v, left))));
             Value::Dict(Rc::new(entries.collect()))
         }
         // Only the current value of a state is shown (S38).
