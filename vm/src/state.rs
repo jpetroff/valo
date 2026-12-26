@@ -557,6 +557,14 @@ impl Running {
         self.slots.iter().enumerate().filter_map(open).collect()
     }
 
+    /// Whether keys may still come for an open state.
+    fn awaits_keys(&self) -> bool {
+        self.slots
+            .iter()
+            .flatten()
+            .any(|s| matches!(s.source, Some(Source::Keys { ended: false, .. })))
+    }
+
     /// Whether an open state is a source of keys.
     fn has_keys(&self) -> bool {
         self.slots
@@ -984,6 +992,7 @@ fn run_root(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
         cond: args[1].clone(),
         body: args[2].clone(),
         closed: false,
+        keys_first: true,
     };
     let result = state_loop::run(&mut d);
     let failed = d.running().failed.take();
@@ -1100,6 +1109,9 @@ struct VmLoop<'a, 'h> {
     body: Value,
     /// The child loops were closed at the end.
     closed: bool,
+    /// The next `wait` looks at the keyboard before anything else: the last
+    /// one did not bring a key.
+    keys_first: bool,
 }
 
 impl VmLoop<'_, '_> {
@@ -1387,26 +1399,37 @@ impl Driver for VmLoop<'_, '_> {
         self.vm.host().now()
     }
 
-    /// Tasks first, then servers' events that are there, then ticks that
-    /// are due, then keys and the host's events until the time limit; a
-    /// tick takes no key's place. A single server with nothing else to wait
-    /// for is waited on; with more, the wait goes in slices of `NET_SLICE`.
+    /// A key that is there, unless the last call brought one; then tasks,
+    /// then servers' events that are there, then ticks that are due, then
+    /// keys and the host's events until the time limit. So keys and the
+    /// rest take turns when both are always there: a key waits for one other
+    /// event at most, however fast ticks, requests or tasks come. A single
+    /// server with nothing else to wait for is waited on; with more, the
+    /// wait goes in slices of `NET_SLICE`.
     fn wait(&mut self, timeout: Option<f64>) -> Result<Wake<Pulse>, RuntimeError> {
         let deadline = timeout.map(|t| self.vm.host().now() + t);
         let mut waited = false;
+        // While it is set, the loop only looks at the host, with no time
+        // limit left, until that has neither a key nor another event.
+        let mut keys_first =
+            std::mem::replace(&mut self.keys_first, true) && self.running().awaits_keys();
         loop {
-            if let Some((id, result)) = self.ended_task()? {
-                return Ok(Wake::Task(id, result));
-            }
-            if let Some(pulse) = self.net_ready()? {
-                return Ok(Wake::Input(pulse));
-            }
             let now = self.vm.host().now();
-            let next_tick = match self.tick(now) {
-                Ok(pulse) => return Ok(Wake::Input(pulse)),
-                Err(next) => next,
+            let next_tick = if keys_first {
+                Some(now)
+            } else {
+                if let Some((id, result)) = self.ended_task()? {
+                    return Ok(Wake::Task(id, result));
+                }
+                if let Some(pulse) = self.net_ready()? {
+                    return Ok(Wake::Input(pulse));
+                }
+                match self.tick(now) {
+                    Ok(pulse) => return Ok(Wake::Input(pulse)),
+                    Err(next) => next,
+                }
             };
-            if waited && deadline.is_some_and(|d| now >= d) {
+            if waited && !keys_first && deadline.is_some_and(|d| now >= d) {
                 return Ok(Wake::Timeout);
             }
             waited = true;
@@ -1446,10 +1469,13 @@ impl Driver for VmLoop<'_, '_> {
                 }
                 continue;
             }
-            match self.vm.host().next_event(limit) {
+            let event = self.vm.host().next_event(limit);
+            keys_first &= matches!(event, Ok(Event::TaskDone(_) | Event::Resize(..)));
+            match event {
                 Ok(Event::Key(key)) => {
                     if let Some((state, group)) = keys {
                         let what = What::Key(key);
+                        self.keys_first = false;
                         return Ok(Wake::Input(Pulse { state, group, what }));
                     }
                 }

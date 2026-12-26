@@ -194,8 +194,9 @@ pub trait Host {
 
     /// Wait up to `timeout` seconds (`None`: no limit) for something to
     /// happen outside the program (10.1): a key (only in raw mode), a new
-    /// window size, a task that ended. Output written so far goes out first.
-    /// This default knows only tasks and time.
+    /// window size, a task that ended. With a limit of 0, what is there
+    /// already. Output written so far goes out first. This default knows
+    /// only tasks and time.
     fn next_event(&mut self, timeout: Option<f64>) -> io::Result<Event> {
         let _ = self.flush();
         let timeout = timeout.map(seconds);
@@ -675,13 +676,17 @@ impl Host for StdHost {
             }
             let left = deadline.map(|d| d.saturating_duration_since(Instant::now()));
             match left {
-                Some(left) if left.is_zero() => return Ok(Event::Timeout),
+                Some(left) if left.is_zero() && !keys => return Ok(Event::Timeout),
                 None if !keys && self.tasks.running() == 0 => return Ok(Event::End),
                 _ => {}
             }
             let slice = left.map_or(SIZE_CHECK, |l| l.min(SIZE_CHECK));
             if let Some(event) = self.poll_slice(slice, keys)? {
                 return Ok(event);
+            }
+            // Only now: a key that is there comes also with no time left.
+            if left.is_some_and(|l| l.is_zero()) {
+                return Ok(Event::Timeout);
             }
         }
     }

@@ -385,6 +385,92 @@ print(tty::raw(all))
     assert_eq!(t.wait(), Some(0));
 }
 
+/// A time limit of 0 looks at the terminal, too: a program that only polls
+/// gets its keys.
+#[test]
+fn poll_for_keys() {
+    let mut t = Pty::open(80, 24);
+    let program = "\
+import tty
+import time
+
+@tail
+fn poll() -> str ! err
+    match tty::wait_key(0)?:
+        none ~>
+            time::sleep(0.005)
+            poll()
+        k ~> ok(k)
+
+fn all() -> str ! err
+    print('ready')
+    poll()
+
+print(tty::raw(all))
+";
+    t.valo("poll_for_keys", program);
+    t.expect("ready\r\n");
+    t.send("q");
+    t.expect("ok('q')\r\n");
+    assert_eq!(t.wait(), Some(0));
+}
+
+/// A `with` loop whose clock ticks faster than its frames run: a tick is
+/// always due, and keys still arrive, in order and one per frame.
+#[test]
+fn keys_beside_a_fast_clock() {
+    let mut t = Pty::open(80, 24);
+    let before = t.settings();
+    let program = "\
+import time
+import tty
+
+with tty::keys()? as keys, time::every(0.01) as t while keys.current.key != 'q':
+    on t.count if t.current.count == 3:
+        print('ready')
+    on keys.key if keys.current.count > 0:
+        print('key {keys.current.key} {keys.current.count}')
+    time::sleep(0.03)
+print('end')
+";
+    t.valo("keys_beside_a_fast_clock", program);
+    t.expect("ready\r\n");
+    t.send("a");
+    assert_eq!(t.expect("key a 1\r\n"), "");
+    t.send("bbq");
+    assert_eq!(t.expect("key b 2\r\nkey b 3\r\n"), "");
+    t.expect("end\r\n");
+    assert_eq!(t.wait(), Some(0));
+    assert_eq!(t.settings(), before);
+}
+
+/// The same while every frame changes a state: the loop never waits.
+#[test]
+fn keys_in_a_busy_loop() {
+    let mut t = Pty::open(80, 24);
+    let program = "\
+import time
+import tty
+
+@state
+def work as
+    n: int = 0
+
+with tty::keys()? as keys, time::every(0.01) as t, work() as w while keys.current.key != 'q':
+    on t.count:
+        w->set(n = w.current.n + 1)
+    on w.n if w.current.n == 3:
+        print('ready')
+    time::sleep(0.03)
+print('end')
+";
+    t.valo("keys_in_a_busy_loop", program);
+    t.expect("ready\r\n");
+    t.send("q");
+    t.expect("end\r\n");
+    assert_eq!(t.wait(), Some(0));
+}
+
 /// Only one of the streams is the terminal.
 #[test]
 fn redirected() {
