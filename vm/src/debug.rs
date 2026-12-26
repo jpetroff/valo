@@ -59,7 +59,7 @@ use std::rc::Rc;
 
 use crate::builtins::NATIVES;
 use crate::chunk::{GlobalDesc, GlobalKind, NativeId, Program, Proto, SrcSpan};
-use crate::error::RuntimeError;
+use crate::error::{RuntimeError, TraceEntry};
 use crate::opcode::OpCode;
 use crate::value::{Closure, Value};
 use crate::vm::Frame;
@@ -183,6 +183,12 @@ impl VmView<'_> {
     pub fn declares_global(&self, name: &str) -> bool {
         let mut all = self.global_descs.iter();
         all.any(|g| g.kind == GlobalKind::User && *g.name == *name)
+    }
+
+    /// The stack trace that an error raised here would carry, innermost
+    /// frame first.
+    pub fn trace(&self) -> Vec<TraceEntry> {
+        crate::vm::trace(self.frames, self.native_marks)
     }
 
     /// The named locals of frame `i` that hold a value at its current pc

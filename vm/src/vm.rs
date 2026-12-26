@@ -616,36 +616,8 @@ impl<'h> Vm<'h> {
     }
 
     /// Attach a stack trace (innermost first) to an error.
-    ///
-    /// For each frame, newest first: function name + the span of the
-    /// instruction that was executing (`pc - 1`, because `pc` was already
-    /// advanced past it). A built-in that was running a callback when the
-    /// error happened appears between the callback's frames and its caller
-    /// (`<native map>`, M8). A built-in that failed itself is not listed:
-    /// its caller's line (the call) is the error's location.
     fn unwind(&mut self, mut err: RuntimeError) -> RuntimeError {
-        let mut trace = Vec::with_capacity(self.frames.len());
-        for (k, f) in self.frames.iter().enumerate().rev() {
-            // Built-ins called by frame k (mark depth k+1) that have frames
-            // above them, innermost (latest) first.
-            if k + 1 < self.frames.len() {
-                for &(id, _) in self.native_marks.iter().rev().filter(|m| m.1 == k + 1) {
-                    trace.push(native_entry(id));
-                }
-            }
-            trace.push(TraceEntry {
-                fn_name: Rc::clone(&f.closure.proto.name),
-                span: f
-                    .closure
-                    .proto
-                    .spans
-                    .get(f.pc.saturating_sub(1))
-                    .copied()
-                    .unwrap_or_default(),
-                tail_calls: f.tail_calls,
-                native: false,
-            });
-        }
+        let trace = trace(&self.frames, &self.native_marks);
         // A fault raised again from a task (S37) brings the task's frames:
         // they are innermost.
         err.trace.extend(trace);
@@ -1958,6 +1930,40 @@ pub fn field(v: &Value, name: &Rc<str>) -> Result<Value, RuntimeError> {
             .ok_or_else(|| RuntimeError::missing_field(o, name)),
         _ => Err(RuntimeError::no_fields(v, name)),
     }
+}
+
+/// The frames of a stack trace, innermost first.
+///
+/// For each frame, newest first: function name + the span of the
+/// instruction that was executing (`pc - 1`, because `pc` was already
+/// advanced past it). A built-in that was running a callback when the
+/// error happened appears between the callback's frames and its caller
+/// (`<native map>`, M8). A built-in that failed itself is not listed:
+/// its caller's line (the call) is the error's location.
+pub(crate) fn trace(frames: &[Frame], native_marks: &[(NativeId, usize)]) -> Vec<TraceEntry> {
+    let mut trace = Vec::with_capacity(frames.len());
+    for (k, f) in frames.iter().enumerate().rev() {
+        // Built-ins called by frame k (mark depth k+1) that have frames
+        // above them, innermost (latest) first.
+        if k + 1 < frames.len() {
+            for &(id, _) in native_marks.iter().rev().filter(|m| m.1 == k + 1) {
+                trace.push(native_entry(id));
+            }
+        }
+        trace.push(TraceEntry {
+            fn_name: Rc::clone(&f.closure.proto.name),
+            span: f
+                .closure
+                .proto
+                .spans
+                .get(f.pc.saturating_sub(1))
+                .copied()
+                .unwrap_or_default(),
+            tail_calls: f.tail_calls,
+            native: false,
+        });
+    }
+    trace
 }
 
 /// A `<native map>` line of a stack trace.

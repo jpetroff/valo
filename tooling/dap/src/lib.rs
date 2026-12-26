@@ -28,12 +28,14 @@
 //! | [`protocol`]    | message framing (`Content-Length`), `Outbox` for responses and events |
 //! | [`session`]     | the session state machine: one arm per DAP request             |
 //! | [`program`]     | the program thread: runs the VM, its debug hook stops and answers |
+//! | [`inspect`]     | what a value shows when it is expanded: parts, captures, an `err`'s history |
 //! | [`names`]       | whose variable a name is; `x.f[0]` as typed in hover, Watch and logpoints |
 //! | [`host`]        | `DapHost`: the program's `print` output becomes `output` events |
 //! | `main.rs`       | stdio wiring: reader thread → channel → `session::run`         |
 //! | `tests/smoke.rs`| starts the real binary and plays VS Code's part of a session    |
 
 pub mod host;
+pub mod inspect;
 pub mod names;
 pub mod program;
 pub mod protocol;

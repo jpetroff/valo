@@ -128,6 +128,8 @@ pub fn capabilities() -> Value {
 struct Program {
     /// `launch` arguments, until `configurationDone` starts the program.
     pending: Option<Launch>,
+    /// The text of the files, to turn positions into places.
+    sm: SourceMap,
     /// Its source files, in the order of `valo_vm::chunk::Program::files`.
     files: Vec<ProgramFile>,
 }
@@ -136,6 +138,8 @@ struct Program {
 struct ProgramFile {
     /// Canonical path, to match `setBreakpoints` sources against.
     path: String,
+    /// Its DAP `Source` object: `{name, path}`.
+    source: Value,
     /// Lines where a breakpoint can stop (`LineTable::lines`).
     lines: BTreeSet<u32>,
 }
@@ -263,7 +267,8 @@ impl Session {
                         "description": e.description,
                         // valo has no try/catch: every runtime error is unhandled.
                         "breakMode": "unhandled",
-                        "details": { "message": e.description, "typeName": "runtime error" },
+                        "details": { "message": e.description, "typeName": "runtime error",
+                                     "stackTrace": e.trace },
                     }),
                 ),
                 _ => self.out.fail(req, "the program is not stopped at an error"),
@@ -376,6 +381,11 @@ impl Session {
                     None => self.out.fail(req, "the program is not stopped"),
                 }
             }
+            // Where a function in the Variables view is defined.
+            "locations" => match self.location(args) {
+                Some(body) => self.out.respond(req, body),
+                None => self.out.fail(req, "no such place"),
+            },
             // Hover, Watch and the Debug Console: names, fields and indexes.
             // Other expressions need the compiler in a paused frame (L01).
             "evaluate" => self.evaluate(req, args),
@@ -426,17 +436,16 @@ impl Session {
             }
         };
         let mut files = Vec::new();
-        let mut sources = Vec::new();
         for (i, file) in sm.files().iter().enumerate() {
             if file.std {
                 // Not a file that a client can open, nor a place to stop.
-                sources.push(json!({
-                    "name": file.name,
-                    "origin": "standard module",
-                    "presentationHint": "deemphasize",
-                }));
                 files.push(ProgramFile {
                     path: file.name.clone(),
+                    source: json!({
+                        "name": file.name,
+                        "origin": "standard module",
+                        "presentationHint": "deemphasize",
+                    }),
                     lines: BTreeSet::new(),
                 });
                 continue;
@@ -445,22 +454,27 @@ impl Session {
             let file_name = Path::new(&path)
                 .file_name()
                 .map_or_else(|| path.clone(), |f| f.to_string_lossy().into_owned());
-            sources.push(json!({ "name": file_name, "path": path }));
             // Lines with code, minus the implicit end of `<main>` after the
             // last line (`program::last_code_line`).
             let last = program::last_code_line(&file.text);
             let mut lines = table.lines(i).clone();
             lines.retain(|&l| l <= last);
-            files.push(ProgramFile { path, lines });
+            files.push(ProgramFile {
+                source: json!({ "name": file_name, "path": path }),
+                path,
+                lines,
+            });
         }
+        let sources = files.iter().map(|f| f.source.clone()).collect();
         self.program = Some(Program {
             pending: Some(Launch {
-                sm,
+                sm: sm.clone(),
                 modules,
                 sources,
                 debug: args["noDebug"] != true,
                 stop_on_entry: args["stopOnEntry"] == true,
             }),
+            sm,
             files,
         });
         self.out.respond(req, json!({}));
@@ -522,6 +536,22 @@ impl Session {
         }
         *lock(&self.shared.breakpoints) = table;
         json!({ "breakpoints": breakpoints })
+    }
+
+    /// `locations`: the place behind a `valueLocationReference`
+    /// (`program::location_ref`).
+    fn location(&self, args: &Value) -> Option<Value> {
+        let reference = args["locationReference"].as_i64()?;
+        let pos = u32::try_from(reference.checked_sub(1)?).ok()?;
+        let program = self.program.as_ref()?;
+        let last = program.sm.files().last()?;
+        if pos > last.end() {
+            return None;
+        }
+        let file = program.sm.file_index(pos);
+        let (line, column) = program.sm.line_col(pos);
+        let source = &program.files[file].source;
+        Some(json!({ "source": source, "line": line, "column": column }))
     }
 
     /// `evaluate`: the value of a path (`x`, `rows[0].id`) in a frame.

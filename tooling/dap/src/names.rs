@@ -224,6 +224,22 @@ impl Names {
         &self.fns[id].name
     }
 
+    /// For a function without a name of its own (`<lambda@3:9>`): the nearest
+    /// `fn` around it.
+    pub fn home(&self, id: FnId) -> Option<&str> {
+        let named = |id: &FnId| !self.fns[*id].name.starts_with('<');
+        if named(&id) {
+            return None;
+        }
+        self.outwards(id).find(named).map(|f| self.name(f))
+    }
+
+    /// Whether `id` is what `name` means in the code right around it: a
+    /// local `fn`, which does not capture itself.
+    pub fn is_called(&self, id: FnId, name: &str, around: FnId) -> bool {
+        *self.fns[id].name == *name && self.fns[id].parent == Some(around)
+    }
+
     /// The innermost function whose text contains a place.
     pub fn fn_at(&self, sm: &SourceMap, at: At) -> Option<FnId> {
         let pos = at.position(sm)?;

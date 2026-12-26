@@ -81,6 +81,7 @@ supported (no `attach`). `threads` returns the single thread
 | `threads`, `stackTrace` (paged: `startFrame`, `levels`) | |
 | `continue`, `next`, `stepIn`, `stepOut`, `pause`, `terminate`, `disconnect` | |
 | `scopes`, `variables` | D3 |
+| `locations` | the definition of a function value |
 | `evaluate` (names, fields, indexes) | a path is read, no code runs (§13.5) |
 
 ## 13.3 VS Code integration
@@ -115,6 +116,7 @@ Commands `valo.runFile` / `valo.debugFile` add editor-title buttons;
 |---------------------------|------|
 | `main.rs` | reader thread; runs the session; `process::exit` ends a still-running program |
 | `protocol.rs` | framing; `Outbox` assigns `seq` and writes whole messages under a `Mutex` (two writers) |
+| `inspect.rs` | the rows under an expanded value |
 | `names.rs` | `Path` (`rows[0].id`), `Names` (whose variable a name is) |
 | `session.rs` | protocol state machine, one arm per request (`Session::handle_request`); `capabilities`; `launch`; `start` spawns the program thread (stack `VM_STACK_BYTES`, `catch_unwind`: a panic becomes an exit code) |
 | `program.rs` | program thread: `run_program`; `DapHook` (`on_line`, `on_error`, `step_done`, `stack_trace`, `variable_json`, `global_name`); `last_code_line`; `LIST_REF_BASE` |
@@ -180,10 +182,19 @@ a `let` starts after its initialiser; with shadowing only the latest is
 shown. Scopes: *Locals*, *Closure* (only if the closure captured
 something: `Closure::captures` named by `Proto::upvals`; partial
 temporaries `$a0` hidden), *Globals* (methods hidden). Values render as inside other
-values (`Value::repr`: quoted strings, `ok(1)`). Non-empty lists, tuples,
-dicts, records and classes are expandable via `variablesReference =
-LIST_REF_BASE + k` (valid until resume): children `[0]`, `['key']`,
-fields, or `value` for a class. Accumulators show as parameters; a value
+values (`Value::repr`: quoted strings, `ok(1)`). Values with parts expand
+(`inspect.rs`) via `variablesReference = LIST_REF_BASE + k` (valid until
+resume):
+
+| Value | Rows |
+|-------|------|
+| list, tuple, dict, record | `[0]`, `['key']`, fields |
+| class, `ok(v)` | `value` |
+| `err(e)` | `error`, `context`, `origin`, `propagated by ?` |
+| function | `signature` (or each `overload`), `defined at`, then every captured value; for a `_` partial its `fixed argument n` |
+
+A function also carries a `valueLocationReference` (`location_ref`); the
+request `locations` turns it into a place, which VS Code shows as a link. Accumulators show as parameters; a value
 already moved by `TAKE` shows as `()`. While a callback runs, the Call
 Stack shows a `<native map>` label frame.
 
@@ -203,10 +214,15 @@ function is never shown as if it were the frame's.
 A failed request never opens a notification: `Outbox::fail` sends
 `showUser: false`. Only `launch` uses `fail_shown`.
 
+**Call Stack.** A function without a name of its own says where it is:
+`<lambda@10:20> in outer` (`Names::home`).
+
 **Exceptions** (D4). Filters `runtime` and `assert` stop before
 unwinding with all frames and registers intact; the editor shows
 `exceptionInfo` (`R0102 division by zero: 7 // 0`; for R0601 also the
-`err`'s context and origin). Continue lets the error end the program as
+`err`'s context). `details.stackTrace` holds what `valo FILE` would print
+below it: the origin and the `?`s of an `err`, and the stack trace, with the
+frames of a failed task first (`VmView::trace`, `runner::render_history`). Continue lets the error end the program as
 `valo FILE` would.
 
 ## 13.6 Status and roadmap
@@ -243,6 +259,6 @@ Troubleshooting: [`tooling/README.md`](../../tooling/README.md#debugger).
 | new stop reason | `program.rs` → `DapHook::on_line`; VM: `vm/src/debug.rs` → `DebugHook` |
 | breakpoint placement | `vm/src/debug.rs` → `LineTable` |
 | visible variables | `debug.rs` → `VmView::locals`, `globals`; codegen → `declare_local`, `close_locals` |
-| value rendering | `program.rs` → `variable_json` |
+| value rendering | `program.rs` → `variable_json`; expanded values: `inspect.rs` |
 | exception filter | `session.rs` → `capabilities`, `setExceptionBreakpoints`; `program.rs` → `DapHook::on_error` |
 | session tests | `tooling/dap/tests/smoke.rs` |

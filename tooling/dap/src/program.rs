@@ -30,7 +30,7 @@
 //! | I want to…                               | Look at                                        |
 //! |------------------------------------------|------------------------------------------------|
 //! | a new thing to ask a paused program       | a `Command` variant + an arm in `DapHook::wait` |
-//! | how values look in the Variables view     | `DapHook::variable_json` (lists, tuples, dicts and records expand: `items`) |
+//! | how values look in the Variables view     | `DapHook::variable_json`; expanded: `inspect.rs` |
 //! | a new reason to stop                      | `DapHook::on_line`, `DapHook::on_error`         |
 //! | what hovering a name shows               | `DapHook::lookup`                               |
 //! | what the exception widget says            | `DapHook::exception`                            |
@@ -44,6 +44,7 @@
 //!   while the program runs.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -55,10 +56,12 @@ use valo_compiler::{CompileOptions, compile_modules, diagnostic};
 use valo_vm::debug::{DebugHook, LinePos, Resume, Variable, VmView};
 use valo_vm::error::{ErrorKind, RuntimeError};
 use valo_vm::host::Host;
+use valo_vm::runner::render_history;
 use valo_vm::value::Value as VmValue;
 use valo_vm::vm::{Options as VmOptions, Vm, field, index};
 
 use crate::host::DapHost;
+use crate::inspect::{self, Cell};
 use crate::names::{At, FnId, Names, Path, Step as PathStep};
 use crate::protocol::Outbox;
 use crate::session::Input;
@@ -142,6 +145,12 @@ pub const LOOP_REF: i64 = LIST_REF_BASE - 1;
 /// scope references (`locals_ref` of frame 200 000 is about 400 000).
 pub const LIST_REF_BASE: i64 = 1 << 30;
 
+/// The `valueLocationReference` of a position in the source map (`0` means
+/// "none" in DAP).
+pub fn location_ref(pos: u32) -> i64 {
+    i64::from(pos) + 1
+}
+
 /// First stack-frame id of the `<native map>` label frames (M8); odd, so
 /// `scopes` treats them like the other label frames (no scopes).
 const NATIVE_FRAME_ID_BASE: i64 = (1 << 30) + 1;
@@ -201,6 +210,9 @@ pub struct Exception {
     pub id: String,
     /// The message as `valo FILE` prints it, with notes (`left: …`).
     pub description: String,
+    /// The rest of what `valo FILE` prints: where an `err` came from and the
+    /// stack trace.
+    pub trace: String,
 }
 
 /// What to run, and how.
@@ -297,9 +309,8 @@ struct DapHook<'a> {
     entry: bool,
     /// The step in progress, if any.
     step: Option<Step>,
-    /// Lists, tuples, dicts and records shown in the Variables view during this stop
-    /// (M8, C0): value `k`
-    /// has `variablesReference` `LIST_REF_BASE + k`. Cleared on resume.
+    /// Values shown during this stop that expand (`inspect::expands`): value
+    /// `k` has `variablesReference` `LIST_REF_BASE + k`. Cleared on resume.
     expandable: Vec<VmValue>,
 }
 
@@ -387,16 +398,11 @@ impl DapHook<'_> {
                 description.push_str(self.sm.slice(span));
             }
         }
-        // R0601 (M7): the err's context chain and where it came from.
+        // R0601 (M7): the err's context chain; its origin is in the trace.
         if let Some(trail) = &err.trail {
             for msg in trail.context.iter().rev() {
                 description.push_str(&format!("\ncontext: {msg}"));
             }
-            let (l, c) = self.sm.line_col(trail.origin.span.start);
-            description.push_str(&format!(
-                "\norigin: {} at line {l}:{c}",
-                trail.origin.fn_name
-            ));
         }
         for note in &err.notes {
             description.push('\n');
@@ -405,7 +411,27 @@ impl DapHook<'_> {
         Exception {
             id: err.kind.code().to_string(),
             description,
+            trace: self.trace(vm, err),
         }
+    }
+
+    /// The history of an error that is about to end the program, in the
+    /// words of `valo FILE`, without what `description` says already. The
+    /// frames of a task that failed come first (`err.trace`).
+    fn trace(&self, vm: &VmView<'_>, err: &RuntimeError) -> String {
+        let mut err = err.clone();
+        err.trace.extend(vm.trace());
+        err.notes.clear();
+        if let Some(trail) = &mut err.trail {
+            trail.context.clear();
+        }
+        let mut out = String::new();
+        render_history(&mut out, &err, &|pos| {
+            let file = self.sm.file_at(pos);
+            let (line, col) = file.line_col(pos);
+            format!("{}:{line}:{col}", file.name)
+        });
+        out
     }
 
     /// Does this line start finish the step in progress?
@@ -450,15 +476,20 @@ impl DapHook<'_> {
                     return Resume::Continue;
                 }
                 Ok(Command::Variables { reference, reply }) => {
-                    let vars = match usize::try_from(reference - locals_ref(0)) {
-                        _ if reference == GLOBALS_REF => vm.globals(),
-                        _ if reference == LOOP_REF => vm.running_loop(),
-                        _ if reference >= LIST_REF_BASE => self.items(reference),
-                        Ok(k) if k % 2 == 0 => vm.locals(k / 2),
-                        Ok(k) => vm.captures(k / 2),
-                        Err(_) => Vec::new(),
+                    let vars: Vec<Value> = if reference >= LIST_REF_BASE {
+                        self.rows(reference)
+                    } else {
+                        let vars = match usize::try_from(reference - locals_ref(0)) {
+                            _ if reference == GLOBALS_REF => vm.globals(),
+                            _ if reference == LOOP_REF => vm.running_loop(),
+                            Ok(k) if k % 2 == 0 => vm.locals(k / 2),
+                            Ok(k) => vm.captures(k / 2),
+                            Err(_) => Vec::new(),
+                        };
+                        let vars = vars.iter();
+                        vars.map(|v| self.variable_json(&v.name, &v.value))
+                            .collect()
                     };
-                    let vars: Vec<Value> = vars.iter().map(|v| self.variable_json(v)).collect();
                     let _ = reply.send(json!({ "variables": vars }));
                 }
                 Ok(Command::Evaluate {
@@ -497,16 +528,9 @@ impl DapHook<'_> {
         };
         match self.read(vm, frame, &path, at) {
             Found::Value(value) => {
-                let v = Variable {
-                    name: text.into(),
-                    value,
-                };
-                let j = self.variable_json(&v);
-                Evaluated::Value(json!({
-                    "result": j["value"],
-                    "type": j["type"],
-                    "variablesReference": j["variablesReference"],
-                }))
+                let mut body = self.variable_json(text, &value);
+                body["result"] = body["value"].take();
+                Evaluated::Value(body)
             }
             Found::NoValue(why) => Evaluated::NoValue(why),
             Found::Unknown(why) => Evaluated::Unknown(why),
@@ -565,6 +589,9 @@ impl DapHook<'_> {
                 Some(o) if self.names.encloses(o, here) => {
                     return match find(vm.captures(i)) {
                         Some(v) => Found::Value(v.value),
+                        None if self.names.is_called(here, name, o) => {
+                            Found::Value(VmValue::Closure(Rc::clone(f)))
+                        }
                         None => Found::NoValue(format!(
                             "`{name}` is not captured by `{}`{}",
                             f.proto.name,
@@ -670,9 +697,15 @@ impl DapHook<'_> {
             }
             let file = self.sm.file_index(f.span.start);
             let (line, column) = self.sm.files()[file].line_col(f.span.start);
+            // `<lambda@3:9> in outer`
+            let running = vm.function(i).and_then(|c| self.names.id(&c.proto));
+            let name = match running.and_then(|id| self.names.home(id)) {
+                Some(home) => format!("{} in {home}", f.name),
+                None => f.name.to_string(),
+            };
             shown.push(json!({
                 "id": 2 * i,
-                "name": &*f.name,
+                "name": name,
                 "source": self.sources[file],
                 "line": line,
                 "column": column,
@@ -694,81 +727,55 @@ impl DapHook<'_> {
 }
 
 impl DapHook<'_> {
-    /// A DAP `Variable`: name, value as `print` shows it, type name. A
-    /// non-empty list, tuple, dict or record gets a `variablesReference`, so the UI can
-    /// expand it into its elements (M8, C0).
-    fn variable_json(&mut self, v: &Variable) -> Value {
-        let value = match &v.value {
+    /// A DAP `Variable`: name, value as `print` shows it, type name. A value
+    /// with parts gets a `variablesReference`, so the UI can expand it; a
+    /// function gets a link to its definition (`locations`).
+    fn variable_json(&mut self, name: &str, v: &VmValue) -> Value {
+        let value = match v {
             // An omitted parameter whose default the prologue has not computed.
             VmValue::Missing => "(default not computed yet)".to_string(),
             // Strings quoted (`'hi'`), as inside other values (M7).
             other => other.repr(),
         };
-        let expands = match &v.value {
-            VmValue::List(xs) => !xs.is_empty(),
-            VmValue::Tuple(_) => true,
-            VmValue::Dict(d) => !d.is_empty(),
-            VmValue::Obj(_) => true,
-            _ => false,
-        };
-        let reference = if expands {
-            self.expandable.push(v.value.clone());
+        let reference = if inspect::expands(v) {
+            self.expandable.push(v.clone());
             LIST_REF_BASE + self.expandable.len() as i64 - 1
         } else {
             0
         };
-        json!({
-            "name": &*v.name,
+        let mut json = json!({
+            "name": name,
             "value": value,
-            "type": v.value.type_name(),
+            "type": v.type_name(),
             "variablesReference": reference,
-        })
+        });
+        if let Some(f) = inspect::as_function(v) {
+            let def = f.proto.def_span.start;
+            if !self.sm.file_at(def).std {
+                json["valueLocationReference"] = json!(location_ref(def));
+            }
+        }
+        json
     }
 
-    /// The elements of an expandable value, named `[0]`, `[1]`, …, or
-    /// `['key']`, … for a dict; the fields of a record.
-    fn items(&self, reference: i64) -> Vec<Variable> {
-        let indexed = |xs: &[VmValue]| {
-            xs.iter()
-                .enumerate()
-                .map(|(i, x)| Variable {
-                    name: format!("[{i}]").into(),
-                    value: x.clone(),
-                })
-                .collect()
-        };
+    /// The rows under an expanded value (`inspect::children`).
+    fn rows(&mut self, reference: i64) -> Vec<Value> {
         let k = usize::try_from(reference - LIST_REF_BASE).unwrap_or(usize::MAX);
-        match self.expandable.get(k) {
-            Some(VmValue::List(xs)) => indexed(xs),
-            Some(VmValue::Tuple(xs)) => indexed(xs),
-            Some(VmValue::Dict(d)) => d
-                .iter()
-                .map(|(k, v)| Variable {
-                    name: format!("[{}]", k.value().repr()).into(),
-                    value: v.clone(),
-                })
-                .collect(),
-            // What a class wraps.
-            Some(VmValue::Obj(o)) if o.ty.wraps => o
-                .base()
-                .map(|v| Variable {
-                    name: "value".into(),
-                    value: v.clone(),
-                })
-                .into_iter()
-                .collect(),
-            Some(VmValue::Obj(o)) => {
-                o.ty.fields
-                    .iter()
-                    .zip(o.fields.iter())
-                    .map(|(name, v)| Variable {
-                        name: std::rc::Rc::clone(name),
-                        value: v.clone(),
-                    })
-                    .collect()
-            }
-            _ => Vec::new(),
-        }
+        let Some(v) = self.expandable.get(k) else {
+            return Vec::new();
+        };
+        let rows = inspect::children(v, self.sm);
+        rows.into_iter()
+            .map(|row| match row.cell {
+                Cell::Value(v) => self.variable_json(&row.name, &v),
+                Cell::Text(text) => json!({
+                    "name": row.name,
+                    "value": text,
+                    "variablesReference": 0,
+                    "presentationHint": { "kind": "virtual", "attributes": ["readOnly"] },
+                }),
+            })
+            .collect()
     }
 }
 

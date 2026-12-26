@@ -1302,3 +1302,183 @@ fn paths_can_be_evaluated() {
     assert_eq!(c.event("exited")["body"]["exitCode"], 0);
     c.disconnect();
 }
+
+/// `variables` of what `expression` expands to, as `(name, value)`.
+fn expand(c: &mut Client, expression: &str, frame_id: i64) -> Vec<(String, String)> {
+    c.request(
+        "evaluate",
+        json!({ "expression": expression, "frameId": frame_id, "context": "watch" }),
+    );
+    let reference = c.response("evaluate")["body"]["variablesReference"]
+        .as_i64()
+        .unwrap();
+    c.request("variables", json!({ "variablesReference": reference }));
+    let rows = c.response("variables")["body"]["variables"].clone();
+    let text = |v: &Value| v.as_str().unwrap().to_string();
+    let rows = rows.as_array().unwrap().iter();
+    rows.map(|r| (text(&r["name"]), text(&r["value"])))
+        .collect()
+}
+
+fn pairs(rows: &[(String, String)]) -> Vec<(&str, &str)> {
+    rows.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect()
+}
+
+/// A function value shows its header, its place and what it captured.
+#[test]
+fn functions_can_be_inspected() {
+    let text = "fn add(a: int, b: int, by: int = 1) -> int = (a + b) * by\n\n\
+                fn outer(a: int) -> int\n\
+                \x20   fn go(n: int) -> int\n\
+                \x20       if n == 0: a\n\
+                \x20       else: 1 + go(n - 1)\n\
+                \x20   let f = c =>\n\
+                \x20       go(c) + 1\n\
+                \x20   let g = add(a, _)\n\
+                \x20   print(map([1], x =>\n\
+                \x20       f(x) + g(x)\n\
+                \x20   ))\n\
+                \x20   f(1)\n\n\
+                print(outer(10))\n";
+    let file = program("dap_functions.vl", text);
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.breakpoints(&file, &[5, 11]);
+    c.request("configurationDone", json!({}));
+
+    // The callback has no name: the stack says which fn it is in.
+    assert_eq!(
+        names(&c.stopped("breakpoint")),
+        [
+            ("<lambda@10:20> in outer", 11),
+            ("<native map>", 0),
+            ("outer", 10),
+            ("<main>", 15)
+        ]
+    );
+    let f = expand(&mut c, "f", 0);
+    assert_eq!(
+        pairs(&f),
+        [
+            ("signature", "c => …"),
+            ("defined at", "dap_functions.vl:7:13"),
+            ("go", "<fn go/1>"),
+        ]
+    );
+    let g = expand(&mut c, "g", 0);
+    assert_eq!(
+        pairs(&g),
+        [
+            ("signature", "add(a, _)"),
+            ("defined at", "dap_functions.vl:9:13"),
+            ("fixed argument 1", "10"),
+        ]
+    );
+    let go = expand(&mut c, "go", 2);
+    assert_eq!(
+        pairs(&go),
+        [
+            ("signature", "go(n: int) -> int"),
+            ("defined at", "dap_functions.vl:4:8"),
+            ("a", "10"),
+        ]
+    );
+    let add = expand(&mut c, "add", 0);
+    assert_eq!(add[0].1, "add(a: int, b: int, by: int = …) -> int");
+
+    // The link to the definition.
+    c.request("evaluate", json!({ "expression": "f", "frameId": 0 }));
+    let link = c.response("evaluate")["body"]["valueLocationReference"].clone();
+    c.request("locations", json!({ "locationReference": link }));
+    let place = c.response("locations")["body"].clone();
+    assert_eq!((&place["line"], &place["column"]), (&json!(7), &json!(13)));
+    assert_eq!(place["source"]["name"], "dap_functions.vl");
+    c.request("locations", json!({ "locationReference": 999_999 }));
+    assert_eq!(c.response("locations")["success"], false);
+
+    // A local fn knows itself, although it does not capture itself.
+    c.resume();
+    assert_eq!(c.stopped("breakpoint")[0], ("go".to_string(), 5));
+    assert_eq!(c.evaluate("go", 0), Ok("<fn go/1>".to_string()));
+    c.breakpoints(&file, &[]);
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
+    c.disconnect();
+}
+
+/// An `err` shows its history, and a stop at an error the whole trace.
+#[test]
+fn errors_show_where_they_come_from() {
+    let text = "fn load(n: int) -> int ! err\n\
+                \x20   err('no {n}')\n\n\
+                fn start() -> int ! err\n\
+                \x20   context(load(3), 'starting')?\n\n\
+                let good = ok([1])\n\
+                let r = start()\n\
+                print(is_err(r))\n\
+                map([1], x => r?)\n\
+                r?\n";
+    let file = program("dap_err_trail.vl", text);
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.exception_filters(&["runtime", "assert"]);
+    c.breakpoints(&file, &[9]);
+    c.request("configurationDone", json!({}));
+    c.stopped("breakpoint");
+    assert_eq!(pairs(&expand(&mut c, "good", 0)), [("value", "[1]")]);
+    let r = expand(&mut c, "r", 0);
+    assert_eq!(
+        pairs(&r),
+        [
+            ("error", "'no 3'"),
+            ("context", "starting"),
+            ("origin", "load at dap_err_trail.vl:2:5"),
+            ("propagated by ?", "start at dap_err_trail.vl:5:5"),
+        ]
+    );
+    c.resume();
+    c.stopped("exception");
+    c.request("exceptionInfo", json!({ "threadId": 1 }));
+    let info = c.response("exceptionInfo")["body"].clone();
+    let trace = info["details"]["stackTrace"].as_str().unwrap().to_string();
+    assert!(trace.contains("origin: load at"), "{trace}");
+    assert!(trace.contains("propagated by `?` in:"), "{trace}");
+    assert!(trace.contains("stack trace (most recent call first):"));
+    let said = info["description"].as_str().unwrap();
+    assert!(said.contains("context: starting"), "{said}");
+    // The same words as at the end of the run (`valo FILE`).
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 1);
+    let stderr = c.output("stderr");
+    assert!(
+        stderr.ends_with(trace.split_once("stack trace").unwrap().1),
+        "{stderr}\n---\n{trace}"
+    );
+    c.disconnect();
+}
+
+/// An error in a task ends the program where it is waited for; the trace
+/// shows the task's own frames first.
+#[test]
+fn errors_of_tasks_keep_their_frames() {
+    let file = program(
+        "dap_task_err.vl",
+        "import task\n\nfn boom(n: int) -> int\n    1 // n\n\nlet t = task::spawn(() => boom(0))\nprint(task::wait(t))\n",
+    );
+    let mut c = Client::start();
+    assert_eq!(c.launch(&file)["success"], true);
+    c.exception_filters(&["runtime"]);
+    c.request("configurationDone", json!({}));
+    assert_eq!(
+        names(&c.stopped("exception")),
+        [("task::wait", 21), ("<main>", 7)]
+    );
+    c.request("exceptionInfo", json!({ "threadId": 1 }));
+    let info = c.response("exceptionInfo")["body"].clone();
+    let trace = info["details"]["stackTrace"].as_str().unwrap();
+    let (boom, main) = (trace.find(": boom "), trace.find("<main>"));
+    assert!(boom.is_some() && boom < main, "{trace}");
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 1);
+    c.disconnect();
+}

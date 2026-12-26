@@ -15,6 +15,7 @@ tooling/dap/
 │   ├── lib.rs        crate map
 │   ├── protocol.rs   Content-Length framing, Outbox (responses + events, seq numbers)
 │   ├── session.rs    the session state machine, one arm per DAP request
+│   ├── inspect.rs    what a value shows when it is expanded
 │   ├── names.rs      whose variable a name is; paths such as `rows[0].id`
 │   ├── program.rs    the program thread: runs the VM; DapHook stops it and answers
 │   └── host.rs       DapHost: `print` → `output` events in the Debug Console
@@ -160,8 +161,9 @@ pub struct Proto { /* … */ pub locals: Vec<LocalInfo> }
   ("`b` is not captured by `f`"). Other expressions wait for L01.
 - **No notifications**: `Outbox::fail` never asks the client to show an error
   in the corner; only a failed `launch` does (`fail_shown`).
-- Non-empty lists (M8), tuples and dicts (C0) get a `variablesReference`, so the
-  UI can expand them; references are only valid while stopped, so they are
+- Values with parts get a `variablesReference`, so the UI can expand them
+  (`inspect.rs`): lists, tuples, dicts, records, `ok`, `err` (its history) and
+  functions (header, place, captured values); references are only valid while stopped, so they are
   handed out per stop.
 
 ### D4: how stopping at errors is built
@@ -179,8 +181,8 @@ pub struct Proto { /* … */ pub locals: Vec<LocalInfo> }
   client that never sends it gets no exception stops.
 - **Adapter** (`program.rs`): `DapHook::on_error` checks the flag, builds
   an `Exception` (code + message as `valo FILE` prints it, with the asserted
-  source text and `left:`/`right:` notes) and stops with reason
-  `exception`. The `stopped` event carries it as `text`; `exceptionInfo`
+  source text and `left:`/`right:` notes, and the stack trace of `valo FILE`)
+  and stops with reason `exception`. The `stopped` event carries it as `text`; `exceptionInfo`
   answers the editor's exception widget (`breakMode: "unhandled"`: valo has
   no try/catch).
 - **After the stop**: Continue, a step or Stop all let the error go on: the
