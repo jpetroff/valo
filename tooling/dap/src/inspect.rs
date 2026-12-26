@@ -19,12 +19,20 @@
 //! |------------------------------------|----------------------|
 //! | make another kind of value expand  | `expands`, `children` |
 //! | change what a function shows       | `function`, `signature` |
+//! | show more of a long value          | `SHOWN_CHARS`, `PAGE` |
 
 use std::rc::Rc;
 
 use valo_compiler::span::{SourceMap, Span};
 use valo_vm::error::Site;
-use valo_vm::value::{Closure, ErrVal, Value};
+use valo_vm::value::{Closure, ErrVal, Obj, Value};
+
+/// Longest value text in the Variables view, a hover or the Watch view.
+/// "Copy Value" gives all of it.
+pub const SHOWN_CHARS: usize = 1000;
+
+/// Values with more parts than this are listed in pages.
+const PAGE: usize = 100;
 
 /// One row under an expanded value.
 #[derive(Debug, Clone, PartialEq)]
@@ -81,12 +89,89 @@ pub fn expands(v: &Value) -> bool {
     }
 }
 
+/// The number of parts of a big list, tuple or dict. The client then shows
+/// groups (`[0…99]`) and asks for the parts of each when it is opened.
+pub fn paged(v: &Value) -> Option<usize> {
+    let len = match v {
+        Value::List(xs) => xs.len(),
+        Value::Tuple(xs) => xs.len(),
+        Value::Dict(d) => d.len(),
+        _ => 0,
+    };
+    (len > PAGE).then_some(len)
+}
+
+/// The text of a value, up to `SHOWN_CHARS` characters; `…` marks a cut.
+/// The time it takes does not grow with the value: a list of a million rows
+/// must not make every step slow.
+pub fn shown(v: &Value) -> String {
+    let text = start_of(v, &mut (SHOWN_CHARS + 1)).repr();
+    match text.char_indices().nth(SHOWN_CHARS) {
+        Some((cut, _)) => format!("{}…", &text[..cut]),
+        None => text,
+    }
+}
+
+/// A copy of the first `left` parts and characters of a value. Each one
+/// takes at least one character when shown, in this order, so the first
+/// `left` characters of the copy's text are those of the value's.
+fn start_of(v: &Value, left: &mut usize) -> Value {
+    if *left == 0 {
+        return Value::Unit; // after the cut, never seen
+    }
+    *left -= 1;
+    // RUST: `map_while` ends at the first `None`, so the rest of a long list
+    // is not even looked at.
+    let items = |xs: &[Value], left: &mut usize| -> Vec<Value> {
+        xs.iter()
+            .map_while(|x| (*left > 0).then(|| start_of(x, left)))
+            .collect()
+    };
+    match v {
+        Value::Str(s) => {
+            let text: String = s.chars().take(*left).collect();
+            *left -= text.chars().count();
+            Value::Str(text.into())
+        }
+        Value::List(xs) => Value::List(Rc::new(items(xs, left))),
+        Value::Tuple(xs) => Value::Tuple(items(xs, left).into()),
+        Value::Dict(d) => {
+            let entries = d.iter().map_while(|(k, v)| {
+                let entry = (*left > 0).then(|| (k.clone(), start_of(v, left)));
+                entry
+            });
+            Value::Dict(Rc::new(entries.collect()))
+        }
+        // Only the current value of a state is shown (S38).
+        Value::Obj(o) => {
+            let shown = if o.ty.state.is_some() { 1 } else { usize::MAX };
+            let fields = o.fields.iter().enumerate().map(|(i, x)| match i < shown {
+                true => start_of(x, left),
+                false => x.clone(),
+            });
+            Value::Obj(Rc::new(Obj {
+                ty: Rc::clone(&o.ty),
+                fields: fields.collect(),
+            }))
+        }
+        Value::Ok(x) => Value::Ok(Rc::new(start_of(x, left))),
+        Value::Err(e) => Value::Err(Rc::new(ErrVal {
+            payload: start_of(&e.payload, left),
+            context: Vec::new(),
+            origin: e.origin.clone(),
+            propagated: Vec::new(),
+        })),
+        leaf => leaf.clone(),
+    }
+}
+
 /// The rows under a value: `[0]`, `[1]`, … of a list or tuple, `['key']`, …
 /// of a dict, the fields of a record, the history of an `err`, and what a
-/// function is made of.
-pub fn children(v: &Value, sm: &SourceMap) -> Vec<Row> {
+/// function is made of. `start` and `count` choose a page of a list, tuple
+/// or dict.
+pub fn children(v: &Value, sm: &SourceMap, start: usize, count: usize) -> Vec<Row> {
     let indexed = |xs: &[Value]| {
-        let rows = xs.iter().enumerate();
+        let rows = xs.iter().enumerate().skip(start).take(count);
         rows.map(|(i, x)| Row::part(format!("[{i}]"), x, format!("[{i}]")))
             .collect()
     };
@@ -94,7 +179,7 @@ pub fn children(v: &Value, sm: &SourceMap) -> Vec<Row> {
         Value::List(xs) => indexed(xs),
         Value::Tuple(xs) => indexed(xs),
         Value::Dict(d) => {
-            let rows = d.iter().map(|(k, v)| {
+            let rows = d.iter().skip(start).take(count).map(|(k, v)| {
                 let at = format!("[{}]", k.value().repr());
                 Row::part(at.clone(), v, at)
             });
@@ -202,5 +287,35 @@ pub fn as_function(v: &Value) -> Option<&Rc<Closure>> {
     match v {
         Value::Closure(c) => Some(c),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_values_are_cut_where_their_text_is() {
+        let text = |n: usize| Value::Str("é'".repeat(n).into());
+        let list = |xs: Vec<Value>| Value::List(Rc::new(xs));
+        let numbers = |n: i64| list((0..n).map(Value::Int).collect());
+        let values = [
+            Value::Int(1),
+            text(3),
+            text(5000),
+            numbers(200),
+            numbers(5000),
+            list(vec![text(100), numbers(100), text(100), numbers(9000)]),
+            list((0..3000).map(|_| list(Vec::new())).collect()),
+            Value::Ok(Rc::new(Value::Tuple(vec![text(400), text(400)].into()))),
+        ];
+        for v in &values {
+            let all = v.repr();
+            let expected: String = match all.chars().count() > SHOWN_CHARS {
+                true => all.chars().take(SHOWN_CHARS).chain(['…']).collect(),
+                false => all,
+            };
+            assert_eq!(shown(v), expected);
+        }
     }
 }

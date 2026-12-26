@@ -28,7 +28,7 @@
 //
 // Where to change things:
 //   which binaries are started   → `findBinary` (`valo-lsp`, `valo-dap`)
-//   which files the server sees  → `documentSelector` in `startClient`
+//   which files the server sees  → `DOCUMENTS`
 //   launch.json defaults         → `ValoConfigurationProvider`, package.json `debuggers`
 //   what a debug hover evaluates → `ValoExpressionProvider`, `valo/expressionAt` in tooling/lsp
 //   new commands                 → package.json `contributes.commands` + `registerCommand` here
@@ -153,6 +153,13 @@ function startFile(uri, noDebug) {
   );
 }
 
+// What the client sends to the server: every document whose language id is
+// `valo` (package.json maps `.vl` files to it), on disk or unsaved.
+const DOCUMENTS = [
+  { scheme: 'file', language: 'valo' },
+  { scheme: 'untitled', language: 'valo' },
+];
+
 /**
  * While a program is paused, VS Code evaluates what the mouse is over. This
  * says what that is: a variable or a path such as `c.current.n`. For anything
@@ -168,7 +175,9 @@ class ValoExpressionProvider {
    */
   async provideEvaluatableExpression(document, position, token) {
     try {
-      if (client?.isRunning()) {
+      // The server does not know the text of a standard module that the
+      // debugger opened (scheme `debug`).
+      if (client?.isRunning() && DOCUMENTS.some((d) => d.scheme === document.uri.scheme)) {
         const found = await client.sendRequest(
           'valo/expressionAt',
           client.code2ProtocolConverter.asTextDocumentPositionParams(document, position),
@@ -196,9 +205,7 @@ async function startClient(output) {
     // Server: a child process speaking LSP over its stdin/stdout.
     { command, args: [] },
     {
-      // Client: send the server every document whose language id is `valo`
-      // (package.json maps `.vl` files to it), on disk or unsaved.
-      documentSelector: [{ language: 'valo' }],
+      documentSelector: DOCUMENTS,
       outputChannel: output,
       // By default a failed request, even a hover, opens a notification. The
       // errors are in the output channel; a server that does not start or

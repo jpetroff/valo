@@ -120,6 +120,8 @@ pub fn capabilities() -> Value {
         ],
         // The exception widget in the editor (`exceptionInfo`).
         "supportsExceptionInfoRequest": true,
+        // "Copy Value" asks for the value again, with context "clipboard".
+        "supportsClipboardContext": true,
         // `breakpoints.rs`.
         "supportsHitConditionalBreakpoints": true,
         "supportsLogPoints": true,
@@ -346,7 +348,15 @@ impl Session {
             }
             "variables" => {
                 let reference = args["variablesReference"].as_i64().unwrap_or(0);
-                match self.ask(|reply| Command::Variables { reference, reply }) {
+                let number = |key: &str| args[key].as_u64().filter(|n| *n > 0);
+                let start = number("start").unwrap_or(0) as usize;
+                let count = number("count").map_or(usize::MAX, |n| n as usize);
+                match self.ask(|reply| Command::Variables {
+                    reference,
+                    start,
+                    count,
+                    reply,
+                }) {
                     Some(body) => self.out.respond(req, body),
                     None => self.out.fail(req, "the program is not stopped"),
                 }
@@ -356,6 +366,17 @@ impl Session {
                 Some(body) => self.out.respond(req, body),
                 None => self.out.fail(req, "no such place"),
             },
+            // The text of a standard module, which is no file.
+            "source" => {
+                // The reference is in `source`; at the top for old clients.
+                let id = args["source"]["sourceReference"].as_u64();
+                let id = id.or(args["sourceReference"].as_u64()).unwrap_or(0) as usize;
+                let files = self.program.as_ref().map_or(&[][..], |p| p.sm.files());
+                match id.checked_sub(1).and_then(|i| files.get(i)) {
+                    Some(file) => self.out.respond(req, json!({ "content": file.text })),
+                    None => self.out.fail(req, "no such source"),
+                }
+            }
             // Hover, Watch and the Debug Console: names, fields and indexes.
             // Other expressions need the compiler in a paused frame (L01).
             "evaluate" => self.evaluate(req, args),
@@ -408,11 +429,13 @@ impl Session {
         let mut files = Vec::new();
         for (i, file) in sm.files().iter().enumerate() {
             if file.std {
-                // Not a file that a client can open, nor a place to stop.
+                // Not a place to stop, nor a file that a client can open: it
+                // asks for the text (`source`) by this number.
                 files.push(ProgramFile {
                     path: file.name.clone(),
                     source: json!({
                         "name": file.name,
+                        "sourceReference": i + 1,
                         "origin": "standard module",
                         "presentationHint": "deemphasize",
                     }),
@@ -468,12 +491,15 @@ impl Session {
                 .find(|(_, f)| Some(&f.path) == path.as_ref())
         });
         let Some((index, file)) = ours else {
-            // A file the program does not use.
+            let why = match args["source"]["sourceReference"].as_u64() {
+                Some(id) if id > 0 => "the debugger does not stop in standard modules",
+                _ => "this file is not part of the running program",
+            };
             let breakpoints: Vec<Value> = requested
                 .iter()
                 .map(|(line, _)| {
                     json!({ "verified": false, "line": line,
-                                    "message": "this file is not part of the running program" })
+                                    "message": why })
                 })
                 .collect();
             return json!({ "breakpoints": breakpoints });
@@ -557,10 +583,13 @@ impl Session {
             .filter(|id| *id >= 0 && id % 2 == 0)
             .map(|id| (id / 2) as usize);
         let at = self.place(args);
+        // "Copy Value" wants all of a value that the views cut.
+        let whole = args["context"] == "clipboard";
         match self.ask(|reply| Command::Evaluate {
             frame,
             text,
             at,
+            whole,
             reply,
         }) {
             None => self.out.fail(req, "the program is not stopped"),

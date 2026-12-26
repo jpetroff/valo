@@ -1156,6 +1156,26 @@ fn standard_modules_are_stepped_over() {
     let source = &prune.unwrap()["source"];
     assert_eq!(source["name"], "<std>/json.vl");
     assert!(source["path"].is_null());
+    // The client asks for its text.
+    let reference = source["sourceReference"].as_i64().unwrap();
+    let ask = json!({ "sourceReference": reference, "source": source });
+    c.request("source", ask);
+    let text = c.response("source")["body"]["content"].clone();
+    assert!(text.as_str().unwrap().contains("prune"), "{text}");
+    c.request("source", json!({ "sourceReference": 99 }));
+    assert_eq!(c.response("source")["success"], false);
+    c.request(
+        "setBreakpoints",
+        json!({ "source": source, "breakpoints": [{ "line": 5 }] }),
+    );
+    let bps = c.response("setBreakpoints")["body"]["breakpoints"].clone();
+    assert_eq!(bps[0]["verified"], false);
+    assert!(
+        bps[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("standard modules")
+    );
     c.resume();
     assert_eq!(c.event("exited")["body"]["exitCode"], 0);
     assert_eq!(c.output("stdout"), "{}\n");
@@ -1585,5 +1605,74 @@ fn hit_counts_choose_the_visits() {
     c.resume();
     assert_eq!(c.event("exited")["body"]["exitCode"], 0);
     assert_eq!(c.output("console"), "r 16\nr 18\n");
+    c.disconnect();
+}
+
+/// Long values are cut, big ones come in pages, and every part says how
+/// source code reads it ("Add to Watch", "Copy Value").
+#[test]
+fn big_values_come_in_parts() {
+    let file = program(
+        "dap_big.vl",
+        "def point as\n    x: int\n    tags: list<str>\n\n\
+         let xs = range(0, 5000)\nlet p = point(x = 1, tags = ['a'])\n\
+         let d = {'k': [1, 2], 'it\\'s': [3]}\nprint(len(xs))\n",
+    );
+    let mut c = Client::start();
+    let launch = c.launch(&file);
+    assert_eq!(launch["success"], true, "{launch:#}");
+    c.breakpoints(&file, &[8]);
+    c.request("configurationDone", json!({}));
+    c.stopped("breakpoint");
+
+    let ask = |c: &mut Client, args: Value| -> Vec<Value> {
+        c.request("variables", args);
+        let r = c.response("variables");
+        r["body"]["variables"].as_array().unwrap().clone()
+    };
+    let globals = ask(&mut c, json!({ "variablesReference": 1 }));
+    let find = |rows: &[Value], name: &str| -> Value {
+        let row = rows.iter().find(|v| v["name"] == name);
+        row.unwrap_or_else(|| panic!("{name} in {rows:#?}")).clone()
+    };
+    let xs = find(&globals, "xs");
+    assert_eq!(xs["indexedVariables"], 5000);
+    let shown = xs["value"].as_str().unwrap();
+    assert!(shown.starts_with("[0, 1, 2, ") && shown.ends_with('…'));
+    assert_eq!(shown.chars().count(), 1001);
+    let page = json!({ "variablesReference": xs["variablesReference"], "filter": "indexed",
+                       "start": 4900, "count": 100 });
+    let page = ask(&mut c, page);
+    assert_eq!(page.len(), 100);
+    assert_eq!(page[0]["name"], "[4900]");
+    assert_eq!(page[0]["value"], "4900");
+    assert_eq!(page[0]["evaluateName"], "xs[4900]");
+    // All of it, for the clipboard.
+    let whole = c.evaluate_with(json!({
+        "expression": "xs", "frameId": 0, "context": "clipboard",
+    }));
+    assert!(whole.unwrap().ends_with("4998, 4999]"));
+
+    // Each `evaluateName` reads the value of its row.
+    for name in ["p", "d"] {
+        let mut open = vec![find(&globals, name)];
+        assert!(open[0]["indexedVariables"].is_null());
+        let mut seen = 0;
+        while let Some(row) = open.pop() {
+            seen += 1;
+            let path = row["evaluateName"].as_str().unwrap();
+            let value = row["value"].as_str().unwrap().to_string();
+            assert_eq!(c.watch(path, 0), Ok(value), "{path}");
+            if row["variablesReference"] != 0 {
+                open.extend(ask(
+                    &mut c,
+                    json!({ "variablesReference": row["variablesReference"] }),
+                ));
+            }
+        }
+        assert_eq!(seen, if name == "p" { 4 } else { 6 }, "{name}");
+    }
+    c.resume();
+    assert_eq!(c.event("exited")["body"]["exitCode"], 0);
     c.disconnect();
 }

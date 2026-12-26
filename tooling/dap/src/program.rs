@@ -91,17 +91,21 @@ pub enum Command {
     Scopes { frame: usize, reply: Sender<Value> },
     /// The children of a `variablesReference` (`GLOBALS_REF`,
     /// `locals_ref(frame)` or `captures_ref(frame)`) as a DAP `variables`
-    /// response body.
+    /// response body. `start` and `count` are the page of a big value.
     Variables {
         reference: i64,
+        start: usize,
+        count: usize,
         reply: Sender<Value>,
     },
     /// Read a path (`names::Path`) in frame `frame` (`None`: globals only).
-    /// `at` is where the text stands in the source, if the client knows.
+    /// `at` is where the text stands in the source, if the client knows;
+    /// `whole`: do not cut a long value.
     Evaluate {
         frame: Option<usize>,
         text: String,
         at: Option<At>,
+        whole: bool,
         reply: Sender<Evaluated>,
     },
     /// End the program (Stop button).
@@ -326,7 +330,7 @@ struct DapHook<'a> {
     step: Option<Step>,
     /// Values shown during this stop that expand (`inspect::expands`): value
     /// `k` has `variablesReference` `LIST_REF_BASE + k`. Cleared on resume.
-    expandable: Vec<VmValue>,
+    expandable: Vec<(VmValue, Option<String>)>,
 }
 
 impl DebugHook for DapHook<'_> {
@@ -517,24 +521,16 @@ impl DapHook<'_> {
                     });
                     return Resume::Continue;
                 }
-                Ok(Command::Variables { reference, reply }) => {
-                    let vars: Vec<Value> = if reference >= LIST_REF_BASE {
-                        self.rows(reference)
-                    } else if let Some(file) = self.globals_file(reference) {
-                        let vars = self.globals(vm, file);
-                        let vars = vars.iter();
-                        vars.map(|v| self.variable_json(&v.name, &v.value))
-                            .collect()
+                Ok(Command::Variables {
+                    reference,
+                    start,
+                    count,
+                    reply,
+                }) => {
+                    let vars = if reference >= LIST_REF_BASE {
+                        self.rows(reference, start, count)
                     } else {
-                        let vars = match usize::try_from(reference - locals_ref(0)) {
-                            _ if reference == LOOP_REF => vm.running_loop(),
-                            Ok(k) if k % 2 == 0 => vm.locals(k / 2),
-                            Ok(k) => vm.captures(k / 2),
-                            Err(_) => Vec::new(),
-                        };
-                        let vars = vars.iter();
-                        vars.map(|v| self.variable_json(&v.name, &v.value))
-                            .collect()
+                        self.scope_rows(vm, reference)
                     };
                     let _ = reply.send(json!({ "variables": vars }));
                 }
@@ -545,9 +541,10 @@ impl DapHook<'_> {
                     frame,
                     text,
                     at,
+                    whole,
                     reply,
                 }) => {
-                    let _ = reply.send(self.evaluate(vm, frame, &text, at));
+                    let _ = reply.send(self.evaluate(vm, frame, &text, at, whole));
                 }
                 Ok(Command::StackTrace {
                     start,
@@ -623,6 +620,7 @@ impl DapHook<'_> {
         frame: Option<usize>,
         text: &str,
         at: Option<At>,
+        whole: bool,
     ) -> Evaluated {
         let Some(path) = Path::parse(text) else {
             return Evaluated::Unknown(
@@ -631,8 +629,11 @@ impl DapHook<'_> {
         };
         match self.read(vm, frame, &path, at) {
             Found::Value(value) => {
-                let mut body = self.variable_json(text, &value);
+                let mut body = self.variable_json(text, &value, Some(text.to_string()));
                 body["result"] = body["value"].take();
+                if whole {
+                    body["result"] = json!(value.repr());
+                }
                 Evaluated::Value(body)
             }
             Found::NoValue(why) => Evaluated::NoValue(why),
@@ -837,45 +838,73 @@ impl DapHook<'_> {
 impl DapHook<'_> {
     /// A DAP `Variable`: name, value as `print` shows it, type name. A value
     /// with parts gets a `variablesReference`, so the UI can expand it; a
-    /// function gets a link to its definition (`locations`).
-    fn variable_json(&mut self, name: &str, v: &VmValue) -> Value {
+    /// function gets a link to its definition (`locations`). `path` is how
+    /// source code reads the value (`rows[0].id`), if it can: "Add to Watch"
+    /// and "Copy Value" evaluate it.
+    fn variable_json(&mut self, name: &str, v: &VmValue, path: Option<String>) -> Value {
         let value = match v {
             // An omitted parameter whose default the prologue has not computed.
             VmValue::Missing => "(default not computed yet)".to_string(),
             // Strings quoted (`'hi'`), as inside other values (M7).
-            other => other.repr(),
+            other => inspect::shown(other),
         };
-        let reference = if inspect::expands(v) {
-            self.expandable.push(v.clone());
-            LIST_REF_BASE + self.expandable.len() as i64 - 1
-        } else {
-            0
-        };
+        // Not every step is a path: a dict may have the key `(1, 2)`.
+        let path = path.filter(|p| Path::parse(p).is_some());
         let mut json = json!({
             "name": name,
             "value": value,
             "type": v.type_name(),
-            "variablesReference": reference,
+            "variablesReference": 0,
         });
+        if let Some(path) = &path {
+            json["evaluateName"] = json!(path);
+        }
+        if inspect::expands(v) {
+            json["variablesReference"] = json!(LIST_REF_BASE + self.expandable.len() as i64);
+            self.expandable.push((v.clone(), path));
+        }
+        if let Some(parts) = inspect::paged(v) {
+            json["indexedVariables"] = json!(parts);
+        }
         if let Some(f) = inspect::as_function(v) {
-            let def = f.proto.def_span.start;
-            if !self.sm.file_at(def).std {
-                json["valueLocationReference"] = json!(location_ref(def));
-            }
+            json["valueLocationReference"] = json!(location_ref(f.proto.def_span.start));
         }
         json
     }
 
+    /// The rows of a scope.
+    fn scope_rows(&mut self, vm: &VmView<'_>, reference: i64) -> Vec<Value> {
+        let vars = if let Some(file) = self.globals_file(reference) {
+            self.globals(vm, file)
+        } else {
+            match usize::try_from(reference - locals_ref(0)) {
+                _ if reference == LOOP_REF => vm.running_loop(),
+                Ok(k) if k % 2 == 0 => vm.locals(k / 2),
+                Ok(k) => vm.captures(k / 2),
+                Err(_) => Vec::new(),
+            }
+        };
+        // What the Loop scope lists are no variables.
+        let path = |v: &Variable| (reference != LOOP_REF).then(|| v.name.to_string());
+        vars.iter()
+            .map(|v| self.variable_json(&v.name, &v.value, path(v)))
+            .collect()
+    }
+
     /// The rows under an expanded value (`inspect::children`).
-    fn rows(&mut self, reference: i64) -> Vec<Value> {
+    fn rows(&mut self, reference: i64, start: usize, count: usize) -> Vec<Value> {
         let k = usize::try_from(reference - LIST_REF_BASE).unwrap_or(usize::MAX);
-        let Some(v) = self.expandable.get(k) else {
+        let Some((v, parent)) = self.expandable.get(k).cloned() else {
             return Vec::new();
         };
-        let rows = inspect::children(v, self.sm);
+        let rows = inspect::children(&v, self.sm, start, count);
         rows.into_iter()
             .map(|row| match row.cell {
-                Cell::Value(v) => self.variable_json(&row.name, &v),
+                Cell::Value(v) => {
+                    let path = parent.as_ref().zip(row.step);
+                    let path = path.map(|(parent, step)| format!("{parent}{step}"));
+                    self.variable_json(&row.name, &v, path)
+                }
                 Cell::Text(text) => json!({
                     "name": row.name,
                     "value": text,
