@@ -91,8 +91,8 @@
   --color-primary-940: #05071a;
   --color-primary-950: #050719;
 
-  /* Secondary: warm tan brand hue. No semantic token reads it yet; it is a
-     second accent for app code or a future token. */
+  /* Secondary: warm tan brand hue, a second accent. Only the on item of a segmented
+     control reads it today (step 225). */
   --color-secondary-25: #f8f3ee;
   --color-secondary-50: #f6efe7;
   --color-secondary-75: #f1e4d5;

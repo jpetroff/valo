@@ -174,8 +174,16 @@ npm run ui -- @spark/toast-svelte          # Svelte components are <name>-svelte
 npm run ui -- @spark/spark-theme-default
 ```
 
-Add `--overwrite` to update files that already exist (shared `_spark/` code is
-skipped when identical).
+To update everything that is installed, run this from the repository root:
+
+```bash
+make web-ui-update
+```
+
+It reinstalls `spark-styles`, `spark-theme-default` and every component folder with an
+`index.ts`, and overwrites them without asking, so commit first and review `git diff`
+after. Files that the registry no longer ships stay on disk. The site's own additions
+to the theme are in `src/lib/styles/`, which the command does not touch.
 
 Where items land (the registry's `@ui/...` and `@components/...` targets follow the
 `ui` and `components` aliases):
@@ -209,6 +217,7 @@ src/
 ├── content/                 collections: docs/, implementation/; <version>/… Svelte pages
 ├── app.css                  Tailwind + Spark theme, .doc prose styles
 └── lib/
+    ├── styles/              text elements and extra utilities on Spark tokens
     ├── router.svelte.ts     history routing, link interception
     ├── highlight.ts         Shiki with the valo grammar
     ├── share.ts             programs in playground URLs (#code=…)

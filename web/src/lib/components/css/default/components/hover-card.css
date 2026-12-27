@@ -1,9 +1,4 @@
 @layer spark.components {
-  :where([data-scope='hover-card']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
   :where([data-scope='hover-card'][data-part='trigger']) {
     display: inline-flex;
     align-items: center;
@@ -13,45 +8,29 @@
     padding: 0;
     background: transparent;
     color: var(--color-text-link);
-    text-decoration: none;
-    cursor: pointer;
-  }
-
-  /* A trigger rendered as a real link keeps the link underline; a pseudolink does not. */
-  :where([data-scope='hover-card'][data-part='trigger'][href]) {
     text-decoration: underline;
+    cursor: pointer;
+
+    &:not(:where(:disabled, [data-disabled], [aria-disabled='true'])) {
+      &:where(:hover) {
+        color: var(--color-text-link-hover);
+      }
+
+      &:where(:focus-visible, [data-focus-visible]) {
+        color: var(--color-text-link-hover);
+      }
+    }
+
+    &:where(:disabled, [data-disabled], [aria-disabled='true']) {
+      color: var(--color-text-disabled);
+      cursor: not-allowed;
+    }
   }
 
-  :where([data-scope='hover-card'][data-part='trigger']):where(:hover) {
-    color: var(--color-text-link-hover);
-  }
-
-  :where([data-scope='hover-card'][data-part='content']):not(:where([data-spark-layer])) {
-    --color-background-surface: var(--color-background-layer-3);
-  }
-
+  /* Surface: overlay panel (patterns.css). */
   :where([data-scope='hover-card'][data-part='content']) {
-    border: var(--size-border) solid var(--color-border-divider);
-    border-radius: var(--radius-overlay);
-    background-color: var(--color-background-surface);
-    color: var(--color-text-primary);
-    box-shadow: var(--shadow-overlay);
     inline-size: max-content;
-    --spark-hover-card-max-inline-size: 20rem;
+    --s-hover-card--max-inline-size: 20rem;
     padding: var(--space-panel-inset);
-  }
-
-  :where([data-scope='hover-card'][data-part='trigger']):is(:focus-visible, [data-focus-visible]) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: var(--space-focus-offset);
-  }
-
-  :where([data-scope='hover-card'][data-part='trigger']):where(
-    :disabled,
-    [data-disabled],
-    [aria-disabled='true']
-  ) {
-    color: var(--color-text-disabled);
-    cursor: not-allowed;
   }
 }

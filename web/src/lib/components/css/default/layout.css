@@ -10,20 +10,26 @@
  * overflow, borders, color, type and one-off grid templates.
  *
  *   keyword    effect
- *   (any)      padding 0, so every data-layout box starts flush
+ *   (any)      start flush unless the box is also a combo block
  *
  *   Padding, from the row height R (--size-row-min: 26, 32 or 40px; tokens.css section 15)
  *   wide       block --space-layout-minor, inline --space-layout-major   (wider than tall)
  *   narrow     block --space-layout-major, inline --space-layout-minor   (taller than wide)
  *   outer      --space-layout-major on all four sides
+ *   sidebar    narrow padding for a navigation column
+ *   toast      wide padding around a notification, including a combo block
+ *   modal-header, modal-content, modal-footer        full major inset
+ *   popover-header, popover-content, popover-footer  three quarters of major
+ *              Headers reserve the top end corner for an inline close button.
+ *              Content supplies the space between sections. Omit unused sections.
  *   oneline    at least one row tall (R), no block padding, content centered vertically
  *
  *   Direction
  *   row        flex row, items centered, gap --space-content-gap
  *   column     flex column, gap --space-stack-gap
  *   frame      flex column, no gap, clips overflow: a shell of stacked bars and strips
- *   grid       as many equal columns as fit, each at least --layout-column-min (16rem
- *              unless set, such as style="--layout-column-min: 22rem"), gap
+ *   grid       as many equal columns as fit, each at least --s-layout--column-min (16rem
+ *              unless set, such as style="--s-layout--column-min: 22rem"), gap
  *              --space-stack-gap; one column when the box is narrower than that
  *
  *   Arrangement
@@ -42,6 +48,9 @@
  *   sm           padding, follow this profile
  *   lg
  *
+ * Listbox content and items set a data-layout of their own ("list" or "grid", from Ark), so
+ * the keywords skip [data-scope='listbox']; other Ark parts take them like any element.
+ *
  * Use at most one padding keyword, one of row, column, frame or grid, one cross-axis
  * alignment and one density. Every value is a token, so a box follows the nearest density
  * scope. Rules use :where() in spark.base, so a utility such as gap-spark-list or pr-1.5
@@ -55,7 +64,11 @@
  *   Toolbar         controls that may wrap                 wide row wrap
  *   Strip           block content above or below a bar     wide
  *   Panel, card     padded body                            outer column
- *   Rail            sidebar or tall thin column            narrow column
+ *   Sidebar         navigation rail                        sidebar column
+ *   Overlay         stacked sections in a flush shell      modal-header row start between
+ *                                                          modal-content column
+ *                                                          modal-footer row wrap
+ *   Toast           notification with actions              toast  (+ data-combo="block")
  *   Form row        fields side by side                    outer row wrap end
  *   Callout         icon beside a block of text            wide row start
  *   Frame           bordered shell of bars and strips      frame    (+ border classes)
@@ -64,28 +77,98 @@
  *   Compact panel   a panel and its controls at sm         outer column sm
  */
 @layer spark.base {
-  :where([data-layout]) {
+  :where([data-layout]:not([data-scope='listbox'], [data-combo~='block'])) {
     padding: 0;
   }
 
   /* ─── Padding ──────────────────────────────────────────────────────────────────── */
 
-  :where([data-layout~='wide']) {
+  :where(:is([data-layout~='wide'], [data-layout~='toast']):not([data-scope='listbox'])) {
     padding-block: var(--space-layout-minor);
     padding-inline: var(--space-layout-major);
   }
 
-  :where([data-layout~='narrow']) {
+  :where(:is([data-layout~='narrow'], [data-layout~='sidebar']):not([data-scope='listbox'])) {
     padding-block: var(--space-layout-major);
     padding-inline: var(--space-layout-minor);
   }
 
-  :where([data-layout~='outer']) {
+  :where([data-layout~='outer']:not([data-scope='listbox'])) {
     padding: var(--space-layout-major);
   }
 
+  /* Resolve both steps on the section so a nested density can override its parent. */
+  :where(
+    :is(
+      [data-layout~='modal-header'],
+      [data-layout~='modal-content'],
+      [data-layout~='modal-footer']
+    ):not([data-scope='listbox'])
+  ) {
+    --s-layout--inset: var(--space-layout-major);
+    --s-layout--section-gap: var(--space-stack-gap);
+    padding-inline: var(--s-layout--inset);
+  }
+
+  :where(
+    :is(
+      [data-layout~='popover-header'],
+      [data-layout~='popover-content'],
+      [data-layout~='popover-footer']
+    ):not([data-scope='listbox'])
+  ) {
+    --s-layout--inset: calc(0.75 * var(--space-layout-major));
+    --s-layout--section-gap: var(--space-content-gap);
+    padding-inline: var(--s-layout--inset);
+  }
+
+  :where(
+    :is([data-layout~='modal-header'], [data-layout~='popover-header']):not([data-scope='listbox'])
+  ) {
+    padding-block-start: var(--space-layout-minor);
+    padding-inline-end: calc(var(--space-field-end) + var(--space-unit));
+
+    /* Center the close icon on the first title line. Reserve the full hover plate
+       before the icon so wrapped titles cannot run into the focus ring. */
+    & > :where(.spark-button-inline[data-icon-only]) {
+      --s-button--inline-inset: var(--space-field-end);
+      margin-inline-start: var(--s-button--inline-inset);
+      margin-block-start: calc((var(--line-height-heading-3) - var(--size-icon)) / 2);
+    }
+
+    &:where(:last-child) {
+      padding-block-end: var(--space-layout-minor);
+    }
+  }
+
+  :where(
+    :is([data-layout~='modal-content'], [data-layout~='popover-content']):not(
+      [data-scope='listbox']
+    )
+  ) {
+    padding-block: var(--s-layout--section-gap);
+
+    &:where(:first-child) {
+      padding-block-start: var(--s-layout--inset);
+    }
+
+    &:where(:last-child) {
+      padding-block-end: var(--s-layout--inset);
+    }
+  }
+
+  :where(
+    :is([data-layout~='modal-footer'], [data-layout~='popover-footer']):not([data-scope='listbox'])
+  ) {
+    padding-block-end: var(--s-layout--inset);
+
+    &:where(:not([data-layout~='modal-content'] + *, [data-layout~='popover-content'] + *)) {
+      padding-block-start: var(--s-layout--section-gap);
+    }
+  }
+
   /* After the padding keywords, so a one-line box takes its height from the row. */
-  :where([data-layout~='oneline']) {
+  :where([data-layout~='oneline']:not([data-scope='listbox'])) {
     min-block-size: var(--size-row-min);
     padding-block: 0;
     align-content: center;
@@ -93,66 +176,66 @@
 
   /* ─── Direction ────────────────────────────────────────────────────────────────── */
 
-  :where([data-layout~='row']) {
+  :where([data-layout~='row']:not([data-scope='listbox'])) {
     display: flex;
     flex-direction: row;
     align-items: center;
     gap: var(--space-content-gap);
   }
 
-  :where([data-layout~='column']) {
+  :where([data-layout~='column']:not([data-scope='listbox'])) {
     display: flex;
     flex-direction: column;
     gap: var(--space-stack-gap);
   }
 
-  :where([data-layout~='frame']) {
+  :where([data-layout~='frame']:not([data-scope='listbox'])) {
     display: flex;
     flex-direction: column;
     gap: 0;
     overflow: hidden;
   }
 
-  :where([data-layout~='grid']) {
+  :where([data-layout~='grid']:not([data-scope='listbox'])) {
     display: grid;
     grid-template-columns: repeat(
       auto-fit,
-      minmax(min(var(--layout-column-min, 16rem), 100%), 1fr)
+      minmax(min(var(--s-layout--column-min, 16rem), 100%), 1fr)
     );
     gap: var(--space-stack-gap);
   }
 
   /* ─── Arrangement ──────────────────────────────────────────────────────────────── */
 
-  :where([data-layout~='wrap']) {
+  :where([data-layout~='wrap']:not([data-scope='listbox'])) {
     flex-wrap: wrap;
   }
 
-  :where([data-layout~='start']) {
+  :where([data-layout~='start']:not([data-scope='listbox'])) {
     align-items: start;
   }
 
-  :where([data-layout~='end']) {
+  :where([data-layout~='end']:not([data-scope='listbox'])) {
     align-items: end;
   }
 
-  :where([data-layout~='baseline']) {
+  :where([data-layout~='baseline']:not([data-scope='listbox'])) {
     align-items: baseline;
   }
 
-  :where([data-layout~='between']) {
+  :where([data-layout~='between']:not([data-scope='listbox'])) {
     justify-content: space-between;
   }
 
   /* ─── Children ─────────────────────────────────────────────────────────────────── */
 
-  :where([data-layout~='grow']) {
+  :where([data-layout~='grow']:not([data-scope='listbox'])) {
     flex: 1 1 0%;
     min-inline-size: 0;
     min-block-size: 0;
   }
 
-  :where([data-layout~='push']) {
+  :where([data-layout~='push']:not([data-scope='listbox'])) {
     margin-inline-start: auto;
   }
 }

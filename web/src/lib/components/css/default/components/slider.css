@@ -3,14 +3,12 @@
  * Parts: Root, Label, ValueText, Control, Track, Range, Thumb, MarkerGroup, Marker
  */
 @layer spark.components {
-  :where([data-scope='slider']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
   :where([data-scope='slider'][data-part='root']) {
     display: grid;
     gap: var(--space-field-gap);
+    /* Rows keep their height when a parent stretches the root, such as a form grid
+       row beside a taller field; the label stays next to its control. */
+    align-content: start;
     min-inline-size: 12rem;
     color: var(--color-text-primary);
   }
@@ -32,6 +30,8 @@
   }
 
   :where([data-scope='slider'][data-part='value-text']) {
+    /* Ends the header row also when the label lives outside it, in a surrounding Field. */
+    margin-inline-start: auto;
     color: var(--color-text-secondary);
     font-variant-numeric: tabular-nums;
   }
@@ -64,7 +64,6 @@
   }
 
   :where([data-scope='slider'][data-part='thumb']) {
-    box-sizing: border-box;
     inline-size: var(--size-indicator);
     block-size: var(--size-indicator);
     border: calc(2 * var(--size-border)) solid var(--color-background-surface);
@@ -76,11 +75,6 @@
 
   :where([data-scope='slider'][data-part='thumb']):where([data-dragging]) {
     cursor: grabbing;
-  }
-
-  :where([data-scope='slider'][data-part='thumb']):is(:focus-visible, [data-focus-visible]) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: var(--space-focus-offset);
   }
 
   :where([data-scope='slider'][data-part='root']):where([data-disabled])

@@ -50,12 +50,13 @@
     {#if runner.modified}<span class="text-spark-caption text-spark-text-muted">· edited</span>{/if}
     <span data-layout="row push" class="gap-spark-list">
       {#if runner.modified}
-        <Button.Root variant="ghost" size="sm" onclick={() => runner.reset()} title="Restore the example" aria-label="Restore the example">
+        <Button.Root variant="ghost" size="sm" data-icon-only onclick={() => runner.reset()} title="Restore the example" aria-label="Restore the example">
           <span data-slot="icon"><RotateCcw /></span>
         </Button.Root>
       {/if}
       <a
-        class="spark-button spark-button-ghost spark-button-sm"
+        class="spark-button spark-button-ghost"
+        data-combo="block sm square"
         href={playgroundHref(runner.source)}
         title="Open in the playground"
         aria-label="Open in the playground"

@@ -1,13 +1,9 @@
 /*
- * Carousel: slides between round previous/next buttons and a row of page dots.
+ * Carousel: slides between previous/next Buttons and a row of page dots.
+ * The previous and next triggers are icon-only Buttons (variant="outline"); button.css styles them.
  * Parts: Root, Control, ItemGroup, Item, PrevTrigger, NextTrigger, IndicatorGroup, Indicator
  */
 @layer spark.components {
-  :where([data-scope='carousel']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
   :where([data-scope='carousel'][data-part='root']) {
     display: grid;
     gap: var(--space-stack-gap);
@@ -41,76 +37,6 @@
     block-size: auto;
   }
 
-  :where(
-    [data-scope='carousel'][data-part='prev-trigger'],
-    [data-scope='carousel'][data-part='next-trigger']
-  ) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-content-gap);
-    min-block-size: var(--size-row-min);
-    inline-size: var(--size-row-min);
-    min-inline-size: var(--size-row-min);
-    padding-inline: 0;
-    border-radius: var(--radius-control);
-    border: var(--size-border) solid var(--color-border-control);
-    background-color: var(--color-background-neutral);
-    color: var(--color-text-primary);
-    font: inherit;
-    font-weight: var(--font-weight-label);
-    cursor: pointer;
-    transition: background-color var(--duration-interaction) var(--ease-interaction);
-  }
-
-  :where(
-      [data-scope='carousel'][data-part='prev-trigger'],
-      [data-scope='carousel'][data-part='next-trigger']
-    ):where(:hover):not(:where(:disabled, [data-disabled], [aria-disabled='true'])) {
-    background-color: var(--color-background-neutral-hover);
-  }
-
-  :where(
-      [data-scope='carousel'][data-part='prev-trigger'],
-      [data-scope='carousel'][data-part='next-trigger']
-    ):where(:active):not(:where(:disabled, [data-disabled], [aria-disabled='true'])) {
-    background-color: var(--color-background-neutral-pressed);
-  }
-
-  :where(
-    [data-scope='carousel'][data-part='prev-trigger'],
-    [data-scope='carousel'][data-part='next-trigger']
-  ):is(:focus-visible, [data-focus-visible]) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: var(--space-focus-offset);
-  }
-
-  :where(
-    [data-scope='carousel'][data-part='prev-trigger'],
-    [data-scope='carousel'][data-part='next-trigger']
-  ):where(:disabled, [data-disabled], [aria-disabled='true']) {
-    color: var(--color-text-disabled);
-    background-color: var(--color-background-disabled);
-    border-color: var(--color-border-disabled);
-    cursor: not-allowed;
-  }
-
-  :where(
-      [data-scope='carousel'][data-part='prev-trigger'],
-      [data-scope='carousel'][data-part='next-trigger']
-    ):where(:disabled, [data-disabled], [aria-disabled='true'])
-    > :where([data-slot='icon']) {
-    color: var(--color-icon-disabled);
-  }
-
-  :where(
-    [data-scope='carousel'][data-part='prev-trigger'],
-    [data-scope='carousel'][data-part='next-trigger']
-  ) {
-    flex: none;
-    border-radius: var(--radius-pill);
-  }
-
   :where([data-scope='carousel'][data-part='indicator-group']) {
     display: flex;
     justify-content: center;
@@ -128,17 +54,28 @@
     transition: inline-size var(--duration-interaction) var(--ease-interaction);
   }
 
-  :where([data-scope='carousel'][data-part='indicator']):where(:hover) {
-    background-color: var(--color-icon-muted);
+  :where([data-scope='carousel'][data-part='indicator']):not(
+    :where(:disabled, [data-disabled], [aria-disabled='true'])
+  ) {
+    &:where(:hover) {
+      background-color: var(--color-icon-muted);
+    }
+
+    &:where(:focus-visible, [data-focus-visible]) {
+      background-color: var(--color-icon-muted);
+    }
+  }
+
+  :where([data-scope='carousel'][data-part='indicator']):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    cursor: not-allowed;
   }
 
   :where([data-scope='carousel'][data-part='indicator']):where([data-current]) {
     inline-size: calc(5 * var(--space-unit));
     background-color: var(--color-background-range);
-  }
-
-  :where([data-scope='carousel'][data-part='indicator']):is(:focus-visible, [data-focus-visible]) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: var(--space-focus-offset);
   }
 }

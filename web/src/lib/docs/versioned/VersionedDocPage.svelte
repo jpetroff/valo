@@ -182,7 +182,7 @@
           root: { multiple: false, rootMargin: '-80px 0px -70% 0px' },
           nav: { class: 'w-full gap-spark-list' },
           title: { class: 'mb-1 text-spark-caption font-spark-title tracking-[0] text-spark-text normal-case' },
-          link: { class: 'py-1 text-spark-caption transition-colors' },
+          link: { class: 'py-1 text-spark-caption transition-colors [&_[data-combo=mid]>*]:whitespace-normal' },
         }}
       />
     {/if}

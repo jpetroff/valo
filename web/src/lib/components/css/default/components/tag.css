@@ -1,0 +1,33 @@
+/* Tag and the equivalent raw Ark parts share one chip surface. */
+@layer spark.components {
+  :where([data-tag='root'], [data-scope='tags-input'][data-part='item-preview']) {
+    display: inline-flex;
+    min-inline-size: 0;
+    align-items: center;
+    gap: var(--space-unit);
+    min-block-size: calc(var(--size-row-min) - 2 * (var(--space-list-inset) + var(--size-border)));
+    padding-inline: var(--space-content-gap) var(--space-unit);
+    border: var(--size-border) solid var(--color-border-divider);
+    border-radius: calc(var(--radius-control) - var(--space-list-inset) / 2);
+    background-color: var(--color-background-neutral-hover);
+    max-inline-size: 100%;
+  }
+
+  :where([data-tag='root'], [data-scope='tags-input'][data-part='item-preview']):where(
+    [data-highlighted]
+  ) {
+    background-color: var(--color-background-selected);
+    border-color: var(--color-border-selected);
+  }
+
+  :where([data-tag='text'], [data-scope='tags-input'][data-part='item-text']) {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :where([data-tag='root']):where(:has(> [data-tag='text']:only-child)) {
+    padding-inline-end: var(--space-content-gap);
+  }
+}

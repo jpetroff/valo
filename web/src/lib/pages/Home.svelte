@@ -46,8 +46,8 @@ print(json::encode({'worst': max(disks, key=d => d.used).host}))
         WebAssembly. Edit one and run it again.
       </p>
       <div data-layout="row wrap" class="mt-8 gap-spark-stack">
-        <a href="/docs" class="spark-button">Read the docs <span data-slot="icon"><ArrowRight /></span></a>
-        <a href="/playground" class="spark-button spark-button-outline"><span data-slot="icon"><SquareTerminal /></span> Open the playground</a>
+        <a href="/docs" class="spark-button spark-button-default" data-combo="block"><span class="spark-button-label">Read the docs</span> <span data-slot="icon" data-combo="trailing"><ArrowRight /></span></a>
+        <a href="/playground" class="spark-button spark-button-outline" data-combo="block"><span data-slot="icon" data-combo="leading"><SquareTerminal /></span> <span class="spark-button-label">Open the playground</span></a>
       </div>
     </div>
     <div data-layout="grow">
@@ -55,7 +55,7 @@ print(json::encode({'worst': max(disks, key=d => d.used).host}))
     </div>
   </div>
 
-  <div data-layout="grid" class="mt-20 gap-spark-section" style="--layout-column-min: 22rem">
+  <div data-layout="grid" class="mt-20 gap-spark-section" style="--s-layout--column-min: 22rem">
     {#each collections() as c (c.id)}
       {@const Icon = icons[c.id] ?? BookOpen}
       {@const root = findVersion(c.id, c.defaultVersion)?.root}
@@ -67,7 +67,7 @@ print(json::encode({'worst': max(disks, key=d => d.used).host}))
             <span data-layout="push" class="font-mono text-spark-caption text-spark-text-muted">{findVersion(c.id, c.defaultVersion)?.label}</span>
           </a>
           {#if c.description}<p class="mt-2 text-spark-body text-spark-text-muted">{c.description}</p>{/if}
-          <ul data-layout="grid" class="mt-4 gap-x-spark-major gap-y-spark-list text-spark-body" style="--layout-column-min: 10rem">
+          <ul data-layout="grid" class="mt-4 gap-x-spark-major gap-y-spark-list text-spark-body" style="--s-layout--column-min: 10rem">
             {#each root.children.filter((n) => !n.hidden) as n (n.id)}
               <li>
                 {#if n.page}<a href={docHref(n)} class="text-spark-text-muted no-underline transition-colors hover:text-spark-text">{n.nav}</a>{:else}<span class="text-spark-text-muted">{n.nav}</span>{/if}

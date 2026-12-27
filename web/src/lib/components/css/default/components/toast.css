@@ -1,118 +1,94 @@
+/*
+ * Toast: a notification panel. Root is an overlay panel (patterns.css) laid out as a data-combo
+ * block: title and description in the mid slot, the close trigger in the trailing slot. The
+ * close trigger is a Button (variant="outline", button.css); font and focus ring come from
+ * patterns.css.
+ * Motion: the toaster places each toast through variables on Root (--x, --y, --scale,
+ * --opacity, --z-index, --height); Root applies them and transitions between them, so a toast
+ * slides in from its edge, the stack makes room, and a dismissed toast slides back out. The
+ * exit (--duration-toast-exit) must end within the toaster's removeDelay (200ms by default).
+ * Parts: Root, Title, Description, ActionTrigger, CloseTrigger
+ */
 @layer spark.components {
-  :where([data-scope='toast']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
-  :where([data-scope='toast'][data-part='root']):not(:where([data-spark-layer])) {
-    --color-background-surface: var(--color-background-layer-3);
-  }
-
+  /* Toasts sit in a fixed group with no width of their own: give them one. */
   :where([data-scope='toast'][data-part='root']) {
-    border: var(--size-border) solid var(--color-border-divider);
-    border-radius: var(--radius-overlay);
-    background-color: var(--color-background-surface);
-    color: var(--color-text-primary);
-    box-shadow: var(--shadow-overlay);
-    display: grid;
-    gap: var(--space-content-gap);
-    padding: var(--space-panel-inset);
+    inline-size: min(22rem, calc(100vw - 2 * var(--space-panel-inset)));
+    &:where(:not([data-layout~='toast'])) {
+      padding: var(--space-panel-inset);
+    }
+    &:where([data-layout~='toast']) {
+      align-items: center;
+      max-inline-size: calc(
+        100vw - var(--viewport-offset-left, 0px) - var(--viewport-offset-right, 0px)
+      );
+    }
+    translate: var(--x, 0) var(--y, 0);
+    scale: var(--scale, 1);
+    opacity: var(--opacity, 1);
+    z-index: var(--z-index);
+    block-size: var(--height, auto);
+    transition-property: translate, scale, opacity, block-size;
+    transition-duration: var(--duration-toast);
+    transition-timing-function: var(--ease-enter);
+
+    /* Leaving: faster, accelerating away; the fade ends before the slide does. */
+    &:where([data-state='closed']) {
+      transition-duration:
+        var(--duration-toast-exit), var(--duration-toast-exit),
+        calc(var(--duration-toast-exit) * 0.75), var(--duration-toast-exit);
+      transition-timing-function: var(--ease-exit);
+    }
+
+    &:where([data-type='info'], [data-type='loading']) {
+      background-color: var(--color-background-info);
+      border-color: var(--color-border-info);
+      --s-toast--title-color: var(--color-text-info);
+    }
+
+    &:where([data-type='warning']) {
+      background-color: var(--color-background-warning);
+      border-color: var(--color-border-warning);
+      --s-toast--title-color: var(--color-text-warning);
+    }
+
+    &:where([data-type='success']) {
+      background-color: var(--color-background-success);
+      border-color: var(--color-border-success);
+      --s-toast--title-color: var(--color-text-success);
+    }
+
+    &:where([data-type='error']) {
+      background-color: var(--color-background-danger);
+      border-color: var(--color-border-danger);
+      --s-toast--title-color: var(--color-text-danger);
+    }
   }
 
-  :where([data-scope='toast'][data-part='close-trigger']) {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-content-gap);
-    min-block-size: var(--size-row-min);
-    padding-inline: var(--space-row-inline);
-    justify-content: center;
-    border: var(--size-border) solid var(--color-border-control);
-    border-radius: var(--radius-control);
-    background-color: var(--color-background-neutral);
-    color: var(--color-text-primary);
-    cursor: pointer;
-    justify-self: start;
+  /* TODO(combo): a message wraps rather than clips; a wrap keyword on mid would replace this. */
+  :where([data-scope='toast'][data-part='root']) > :where([data-combo~='mid']) > :where(*) {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
-  :where([data-scope='toast'][data-part='close-trigger']):where(:hover) {
-    background-color: var(--color-background-neutral-hover);
+  /* Overlapped toasts tucked behind the front one show only their edges: their content fades
+     out, and back in when the stack spreads (on hover or focus). */
+  :where([data-scope='toast'][data-part='root']) > :where(*) {
+    transition: opacity var(--duration-toast) var(--ease-enter);
   }
 
-  :where([data-scope='toast'][data-part='close-trigger']):where(:active) {
-    background-color: var(--color-background-neutral-pressed);
+  :where([data-scope='toast'][data-part='root']):where([data-overlap][data-sibling]) > :where(*) {
+    opacity: 0;
+  }
+
+  /* Reduced motion: toasts fade in place; positions in the stack change without sliding. */
+  @media (prefers-reduced-motion: reduce) {
+    :where([data-scope='toast'][data-part='root']) {
+      transition-property: opacity;
+    }
   }
 
   :where([data-scope='toast'][data-part='title']) {
     font-weight: var(--font-weight-title);
-  }
-
-  :where([data-scope='toast'][data-part='description']) {
-    color: var(--color-text-secondary);
-  }
-
-  :where([data-scope='toast'][data-part='root']):where([data-type='info']) {
-    background-color: var(--color-background-info);
-    border-color: var(--color-border-info);
-  }
-
-  :where([data-scope='toast'][data-part='root']):where([data-type='info'])
-    :where([data-scope='toast'][data-part='title']) {
-    color: var(--color-text-info);
-  }
-
-  :where([data-scope='toast'][data-part='root']):where([data-type='loading']) {
-    background-color: var(--color-background-info);
-    border-color: var(--color-border-info);
-  }
-
-  :where([data-scope='toast'][data-part='root']):where([data-type='loading'])
-    :where([data-scope='toast'][data-part='title']) {
-    color: var(--color-text-info);
-  }
-
-  :where([data-scope='toast'][data-part='root']):where([data-type='warning']) {
-    background-color: var(--color-background-warning);
-    border-color: var(--color-border-warning);
-  }
-
-  :where([data-scope='toast'][data-part='root']):where([data-type='warning'])
-    :where([data-scope='toast'][data-part='title']) {
-    color: var(--color-text-warning);
-  }
-
-  :where([data-scope='toast'][data-part='root']):where([data-type='success']) {
-    background-color: var(--color-background-success);
-    border-color: var(--color-border-success);
-  }
-
-  :where([data-scope='toast'][data-part='root']):where([data-type='success'])
-    :where([data-scope='toast'][data-part='title']) {
-    color: var(--color-text-success);
-  }
-
-  :where([data-scope='toast'][data-part='root']):where([data-type='error']) {
-    background-color: var(--color-background-danger);
-    border-color: var(--color-border-danger);
-  }
-
-  :where([data-scope='toast'][data-part='root']):where([data-type='error'])
-    :where([data-scope='toast'][data-part='title']) {
-    color: var(--color-text-danger);
-  }
-
-  :where([data-scope='toast'][data-part='close-trigger']):is(:focus-visible, [data-focus-visible]) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: var(--space-focus-offset);
-  }
-
-  :where([data-scope='toast'][data-part='close-trigger']):where(
-    :disabled,
-    [data-disabled],
-    [aria-disabled='true']
-  ) {
-    color: var(--color-text-disabled);
-    background-color: var(--color-background-disabled);
-    border-color: var(--color-border-disabled);
-    cursor: not-allowed;
+    color: var(--s-toast--title-color, inherit);
   }
 }

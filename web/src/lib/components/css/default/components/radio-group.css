@@ -1,22 +1,28 @@
+/*
+ * RadioGroup: round controls with a centered dot. The item control takes its ring
+ * (data-focus-visible) from patterns.css; a disabled or read-only item shows no hover or press.
+ */
 @layer spark.components {
-  :where([data-scope='radio-group']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
   :where([data-scope='radio-group'][data-part='root']) {
     display: flex;
     flex-direction: column;
     gap: var(--space-list-inset);
+
+    &:where([data-orientation='horizontal']) {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-stack-gap);
+    }
   }
 
-  :where([data-scope='radio-group'][data-part='root']):where([data-orientation='horizontal']) {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-stack-gap);
+  /* Same weight as Field.Label, so stacked form labels match. */
+  :where([data-scope='radio-group'][data-part='label']) {
+    font-weight: var(--font-weight-label);
+    color: var(--color-text-primary);
   }
 
+  /* TODO(combo): control, then label: a leading slot and a mid. */
   :where([data-scope='radio-group'][data-part='item']) {
     display: inline-flex;
     align-items: center;
@@ -24,6 +30,11 @@
     min-block-size: var(--size-row-min);
     color: var(--color-text-primary);
     cursor: pointer;
+
+    &:where(:disabled, [data-disabled], [aria-disabled='true']) {
+      color: var(--color-text-disabled);
+      cursor: not-allowed;
+    }
   }
 
   :where([data-scope='radio-group'][data-part='item-control']) {
@@ -35,72 +46,96 @@
     border: var(--size-border) solid var(--color-border-control);
     border-radius: 50%;
     background-color: var(--color-background-field);
-  }
 
-  :where([data-scope='radio-group'][data-part='item']):where(:hover)
-    :where([data-scope='radio-group'][data-part='item-control']) {
-    background-color: var(--color-background-neutral-hover);
-  }
+    :where([data-scope='radio-group'][data-part='item']):where(:hover):not(
+        :where(:disabled, [data-disabled], [aria-disabled='true']),
+        :where([readonly], [data-readonly], [aria-readonly='true'])
+      )
+      & {
+      background-color: var(--color-background-neutral-hover);
+    }
 
-  :where([data-scope='radio-group'][data-part='item']):where(:active)
-    :where([data-scope='radio-group'][data-part='item-control']) {
-    background-color: var(--color-background-neutral-pressed);
-  }
+    :where([data-scope='radio-group'][data-part='item']):where([data-focus-visible]):not(
+        :where(:disabled, [data-disabled], [aria-disabled='true']),
+        :where([readonly], [data-readonly], [aria-readonly='true'])
+      )
+      & {
+      background-color: var(--color-background-neutral-hover);
+    }
 
-  :where([data-scope='radio-group'][data-part='item-control']):where([data-state='checked']) {
-    background-color: var(--color-background-selected);
-    border-color: var(--color-border-selected);
-  }
+    :where([data-scope='radio-group'][data-part='item']):where(:active):not(
+        :where(:disabled, [data-disabled], [aria-disabled='true']),
+        :where([readonly], [data-readonly], [aria-readonly='true'])
+      )
+      & {
+      background-color: var(--color-background-neutral-pressed);
+    }
 
-  :where([data-scope='radio-group'][data-part='item']):where(:hover)
-    :where([data-scope='radio-group'][data-part='item-control']):where([data-state='checked']) {
-    background-color: var(--color-background-selected-hover);
-  }
+    &:where([data-state='checked']) {
+      background-color: var(--color-background-selected);
+      border-color: var(--color-border-selected);
 
-  :where([data-scope='radio-group'][data-part='item']):where(:active)
-    :where([data-scope='radio-group'][data-part='item-control']):where([data-state='checked']) {
-    background-color: var(--color-background-selected-pressed);
-  }
+      :where([data-scope='radio-group'][data-part='item']):where(:hover):not(
+          :where(:disabled, [data-disabled], [aria-disabled='true']),
+          :where([readonly], [data-readonly], [aria-readonly='true'])
+        )
+        & {
+        background-color: var(--color-background-selected-hover);
+      }
 
-  :where([data-scope='radio-group'][data-part='item-control']):where(
-      [data-state='checked']
-    )::after {
-    content: '';
-    inline-size: calc(var(--size-indicator) / 2);
-    block-size: calc(var(--size-indicator) / 2);
-    border-radius: 50%;
-    background-color: currentColor;
-  }
+      :where([data-scope='radio-group'][data-part='item']):where([data-focus-visible]):not(
+          :where(:disabled, [data-disabled], [aria-disabled='true']),
+          :where([readonly], [data-readonly], [aria-readonly='true'])
+        )
+        & {
+        background-color: var(--color-background-selected-hover);
+      }
 
-  :where([data-scope='radio-group'][data-part='item-control']):where([data-invalid]) {
-    border-color: var(--color-border-danger);
-  }
+      :where([data-scope='radio-group'][data-part='item']):where(:active):not(
+          :where(:disabled, [data-disabled], [aria-disabled='true']),
+          :where([readonly], [data-readonly], [aria-readonly='true'])
+        )
+        & {
+        background-color: var(--color-background-selected-pressed);
+      }
 
-  :where([data-scope='radio-group'][data-part='item-control']):is(
-    :focus-visible,
-    [data-focus-visible]
-  ) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: var(--space-focus-offset);
-  }
+      /* The dot is inset from the border by a whole number of pixels on every side, so it
+         sits exactly in the middle at every density. Half the indicator (9px in a 16px inner
+         box) would leave a half-pixel gap and render one pixel off center. */
+      &::after {
+        content: '';
+        inline-size: calc(
+          var(--size-indicator) - 2 *
+            (
+              var(--size-border) +
+                var(--s-radio-group--dot-inset, round(calc(var(--size-indicator) / 5), 1px))
+            )
+        );
+        block-size: calc(
+          var(--size-indicator) - 2 *
+            (
+              var(--size-border) +
+                var(--s-radio-group--dot-inset, round(calc(var(--size-indicator) / 5), 1px))
+            )
+        );
+        border-radius: 50%;
+        background-color: currentColor;
+      }
+    }
 
-  :where([data-scope='radio-group'][data-part='item']):where(
-    :disabled,
-    [data-disabled],
-    [aria-disabled='true']
-  ) {
-    color: var(--color-text-disabled);
-    cursor: not-allowed;
-  }
+    &:where([data-invalid]) {
+      border-color: var(--color-border-danger);
+    }
 
-  :where([data-scope='radio-group'][data-part='item']):where(
-      :disabled,
-      [data-disabled],
-      [aria-disabled='true']
-    )
-    :where([data-scope='radio-group'][data-part='item-control']) {
-    background-color: var(--color-background-disabled);
-    color: var(--color-text-disabled);
-    border-color: var(--color-border-disabled);
+    :where([data-scope='radio-group'][data-part='item']):where(
+        :disabled,
+        [data-disabled],
+        [aria-disabled='true']
+      )
+      & {
+      background-color: var(--color-background-disabled);
+      color: var(--color-text-disabled);
+      border-color: var(--color-border-disabled);
+    }
   }
 }

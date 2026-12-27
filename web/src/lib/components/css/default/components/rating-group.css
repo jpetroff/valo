@@ -1,16 +1,16 @@
 /*
  * RatingGroup: a row of icons that fill up to the chosen value.
  * Parts: Root, Label, Control, Item
+ * Each item stacks two copies of its icon: a track layer and a fill layer on top that shows
+ * on highlighted items and is clipped to half for half values. Works for text and SVG icons.
  */
 @layer spark.components {
-  :where([data-scope='rating-group']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
   :where([data-scope='rating-group'][data-part='root']) {
     display: grid;
     gap: var(--space-field-gap);
+    /* Rows keep their height when a parent stretches the root, such as a form grid
+       row beside a taller field; the label stays next to its control. */
+    align-content: start;
     min-inline-size: 0;
     color: var(--color-text-primary);
   }
@@ -37,37 +37,43 @@
     cursor: pointer;
   }
 
-  :where([data-scope='rating-group'][data-part='item']):where([data-highlighted]) {
+  :where([data-scope='rating-group'][data-part='item']) > :where([data-slot='rating-icon']) {
+    display: grid;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  :where([data-scope='rating-group'] [data-slot='rating-icon']) > :where([data-layer]) {
+    grid-area: 1 / 1;
+    display: grid;
+    place-items: center;
+    min-inline-size: 0;
+  }
+
+  :where([data-scope='rating-group'] [data-slot='rating-icon'] [data-layer='fill']) {
     color: var(--color-icon-rating);
+    visibility: hidden;
   }
 
-  :where([data-scope='rating-group'][data-part='item']):where([data-half]) {
-    background: linear-gradient(
-      90deg,
-      var(--color-icon-rating) 50%,
-      var(--color-background-track) 50%
-    );
-    background-clip: text;
-    color: transparent;
+  :where([data-scope='rating-group'][data-part='item']):where([data-highlighted])
+    :where([data-layer='fill']) {
+    visibility: visible;
   }
 
-  :where([data-scope='rating-group'][data-part='item']):where([data-half][dir='rtl']) {
-    background-image: linear-gradient(
-      270deg,
-      var(--color-icon-rating) 50%,
-      var(--color-background-track) 50%
-    );
+  :where([data-scope='rating-group'][data-part='item']):where([data-half])
+    :where([data-layer='fill']) {
+    clip-path: inset(0 50% 0 0);
   }
 
-  :where([data-scope='rating-group'][data-part='item']) > :where(svg) {
+  :where([data-scope='rating-group'][data-part='item']):where([data-half][dir='rtl'])
+    :where([data-layer='fill']) {
+    clip-path: inset(0 0 0 50%);
+  }
+
+  :where([data-scope='rating-group'] [data-slot='rating-icon'] [data-layer]) > :where(svg) {
     inline-size: 100%;
     block-size: 100%;
     fill: currentColor;
-  }
-
-  :where([data-scope='rating-group'][data-part='item']):is(:focus-visible, [data-focus-visible]) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: var(--space-focus-offset);
   }
 
   :where([data-scope='rating-group'][data-part='item']):where([data-disabled]) {

@@ -1,0 +1,980 @@
+/*
+ * Spark default theme: shared patterns
+ * ====================================
+ * Looks that many components share, written once as grouped selectors. Each section lists
+ * its members; to give a part the pattern, add its selector to that list rather than copying
+ * the rules into the component file. Component files come after this one in the same layer,
+ * so a component rule still wins where one part needs to differ.
+ *
+ *   base font          box sizing and the control font for every component part
+ *   focus ring         keyboard focus outline: quiet by default, full where opted in
+ *   hover as focus     parts whose hover look also shows keyboard focus: no outline by default
+ *   field surface      box you type into: field fill, control edge, end icon column,
+ *                      hover and invalid
+ *   disabled text      text color and cursor of a disabled combo block or Button
+ *   disabled control   text, fill, edge and cursor of a disabled field or control
+ *   field control      row layout of a field box around a bare input
+ *   bare input         an input inside a field control: no box of its own
+ *   placeholder        placeholder color of every text control
+ *   control surface    bordered neutral trigger: fill, edge and their states
+ *   segmented control  SegmentGroup and ToggleGroup: a track of borderless off/hover/on items
+ *   tab list           Tabs: borderless triggers on a list line, the selected one underlined
+ *   overlay panel      floating surface: layer 3, divider edge, overlay radius and shadow
+ *   overlay list       padding of a dropdown list, the row inset that keeps its icons in the
+ *                      trigger's icon column, and the ring of its highlighted row
+ *   list sections      aligned headers and dividers between rows
+ *   interactive row    list row states: hover, highlight, press, selection, disabled
+ *
+ * Disabled parts are inert: hover, highlight, focus and press looks apply to enabled parts
+ * only (&:not(:where(:disabled, [data-disabled], [aria-disabled='true']))), so a disabled
+ * part looks the same whatever the pointer does. Component files follow the same rule.
+ *
+ * Focus: a part with a hover look shows that look on keyboard focus (each component writes
+ * the focus state as its own block next to the hover one) and no outline. A part without
+ * one shows the quiet ring. data-spark-focus="ring" on a part or any ancestor adds the full
+ * ring to both; data-spark-focus="quiet" turns an inner region back to the default.
+ * prefers-contrast: more and forced-colors turn the full ring on for the whole page.
+ *
+ * Tuning, on a member or any ancestor:
+ *   --s-focus--color   ring color     --color-outline-focus
+ *   --s-focus--width   ring width     quiet ring width, 0 on hover-as-focus members, or the
+ *                                     full width where opted in
+ *   --s-focus--offset  ring offset    quiet or full offset; rows use --s-focus--inset
+ *
+ * States are nested under their pattern (&:where(…)), and every selector has zero
+ * specificity, so a component or utility rule always wins.
+ */
+@layer spark.components {
+  /* ─── Base font ──────────────────────────────────────────────────────────────────
+   * Members: every Ark part ([data-scope]), Button and the parts of the class-named families
+   * (Checkbox, DatePicker, Dialog, Field, Fieldset, Input control, Popover). A combo block
+   * inside another host keeps the host's family and weight: combo.css sets only its size and
+   * line height. The lines of a combo mid are left out: they inherit from their row, and a
+   * multiline description keeps its size from combo.css. */
+  :where(
+    [data-scope],
+    .spark-button,
+    [class*='spark-checkbox-'],
+    [class*='spark-date-picker-'],
+    [class*='spark-dialog-'],
+    [class*='spark-field-'],
+    [class*='spark-fieldset-'],
+    .spark-input-control,
+    [class*='spark-popover-']
+  ):not(:where([data-combo~='mid'] > *, .spark-text-trigger)) {
+    box-sizing: border-box;
+    font: var(--font-size-control) / var(--line-height-control) var(--font-family-ui);
+  }
+
+  /* ─── Focus ring ─────────────────────────────────────────────────────────────────
+   * Members, three groups:
+   *   1. any focused Ark part or class-named part, combo block or Button (:focus-visible),
+   *      and the AngleSlider dial while its thumb has keyboard focus;
+   *   2. data-focus-visible, which Ark also mirrors onto parts around a focused hidden input:
+   *      combo blocks, Button, the Checkbox, RadioGroup and Switch controls, SegmentGroup items;
+   *   3. control wrappers while the input inside has focus (:focus-within): Input control,
+   *      Clipboard, DateInput, PasswordInput, TagsInput and Combobox controls.
+   * An input inside a group 3 wrapper sets outline: none in its component file.
+   * The ring is quiet here; hover as focus, next, takes it off the parts with a hover look.
+   * --s-focus--w is the resolved width, and --s-focus--inset the offset that draws the ring
+   * inside the edge at that width (rows, and parts a scroll viewport would clip). */
+  :where(
+    [data-scope],
+    [class*='spark-checkbox-'],
+    [class*='spark-date-picker-'],
+    [class*='spark-dialog-'],
+    [class*='spark-field-'],
+    [class*='spark-popover-'],
+    [data-combo~='block'],
+    .spark-button
+  ):where(:focus-visible),
+  :where([data-scope='angle-slider'][data-part='control']):where(:has(:focus-visible)),
+  :where(
+    [data-combo~='block'],
+    .spark-button,
+    .spark-checkbox-control,
+    [data-scope='checkbox'][data-part='control'],
+    [data-scope='radio-group'][data-part='item-control'],
+    [data-scope='switch'][data-part='control'],
+    [data-scope='segment-group'][data-part='item']
+  ):where([data-focus-visible]),
+  :where(
+    .spark-input-control,
+    [data-scope='clipboard'][data-part='control'],
+    [data-scope='date-input'][data-part='control'],
+    [data-scope='password-input'][data-part='control'],
+    [data-scope='tags-input'][data-part='control'],
+    [data-scope='combobox'][data-part='control']
+  ):where(:focus-within) {
+    --s-focus--w: var(--s-focus--width, var(--s-focus--opt, var(--size-focus-ring-quiet)));
+    --s-focus--inset: calc(-1 * var(--s-focus--w));
+    outline: var(--s-focus--w) solid var(--s-focus--color, var(--color-outline-focus));
+    outline-offset: var(
+      --s-focus--offset,
+      var(--s-focus--offset-opt, var(--space-focus-offset-quiet))
+    );
+  }
+
+  /* ─── Hover as focus ─────────────────────────────────────────────────────────────
+   * Members: every part with a hover look. Each one shows that look on keyboard focus too,
+   * written as a focus block of its own next to the hover block (here and in the component
+   * files), so keyboard focus can take more than hover later. The look is the indicator:
+   * no outline unless data-spark-focus="ring" opts in.
+   *   Field surface inputs and their wrappers, control surface, interactive rows, Button,
+   *   the Checkbox, RadioGroup and Switch controls, Accordion and Collapsible triggers,
+   *   Tour and Drawer triggers, DatePicker day cells, Carousel indicators, the Editable
+   *   preview, Toc links and the HoverCard trigger. The triggers of Menu, Dialog, Tooltip,
+   *   FloatingPanel, FileUpload, Carousel, DatePicker, Editable, NavigationMenu, NumberInput,
+   *   Pagination, Steps and Toast are Buttons or your own element and bring their own look;
+   *   a text trigger (.spark-text-trigger) has no hover look and keeps the quiet ring.
+   * A disabled or read-only part has no hover look, so it keeps the quiet ring. */
+  :where(
+    .spark-field-input,
+    .spark-field-textarea,
+    .spark-field-select,
+    [data-scope='pin-input'][data-part='input'],
+    [data-scope='number-input'][data-part='input'],
+    [data-scope='editable'][data-part='input'],
+    [data-scope='color-picker'][data-part='channel-input'],
+    .spark-date-picker-input,
+    [data-scope='select'][data-part='trigger'],
+    [data-scope='toggle'][data-part='root'],
+    .spark-popover-trigger,
+    .spark-popover-close-trigger,
+    .spark-date-picker-table-cell-trigger,
+    [data-scope='carousel'][data-part='indicator'],
+    [data-scope='drawer'][data-part='trigger'],
+    [data-scope='drawer'][data-part='close-trigger'],
+    [data-scope='editable'][data-part='preview'],
+    [data-scope='qr-code'][data-part='download-trigger'],
+    [data-scope='timer'][data-part='action-trigger'],
+    [data-scope='tour'][data-part='action-trigger'],
+    [data-scope='tour'][data-part='close-trigger'],
+    [data-scope='tree-view'][data-part='item'],
+    [data-scope='tree-view'][data-part='branch-control'],
+    [data-scope='json-tree-view'][data-part='item'],
+    [data-scope='json-tree-view'][data-part='branch-control'],
+    [data-scope='navigation-menu'][data-part='link'],
+    [data-scope='accordion'][data-part='item-trigger'],
+    [data-scope='collapsible'][data-part='trigger'],
+    [data-scope='toc'][data-part='link'],
+    [data-scope='hover-card'][data-part='trigger'],
+    .spark-button,
+    .spark-checkbox-control,
+    [data-scope='checkbox'][data-part='control'],
+    [data-scope='radio-group'][data-part='item-control'],
+    [data-scope='switch'][data-part='control']
+  ):where(:focus-visible, [data-focus-visible]),
+  :where(
+    .spark-input-control,
+    [data-scope='clipboard'][data-part='control'],
+    [data-scope='date-input'][data-part='control'],
+    [data-scope='password-input'][data-part='control'],
+    [data-scope='tags-input'][data-part='control'],
+    [data-scope='combobox'][data-part='control']
+  ):where(:focus-within) {
+    &:not(
+      :where(:disabled, [data-disabled], [aria-disabled='true']),
+      :where([readonly], [data-readonly], [aria-readonly='true']),
+      :where(:has(> :disabled, > [readonly], > [aria-readonly='true']))
+    ) {
+      --s-focus--w: var(--s-focus--width, var(--s-focus--opt, 0px));
+    }
+  }
+
+  /* ─── Focus opt-in ───────────────────────────────────────────────────────────────
+   * data-spark-focus="ring" on a part or any ancestor turns on the full ring (width and
+   * offset tokens) for every focus outline inside, on top of the hover look; "quiet" turns
+   * an inner region back. People who ask for more contrast, and forced-colors modes, which
+   * drop the hover fills, get the full ring on the whole page. */
+  :where([data-spark-focus='ring']) {
+    --s-focus--opt: var(--size-focus-ring);
+    --s-focus--offset-opt: var(--space-focus-offset);
+  }
+
+  :where([data-spark-focus='quiet']) {
+    --s-focus--opt: initial;
+    --s-focus--offset-opt: initial;
+  }
+
+  @media (prefers-contrast: more), (forced-colors: active) {
+    :where(:root, [data-spark-focus='quiet']) {
+      --s-focus--opt: var(--size-focus-ring);
+      --s-focus--offset-opt: var(--space-focus-offset);
+    }
+  }
+
+  /* ─── Field surface ──────────────────────────────────────────────────────────────
+   * Members: boxes you type into: Field inputs, the Input control, the Clipboard, Combobox,
+   * DateInput, PasswordInput and TagsInput controls, PinInput, NumberInput, Editable and
+   * ColorPicker channel inputs, the DatePicker input; and the Select trigger, so a Select
+   * looks like the fields around it (its open state: select.css). The text starts
+   * --space-row-inline in and the end padding is --space-field-end, the end icon column: a
+   * trailing icon, caret or inline Button sits there in every field. An input nested in a control is a bare input (below). A control
+   * around an input also reads the input's disabled, read-only and invalid state. Disabled
+   * comes from disabled control, after this. */
+  :where(
+    .spark-field-input,
+    .spark-field-textarea,
+    .spark-field-select,
+    .spark-input-control,
+    [data-scope='clipboard'][data-part='control'],
+    [data-scope='combobox'][data-part='control'],
+    [data-scope='date-input'][data-part='control'],
+    [data-scope='password-input'][data-part='control'],
+    [data-scope='tags-input'][data-part='control'],
+    [data-scope='pin-input'][data-part='input'],
+    [data-scope='number-input'][data-part='input'],
+    [data-scope='editable'][data-part='input'],
+    [data-scope='color-picker'][data-part='channel-input'],
+    .spark-date-picker-input,
+    [data-scope='select'][data-part='trigger']
+  ) {
+    --s-button--inline-inset: var(--space-field-end);
+    min-block-size: var(--size-row-min);
+    padding-inline: var(--space-row-inline) var(--space-field-end);
+    border: var(--size-border) solid var(--color-border-control);
+    border-radius: var(--radius-control);
+    background-color: var(--color-background-field);
+    color: var(--color-text-primary);
+
+    &:where(:hover):not(
+        :where(:disabled, [data-disabled], [aria-disabled='true']),
+        :where([readonly], [data-readonly], [aria-readonly='true']),
+        :where(:has(> :disabled, > [readonly], > [aria-readonly='true']))
+      ) {
+      background-color: var(--color-background-field-hover);
+      border: var(--size-border) solid var(--color-border-control-hover);
+    }
+
+    /* A native input is focus-visible on a click too, and a control around one has focus
+       within: either way the field takes its hover look. */
+    &:where(:focus-visible, :focus-within):not(
+        :where(:disabled, [data-disabled], [aria-disabled='true']),
+        :where([readonly], [data-readonly], [aria-readonly='true']),
+        :where(:has(> :disabled, > [readonly], > [aria-readonly='true']))
+      ) {
+      background-color: var(--color-background-field-hover);
+      border: var(--size-border) solid var(--color-border-control-hover);
+    }
+
+    &:where(
+      [data-invalid],
+      [aria-invalid='true'],
+      :has(> [aria-invalid='true'], > [data-invalid])
+    ) {
+      border-color: var(--color-border-danger);
+    }
+  }
+
+  /* ─── Disabled text ──────────────────────────────────────────────────────────────
+   * Members: combo blocks and Button. Their fill and edge come from their variant, control
+   * surface or interactive row. */
+  :where([data-combo~='block'], .spark-button):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    color: var(--color-text-disabled);
+    cursor: not-allowed;
+  }
+
+  /* ─── Disabled control ───────────────────────────────────────────────────────────
+   * Members: fields and controls outside control surface and interactive row: Field inputs,
+   * the Input control around a disabled input, the Clipboard, Combobox, DateInput,
+   * PasswordInput and TagsInput controls, PinInput, NumberInput, Editable and ColorPicker
+   * channel inputs, DatePicker input and day cells, the Select trigger. The Checkbox control
+   * takes its disabled look from the shared checkmark (base.css). */
+  :where(
+    .spark-field-input,
+    .spark-field-textarea,
+    .spark-field-select,
+    [data-scope='clipboard'][data-part='control'],
+    [data-scope='combobox'][data-part='control'],
+    [data-scope='date-input'][data-part='control'],
+    [data-scope='password-input'][data-part='control'],
+    [data-scope='tags-input'][data-part='control'],
+    [data-scope='pin-input'][data-part='input'],
+    [data-scope='number-input'][data-part='input'],
+    [data-scope='editable'][data-part='input'],
+    [data-scope='color-picker'][data-part='channel-input'],
+    .spark-date-picker-input,
+    .spark-date-picker-table-cell-trigger,
+    [data-scope='select'][data-part='trigger']
+  ):where(:disabled, [data-disabled], [aria-disabled='true']),
+  :where(.spark-input-control):where(:has(> :disabled)) {
+    color: var(--color-text-disabled);
+    background-color: var(--color-background-disabled);
+    cursor: not-allowed;
+  }
+
+  /* ─── Field control ──────────────────────────────────────────────────────────────
+   * Members: one-row field surface wrappers around a bare input: the Input control and the
+   * Clipboard, Combobox, DateInput and PasswordInput controls. Icons and inline Buttons sit
+   * beside the input in the icon columns that field surface's padding sets. The TagsInput
+   * control wraps chips onto more rows, so tags-input.css lays it out. */
+  :where(
+    .spark-input-control,
+    [data-scope='clipboard'][data-part='control'],
+    [data-scope='combobox'][data-part='control'],
+    [data-scope='date-input'][data-part='control'],
+    [data-scope='password-input'][data-part='control']
+  ) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-content-gap);
+    min-inline-size: 0;
+  }
+
+  /* ─── Bare input ─────────────────────────────────────────────────────────────────
+   * Members: the text control inside a field control: Input.Native, Textarea.Native and
+   * NativeSelect.Native in the Input control, and the Clipboard, Combobox, PasswordInput and
+   * TagsInput inputs. The wrapper draws the box, fill, edge and focus ring, so the input
+   * fills it and keeps only its text; a textarea pads itself again (input.css). After disabled
+   * control, so a disabled input does not paint the disabled fill a second time over its
+   * wrapper's. */
+  :where(
+    :where(.spark-input-control)
+      > :where(.spark-field-input, .spark-field-textarea, .spark-field-select),
+    [data-scope='clipboard'][data-part='input'],
+    [data-scope='combobox'][data-part='input'],
+    [data-scope='password-input'][data-part='input'],
+    [data-scope='tags-input'][data-part='input']
+  ) {
+    flex: 1;
+    align-self: stretch;
+    min-block-size: 0;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    color: inherit;
+    outline: none;
+
+    &:where(:disabled) {
+      color: var(--color-text-disabled);
+      cursor: not-allowed;
+    }
+  }
+
+  /* ─── Placeholder ────────────────────────────────────────────────────────────────
+   * Members: every text control you type into: field surface inputs and bare inputs, the
+   * DatePicker input. Full opacity, so the placeholder color is the one the token sets. */
+  :where(
+    .spark-field-input,
+    .spark-field-textarea,
+    [data-scope='clipboard'][data-part='input'],
+    [data-scope='combobox'][data-part='input'],
+    [data-scope='password-input'][data-part='input'],
+    [data-scope='tags-input'][data-part='input'],
+    [data-scope='pin-input'][data-part='input'],
+    [data-scope='number-input'][data-part='input'],
+    [data-scope='editable'][data-part='input'],
+    [data-scope='color-picker'][data-part='channel-input'],
+    .spark-date-picker-input
+  ) {
+    &::placeholder {
+      color: var(--color-text-placeholder);
+      opacity: 1;
+    }
+
+    &:where(:disabled, [data-disabled], [aria-disabled='true'])::placeholder {
+      color: var(--color-text-disabled);
+    }
+  }
+
+  /* ─── Control surface ────────────────────────────────────────────────────────────
+   * Members: Toggle.Root, Button variant="secondary" and "outline" (secondary keeps a
+   * transparent edge, button.css), Popover triggers not rendered as Button, Drawer and
+   * Timer/Tour action triggers and the QrCode download trigger. The triggers of Menu, Dialog, Tooltip, FloatingPanel, FileUpload, Carousel, DatePicker,
+   * Editable, NavigationMenu, NumberInput, Pagination, Steps and Toast are not members: they
+   * render a Button or your own element, which brings its whole look. SegmentGroup and
+   * ToggleGroup items (segmented control) and Tabs triggers (tab list) have looks of their
+   * own. The Select trigger has the field surface look. An outline or secondary Button used
+   * as a Menu or NavigationMenu trigger stays pressed while open. Selected (on,
+   * data-selected, checked) takes the selected fill and edge and an underline. Hover, focus
+   * and press apply to enabled parts only, so a disabled part never reacts; its look comes
+   * last and wins. */
+  :where(
+    [data-scope='toggle'][data-part='root'],
+    .spark-button-secondary,
+    .spark-button-outline,
+    .spark-popover-trigger:not(.spark-button),
+    .spark-popover-close-trigger:not(.spark-button),
+    [data-scope='drawer'][data-part='trigger'],
+    [data-scope='qr-code'][data-part='download-trigger'],
+    [data-scope='timer'][data-part='action-trigger'],
+    [data-scope='tour'][data-part='action-trigger']
+  ) {
+    border: var(--size-border) solid var(--color-border-control);
+    border-radius: var(--radius-control);
+    background-color: var(--color-background-neutral);
+    color: var(--color-text-primary);
+    cursor: pointer;
+
+    &:not(:where(:disabled, [data-disabled], [aria-disabled='true'])) {
+      &:where(:hover) {
+        background-color: var(--color-background-neutral-hover);
+        border: var(--size-border) solid var(--color-border-control-hover);
+      }
+
+      &:where(:focus-visible, [data-focus-visible]) {
+        background-color: var(--color-background-neutral-hover);
+        border: var(--size-border) solid var(--color-border-control-hover);
+      }
+
+      &:where(
+        :active,
+        [data-scope='menu'][data-part='trigger'][aria-expanded='true'],
+        [data-scope='navigation-menu'][data-part='trigger'][data-state='open']
+      ) {
+        background-color: var(--color-background-neutral-pressed);
+        border: var(--size-border) solid var(--color-border-control-hover);
+      }
+    }
+
+    &:where([data-invalid], [aria-invalid='true']) {
+      border-color: var(--color-border-danger);
+    }
+
+    /* Selected: a Toggle that is on. */
+    &:where([data-state='on'], [data-selected], [data-state='checked']) {
+      background-color: var(--color-background-selected);
+      border-color: var(--color-border-selected);
+      text-decoration: underline;
+
+      &:not(:where(:disabled, [data-disabled], [aria-disabled='true'])) {
+        &:where(:hover) {
+          background-color: var(--color-background-selected-hover);
+        }
+
+        &:where(:focus-visible, [data-focus-visible]) {
+          background-color: var(--color-background-selected-hover);
+        }
+
+        &:where(:active) {
+          background-color: var(--color-background-selected-pressed);
+        }
+      }
+    }
+
+    &:where(:disabled, [data-disabled], [aria-disabled='true']) {
+      color: var(--color-text-disabled);
+      background-color: var(--color-background-disabled);
+      cursor: not-allowed;
+    }
+  }
+
+  /* ─── Segmented control ──────────────────────────────────────────────────────────
+   * Members: SegmentGroup and ToggleGroup, root and item. A look of its own: no other
+   * pattern styles these parts, and they read only the segmented tokens (tokens.css 6b).
+   *
+   * Root: a track with a --size-border inset on every side. Horizontal (the default) it is
+   *   one row (--size-row-min) tall, so it lines up with other controls in a row; vertical
+   *   it grows with its items.
+   * Item: a borderless data-combo block ("block", or "block square" when icon-only; combo.css
+   *   lays it out). Horizontal items fill the track's height; vertical items are at least
+   *   one row tall and fill its width. Items share any room a stretched track has (a grid
+   *   or flex parent, or a set size), and otherwise keep their own size. Content is
+   *   centered in the item either way.
+   * Item looks: off, hover (off items only) and on (data-state on or checked). Each sets a
+   *   fill and one foreground for text and icons; no edge, no text decoration. Keyboard
+   *   focus shows the quiet ring (focus ring, above). Disabled comes last: an on item keeps
+   *   its fill, so a disabled group still shows its value. */
+  :where([data-scope='segment-group'], [data-scope='toggle-group']):where([data-part='root']) {
+    --s-segment-toggle--gap: calc(var(--size-border) * 2);
+    display: inline-flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: var(--s-segment-toggle--gap, 0);
+    block-size: var(--size-row-min);
+    padding: var(--s-segment-toggle--gap, 0);
+    border-radius: var(--radius-control);
+    border: var(--color-border-control) var(--size-border) solid;
+    background-color: var(--color-background-segmented);
+
+    &:where([data-orientation='vertical']) {
+      flex-direction: column;
+      block-size: auto;
+    }
+  }
+
+  :where([data-scope='segment-group'], [data-scope='toggle-group']):where([data-part='item']) {
+    flex: 1 0 auto;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 0;
+    padding-block: 0;
+    border-color: transparent;
+    border-radius: max(0px, calc(var(--radius-control) - var(--size-border)));
+    background-color: var(--color-background-segmented-item);
+    color: var(--color-text-segmented-item);
+    font-weight: var(--font-weight-label);
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-interaction) var(--ease-interaction),
+      color var(--duration-interaction) var(--ease-interaction);
+
+    /* Icons take the item's foreground in every look. */
+    & :where([data-slot='icon']) {
+      color: inherit;
+    }
+
+    /* Items have no block padding to center a slot's line box in, so slots center on the
+       item instead of sitting at its top. */
+    & > :where([data-combo~='leading'], [data-combo~='trailing']) {
+      align-self: center;
+    }
+
+    /* The text column keeps its own width instead of growing, so a wider item centers
+       its icon and text together. */
+    & > :where([data-combo~='mid']) {
+      flex: 0 1 auto;
+      text-align: center;
+    }
+
+    /* Icon-only: square to the track's inner height (the row, less the track's edge and
+       inset on both sides). */
+    &:where([data-combo~='square'], [data-icon-only]) {
+      --s-segment-toggle--square: calc(
+        var(--size-row-min) - 2 * var(--size-border) - 2 * var(--s-segment-toggle--gap, 0px)
+      );
+      padding-inline: 0;
+      inline-size: var(--s-segment-toggle--square);
+      min-inline-size: var(--s-segment-toggle--square);
+      block-size: auto;
+    }
+
+    &:where(:hover):not(
+        :where([data-state='on'], [data-state='checked']),
+        :where(:disabled, [data-disabled], [aria-disabled='true'])
+      ) {
+      background-color: var(--color-background-segmented-item-hover);
+      color: var(--color-text-segmented-item-hover);
+    }
+
+    &:where([data-state='on'], [data-state='checked']) {
+      background-color: var(--color-background-segmented-item-on);
+      color: var(--color-text-segmented-item-on);
+    }
+
+    &:where(:disabled, [data-disabled], [aria-disabled='true']) {
+      color: var(--color-text-disabled);
+      cursor: not-allowed;
+    }
+  }
+
+  /* Vertical items: at least one row tall, padded like any combo block, full track width. */
+  :where([data-scope='segment-group'], [data-scope='toggle-group']):where([data-part='root']):where(
+      [data-orientation='vertical']
+    )
+    > :where([data-part='item']) {
+    min-block-size: var(--size-row-min);
+    padding-block: var(
+      --s-combo--padding-block,
+      max(0px, calc(var(--space-row-block) - var(--size-border)))
+    );
+
+    &:where([data-combo~='square'], [data-icon-only]) {
+      inline-size: auto;
+      min-inline-size: var(--size-row-min);
+      padding-block: 0;
+    }
+  }
+
+  /* ─── Tab list ───────────────────────────────────────────────────────────────────
+   * Members: Tabs list, trigger and indicator. A look of its own: no other pattern styles
+   * these parts, and their colors come only from the tab tokens (tokens.css 6c).
+   *
+   * List: a row (horizontal, the default) or a column (vertical) of triggers with one line
+   *   along the side that faces the panels: the block end when horizontal, the inline end
+   *   when vertical. The list's ::before draws the line under the triggers, so a trigger
+   *   fill, if a theme sets one, covers it.
+   * Trigger: a borderless data-combo block ("block", or "block square" when icon-only;
+   *   combo.css lays it out). Horizontal triggers keep their own width and center their
+   *   content; vertical triggers fill the list's width and start their content at the
+   *   inline start, so icons share a column.
+   * Underline: each trigger's ::after, a bar on the list's side that lies over the list
+   *   line. Looks: off, hover (unselected triggers only) and selected. Each sets a fill, one
+   *   foreground for text and icons, and an underline color; no edge, no text decoration.
+   *   Keyboard focus shows the quiet ring (focus ring, above), drawn inside. Disabled comes last: a
+   *   selected trigger keeps its underline, so a disabled list still shows its value.
+   * Indicator: Tabs.Indicator inside the list draws one underline that slides to the
+   *   selected trigger instead; the triggers then drop their own selected underline.
+   *
+   * Tuning, on the list or any ancestor (each falls back to the token named):
+   *   --s-tabs--gap              space between triggers   0
+   *   --s-tabs--line-size        list line thickness      --size-border
+   *   --s-tabs--line-color       list line color          --color-border-tab-list
+   *   --s-tabs--indicator-size   underline thickness      --size-tab-indicator
+   */
+  :where([data-scope='tabs'][data-part='list']) {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-tabs--gap, 0);
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      inset-block-end: 0;
+      block-size: var(--s-tabs--line-size, var(--size-border));
+      background-color: var(--s-tabs--line-color, var(--color-border-tab-list));
+      pointer-events: none;
+      forced-color-adjust: none;
+    }
+
+    &:where([data-orientation='vertical']) {
+      flex-direction: column;
+      flex-wrap: nowrap;
+      align-items: stretch;
+
+      &::before {
+        inset-block: 0;
+        inset-inline: auto 0;
+        inline-size: var(--s-tabs--line-size, var(--size-border));
+        block-size: auto;
+      }
+    }
+  }
+
+  :where([data-scope='tabs'][data-part='trigger']) {
+    /* The ring is drawn inside the trigger, clear of the underline and the list line. */
+    --s-focus--offset: calc(
+      var(--s-focus--inset) - var(--s-tabs--indicator-size, var(--size-tab-indicator))
+    );
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    border-color: transparent;
+    border-radius: var(--radius-control);
+    background-color: var(--color-background-tab);
+    color: var(--color-text-tab);
+    font-weight: var(--font-weight-label);
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-interaction) var(--ease-interaction),
+      color var(--duration-interaction) var(--ease-interaction);
+
+    /* Icons take the trigger's foreground in every look. */
+    & :where([data-slot='icon']) {
+      color: inherit;
+    }
+
+    /* The text column keeps its own width, so a stretched trigger centers its icon and
+       text together. */
+    & > :where([data-combo~='mid']) {
+      flex: 0 1 auto;
+    }
+
+    /* The underline reaches past the transparent combo edge to the trigger's outer box, the
+       box that touches the list line. */
+    &::after {
+      content: '';
+      position: absolute;
+      inset-inline: calc(-1 * var(--size-border));
+      inset-block-end: calc(-1 * var(--size-border));
+      block-size: var(--s-tabs--indicator-size, var(--size-tab-indicator));
+      background-color: var(--color-border-tab);
+      pointer-events: none;
+      forced-color-adjust: none;
+      transition: background-color var(--duration-interaction) var(--ease-interaction);
+    }
+
+    &:where([data-orientation='vertical']) {
+      justify-content: flex-start;
+
+      &::after {
+        inset-block: calc(-1 * var(--size-border));
+        inset-inline: auto calc(-1 * var(--size-border));
+        inline-size: var(--s-tabs--indicator-size, var(--size-tab-indicator));
+        block-size: auto;
+      }
+    }
+
+    &:where([data-combo~='square'], [data-icon-only]) {
+      justify-content: center;
+    }
+
+    &:where(:hover):not(
+        :where([data-selected], [aria-selected='true']),
+        :where(:disabled, [data-disabled], [aria-disabled='true'])
+      ) {
+      background-color: var(--color-background-tab-hover);
+      color: var(--color-text-tab-hover);
+
+      &::after {
+        background-color: var(--color-border-tab-hover);
+      }
+    }
+
+    &:where([data-selected], [aria-selected='true']) {
+      background-color: var(--color-background-tab-selected);
+      color: var(--color-text-tab-selected);
+
+      &::after {
+        background-color: var(--color-border-tab-selected);
+      }
+    }
+
+    &:where(:disabled, [data-disabled], [aria-disabled='true']) {
+      color: var(--color-text-disabled);
+      cursor: not-allowed;
+    }
+  }
+
+  /* With an indicator in the list, it is the only selected underline. */
+  :where([data-scope='tabs'][data-part='list']):where(:has([data-part='indicator']))
+    :where([data-scope='tabs'][data-part='trigger']):where(
+      [data-selected],
+      [aria-selected='true']
+    )::after {
+    background-color: var(--color-border-tab);
+  }
+
+  /* Ark positions the indicator on the selected trigger (left or top) and sizes it through
+     --width and --height; this lays it over the list line and paints it. */
+  :where([data-scope='tabs'][data-part='indicator']) {
+    --transition-duration: var(--duration-interaction);
+    --transition-timing-function: var(--ease-interaction);
+    inset-block-end: 0;
+    inline-size: var(--width);
+    block-size: var(--s-tabs--indicator-size, var(--size-tab-indicator));
+    background-color: var(--color-border-tab-selected);
+    pointer-events: none;
+    forced-color-adjust: none;
+
+    &:where([data-orientation='vertical']) {
+      inset-block-end: auto;
+      inset-inline-end: 0;
+      inline-size: var(--s-tabs--indicator-size, var(--size-tab-indicator));
+      block-size: var(--height);
+    }
+  }
+
+  /* ─── Overlay panel ──────────────────────────────────────────────────────────────
+   * Members: the content of Menu, Select, Combobox, Popover, Dialog, Drawer, HoverCard,
+   * Tooltip, Tour, DatePicker, ColorPicker, FloatingPanel and NavigationMenu, the
+   * NavigationMenu viewport and Toast.Root. A panel without its own data-spark-layer paints layer 3. */
+  :where(
+    [data-scope='menu'][data-part='content'],
+    [data-scope='select'][data-part='content'],
+    [data-scope='combobox'][data-part='content'],
+    .spark-popover-content,
+    .spark-dialog-content,
+    [data-scope='drawer'][data-part='content'],
+    [data-scope='hover-card'][data-part='content'],
+    [data-scope='tooltip'][data-part='content'],
+    [data-scope='tour'][data-part='content'],
+    .spark-date-picker-content,
+    [data-scope='color-picker'][data-part='content'],
+    [data-scope='floating-panel'][data-part='content'],
+    [data-scope='navigation-menu'][data-part='content'],
+    [data-scope='navigation-menu'][data-part='viewport'],
+    [data-scope='toast'][data-part='root']
+  ) {
+    border: var(--size-border) solid var(--color-border-divider);
+    border-radius: var(--radius-overlay);
+    background-color: var(--color-background-surface);
+    color: var(--color-text-primary);
+    box-shadow: var(--shadow-overlay);
+
+    &:not(:where([data-spark-layer])) {
+      --color-background-surface: var(--color-background-layer-3);
+    }
+  }
+
+  /* ─── Overlay list ───────────────────────────────────────────────────────────────
+   * Members: the content of Menu, Select, Combobox and NavigationMenu (padding and row
+   * inset); Menu, Select, Combobox and Listbox content for the highlighted-row ring. Rows
+   * inherit the inline padding, which subtracts the list inset and the row edge, so their
+   * icons share the trigger's icon column. While the list has keyboard focus, the highlighted
+   * row's fill (interactive row) shows it. Where data-spark-focus="ring" opts in, the row
+   * also carries the ring (only the row: Ark also marks its text and indicator
+   * data-highlighted); the list drops its own, which would double it. */
+
+  /* :where([data-density='sm'], [data-layout~='sm'], [data-combo~='sm']) */
+  :where(
+    [data-scope='menu'][data-part='content'],
+    [data-scope='select'][data-part='content'],
+    [data-scope='combobox'][data-part='content'],
+    [data-scope='navigation-menu'][data-part='content']
+  ) {
+    padding: var(--space-list-inset) 0;
+    --s-combo--padding-inline: max(0px, calc(var(--space-row-inline) - var(--size-border)));
+  }
+
+  :where([data-density='lg'], [data-layout~='lg'], [data-combo~='lg'])
+    :where(
+      [data-scope='menu'][data-part='content'],
+      [data-scope='select'][data-part='content'],
+      [data-scope='combobox'][data-part='content'],
+      [data-scope='navigation-menu'][data-part='content']
+    ) {
+    padding: var(--space-list-inset);
+    --s-combo--padding-inline: max(
+      0px,
+      calc(var(--space-row-inline) - var(--space-list-inset) - var(--size-border))
+    );
+  }
+
+  :where(
+    [data-scope='menu'][data-part='content'],
+    [data-scope='select'][data-part='content'],
+    [data-scope='combobox'][data-part='content'],
+    [data-scope='listbox'][data-part='content']
+  ):where(:focus-visible, [data-focus-visible]) {
+    &
+      :where([data-highlighted]):where(
+        [data-part='item'],
+        [data-part='checkbox-item'],
+        [data-part='radio-item'],
+        [data-part='trigger-item']
+      ) {
+      --s-focus--w: var(--s-focus--width, var(--s-focus--opt, 0px));
+      --s-focus--inset: calc(-1 * var(--s-focus--w));
+      outline: var(--s-focus--w) solid var(--s-focus--color, var(--color-outline-focus));
+      outline-offset: var(--s-focus--offset, var(--s-focus--inset));
+    }
+
+    &:has([data-highlighted]) {
+      outline: none;
+    }
+  }
+
+  /* List sections. A plain group label reserves the same edge as a combo block.
+     Keep the host's group and label semantics, including in custom compositions. */
+  :where(
+    [data-combo~='block'][data-variant='header'],
+    [data-scope='menu'][data-part='item-group-label'],
+    [data-scope='select'][data-part='item-group-label'],
+    [data-scope='combobox'][data-part='item-group-label'],
+    [data-scope='listbox'][data-part='item-group-label']
+  ) {
+    min-block-size: 0;
+    padding-block: var(--space-content-gap) var(--space-list-inset);
+    color: color-mix(in srgb, var(--color-text-secondary) 60%, var(--color-text-primary));
+    font-size: var(--font-size-description);
+    font-weight: var(--font-weight-title);
+    line-height: var(--line-height-control);
+
+    &:not(:where([data-combo~='block'])) {
+      min-inline-size: 0;
+      padding-inline: var(--s-combo--padding-inline, var(--space-row-inline));
+      border: var(--size-border) solid transparent;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+
+  :where([data-slot='list-divider'], [data-scope='menu'][data-part='separator']) {
+    display: block;
+    flex: none;
+    align-self: stretch;
+    border: 0;
+    border-block-start: var(--size-border) solid var(--color-border-divider);
+    margin-block: var(--space-list-inset);
+  }
+
+  :where([data-scope='listbox'][data-part='content'][data-orientation='horizontal'])
+    > :where([data-slot='list-divider']) {
+    border-block-start: 0;
+    border-inline-start: var(--size-border) solid var(--color-border-divider);
+    margin: 0;
+  }
+
+  /* ─── Interactive row ────────────────────────────────────────────────────────────
+   * Members: the items of Menu (item, checkbox-item, radio-item, trigger-item), Select,
+   * Combobox and Listbox, TreeView and JsonTreeView items and branch controls,
+   * NavigationMenu links.
+   * Selected is data-state="checked", data-selected or data-current. */
+  :where(
+    [data-scope='menu'][data-part='item'],
+    [data-scope='menu'][data-part='checkbox-item'],
+    [data-scope='menu'][data-part='radio-item'],
+    [data-scope='menu'][data-part='trigger-item'],
+    [data-scope='select'][data-part='item'],
+    [data-scope='combobox'][data-part='item'],
+    [data-scope='listbox'][data-part='item'],
+    [data-slot='tree-branch-row'],
+    [data-scope='tree-view'][data-part='item'],
+    [data-scope='tree-view'][data-part='branch-control'],
+    [data-scope='json-tree-view'][data-part='item'],
+    [data-scope='json-tree-view'][data-part='branch-control'],
+    [data-scope='navigation-menu'][data-part='link']
+  ) {
+    border-radius: var(--radius-control);
+    cursor: pointer;
+    --s-focus--offset: var(--s-focus--inset);
+
+    /* Highlight, hover, focus and press: enabled rows only, so a disabled row never reacts. */
+    &:not(:where(:disabled, [data-disabled], [aria-disabled='true'])) {
+      &:where([data-highlighted], :hover) {
+        background-color: var(--color-background-neutral-hover);
+      }
+
+      &:where(:focus-visible, [data-focus-visible]) {
+        background-color: var(--color-background-neutral-hover);
+      }
+
+      &:where(:active) {
+        background-color: var(--color-background-neutral-pressed);
+      }
+    }
+
+    &:where([data-state='checked'], [data-selected], [data-current]) {
+      background-color: var(--color-background-selected);
+      border-color: transparent;
+
+      &:not(:where(:disabled, [data-disabled], [aria-disabled='true'])) {
+        &:where([data-highlighted], :hover) {
+          background-color: var(--color-background-selected-hover);
+        }
+
+        &:where(:focus-visible, [data-focus-visible]) {
+          background-color: var(--color-background-selected-hover);
+        }
+
+        &:where(:active) {
+          background-color: var(--color-background-selected-pressed);
+        }
+      }
+    }
+
+    /* A selected row keeps its selected fill, so a disabled list still shows its value. */
+    &:where(:disabled, [data-disabled], [aria-disabled='true']) {
+      color: var(--color-text-disabled);
+      cursor: not-allowed;
+
+      &:not(:where([data-state='checked'], [data-selected], [data-current])) {
+        background-color: transparent;
+        border-color: transparent;
+      }
+    }
+  }
+
+  /* A standalone or tree row shares its highlight with the branch button and the open menu. */
+  :where([data-has-actions]):not(:where([data-disabled], [aria-disabled='true'])) {
+    border-radius: var(--radius-control);
+
+    &:where(
+      :hover:not(:active),
+      :has(> :focus-visible),
+      :has(
+        > [data-combo~='trailing'] [data-scope='menu'][data-part='trigger'][aria-expanded='true']
+      )
+    ) {
+      background-color: var(--color-background-neutral-hover);
+
+      &:where([data-selected]) {
+        background-color: var(--color-background-selected-hover);
+      }
+    }
+  }
+}

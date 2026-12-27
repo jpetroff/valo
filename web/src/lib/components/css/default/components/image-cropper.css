@@ -3,11 +3,6 @@
  * Parts: Root, Viewport, Image, Selection, Handle, Grid
  */
 @layer spark.components {
-  :where([data-scope='image-cropper']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
   :where([data-scope='image-cropper'][data-part='root']) {
     display: grid;
     gap: var(--space-stack-gap);
@@ -21,7 +16,6 @@
   }
 
   :where([data-scope='image-cropper'][data-part='selection']) {
-    box-sizing: border-box;
     border: var(--size-focus-ring) solid var(--color-text-primary);
     box-shadow: 0 0 0 100vmax var(--color-background-scrim);
     cursor: move;
@@ -60,6 +54,7 @@
     border-color: color-mix(in srgb, var(--color-text-primary) 45%, transparent);
     border-style: solid;
     border-width: 0;
+    transition: opacity var(--duration-interaction) var(--ease-interaction);
   }
 
   :where([data-scope='image-cropper'][data-part='grid']):where([data-axis='horizontal']) {
@@ -75,9 +70,5 @@
     )
     :where([data-scope='image-cropper'][data-part='grid']) {
     opacity: 0;
-  }
-
-  :where([data-scope='image-cropper'][data-part='grid']) {
-    transition: opacity var(--duration-interaction) var(--ease-interaction);
   }
 }

@@ -124,6 +124,8 @@ export interface SelectProps<T extends CollectionItem = CollectionItem>
    * The callback fired when the selected item changes.
    */
   onValueChange?: ((details: ValueChangeDetails<T>) => void) | undefined
+  /** Dispatch change for a proposed selection, before a controlled parent commits it. */
+  nativeChange?: boolean | undefined
   /**
    * Function called when the popup is opened
    */

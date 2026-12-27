@@ -110,12 +110,12 @@
   <main class="mx-auto max-w-[36rem] px-6 py-24 text-center">
     <h1 class="text-spark-h2 font-spark-title">Not in {c.title} {v.label}</h1>
     <p class="mt-3 text-spark-text-muted">There is no page at <code class="font-mono">{route.path}</code>.</p>
-    <p class="mt-6"><a class="spark-button spark-button-outline" href={docHref(v.root)}>Go to {c.title} {v.label}</a></p>
+    <p class="mt-6"><a class="spark-button spark-button-outline inline-flex" data-combo="block" href={docHref(v.root)}><span class="spark-button-label">Go to {c.title} {v.label}</span></a></p>
   </main>
 {:else}
   <main class="mx-auto max-w-[36rem] px-6 py-24 text-center">
     <h1 class="text-spark-h2 font-spark-title">Page not found</h1>
     <p class="mt-3 text-spark-text-muted">There is no page at <code class="font-mono">{route.path}</code>.</p>
-    <p class="mt-6"><a class="spark-button spark-button-outline" href="/docs">Go to the docs</a></p>
+    <p class="mt-6"><a class="spark-button spark-button-outline inline-flex" data-combo="block" href="/docs"><span class="spark-button-label">Go to the docs</span></a></p>
   </main>
 {/if}

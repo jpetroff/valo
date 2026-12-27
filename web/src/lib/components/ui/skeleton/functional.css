@@ -1,0 +1,49 @@
+/*
+ * Placeholder geometry, so a skeleton holds the space of the content it stands for without a
+ * theme. Each part paints a quiet currentColor fill clipped to its content box; the theme
+ * (loading.css) replaces the fill and adds the shimmer.
+ *
+ *   Bar     one text line tall (1lh), the fill a band through its middle; width
+ *           --s-skeleton--width (default 100%), at least --s-skeleton--min-width (a numeric
+ *           width sets it, so a bar keeps its length in a container sized by its content)
+ *   Icon    an icon square (--s-skeleton--size, else --size-icon), the fill inset like a glyph
+ *   Block   a surface: --s-skeleton--width by --s-skeleton--height (default 100% by 4rem)
+ */
+@layer spark.base {
+  .spark-skeleton-bar,
+  .spark-skeleton-icon,
+  .spark-skeleton-block {
+    box-sizing: border-box;
+    background-color: color-mix(in srgb, currentColor 12%, transparent);
+    background-clip: content-box;
+    background-origin: content-box;
+  }
+
+  .spark-skeleton-bar {
+    display: block;
+    inline-size: var(--s-skeleton--width, 100%);
+    min-inline-size: var(--s-skeleton--min-width, 0);
+    max-inline-size: 100%;
+    block-size: 1lh;
+    padding-block: calc((1lh - 0.62em) / 2);
+  }
+
+  .spark-skeleton-icon {
+    display: inline-block;
+    flex: none;
+    inline-size: var(--s-skeleton--size, var(--size-icon, 1.25em));
+    block-size: var(--s-skeleton--size, var(--size-icon, 1.25em));
+    padding: calc(var(--s-skeleton--size, var(--size-icon, 1.25em)) * 0.1);
+  }
+
+  .spark-skeleton-icon[data-shape='circle'] {
+    padding: 0;
+  }
+
+  .spark-skeleton-block {
+    display: block;
+    inline-size: var(--s-skeleton--width, 100%);
+    max-inline-size: 100%;
+    block-size: var(--s-skeleton--height, 4rem);
+  }
+}

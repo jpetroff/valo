@@ -3,14 +3,12 @@
  * Parts: Root, Label, Control, SegmentGroup, Segment
  */
 @layer spark.components {
-  :where([data-scope='date-input']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
   :where([data-scope='date-input'][data-part='root']) {
     display: grid;
     gap: var(--space-field-gap);
+    /* Rows keep their height when a parent stretches the root, such as a form grid
+       row beside a taller field; the label stays next to its control. */
+    align-content: start;
     min-inline-size: 0;
     color: var(--color-text-primary);
   }
@@ -20,45 +18,8 @@
     color: var(--color-text-primary);
   }
 
-  :where([data-scope='date-input'][data-part='control']) {
-    display: flex;
-    align-items: center;
-    gap: var(--space-content-gap);
-    min-block-size: var(--size-row-min);
-    padding-inline: var(--space-row-inline);
-    border: var(--size-border) solid var(--color-border-control);
-    border-radius: var(--radius-control);
-    background-color: var(--color-background-field);
-    color: var(--color-text-primary);
-    min-inline-size: 0;
-  }
-
-  :where([data-scope='date-input'][data-part='control']):where(:hover):not(
-      :where([data-disabled], [data-readonly])
-    ) {
-    background-color: var(--color-background-field-hover);
-  }
-
-  :where([data-scope='date-input'][data-part='control']):where([data-invalid]) {
-    border-color: var(--color-border-danger);
-  }
-
-  :where([data-scope='date-input'][data-part='control']):focus-within {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: var(--space-focus-offset);
-  }
-
-  :where([data-scope='date-input'][data-part='control']):where(
-    :disabled,
-    [data-disabled],
-    [aria-disabled='true']
-  ) {
-    color: var(--color-text-disabled);
-    background-color: var(--color-background-disabled);
-    border-color: var(--color-border-disabled);
-    cursor: not-allowed;
-  }
-
+  /* Box, row, hover, invalid, focus ring and disabled state: field surface and field control
+     (patterns.css). The box hugs its segments. */
   :where([data-scope='date-input'][data-part='control']) {
     inline-size: fit-content;
   }

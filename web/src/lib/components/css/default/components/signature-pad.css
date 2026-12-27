@@ -3,14 +3,12 @@
  * Parts: Root, Label, Control, Segment, Guide, ClearTrigger
  */
 @layer spark.components {
-  :where([data-scope='signature-pad']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
   :where([data-scope='signature-pad'][data-part='root']) {
     display: grid;
     gap: var(--space-field-gap);
+    /* Rows keep their height when a parent stretches the root, such as a form grid
+       row beside a taller field; the label stays next to its control. */
+    align-content: start;
     min-inline-size: 0;
     color: var(--color-text-primary);
   }
@@ -35,14 +33,6 @@
     cursor: not-allowed;
   }
 
-  :where([data-scope='signature-pad'][data-part='control']):is(
-    :focus-visible,
-    [data-focus-visible]
-  ) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: var(--space-focus-offset);
-  }
-
   :where([data-scope='signature-pad'][data-part='segment']) {
     fill: currentColor;
   }
@@ -53,55 +43,14 @@
     border-block-end: var(--size-border) dashed var(--color-border-control);
   }
 
-  :where([data-scope='signature-pad'][data-part='clear-trigger']) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    inline-size: calc(var(--size-icon) + 2 * var(--space-unit));
-    block-size: calc(var(--size-icon) + 2 * var(--space-unit));
-    padding: 0;
-    border: 0;
-    border-radius: calc(var(--radius-control) - var(--space-unit) / 2);
-    background-color: transparent;
-    color: var(--color-icon-default);
-    font: inherit;
-    cursor: pointer;
-  }
-
-  :where([data-scope='signature-pad'][data-part='clear-trigger']):where(:hover):not(
-      :where(:disabled, [data-disabled], [aria-disabled='true'])
-    ) {
-    background-color: var(--color-background-neutral-hover);
-  }
-
-  :where([data-scope='signature-pad'][data-part='clear-trigger']):where(:active):not(
-      :where(:disabled, [data-disabled], [aria-disabled='true'])
-    ) {
-    background-color: var(--color-background-neutral-pressed);
-  }
-
-  :where([data-scope='signature-pad'][data-part='clear-trigger']):is(
-    :focus-visible,
-    [data-focus-visible]
-  ) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: 0;
-  }
-
-  :where([data-scope='signature-pad'][data-part='clear-trigger']):where(
-    :disabled,
-    [data-disabled],
-    [aria-disabled='true']
-  ) {
-    color: var(--color-icon-disabled);
-    cursor: not-allowed;
-  }
-
+  /*
+   * ClearTrigger renders Button variant="inline" with a backdrop (button.css) in the top end
+   * corner; the two-unit offset keeps its plate one unit clear of the border.
+   */
   :where([data-scope='signature-pad'][data-part='clear-trigger']) {
     position: absolute;
-    inset-block-start: var(--space-unit);
-    inset-inline-end: var(--space-unit);
+    inset-block-start: calc(2 * var(--space-unit));
+    inset-inline-end: calc(2 * var(--space-unit));
     z-index: 1;
   }
 }

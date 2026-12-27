@@ -6,8 +6,12 @@
  *   colors.css               primitive palette; edit to shift a hue everywhere
  *   tokens.css               semantic tokens; edit to retheme a role, density or layer
  *   base.css                 page surface, fonts and the shared icon slot
- *   typography.css           body text, headings, captions and other text elements
- *   layout.css               data-layout boxes: padding, direction, alignment, gaps, density
+ *   combo.css                data-combo keywords for rows: leading, text and trailing slots
+ *   layout.css               data-layout keywords for panels, bars and groups
+ *   patterns.css             looks shared by many components, as grouped selectors
+ *   tabular.css              headings, rows and cells shared by lists and tables
+ *   loading.css              shimmer utilities and Skeleton placeholders, on one shared beat
+ *   motion.css               how popups, dialogs and disclosures arrive and leave
  *   components/<name>.css    look of one component; edit to restyle it alone
  *   tailwind.css             optional Tailwind v4 utilities, imported separately
  *
@@ -20,12 +24,17 @@
 @import './colors.css' layer(spark.tokens);
 @import './tokens.css';
 @import './base.css';
-@import './typography.css';
+@import './combo.css';
 @import './layout.css';
+@import './patterns.css';
+@import './tabular.css';
+@import './loading.css';
+@import './motion.css';
 @import './components/fieldset.css';
 @import './components/button.css';
 @import './components/checkbox.css';
 @import './components/field.css';
+@import './components/input.css';
 @import './components/dialog.css';
 @import './components/popover.css';
 @import './components/date-picker.css';
@@ -70,6 +79,8 @@
 @import './components/slider.css';
 @import './components/splitter.css';
 @import './components/steps.css';
+@import './components/structured-list.css';
+@import './components/tag.css';
 @import './components/tags-input.css';
 @import './components/timer.css';
 @import './components/toc.css';

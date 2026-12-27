@@ -3,19 +3,16 @@
     display: none !important;
   }
   [data-scope='select'][data-part='positioner'] {
-    z-index: var(--z-index, var(--spark-overlay-base));
+    z-index: var(--z-index, var(--s-overlay--base));
   }
   [data-scope='select'][data-part='content'] {
-    z-index: calc(var(--spark-overlay-base) + var(--layer-index, 0));
+    z-index: calc(var(--s-overlay--base) + var(--layer-index, 0));
   }
   :where([data-scope='select'][data-part='content']) {
     box-sizing: border-box;
     max-inline-size: var(--available-width, 100vw);
     /* The Select machine scrolls the content element on keyboard navigation. */
-    max-block-size: min(
-      var(--available-height, 100dvh),
-      var(--spark-select-max-block-size, 100dvh)
-    );
+    max-block-size: min(var(--available-height, 100dvh), var(--s-select--max-block-size, 100dvh));
     overflow: auto;
   }
 }

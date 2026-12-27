@@ -1,0 +1,202 @@
+/*
+ * Spark default theme: combo rows
+ * ===============================
+ * One row layout for every control and list row made of a leading slot, a text block and a
+ * trailing slot: Button, Menu and Select triggers, and the items of Menu, Select, Combobox and
+ * Listbox. Set with keywords, as data-layout is (layout.css):
+ *
+ *   <el data-combo="block [sm|lg] [square]">
+ *     <el data-combo="leading [top|center|bottom|full-height]">…</el>
+ *     <el data-combo="mid [oneline|multiline]">…</el>
+ *     <el data-combo="trailing [top|center|bottom|full-height]">…</el>
+ *   </el>
+ *
+ *   keyword      effect
+ *   block        flex row (inline-flex on a <button>), items at the start, gap
+ *                --space-content-gap, at least one row (R) tall. A transparent
+ *                --size-border edge is part of the box and the block padding is
+ *                (R - --line-height-control) / 2 less that edge, so a one-line block is
+ *                exactly R tall whatever surface paints its border. Inline padding is
+ *                --space-row-inline. Text takes the control size and line height.
+ *   sm, lg       load that density profile on the block itself (tokens.css section 15)
+ *   square       icon-only block: no padding, R wide and tall, content centered
+ *
+ *   leading      icon, checkmark or avatar column before the text; trailing: chips, icons,
+ *   trailing       indicators and actions after it, in --color-text-secondary. Both are
+ *                  inline-flex rows that never shrink.
+ *     top        (default) one control line tall at the top, so the slot stays centered on
+ *                  the first line when a description adds a second; a taller icon spills
+ *                  into the padding instead of growing the row
+ *     center     centered on the whole row, its own height
+ *     bottom     at the bottom of the row, its own height
+ *     full-height  spans the whole row, padding included
+ *
+ *   mid          the text column: grows, may shrink to nothing, starts at the inline start.
+ *                  Each child is one line clipped with an ellipsis; put text in a child
+ *                  element (such as Select.ItemText) for it to clip.
+ *     oneline    (default) every child is a control line
+ *     multiline  every child after the first is a description line: smaller and secondary
+ *
+ *   Pieces inside a block
+ *   kbd                      shortcut chip
+ *   [data-slot='icon']       icon box (base.css)
+ *   [data-slot='checkmark']  checkbox mark in the icon column (base.css draws it). Without a
+ *                            data-state of its own it shows the data-state of the block.
+ *
+ * Tuning, on the block or any ancestor (each falls back to the token named):
+ *   --s-combo--gap             gap between slots and inside them   --space-content-gap
+ *   --s-combo--padding-inline  inline padding                      --space-row-inline
+ *   --s-combo--padding-block   block padding                       R padding less the edge
+ *
+ * The rules set layout only. Fills, borders, focus rings and row states come from
+ * patterns.css and the component files, which may recolor the edge but should not change
+ * its width. Rules use :where() in spark.base, so any component rule wins.
+ */
+@layer spark.base {
+  /* ─── Block ────────────────────────────────────────────────────────────────────── */
+
+  :where([data-combo~='block']) {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: var(--s-combo--gap, var(--space-content-gap));
+    min-block-size: var(--size-row-min);
+    min-inline-size: 0;
+    padding-block: var(
+      --s-combo--padding-block,
+      max(0px, calc(var(--space-row-block) - var(--size-border)))
+    );
+    padding-inline: var(--s-combo--padding-inline, var(--space-row-inline));
+    border: var(--size-border) solid transparent;
+    font-size: var(--font-size-control);
+    line-height: var(--line-height-control);
+  }
+
+  /* A button block sits in the text flow like a native button does. */
+  :where(button[data-combo~='block']) {
+    display: inline-flex;
+  }
+
+  :where([data-combo~='block'][data-combo~='square']) {
+    padding: 0;
+    inline-size: var(--size-row-min);
+    min-inline-size: var(--size-row-min);
+    block-size: var(--size-row-min);
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ─── Leading and trailing slots ───────────────────────────────────────────────── */
+
+  :where([data-combo~='leading'], [data-combo~='trailing']) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-combo--gap, var(--space-content-gap));
+    flex: none;
+    /* align-self: flex-start; */
+    block-size: var(--line-height-control);
+  }
+
+  :where([data-combo~='trailing']) {
+    color: var(--color-text-secondary);
+  }
+
+  :where([data-combo~='leading'], [data-combo~='trailing']):where([data-combo~='center']) {
+    align-self: center;
+    block-size: auto;
+  }
+
+  :where([data-combo~='leading'], [data-combo~='trailing']):where([data-combo~='bottom']) {
+    align-self: flex-end;
+    block-size: auto;
+  }
+
+  :where([data-combo~='leading'], [data-combo~='trailing']):where([data-combo~='full-height']) {
+    align-self: stretch;
+    block-size: auto;
+    margin-block: calc(
+      -1 *
+        var(--s-combo--padding-block, max(0px, calc(var(--space-row-block) - var(--size-border))))
+    );
+  }
+
+  /* A square block has no padding to center a slot's line box in. */
+  :where([data-combo~='square']) > :where([data-combo~='leading'], [data-combo~='trailing']) {
+    align-self: center;
+    block-size: auto;
+  }
+
+  /* A slot can also be the piece itself, such as an icon box or a chip that is the whole
+     leading or trailing slot: it keeps its own height and trims its margins to the line, so
+     it spills into the row padding instead of growing a one-line row. */
+  :where([data-slot='icon']):where([data-combo~='leading'], [data-combo~='trailing']) {
+    block-size: var(--size-icon);
+    margin-block: calc((var(--line-height-control) - var(--size-icon)) / 2);
+  }
+
+  :where(kbd):where([data-combo~='leading'], [data-combo~='trailing']) {
+    block-size: auto;
+    margin-block: calc(
+      (var(--line-height-control) - var(--line-height-description)) / 2 - var(--size-border)
+    );
+  }
+
+  /* ─── Text column ──────────────────────────────────────────────────────────────── */
+
+  :where([data-combo~='mid']) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    text-align: start;
+  }
+
+  :where([data-combo~='mid']) > :where(*) {
+    display: block;
+    min-inline-size: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  :where([data-combo~='mid'][data-combo~='multiline']) > :where(:not(:first-child)) {
+    font-size: var(--font-size-description);
+    line-height: var(--line-height-description);
+    color: var(--color-text-secondary);
+  }
+
+  /* ─── Pieces ───────────────────────────────────────────────────────────────────── */
+
+  /* Shortcut chip. Taller than a control line, so it spills into the row padding. */
+  :where([data-combo] kbd) {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    padding-inline: var(--space-unit);
+    border: var(--size-border) solid var(--color-border-divider);
+    border-radius: var(--radius-control);
+    font-size: var(--font-size-description);
+    line-height: var(--line-height-description);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  /* ─── Disabled ─────────────────────────────────────────────────────────────────── */
+
+  :where([data-combo~='block']:where(:disabled, [data-disabled], [aria-disabled='true']))
+    :where(
+      [data-slot='icon'],
+      [data-part$='indicator'],
+      kbd,
+      [data-combo~='trailing'],
+      [data-combo~='multiline'] > :not(:first-child)
+    ) {
+    color: var(--color-icon-disabled);
+  }
+
+  :where([data-combo~='block']:where(:disabled, [data-disabled], [aria-disabled='true']))
+    :where(kbd) {
+    border-color: var(--color-border-disabled);
+  }
+}

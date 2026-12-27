@@ -3,11 +3,6 @@
  * Parts: Root, Image, Fallback
  */
 @layer spark.components {
-  :where([data-scope='avatar']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
   :where([data-scope='avatar'][data-part='root']) {
     display: inline-grid;
     place-items: center;

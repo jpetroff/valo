@@ -1,0 +1,204 @@
+/*
+ * Spark default theme: motion
+ * ===========================
+ * How parts arrive and leave. Motion here explains a change of state; it never decorates.
+ * Everything runs on the motion tokens (tokens.css section 12): arrivals use --ease-enter and
+ * settle gently, departures use --ease-exit and are shorter, so dismissing never feels slow.
+ *
+ *   popup motion        a floating panel grows from its trigger edge and fades in (Ark sets
+ *                       --transform-origin on the positioner); it fades and shrinks back
+ *                       when it closes. Tune the start scale with --s-popup--scale.
+ *   dialog motion       a dialog grows from the middle of the screen over a fading scrim.
+ *   disclosure motion   a region opens to its measured height (Ark's --height) and fades
+ *                       in; it closes the same way, faster.
+ *
+ * Toast motion lives in components/toast.css (it follows the toaster's stack variables).
+ *
+ * Ark keeps a closing part on the page until its exit animation ends, but only when the exit
+ * animation has a different name from the one that opened it: each motion has an -in and an
+ * -out keyframe for that reason. Never reuse the -in keyframe with `reverse`.
+ *
+ * Reduced motion (prefers-reduced-motion: reduce): popups fade without growing
+ * (--motion-popup-scale is 1), dialogs fade, and disclosures fade without changing height.
+ * A disclosure that renders already open does not animate (Ark skips the first mount).
+ */
+@layer spark.components {
+  /* ─── Popup motion ───────────────────────────────────────────────────────────────
+   * Members: the content of Menu, Select, Combobox, Popover, ColorPicker, DatePicker,
+   * Tooltip, HoverCard and Tour, the NavigationMenu viewport, and NavigationMenu content
+   * shown without a viewport (inside one, the viewport moves instead). */
+  :where(
+    [data-scope='menu'][data-part='content'],
+    [data-scope='select'][data-part='content'],
+    [data-scope='combobox'][data-part='content'],
+    [data-scope='popover'][data-part='content'],
+    [data-scope='color-picker'][data-part='content'],
+    [data-scope='date-picker'][data-part='content'],
+    [data-scope='tooltip'][data-part='content'],
+    [data-scope='hover-card'][data-part='content'],
+    [data-scope='tour'][data-part='content'],
+    [data-scope='navigation-menu'][data-part='viewport'],
+    [data-scope='navigation-menu'][data-part='content']:not([data-part='viewport'] *),
+    [data-scope='dialog'][data-part='content']
+  ) {
+    transform-origin: var(--transform-origin, center);
+
+    &:where([data-state='open']) {
+      animation: spark-popup-in var(--duration-popup) var(--ease-enter);
+    }
+
+    &:where([data-state='closed']) {
+      animation: spark-popup-out var(--duration-popup-exit) var(--ease-exit) forwards;
+    }
+  }
+
+  /* NavigationMenu panels hang below their trigger: they grow from their top edge. */
+  :where(
+    [data-scope='navigation-menu'][data-part='viewport'],
+    [data-scope='navigation-menu'][data-part='content']
+  ) {
+    transform-origin: top center;
+  }
+
+  /* Larger panels start closer to full size (half the token's shrink: 0.98 by default), so
+     they travel about as far as a list does. Reduced motion (token 1) leaves them at 1. */
+  :where(
+    [data-scope='popover'][data-part='content'],
+    [data-scope='color-picker'][data-part='content'],
+    [data-scope='date-picker'][data-part='content'],
+    [data-scope='tour'][data-part='content'],
+    [data-scope='navigation-menu'][data-part='viewport']
+  ) {
+    --s-popup--scale: calc((1 + var(--motion-popup-scale)) / 2);
+  }
+
+  /* ─── Dialog motion ──────────────────────────────────────────────────────────────
+   * Members: Dialog content (popup keyframes, from the middle) and the Dialog and Tour
+   * scrims, which fade. */
+  :where([data-scope='dialog'][data-part='content']) {
+    --s-popup--scale: calc((1 + var(--motion-popup-scale)) / 2);
+    transform-origin: center;
+  }
+
+  :where([data-scope='dialog'][data-part='backdrop'], [data-scope='tour'][data-part='backdrop']) {
+    &:where([data-state='open']) {
+      animation: spark-fade-in var(--duration-popup) var(--ease-enter);
+    }
+
+    &:where([data-state='closed']) {
+      animation: spark-fade-out var(--duration-popup-exit) var(--ease-exit) forwards;
+    }
+  }
+
+  /* ─── Disclosure motion ──────────────────────────────────────────────────────────
+   * Members: the content of Collapsible, Accordion items and TreeView and JsonTreeView
+   * branches. All of them render Ark's Collapsible.Content, which measures --height.
+   * The region clips only while it moves (the keyframes and the closed state), so focus
+   * rings inside open content are never cut off. With collapsedHeight set
+   * (data-has-collapsed-size) it changes height only: the peek stays visible. */
+  :where(
+    [data-scope='collapsible'][data-part='content'],
+    [data-scope='accordion'][data-part='item-content'],
+    [data-scope='tree-view'][data-part='branch-content'],
+    [data-scope='json-tree-view'][data-part='branch-content']
+  ) {
+    &:where([data-state='open']) {
+      animation:
+        spark-collapse-in var(--duration-disclosure) var(--ease-enter),
+        spark-fade-in var(--duration-disclosure) var(--ease-enter);
+    }
+
+    &:where([data-state='closed']) {
+      overflow: clip;
+      animation:
+        spark-collapse-out var(--duration-disclosure-exit) var(--ease-exit) forwards,
+        spark-fade-out var(--duration-disclosure-exit) var(--ease-exit) forwards;
+    }
+
+    &:where([data-has-collapsed-size]):where([data-state='open']) {
+      animation-name: spark-collapse-in;
+    }
+
+    &:where([data-has-collapsed-size]):where([data-state='closed']) {
+      animation-name: spark-collapse-out;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :where(
+      [data-scope='collapsible'][data-part='content'],
+      [data-scope='accordion'][data-part='item-content'],
+      [data-scope='tree-view'][data-part='branch-content'],
+      [data-scope='json-tree-view'][data-part='branch-content']
+    ) {
+      &:where([data-state='open']) {
+        animation: spark-fade-in var(--duration-disclosure) var(--ease-enter);
+      }
+
+      &:where([data-state='closed']) {
+        animation: spark-fade-out var(--duration-disclosure-exit) var(--ease-exit) forwards;
+      }
+
+      /* A region with collapsedHeight keeps its peek on screen: it changes at once, so the
+         peek never fades out and back. */
+      &:where([data-has-collapsed-size]) {
+        animation: none;
+      }
+    }
+  }
+}
+
+/* Popup: fade in while growing from the trigger edge. */
+@keyframes spark-popup-in {
+  from {
+    opacity: 0;
+    scale: var(--s-popup--scale, var(--motion-popup-scale));
+  }
+}
+
+/* Popup: fade out while shrinking back toward the trigger edge. */
+@keyframes spark-popup-out {
+  to {
+    opacity: 0;
+    scale: var(--s-popup--scale, var(--motion-popup-scale));
+  }
+}
+
+/* Disclosure: open from the collapsed height (0 unless collapsedHeight is set) to the measured
+   height. Block padding grows with it, so a region with padding starts from nothing too. */
+@keyframes spark-collapse-in {
+  from {
+    overflow: clip;
+    block-size: var(--collapsed-height, 0);
+    padding-block: 0;
+  }
+  to {
+    overflow: clip;
+    block-size: var(--height);
+  }
+}
+
+/* Disclosure: close from the measured height back to the collapsed height. */
+@keyframes spark-collapse-out {
+  from {
+    overflow: clip;
+    block-size: var(--height);
+  }
+  to {
+    overflow: clip;
+    block-size: var(--collapsed-height, 0);
+    padding-block: 0;
+  }
+}
+
+@keyframes spark-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes spark-fade-out {
+  to {
+    opacity: 0;
+  }
+}

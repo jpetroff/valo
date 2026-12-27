@@ -24,7 +24,7 @@ export interface TabsProps {
   }[]
   /** Typed primitive props. Customize markup here; use className (React) or class (Svelte). */
   parts?: {
-    /** Value/defaultValue, onValueChange, orientation and activationMode. */
+    /** Value/defaultValue, onValueChange, orientation (horizontal by default) and activationMode. */
     root?: Omit<ComponentProps<typeof ComponentParts.Root>, 'children'>
     /** Tab list props. */
     list?: Omit<ComponentProps<typeof ComponentParts.List>, 'children' | 'aria-label'>

@@ -1,7 +1,6 @@
 import './styles.css'
 
 import type { ComponentProps, Snippet } from 'svelte'
-import type { HTMLAttributes } from 'svelte/elements'
 import { Field as FieldParts } from './svelte/ark/index.ts'
 import FieldComponent from './svelte/field-composition.svelte'
 export * from './svelte/ark/index.ts'
@@ -10,7 +9,7 @@ export * from './svelte/ark/index.ts'
  * Compound usage (all primitive props and snippets remain available):
  * <Field.Root required>
  *   <Field.Label>Email <Field.RequiredIndicator /></Field.Label>
- *   <Field.Input type="email" name="email" />
+ *   <Input type="email" name="email" />
  *   <Field.HelperText>Use your work email.</Field.HelperText>
  *   <Field.ErrorText>Enter a valid address.</Field.ErrorText>
  * </Field.Root>
@@ -23,33 +22,28 @@ export * from './svelte/ark/index.ts'
  * For ordinary CSS, target the stable .spark-* selectors or install the Spark theme.
  */
 export interface FieldProps {
-  /** Associated input label. */
+  /** Associated label. It names the child control through the field's ids. */
   label: Snippet
-  /** Optional hint connected to the input. */
+  /** Extra content at the end of the label row, such as a hint or a counter. */
+  labelEnd?: Snippet
+  /** Optional hint connected to the control through aria-describedby. */
   helperText?: Snippet
   /** Optional error, shown when parts.root.invalid is true. */
   errorText?: Snippet
-  /** Leading icon inside the control box, rendered in the shared icon slot. */
-  startIcon?: Snippet
-  /** Trailing icon inside the control box, rendered in the shared icon slot. */
-  endIcon?: Snippet
-  /** Extra items after the input inside the control box, such as a clear button. */
-  endSlot?: Snippet
+  /**
+   * The control: Input, Textarea, NativeSelect, Combobox, Select, Slider, NumberInput or any
+   * other input. Spark inputs read the field context for their ids and for the required,
+   * invalid, disabled and read-only states, so set those once on parts.root.
+   */
+  children: Snippet
   /** Props for the nested primitives. Add or remove entries with the markup. */
   parts?: {
-    /** required, invalid, disabled, readOnly and layout classes. */
+    /** required, invalid, disabled, readOnly, ids and layout classes. */
     root?: Omit<ComponentProps<typeof FieldParts.Root>, 'children'>
     /** Associated label classes and events. */
     label?: Omit<ComponentProps<typeof FieldParts.Label>, 'children'>
     /** Required marker; only shown when required. */
     requiredIndicator?: Omit<ComponentProps<typeof FieldParts.RequiredIndicator>, 'children'>
-    /**
-     * Box around the input and its icons; it shows focus with :focus-within. Compound usage
-     * can reproduce it with <div class="spark-field-control" data-scope="field" data-part="control">.
-     */
-    control?: Omit<HTMLAttributes<HTMLDivElement>, 'children'>
-    /** Input type, name, value/defaultValue, placeholder, ref and events. */
-    input?: Omit<ComponentProps<typeof FieldParts.Input>, 'children'>
     /** Hint classes and DOM props. */
     helperText?: Omit<ComponentProps<typeof FieldParts.HelperText>, 'children'>
     /** Error classes and DOM props. */
@@ -58,14 +52,13 @@ export interface FieldProps {
 }
 
 /**
- * Assembled component with attached subcomponents. Customize it freely.
+ * Assembled wrapper with attached subcomponents. Customize it freely.
  * Ark anatomy and behavior: https://ark-ui.com/docs/components/field
- * This version renders an input; replace Input with Textarea/Select and update parts.input when needed.
+ * Field draws the label, required marker, helper and error text; the child draws the control.
  * @example
- * <Field>
+ * <Field parts={{ root: { required: true } }}>
  *   {#snippet label()}Email{/snippet}
+ *   <Input type="email" name="email" />
  * </Field>
- * `parts` forwards controlled values and change callbacks. For bind:ref or
- * bind:value/checked/open on individual primitives, use the compound API directly.
  */
 export const Field = Object.assign(FieldComponent, FieldParts)

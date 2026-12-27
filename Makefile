@@ -1,7 +1,7 @@
 # Shortcuts for the valo workspace. `make` (or `make help`) lists them.
 #
 # Crates: compiler/ (valo), vm/ (valo-vm), tooling/lsp (valo-lsp),
-# tooling/dap (valo-dap). VS Code extension: tooling/vscode.
+# tooling/dap (valo-dap). VS Code extension: tooling/vscode. Docs site: web/.
 
 SHELL := bash
 .DEFAULT_GOAL := help
@@ -167,6 +167,18 @@ ext-install: ## Install the packaged .vsix into VS Code (overwrites the same ver
 
 ext-uninstall: ## Remove the extension from VS Code
 	"$(CODE)" --uninstall-extension valo-lang.valo
+
+##@ Documentation site (web/)
+
+WEB_DIR := web
+# Every installed Spark UI component: the folders with an index.ts. The others
+# (_spark, collection, presence, ...) are shared code that components bring along.
+SPARK_UI = $(patsubst $(WEB_DIR)/src/lib/components/ui/%/index.ts,@spark/%-svelte,\
+             $(wildcard $(WEB_DIR)/src/lib/components/ui/*/index.ts))
+
+.PHONY: web-ui-update
+web-ui-update: ## Update all installed Spark UI components and the default theme (overwrites local edits, no prompts)
+	cd $(WEB_DIR) && $(NPM) run ui -- --yes --overwrite @spark/spark-styles @spark/spark-theme-default $(SPARK_UI)
 
 ##@ Housekeeping
 

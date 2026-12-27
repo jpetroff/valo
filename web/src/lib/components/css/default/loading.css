@@ -1,0 +1,191 @@
+/*
+ * Spark default theme: loading
+ * ============================
+ * Two shimmer utilities and the look of Skeleton placeholders. All of them run one keyframe,
+ * spark-shimmer, on --duration-shimmer and --ease-shimmer (tokens.css section 12), so any two
+ * switched on in the same frame stay in step: Button's loading label and fill, or the bars of
+ * a skeleton list.
+ *
+ *   class / attribute           effect
+ *   .spark-shimmer-text         a dimmer band sweeps through the text. Its base is the element's
+ *                               own color (currentColor), so it works on any variant, and icons
+ *                               beside the text keep their color.
+ *   .spark-shimmer-bg           a translucent band of currentColor sweeps across the box, under
+ *                               its content and above its fill. Tune the band with
+ *                               --s-shimmer--color on the element or any ancestor.
+ *   [data-skeleton]             Skeleton.Bar, .Icon and .Block: the placeholder fill, with its
+ *                               own light band (--color-skeleton-shimmer).
+ *
+ * How the sweep works: every shimmer paints its bands in one shared space, the viewport
+ * (background-attachment: fixed). The bands repeat across the screen one gap apart
+ * (--s-shimmer--gap, six bands wide) and the whole train moves right by exactly one gap per
+ * cycle at a constant speed, so the loop is seamless and each spot sees one band pass, then
+ * rests until the next. Because the space is shared, the text and fill bands of a Button sit
+ * on top of each other and the bars of a skeleton row light up in turn. Because the gap is a
+ * length, the speed is the same on any screen and for any element: with the defaults
+ * (10rem band, 60rem gap, 1.6s) about 0.6px per ms, so a band takes about 0.3s to cross a
+ * small button and a wide bar never streaks. Set --s-shimmer--band or --s-shimmer--gap on a
+ * common ancestor so bands that run together keep one wave.
+ * Where a transformed ancestor or the browser ignores fixed backgrounds (iOS Safari), the
+ * train runs relative to the element instead, at the same speed.
+ *
+ * Reduced motion: nothing moves. The same cycle dims and restores the text, the band and the
+ * placeholders in place on the same beat, so nothing travels across the screen.
+ * Forced colors: placeholders draw in GrayText and the shimmers stop.
+ */
+@layer spark.components {
+  /* ─── Shared sweep geometry ──────────────────────────────────────────────────── */
+
+  /* One tile: a band centred in a gap-wide transparent (or text-colored) tile, repeated
+     along x. Moving the train by one tile per cycle looks the same at both ends. */
+  :where(
+    .spark-shimmer-text,
+    [data-skeleton='bar'],
+    [data-skeleton='icon'],
+    [data-skeleton='block']
+  ),
+  :where(.spark-shimmer-bg)::after {
+    background-size: var(--s-shimmer--gap, calc(6 * var(--s-shimmer--band, 10rem))) 100%;
+    background-position: 0 0;
+    background-repeat: repeat-x;
+    background-attachment: fixed;
+    animation: spark-shimmer var(--duration-shimmer, 1.6s) var(--ease-shimmer, linear) infinite;
+  }
+
+  /* ─── Text shimmer ─────────────────────────────────────────────────────────────── */
+
+  :where(.spark-shimmer-text) {
+    /* text-fill, not color: currentColor still resolves to the text color for the gradient. */
+    background-image: linear-gradient(
+      90deg,
+      currentColor calc(50% - var(--s-shimmer--band, 10rem) / 2),
+      color-mix(in srgb, currentColor 32%, transparent) 50%,
+      currentColor calc(50% + var(--s-shimmer--band, 10rem) / 2)
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* ─── Background shimmer ───────────────────────────────────────────────────────── */
+
+  /* isolation keeps the band (z-index -1) above the box's own fill and below its content. */
+  :where(.spark-shimmer-bg) {
+    position: relative;
+    isolation: isolate;
+  }
+
+  /* ::after, because the inline Button already paints its plate with ::before. */
+  :where(.spark-shimmer-bg)::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background-image: linear-gradient(
+      90deg,
+      transparent calc(50% - var(--s-shimmer--band, 10rem) / 2),
+      var(--s-shimmer--color, color-mix(in srgb, currentColor 16%, transparent)) 50%,
+      transparent calc(50% + var(--s-shimmer--band, 10rem) / 2)
+    );
+  }
+
+  /* ─── Skeleton placeholders ────────────────────────────────────────────────────── */
+
+  /* Sizes and clipping come from the Skeleton package's functional rules. */
+  :where([data-skeleton='bar'], [data-skeleton='icon'], [data-skeleton='block']) {
+    border-radius: var(--radius-control);
+    background-color: var(--color-background-skeleton);
+    background-image: linear-gradient(
+      90deg,
+      transparent calc(50% - var(--s-shimmer--band, 10rem) / 2),
+      var(--color-skeleton-shimmer) 50%,
+      transparent calc(50% + var(--s-shimmer--band, 10rem) / 2)
+    );
+  }
+
+  :where([data-skeleton='icon'][data-shape='circle']) {
+    border-radius: var(--radius-pill);
+  }
+
+  /* A block is a surface-sized stand-in, such as a chart or an image: round it like one. */
+  :where([data-skeleton='block']) {
+    border-radius: var(--radius-overlay);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :where(.spark-shimmer-text) {
+      background-image: none;
+      -webkit-text-fill-color: currentColor;
+      animation-name: spark-shimmer-dim;
+      animation-timing-function: ease-in-out;
+    }
+
+    :where(.spark-shimmer-bg)::after {
+      background-image: none;
+      background-color: var(--s-shimmer--color, color-mix(in srgb, currentColor 10%, transparent));
+      animation-name: spark-shimmer-glow;
+      animation-timing-function: ease-in-out;
+    }
+
+    :where([data-skeleton='bar'], [data-skeleton='icon'], [data-skeleton='block']) {
+      background-image: none;
+      animation-name: spark-shimmer-dim;
+      animation-timing-function: ease-in-out;
+    }
+  }
+
+  @media (forced-colors: active) {
+    :where([data-skeleton='bar'], [data-skeleton='icon'], [data-skeleton='block']) {
+      forced-color-adjust: none;
+      background-color: GrayText;
+      background-image: none;
+      animation: none;
+    }
+
+    :where(.spark-shimmer-text) {
+      background-image: none;
+      -webkit-text-fill-color: currentColor;
+      animation: none;
+    }
+
+    :where(.spark-shimmer-bg)::after {
+      content: none;
+    }
+  }
+}
+
+/* The sweep: the band train moves right by one tile per cycle. */
+@keyframes spark-shimmer {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: var(--s-shimmer--gap, calc(6 * var(--s-shimmer--band, 10rem))) 0;
+  }
+}
+
+/* Reduced motion: dim in place, deepest at 30% of the cycle, then a rest on the same beat. */
+@keyframes spark-shimmer-dim {
+  0%,
+  60%,
+  100% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 0.55;
+  }
+}
+
+/* Reduced motion: the band fades in and out over the whole box on the same beat. */
+@keyframes spark-shimmer-glow {
+  0%,
+  60%,
+  100% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+}

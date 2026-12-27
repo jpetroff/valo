@@ -1,10 +1,10 @@
 @layer spark.components {
   :where([data-scope='json-tree-view']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-mono);
+    font-family: var(--font-family-mono);
   }
 
   :where([data-scope='json-tree-view'][data-part='root']) {
+    inline-size: 100%;
     min-inline-size: 0;
   }
 
@@ -14,6 +14,8 @@
     margin-block-end: var(--space-list-inset);
   }
 
+  /* Indent inside each row so the interactive fill in patterns.css spans the tree.
+     Leave room for text even at deep nesting levels. */
   :where(
     [data-scope='json-tree-view'][data-part='branch-control'],
     [data-scope='json-tree-view'][data-part='item']
@@ -22,86 +24,99 @@
     align-items: center;
     gap: var(--space-content-gap);
     min-block-size: var(--size-row-min);
-    padding-inline: var(--space-row-inline);
+    --indent: calc((var(--depth) - 1) * var(--space-tree-indent));
+    padding-inline-start: calc(var(--space-row-inline) + min(var(--indent), 50%));
+    padding-inline-end: var(--space-row-inline);
     border: var(--size-border) solid transparent;
-    border-radius: var(--radius-control);
-    cursor: pointer;
+    /* Interactive rows (patterns.css), ringed outside and set in the title weight. */
+    --s-focus--offset: var(--space-focus-offset);
+
+    &:where([data-selected]) {
+      font-weight: var(--font-weight-title);
+    }
   }
 
   :where([data-scope='json-tree-view'][data-part='item']) {
-    padding-inline-start: calc(
-      var(--space-row-inline) + var(--size-icon) + var(--space-content-gap)
-    );
+    --indent: calc(var(--depth) * var(--space-tree-indent));
   }
 
   :where(
-    [data-scope='json-tree-view'][data-part='branch-control'],
-    [data-scope='json-tree-view'][data-part='item']
-  ):where(:hover) {
-    background-color: var(--color-background-neutral-hover);
+    [data-scope='json-tree-view'][data-part='item-text'],
+    [data-scope='json-tree-view'][data-part='branch-text']
+  ) {
+    min-inline-size: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--color-json-foreground);
+
+    & :where([data-type='string'], [data-type='error']) {
+      color: var(--color-json-string);
+    }
+
+    & :where([data-type='number'], [data-type='date']) {
+      color: var(--color-json-number);
+    }
+
+    & :where([data-type='boolean'], [data-type='function']) {
+      color: var(--color-json-boolean);
+    }
+
+    &
+      :where(
+        [data-type='null'],
+        [data-type='undefined'],
+        [data-kind='colon'],
+        [data-kind='preview-text']
+      ) {
+      color: var(--color-json-muted);
+    }
+
+    & :where([data-type='regex'], [data-kind='constructor']) {
+      color: var(--color-json-accent);
+    }
+
+    & :where([data-kind='key']) {
+      color: var(--color-json-key);
+    }
+
+    & :where([data-kind='brace']) {
+      color: var(--color-json-foreground);
+      font-weight: 700;
+    }
+
+    & :where([data-type='error'], [data-kind='key'], [data-kind='constructor']) {
+      font-weight: 500;
+    }
+
+    & :where([data-type='boolean'], [data-type='null'], [data-type='undefined']) {
+      font-weight: 600;
+    }
+
+    &
+      :where(
+        [data-type='function'],
+        [data-type='null'],
+        [data-type='undefined'],
+        [data-kind='preview-text']
+      ) {
+      font-style: italic;
+    }
   }
 
-  :where(
-    [data-scope='json-tree-view'][data-part='branch-control'],
-    [data-scope='json-tree-view'][data-part='item']
-  ):where(:active) {
-    background-color: var(--color-background-neutral-pressed);
-  }
-
-  :where(
-    [data-scope='json-tree-view'][data-part='branch-control'],
-    [data-scope='json-tree-view'][data-part='item']
-  ):where([data-selected]) {
-    background-color: var(--color-background-selected);
-    border-color: var(--color-border-selected);
-    font-weight: var(--font-weight-title);
-  }
-
-  :where(
-      [data-scope='json-tree-view'][data-part='branch-control'],
-      [data-scope='json-tree-view'][data-part='item']
-    ):where([data-selected]):where(:hover) {
-    background-color: var(--color-background-selected-hover);
-  }
-
-  :where(
-      [data-scope='json-tree-view'][data-part='branch-control'],
-      [data-scope='json-tree-view'][data-part='item']
-    ):where([data-selected]):where(:active) {
-    background-color: var(--color-background-selected-pressed);
-  }
-
-  :where([data-scope='json-tree-view'][data-part='branch-content']) {
-    padding-inline-start: var(--space-tree-indent);
-  }
-
+  /* An icon box (base.css), muted, that turns as its branch opens. */
   :where([data-scope='json-tree-view'][data-part='branch-indicator']) {
-    inline-size: var(--size-icon);
-    block-size: var(--size-icon);
-    flex: none;
-    text-align: center;
     color: var(--color-icon-muted);
+    /* Turns on the same beat as the branch opening (disclosure motion, motion.css). */
+    transition: transform var(--duration-disclosure) var(--ease-enter);
+
+    /* Reduced motion: it turns at once, like the other disclosure indicators. */
+    @media (prefers-reduced-motion: reduce) {
+      transition-duration: 0ms;
+    }
   }
 
   :where([data-scope='json-tree-view'][data-part='branch-indicator']):where([data-state='open']) {
     transform: rotate(90deg);
-  }
-
-  :where(
-    [data-scope='json-tree-view'][data-part='branch-control'],
-    [data-scope='json-tree-view'][data-part='item']
-  ):is(:focus-visible, [data-focus-visible]) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: var(--space-focus-offset);
-  }
-
-  :where(
-    [data-scope='json-tree-view'][data-part='branch-control'],
-    [data-scope='json-tree-view'][data-part='item']
-  ):where(:disabled, [data-disabled], [aria-disabled='true']) {
-    color: var(--color-text-disabled);
-    background-color: var(--color-background-disabled);
-    border-color: var(--color-border-disabled);
-    cursor: not-allowed;
   }
 }

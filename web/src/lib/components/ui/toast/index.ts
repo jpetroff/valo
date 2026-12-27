@@ -18,8 +18,8 @@ export interface ToastProps {
     title?: Omit<ComponentProps<typeof ComponentParts.Title>, 'children'>
     /** Notification description props. */
     description?: Omit<ComponentProps<typeof ComponentParts.Description>, 'children'>
-    /** Dismiss button props. */
-    closeTrigger?: Omit<ComponentProps<typeof ComponentParts.CloseTrigger>, 'children'>
+    /** Dismiss trigger props, merged into its Button (variant="outline"). */
+    closeTrigger?: Omit<ComponentProps<typeof ComponentParts.CloseTrigger>, 'children' | 'asChild'>
   }
 }
 

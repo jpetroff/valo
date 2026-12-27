@@ -1,13 +1,9 @@
 /*
  * Toc: a nav of heading links with a sliding marker on the active one.
  * Parts: Root, Content, Nav, Title, List, Item, Link, Indicator
+ * Link is a data-combo block with one mid slot; font and focus ring come from patterns.css.
  */
 @layer spark.components {
-  :where([data-scope='toc']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
   :where([data-scope='toc'][data-part='root']) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -19,7 +15,6 @@
   :where([data-scope='toc'][data-part='content']) {
     max-block-size: 20rem;
     padding-inline-end: var(--space-stack-gap);
-    font-size: var(--font-size-control);
     line-height: 1.6;
   }
 
@@ -55,26 +50,28 @@
     padding-inline-start: calc(max(0, var(--depth, 2) - 2) * var(--space-stack-gap));
   }
 
+  /* A compact link list beside the document: links are one unit of padding tall rather than
+     a full row, and their text lines up with the title. The ring sits inside. */
   :where([data-scope='toc'][data-part='link']) {
-    display: block;
-    padding: var(--space-unit) var(--space-stack-gap);
+    min-block-size: 0;
+    --s-combo--padding-block: max(0px, calc(var(--space-unit) - var(--size-border)));
+    --s-combo--padding-inline: max(0px, calc(var(--space-stack-gap) - var(--size-border)));
+    --s-focus--offset: var(--s-focus--inset);
     border-radius: var(--radius-control);
     color: var(--color-text-secondary);
     text-decoration: none;
-  }
 
-  :where([data-scope='toc'][data-part='link']):where(:hover) {
-    color: var(--color-text-primary);
-  }
+    &:where(:hover, [data-active]) {
+      color: var(--color-text-primary);
+    }
 
-  :where([data-scope='toc'][data-part='link']):where([data-active]) {
-    color: var(--color-text-primary);
-    font-weight: var(--font-weight-label);
-  }
+    &:where(:focus-visible, [data-focus-visible]) {
+      color: var(--color-text-primary);
+    }
 
-  :where([data-scope='toc'][data-part='link']):is(:focus-visible, [data-focus-visible]) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: calc(-1 * var(--size-focus-ring));
+    &:where([data-active]) {
+      font-weight: var(--font-weight-label);
+    }
   }
 
   :where([data-scope='toc'][data-part='indicator']) {

@@ -3,16 +3,18 @@
  * Parts: Root, Label, Control, Thumb, MarkerGroup, Marker, ValueText
  */
 @layer spark.components {
-  :where([data-scope='angle-slider']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
   :where([data-scope='angle-slider'][data-part='root']) {
     display: inline-grid;
     justify-items: center;
     gap: var(--space-field-gap);
+    /* Rows keep their height when a parent stretches the root, such as a form grid
+       row beside a taller field; the label stays next to its control. */
+    align-content: start;
     color: var(--color-text-primary);
+
+    &:where([data-disabled]) {
+      color: var(--color-text-disabled);
+    }
   }
 
   :where([data-scope='angle-slider'][data-part='label']) {
@@ -21,12 +23,11 @@
   }
 
   :where([data-scope='angle-slider'][data-part='control']) {
-    --spark-angle-slider-strip: var(--size-indicator);
+    --s-angle-slider--strip: var(--size-indicator);
     inline-size: calc(4 * var(--size-row-min));
     block-size: calc(4 * var(--size-row-min));
     border: var(--size-track) solid var(--color-background-track);
     background-color: var(--color-background-field);
-    box-sizing: border-box;
     cursor: pointer;
   }
 
@@ -36,11 +37,6 @@
     inset: calc(50% - var(--space-unit));
     border-radius: var(--radius-pill);
     background-color: var(--color-icon-muted);
-  }
-
-  :where([data-scope='angle-slider'][data-part='control']):where([data-focus]) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: var(--space-focus-offset);
   }
 
   :where([data-scope='angle-slider'][data-part='thumb']) {
@@ -72,7 +68,7 @@
   }
 
   :where([data-scope='angle-slider'][data-part='marker']) {
-    --spark-angle-slider-strip: calc(2 * var(--size-border));
+    --s-angle-slider--strip: calc(2 * var(--size-border));
   }
 
   :where([data-scope='angle-slider'][data-part='marker'])::before {
@@ -95,10 +91,6 @@
     font-size: var(--font-size-title);
     font-weight: var(--font-weight-title);
     font-variant-numeric: tabular-nums;
-  }
-
-  :where([data-scope='angle-slider'][data-part='root']):where([data-disabled]) {
-    color: var(--color-text-disabled);
   }
 
   :where([data-scope='angle-slider'][data-part='root']):where([data-disabled])

@@ -1,0 +1,32 @@
+@layer spark.components {
+  :where([data-structured-list='cell'], [data-structured-list='header-cell']) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-content-gap);
+  }
+
+  :where([data-structured-list='cell'] > span[data-combo~='block']) {
+    flex: 1 1 100%;
+    min-inline-size: 0;
+  }
+
+  :where([data-structured-list='label']) {
+    flex-basis: 100%;
+    font-size: var(--font-size-caption);
+    font-weight: var(--font-weight-label);
+    color: var(--color-text-secondary);
+  }
+
+  @container spark-structured-list (width < 40rem) {
+    :where([data-structured-list='row']) {
+      padding-block: var(--space-stack-gap);
+      row-gap: var(--space-stack-gap);
+    }
+
+    :where([data-structured-list='cell']) {
+      padding-block: 0;
+      row-gap: var(--space-unit);
+    }
+  }
+}

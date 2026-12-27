@@ -1,0 +1,126 @@
+@layer spark.components {
+  /* Native inputs. Box, hover, invalid, focus ring, disabled and placeholder: patterns.css
+     (field surface). */
+  :where(.spark-field-input, .spark-field-textarea, .spark-field-select) {
+    min-inline-size: 0;
+  }
+
+  /* A textarea holds its own padding, alone or inside the control box, so its scrollbar and
+     resize handle sit on the border instead of a padding's width inside it. */
+  :where(.spark-field-textarea) {
+    padding-block: var(--space-content-gap);
+    padding-inline: var(--space-row-inline) var(--space-field-end);
+  }
+
+  /*
+   * Control box. Input, Textarea and NativeSelect wrap their native control in
+   * .spark-input-control, which owns the visual box (field surface) and the row (field control):
+   * icons and extra items sit inside it and focus shows through :focus-within, so the ring is
+   * the same whether the native control or an extra item has focus. The native control inside
+   * is a bare input (patterns.css); a lone Input.Native keeps the field surface box.
+   */
+  :where(.spark-input-control) {
+    &:not(:where(:has(> :disabled))) {
+      cursor: text;
+    }
+
+    &:where(:has(> :disabled))
+      > :where([data-slot='icon'], .spark-input-slot > [data-slot='icon']) {
+      color: var(--color-icon-disabled);
+    }
+  }
+
+  /*
+   * Textarea box: the textarea in the middle of a grid, a slot on any side of it. The box has no
+   * padding or gap, so the textarea reaches the border on every side without a slot; the
+   * textarea and the slots pad themselves.
+   */
+  :where(.spark-input-control):where(:has(> .spark-field-textarea)) {
+    display: grid;
+    grid-template:
+      'top top top' auto
+      'start text end' 1fr
+      'bottom bottom bottom' auto / auto minmax(0, 1fr) auto;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+  }
+
+  :where(.spark-input-control) > :where(.spark-field-textarea) {
+    grid-area: text;
+    inline-size: 100%;
+    /* Dragging the handle up stops where the box does, so the two never come apart. */
+    min-block-size: 100%;
+  }
+
+  /* Next to a slot the text keeps the gap that items in a one-row control have. */
+  :where(.spark-input-control):where(:has(> .spark-input-slot[data-side='start']))
+    > :where(.spark-field-textarea) {
+    padding-inline-start: var(--space-content-gap);
+  }
+
+  :where(.spark-input-control):where(:has(> .spark-input-slot[data-side='end']))
+    > :where(.spark-field-textarea) {
+    padding-inline-end: var(--space-content-gap);
+  }
+
+  /* One text line plus the textarea's padding tall, so an icon or a line of text is level with
+     the first line. The block padding leaves exactly that for an icon; taller items grow it. */
+  :where(.spark-input-slot) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-content-gap);
+    min-inline-size: 0;
+    min-block-size: calc(var(--line-height-control) + 2 * var(--space-content-gap));
+    padding-block: calc(
+      var(--space-content-gap) + (var(--line-height-control) - var(--size-icon)) / 2
+    );
+
+    &:where([data-side='start']) {
+      grid-area: start;
+      align-self: start;
+      padding-inline-start: var(--space-row-inline);
+    }
+
+    &:where([data-side='end']) {
+      grid-area: end;
+      align-self: start;
+      padding-inline-end: var(--space-field-end);
+    }
+
+    &:where([data-side='top'], [data-side='bottom']) {
+      flex-wrap: wrap;
+      padding-inline: var(--space-row-inline) var(--space-field-end);
+    }
+
+    &:where([data-side='top']) {
+      grid-area: top;
+    }
+
+    &:where([data-side='bottom']) {
+      grid-area: bottom;
+    }
+  }
+
+  /* A clearable Input draws its own inline clear button; hide the native search one. */
+  :where(.spark-input-control[data-clearable])
+    > :where(.spark-field-input)::-webkit-search-cancel-button {
+    appearance: none;
+    display: none;
+  }
+
+  /* Caret of a native select: the same chevron, size and color as the Select trigger's icon. */
+  :where(.spark-field-select)::picker-icon {
+    --s-native-select--caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6l6 -6'/%3E%3C/svg%3E");
+    content: '';
+    flex: none;
+    inline-size: var(--size-icon);
+    block-size: var(--size-icon);
+    background-color: var(--color-icon-default);
+    mask: var(--s-native-select--caret) center / contain no-repeat;
+  }
+
+  :where(.spark-field-select:disabled)::picker-icon {
+    background-color: var(--color-icon-disabled);
+  }
+}

@@ -23,6 +23,10 @@
 @import './lib/components/css/default/index.css';
 @import './lib/components/css/default/tailwind.css';
 
+/* The site's own additions on Spark tokens: text elements and more utilities. */
+@import './lib/styles/typography.css';
+@import './lib/styles/spark-utilities.css';
+
 /*
  * Self-hosted fonts. Both families ship upright only; the browser synthesizes italics.
  *

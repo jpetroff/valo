@@ -1,4 +1,5 @@
 import type { Accessor } from "../../../_spark/svelte/ark/types.ts";
+import { useFieldContext } from "../../../field/svelte/ark/use-field-context.ts";
 import type { Optional } from "../../../_spark/svelte/ark/types.ts";
 import * as listbox from '../../common/zag/listbox/index.ts'
 import { type PropTypes, normalizeProps, useMachine } from '../../../_spark/svelte/zag/index.ts'
@@ -23,12 +24,19 @@ export interface UseListboxReturn<T extends CollectionItem> extends Accessor<lis
 export const useListbox = <T extends CollectionItem>(props: MaybeFunction<UseListboxProps<T>>): UseListboxReturn<T> => {
   const env = useEnvironmentContext()
   const locale = useLocaleContext()
+  const field = useFieldContext()
 
   const machineProps = $derived.by(() => {
     const resolvedProps = runIfFn(props)
+    const fieldApi = field?.()
     return {
       dir: locale().dir,
       getRootNode: env().getRootNode,
+      // spark: field binding. A surrounding Field names this control and shares its state.
+      ...(fieldApi && {
+        ids: { label: fieldApi.ids.label },
+        disabled: fieldApi.disabled,
+      }),
       ...resolvedProps,
     }
   })

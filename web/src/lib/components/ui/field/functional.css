@@ -1,5 +1,8 @@
 @layer spark.base {
-  :where(.spark-field-textarea) {
-    resize: vertical;
+  /* The label and its end content share one row; the content sits at the far end. */
+  :where(.spark-field-label-row) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
   }
 }

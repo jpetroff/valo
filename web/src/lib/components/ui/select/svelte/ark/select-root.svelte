@@ -62,6 +62,7 @@ import { type UsePresenceProps } from "../../../presence/svelte/ark/use-presence
       'loopFocus',
       'multiple',
       'name',
+      'nativeChange',
       'onFocusOutside',
       'onHighlightChange',
       'onInteractOutside',
@@ -88,7 +89,7 @@ import { type UsePresenceProps } from "../../../presence/svelte/ark/use-presence
     highlightedValue,
     onValueChange(details) {
       useSelectProps.onValueChange?.(details)
-      if (value !== undefined) value = details.value
+      if (value !== undefined && !useSelectProps.nativeChange) value = details.value
     },
     onOpenChange(details) {
       useSelectProps.onOpenChange?.(details)

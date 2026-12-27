@@ -16,7 +16,7 @@
   <Tabs.Root defaultValue={items[0]?.label}>
     <Tabs.List aria-label={label}>
       {#each items as item (item.label)}
-        <Tabs.Trigger value={item.label}>{item.label}</Tabs.Trigger>
+        <Tabs.Trigger value={item.label} data-combo="block"><span data-combo="mid"><span>{item.label}</span></span></Tabs.Trigger>
       {/each}
     </Tabs.List>
     {#each items as item (item.label)}

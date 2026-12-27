@@ -3,11 +3,6 @@
  * Parts: Root, Label, ValueText, Track, Range, Circle, CircleTrack, CircleRange
  */
 @layer spark.components {
-  :where([data-scope='progress']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
   :where([data-scope='progress'][data-part='root']) {
     display: grid;
     grid-template-columns: 1fr auto;

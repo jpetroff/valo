@@ -21,11 +21,14 @@ export * from './svelte/ark/index.ts'
  * For ordinary CSS, target the stable .spark-* selectors or install the Spark theme.
  */
 export interface CheckboxProps {
-  /** Accessible label shown next to the control. */
-  label: Snippet
-  /** Checked mark content. Defaults to a text check mark; pass an icon snippet to replace it. */
+  /**
+   * Text beside the control; it is the click target and the accessible name. Leave it out when
+   * a surrounding Field labels the control.
+   */
+  children?: Snippet
+  /** Checked mark content. Defaults to the Tabler `check` icon; pass an icon snippet to replace it. */
   indicator?: Snippet
-  /** Mixed-state mark content. Defaults to a text minus sign. */
+  /** Mixed-state mark content. Defaults to the Tabler `minus` icon. */
   indeterminateIndicator?: Snippet
   /** Props for the nested primitives. Add or remove entries with the markup. */
   parts?: {
@@ -52,7 +55,7 @@ export interface CheckboxProps {
  * Ark anatomy and behavior: https://ark-ui.com/docs/components/checkbox
  * @example
  * <Checkbox>
- *   {#snippet label()}Accept terms{/snippet}
+ *   Accept terms
  * </Checkbox>
  * `parts` forwards controlled values and change callbacks. For bind:ref or
  * bind:value/checked/open on individual primitives, use the compound API directly.

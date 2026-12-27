@@ -26,6 +26,21 @@ import type { SelectSchema } from "./select.types.ts";
 
 const { and, not, or } = createGuards<SelectSchema>()
 
+function syncSelection(node: HTMLSelectElement, value: string[]) {
+  if (!node.multiple) {
+    if (value.length) node.value = value[0]!
+    else node.selectedIndex = -1
+    return
+  }
+  for (const option of node.options) option.selected = value.includes(option.value)
+}
+
+function dispatchChange(node: HTMLSelectElement) {
+  const win = node.ownerDocument.defaultView!
+  const event = new win.Event("change", { bubbles: true, composed: true })
+  node.dispatchEvent(markAsInternalChangeEvent(event))
+}
+
 export const machine = createMachine<SelectSchema>({
   props({ props }) {
     return {
@@ -43,7 +58,7 @@ export const machine = createMachine<SelectSchema>({
     }
   },
 
-  context({ prop, bindable, getContext }) {
+  context({ prop, bindable, getContext, getEvent, scope }) {
     const initialValue = prop("value") ?? prop("defaultValue") ?? []
     const initialSelectedItems = prop("collection").findMany(initialValue)
 
@@ -78,6 +93,21 @@ export const machine = createMachine<SelectSchema>({
                 })
 
           context.set("selectedItemMap", effective.nextSelectedItemMap)
+          // A controlled parent needs the proposed selection in the event before it
+          // can commit it. VALUE.SET already comes from the DOM or the imperative API.
+          if (prop("nativeChange")) {
+            const node = dom.getHiddenSelectEl(scope)
+            if (node) {
+              if (getEvent().type !== "VALUE.SET") {
+                syncSelection(node, value)
+                dispatchChange(node)
+              }
+              // The parent can decline the change without triggering a render.
+              if (prop("value") !== undefined) {
+                queueMicrotask(() => syncSelection(node, context.get("value")))
+              }
+            }
+          }
           return prop("onValueChange")?.({ value, items: proposed.selectedItems })
         },
       })),
@@ -140,8 +170,9 @@ export const machine = createMachine<SelectSchema>({
   entry: ["syncSelectElement"],
 
   watch({ context, prop, track, action }) {
-    track([() => context.get("value").toString()], () => {
-      action(["syncSelectedItems", "syncSelectElement", "dispatchChangeEvent"])
+    track([() => JSON.stringify(context.get("value"))], () => {
+      action(["syncSelectedItems", "syncSelectElement"])
+      if (!prop("nativeChange")) action(["dispatchChangeEvent"])
     })
     track([() => prop("open")], () => {
       action(["toggleVisibility"])
@@ -150,7 +181,7 @@ export const machine = createMachine<SelectSchema>({
       action(["syncHighlightedItem"])
     })
     track([() => prop("collection").toString()], () => {
-      action(["syncCollection"])
+      action(["syncCollection", "syncSelectElement"])
     })
   },
 
@@ -467,13 +498,19 @@ export const machine = createMachine<SelectSchema>({
       trackFocusVisible({ scope }) {
         return trackFocusVisible({ root: scope.getRootNode?.() })
       },
-      trackFormControlState({ context, scope }) {
+      trackFormControlState({ context, scope, prop, send, action }) {
         return trackFormControl(dom.getHiddenSelectEl(scope), {
           onFieldsetDisabledChange(disabled) {
             context.set("fieldsetDisabled", disabled)
           },
           onFormReset() {
             const value = context.initial("value")
+            if (prop("nativeChange")) {
+              if (prop("value") === undefined) send({ type: "VALUE.SET", value })
+              // The browser resets option.selected after firing the reset event.
+              raf(() => action(["syncSelectElement"]))
+              return
+            }
             context.set("value", value)
           },
         })
@@ -755,18 +792,9 @@ export const machine = createMachine<SelectSchema>({
         prop("onOpenChange")?.({ open: false, value: context.get("value") })
       },
 
-      syncSelectElement({ context, prop, scope }) {
+      syncSelectElement({ context, scope }) {
         const selectEl = dom.getHiddenSelectEl(scope)
-        if (!selectEl) return
-
-        if (context.get("value").length === 0 && !prop("multiple")) {
-          selectEl.selectedIndex = -1
-          return
-        }
-
-        for (const option of selectEl.options) {
-          option.selected = context.get("value").includes(option.value)
-        }
+        if (selectEl) syncSelection(selectEl, context.get("value"))
       },
 
       syncCollection({ context, prop }) {
@@ -802,10 +830,7 @@ export const machine = createMachine<SelectSchema>({
       dispatchChangeEvent({ scope }) {
         queueMicrotask(() => {
           const node = dom.getHiddenSelectEl(scope)
-          if (!node) return
-          const win = scope.getWin()
-          const evt = new win.Event("change", { bubbles: true, composed: true })
-          node.dispatchEvent(markAsInternalChangeEvent(evt))
+          if (node) dispatchChange(node)
         })
       },
     },

@@ -1,2 +1,34 @@
+/*
+ * Structure that keeps the parts laid out and clipped without a theme. The theme lays the button
+ * out as a data-combo block; these rules use a class so they win over its zero-specificity row:
+ * a button is an inline row centered on its content, and its label never grows.
+ */
 @layer spark.base {
+  .spark-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* One line, clipped with an ellipsis. A block, not a column, so it can hold inline markup. */
+  .spark-button-label {
+    display: block;
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* Busy: the click is ignored until loading ends, and the pointer says so. */
+  .spark-button[data-loading] {
+    cursor: wait;
+  }
+
+  :where(.spark-button-icon-slot, .spark-button-shortcut) {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    white-space: nowrap;
+  }
 }

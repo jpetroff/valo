@@ -3,11 +3,7 @@
  * Parts: Root, Trigger, Backdrop, Positioner, Content, Grabber, GrabberIndicator, Title, Description, CloseTrigger
  */
 @layer spark.components {
-  :where([data-scope='drawer']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
+  /* Fill, edge and states: control surface (patterns.css). */
   :where([data-scope='drawer'][data-part='trigger']) {
     display: inline-flex;
     align-items: center;
@@ -15,51 +11,12 @@
     gap: var(--space-content-gap);
     min-block-size: var(--size-row-min);
     padding-inline: var(--space-row-inline);
-    border-radius: var(--radius-control);
-    border: var(--size-border) solid var(--color-border-control);
-    background-color: var(--color-background-neutral);
-    color: var(--color-text-primary);
-    font: inherit;
     font-weight: var(--font-weight-label);
-    cursor: pointer;
     transition: background-color var(--duration-interaction) var(--ease-interaction);
-  }
 
-  :where([data-scope='drawer'][data-part='trigger']):where(:hover):not(
-      :where(:disabled, [data-disabled], [aria-disabled='true'])
-    ) {
-    background-color: var(--color-background-neutral-hover);
-  }
-
-  :where([data-scope='drawer'][data-part='trigger']):where(:active):not(
-      :where(:disabled, [data-disabled], [aria-disabled='true'])
-    ) {
-    background-color: var(--color-background-neutral-pressed);
-  }
-
-  :where([data-scope='drawer'][data-part='trigger']):is(:focus-visible, [data-focus-visible]) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: var(--space-focus-offset);
-  }
-
-  :where([data-scope='drawer'][data-part='trigger']):where(
-    :disabled,
-    [data-disabled],
-    [aria-disabled='true']
-  ) {
-    color: var(--color-text-disabled);
-    background-color: var(--color-background-disabled);
-    border-color: var(--color-border-disabled);
-    cursor: not-allowed;
-  }
-
-  :where([data-scope='drawer'][data-part='trigger']):where(
-      :disabled,
-      [data-disabled],
-      [aria-disabled='true']
-    )
-    > :where([data-slot='icon']) {
-    color: var(--color-icon-disabled);
+    &:where(:disabled, [data-disabled], [aria-disabled='true']) > :where([data-slot='icon']) {
+      color: var(--color-icon-disabled);
+    }
   }
 
   :where([data-scope='drawer'][data-part='backdrop']) {
@@ -73,21 +30,10 @@
   }
 
   :where([data-scope='drawer'][data-part='backdrop']):where([data-state='closed']) {
-    animation: spark-drawer-fade var(--duration-overlay) var(--ease-overlay) reverse;
+    animation: spark-drawer-fade-out var(--duration-overlay) var(--ease-overlay) forwards;
   }
 
-  :where([data-scope='drawer'][data-part='content']):not(:where([data-spark-layer])) {
-    --color-background-surface: var(--color-background-layer-3);
-  }
-
-  :where([data-scope='drawer'][data-part='content']) {
-    border: var(--size-border) solid var(--color-border-divider);
-    border-radius: var(--radius-overlay);
-    background-color: var(--color-background-surface);
-    color: var(--color-text-primary);
-    box-shadow: var(--shadow-overlay);
-  }
-
+  /* Surface: overlay panel (patterns.css); the sheet is square on the edge it slides from. */
   :where([data-scope='drawer'][data-part='content']) {
     gap: var(--space-stack-gap);
     max-block-size: 85dvh;
@@ -102,7 +48,7 @@
   }
 
   :where([data-scope='drawer'][data-part='content']):where([data-state='closed']) {
-    animation: spark-drawer-in-bottom var(--duration-overlay) var(--ease-overlay) reverse;
+    animation: spark-drawer-out-bottom var(--duration-overlay) var(--ease-overlay) forwards;
   }
 
   :where([data-scope='drawer'][data-part='content']):where([data-swipe-direction='up']) {
@@ -119,7 +65,7 @@
   :where([data-scope='drawer'][data-part='content']):where([data-swipe-direction='up']):where(
       [data-state='closed']
     ) {
-    animation-name: spark-drawer-in-top;
+    animation-name: spark-drawer-out-top;
   }
 
   :where([data-scope='drawer'][data-part='content']):where(
@@ -140,17 +86,27 @@
   }
 
   :where([data-scope='drawer'][data-part='content']):where([data-swipe-direction='left']):where(
-      [data-state='open'],
-      [data-state='closed']
+      [data-state='open']
     ) {
     animation-name: spark-drawer-in-left;
   }
 
-  :where([data-scope='drawer'][data-part='content']):where([data-swipe-direction='right']):where(
-      [data-state='open'],
+  :where([data-scope='drawer'][data-part='content']):where([data-swipe-direction='left']):where(
       [data-state='closed']
     ) {
+    animation-name: spark-drawer-out-left;
+  }
+
+  :where([data-scope='drawer'][data-part='content']):where([data-swipe-direction='right']):where(
+      [data-state='open']
+    ) {
     animation-name: spark-drawer-in-right;
+  }
+
+  :where([data-scope='drawer'][data-part='content']):where([data-swipe-direction='right']):where(
+      [data-state='closed']
+    ) {
+    animation-name: spark-drawer-out-right;
   }
 
   :where([data-scope='drawer'][data-part='grabber']) {
@@ -182,7 +138,11 @@
     color: var(--color-text-secondary);
   }
 
+  /* Borderless icon button in the top corner. TODO(combo): data-combo="block square". */
   :where([data-scope='drawer'][data-part='close-trigger']) {
+    position: absolute;
+    inset-block-start: var(--space-stack-gap);
+    inset-inline-end: var(--space-stack-gap);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -195,76 +155,71 @@
     border: var(--size-border) solid transparent;
     background-color: transparent;
     color: var(--color-text-primary);
-    font: inherit;
     font-weight: var(--font-weight-label);
     cursor: pointer;
     transition: background-color var(--duration-interaction) var(--ease-interaction);
-  }
 
-  :where([data-scope='drawer'][data-part='close-trigger']):where(:hover):not(
-      :where(:disabled, [data-disabled], [aria-disabled='true'])
-    ) {
-    background-color: var(--color-background-neutral-hover);
-  }
+    &:not(:where(:disabled, [data-disabled], [aria-disabled='true'])) {
+      &:where(:hover) {
+        background-color: var(--color-background-neutral-hover);
+      }
 
-  :where([data-scope='drawer'][data-part='close-trigger']):where(:active):not(
-      :where(:disabled, [data-disabled], [aria-disabled='true'])
-    ) {
-    background-color: var(--color-background-neutral-pressed);
-  }
+      &:where(:focus-visible, [data-focus-visible]) {
+        background-color: var(--color-background-neutral-hover);
+      }
 
-  :where([data-scope='drawer'][data-part='close-trigger']):is(
-    :focus-visible,
-    [data-focus-visible]
-  ) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: var(--space-focus-offset);
-  }
+      &:where(:active) {
+        background-color: var(--color-background-neutral-pressed);
+      }
+    }
 
-  :where([data-scope='drawer'][data-part='close-trigger']):where(
-    :disabled,
-    [data-disabled],
-    [aria-disabled='true']
-  ) {
-    color: var(--color-text-disabled);
-    background-color: var(--color-background-disabled);
-    border-color: var(--color-border-disabled);
-    cursor: not-allowed;
-  }
+    &:where(:disabled, [data-disabled], [aria-disabled='true']) {
+      color: var(--color-text-disabled);
+      background-color: transparent;
+      cursor: not-allowed;
 
-  :where([data-scope='drawer'][data-part='close-trigger']):where(
-      :disabled,
-      [data-disabled],
-      [aria-disabled='true']
-    )
-    > :where([data-slot='icon']) {
-    color: var(--color-icon-disabled);
-  }
-
-  :where([data-scope='drawer'][data-part='close-trigger']):where(
-    :disabled,
-    [data-disabled],
-    [aria-disabled='true']
-  ) {
-    background-color: transparent;
-    border-color: transparent;
-  }
-
-  :where([data-scope='drawer'][data-part='close-trigger']) {
-    position: absolute;
-    inset-block-start: var(--space-stack-gap);
-    inset-inline-end: var(--space-stack-gap);
-  }
-
-  :where([data-scope='drawer'][data-part='content']):is(:focus-visible, [data-focus-visible]) {
-    outline: var(--size-focus-ring) solid var(--color-outline-focus);
-    outline-offset: var(--space-focus-offset);
+      & > :where([data-slot='icon']) {
+        color: var(--color-icon-disabled);
+      }
+    }
   }
 }
 
 @keyframes spark-drawer-fade {
   from {
     opacity: 0;
+  }
+}
+
+/* Closing keyframes need names of their own: Ark keeps a closing part on the page only
+   while an animation with a new name runs (motion.css). */
+@keyframes spark-drawer-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes spark-drawer-out-bottom {
+  to {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
+@keyframes spark-drawer-out-top {
+  to {
+    transform: translate3d(0, -100%, 0);
+  }
+}
+
+@keyframes spark-drawer-out-left {
+  to {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+@keyframes spark-drawer-out-right {
+  to {
+    transform: translate3d(100%, 0, 0);
   }
 }
 

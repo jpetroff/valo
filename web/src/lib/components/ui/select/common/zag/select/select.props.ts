@@ -25,6 +25,7 @@ export const props = createProps<SelectProps>()([
   "loopFocus",
   "multiple",
   "name",
+  "nativeChange",
   "onFocusOutside",
   "onHighlightChange",
   "onInteractOutside",

@@ -3,11 +3,6 @@
  * Parts: Root, Panel, ResizeTrigger, ResizeTriggerIndicator
  */
 @layer spark.components {
-  :where([data-scope='splitter']) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
   :where([data-scope='splitter'][data-part='root']) {
     min-block-size: 12rem;
     border: var(--size-border) solid var(--color-border-divider);
@@ -41,11 +36,11 @@
   }
 
   :where([data-scope='splitter'][data-part='resize-trigger']):where(
-    :hover,
-    [data-dragging],
-    :focus-visible,
-    [data-focus]
-  ) {
+      :hover,
+      [data-dragging],
+      :focus-visible,
+      [data-focus]
+    ):not(:where([data-disabled])) {
     background-color: var(--color-outline-focus);
   }
 
@@ -80,7 +75,7 @@
       [data-dragging],
       :focus-visible,
       [data-focus]
-    )
+    ):not(:where([data-disabled]))
     > :where([data-scope='splitter'][data-part='resize-trigger-indicator']) {
     background-color: var(--color-outline-focus);
   }

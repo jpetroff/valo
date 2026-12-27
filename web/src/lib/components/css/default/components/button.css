@@ -1,111 +1,266 @@
+/*
+ * Button: the root is a data-combo block (combo.css) for every variant but inline; size="sm",
+ * "lg" and "icon" are its sm, lg and square keywords. Font, focus ring, disabled text and the
+ * secondary and outline surface come from patterns.css. Tune the box with the combo variables
+ * (--s-combo--gap, --s-combo--padding-inline, --s-combo--padding-block).
+ * States come after looks and apply to enabled buttons only; loading and then disabled come
+ * last, so each overrides what precedes it and a disabled button never reacts to the pointer.
+ */
 @layer spark.components {
   :where(.spark-button) {
-    box-sizing: border-box;
-    font: var(--font-size-control)/var(--line-height-control) var(--font-family-ui);
-  }
-
-  :where(.spark-button) {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-content-gap);
-    min-block-size: var(--size-row-min);
-    padding-inline: var(--space-row-inline);
-    justify-content: center;
     flex-shrink: 0;
-    border: var(--size-border) solid transparent;
     border-radius: var(--radius-control);
-    color: var(--color-text-primary);
     font-weight: var(--font-weight-label);
     cursor: pointer;
     transition: background-color var(--duration-interaction) var(--ease-interaction);
   }
 
-  :where(.spark-button) > :where(svg, [data-slot='icon']) {
+  :where(.spark-button) :where([data-slot='icon']) {
     color: var(--color-icon-default);
-    inline-size: var(--size-icon);
-    block-size: var(--size-icon);
-    flex: none;
   }
 
-  :where(.spark-button):not(
-    :where(.spark-button-secondary, .spark-button-outline, .spark-button-ghost)
-  ) {
-    background-color: var(--color-background-action);
+  :where(.spark-button-default) {
+    background: linear-gradient(
+      180deg,
+      var(--color-background-action) 0%,
+      color-mix(in srgb, var(--color-background-action), var(--color-background-layer-0) 20%) 100%
+    );
+    border: transparent;
     color: var(--color-text-on-strong);
   }
 
-  :where(.spark-button):not(
-      :where(.spark-button-secondary, .spark-button-outline, .spark-button-ghost)
-    )
-    > :where(svg, [data-slot='icon']) {
+  :where(.spark-button-default) :where([data-slot='icon']) {
     color: var(--color-icon-on-strong);
   }
 
-  /* A scroll viewport can clip the outer ring at its edges. */
-  :where(.spark-button):where([data-scope='scroll-area'][data-part='viewport'] *) {
-    --_focus-offset: calc(-1 * var(--size-focus-ring));
-  }
-
-  :where(.spark-button):not(
-      :where(.spark-button-secondary, .spark-button-outline, .spark-button-ghost)
-    ):where([data-scope='scroll-area'][data-part='viewport'] *) {
-    --_focus-color: var(--color-outline-focus-on-strong);
-  }
-
-  :where(.spark-button):not(
-      :where(.spark-button-secondary, .spark-button-outline, .spark-button-ghost)
-    ):where(:hover) {
-    background-color: var(--color-background-action-hover);
-  }
-
-  :where(.spark-button):not(
-      :where(.spark-button-secondary, .spark-button-outline, .spark-button-ghost)
-    ):where(:active) {
-    background-color: var(--color-background-action-pressed);
-  }
-
-  :where(.spark-button-secondary, .spark-button-outline) {
-    background-color: var(--color-background-neutral);
-  }
-
-  :where(.spark-button-outline) {
-    border-color: var(--color-border-control);
+  /* Secondary is the control surface without its edge. */
+  :where(.spark-button-secondary):not(:where([data-invalid], [aria-invalid='true'])) {
+    border-color: transparent;
   }
 
   :where(.spark-button-ghost) {
     background-color: transparent;
+    color: var(--color-text-primary);
   }
 
-  :where(.spark-button-secondary, .spark-button-outline, .spark-button-ghost):where(:hover) {
-    background-color: var(--color-background-neutral-hover);
+  /* A scroll viewport can clip the outer ring at its edges: draw it inside. */
+  :where(.spark-button):where([data-scope='scroll-area'][data-part='viewport'] *) {
+    --s-focus--offset: var(--s-focus--inset);
   }
 
-  :where(.spark-button-secondary, .spark-button-outline, .spark-button-ghost):where(:active) {
-    background-color: var(--color-background-neutral-pressed);
+  :where(.spark-button-default):where([data-scope='scroll-area'][data-part='viewport'] *) {
+    --s-focus--color: var(--color-outline-focus-on-strong);
   }
 
-  /* Icon-only buttons are square at every size: --size-row-min follows the size scope. */
-  :where(.spark-button-icon, .spark-button[data-icon-only]) {
-    min-inline-size: var(--size-row-min);
-    padding-inline: 0;
-    inline-size: var(--size-row-min);
-    block-size: var(--size-row-min);
+  /*
+   * Inline variant: no combo block. One icon or one text line with no padding, border or fill,
+   * so it never changes its host's height; it follows the host's density and only recolors on
+   * hover and press. Its ::before plate reaches --s-button--inline-inset (one space unit) past
+   * the box without taking space: it widens the hit area, frames the focus ring and, with
+   * data-backdrop, is painted on hover and press. Hosts with tight padding lower the inset.
+   */
+  :where(.spark-button-inline) {
+    --s-focus--offset: var(--s-button--inline-inset, var(--space-unit));
+    position: relative;
+    isolation: isolate;
+    align-items: flex-start;
+    gap: var(--space-unit);
+    min-inline-size: 1lh; /* at least square, for a label such as "+" */
+    padding: 0;
+    border: 0;
+    vertical-align: top;
+    /* The ring's offset adds the inset back to this radius; only a rounded box rounds it. */
+    border-radius: max(
+      1px,
+      calc(
+        var(--radius-control) - var(--space-unit) / 2 -
+          var(--s-button--inline-inset, var(--space-unit))
+      )
+    );
+    background-color: transparent;
+    color: var(--color-text-link);
+    font: inherit;
+    text-align: inherit;
+    transition: color var(--duration-interaction) var(--ease-interaction);
   }
 
-  :where(.spark-button):is(:focus-visible, [data-focus-visible]) {
-    outline: var(--size-focus-ring) solid var(--_focus-color, var(--color-outline-focus));
-    outline-offset: var(--_focus-offset, var(--space-focus-offset));
+  :where(.spark-button-inline)::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--s-button--inline-inset, var(--space-unit)));
+    border-radius: calc(var(--radius-control) - var(--space-unit) / 2);
+    transition: background-color var(--duration-interaction) var(--ease-interaction);
+  }
+
+  /* An icon keeps its own size, not a control line; next to a label it takes the link color. */
+  :where(.spark-button-inline) > :where([data-slot='icon']) {
+    block-size: var(--size-icon);
+  }
+
+  :where(.spark-button-inline) :where([data-slot='icon']) {
+    color: inherit;
+  }
+
+  /* Icon-only: a square of the host's icon size, colored as an icon. */
+  :where(.spark-button-inline[data-icon-only]) {
+    inline-size: var(--size-icon);
+    min-inline-size: var(--size-icon);
+    block-size: var(--size-icon);
+    vertical-align: middle;
+    color: var(--color-icon-default);
+  }
+
+  /*
+   * Hover, keyboard focus and press, after every look. Enabled buttons only: a disabled
+   * button keeps its disabled look whatever the pointer does. A Button used as a Menu or
+   * NavigationMenu trigger keeps its pressed look while its menu or panel is open.
+   * Menu shares data-state across its triggers. Only the expanded trigger owns the popup.
+   */
+  :where(.spark-button):not(:where(:disabled, [data-disabled], [aria-disabled='true'])) {
+    &:where(.spark-button-default) {
+      &:where(:hover) {
+        background: linear-gradient(
+          180deg,
+          var(--color-background-action-hover) 0%,
+          color-mix(in srgb, var(--color-background-action), var(--color-background-layer-0) 20%)
+            100%
+        );
+      }
+
+      &:where(:focus-visible, [data-focus-visible]) {
+        background: linear-gradient(
+          180deg,
+          var(--color-background-action-hover) 0%,
+          color-mix(in srgb, var(--color-background-action), var(--color-background-layer-0) 20%)
+            100%
+        );
+      }
+
+      &:where(
+        :active,
+        [data-scope='menu'][data-part='trigger'][aria-expanded='true'],
+        [data-scope='navigation-menu'][data-part='trigger'][data-state='open']
+      ) {
+        background: linear-gradient(
+          180deg,
+          var(--color-background-action-pressed) 0%,
+          var(--color-background-action-pressed) 0% 100%
+        );
+      }
+    }
+
+    &:where(.spark-button-ghost) {
+      &:where(:hover) {
+        background-color: var(--color-background-neutral-hover);
+      }
+
+      &:where(:focus-visible, [data-focus-visible]) {
+        background-color: var(--color-background-neutral-hover);
+      }
+
+      &:where(
+        :active,
+        [data-scope='menu'][data-part='trigger'][aria-expanded='true'],
+        [data-scope='navigation-menu'][data-part='trigger'][data-state='open']
+      ) {
+        background-color: var(--color-background-neutral-pressed);
+      }
+    }
+
+    &:where(.spark-button-inline) {
+      &:where(:hover) {
+        color: var(--color-text-link-hover);
+      }
+
+      &:where(:focus-visible, [data-focus-visible]) {
+        color: var(--color-text-link-hover);
+      }
+
+      &:where(
+        :active,
+        [data-scope='menu'][data-part='trigger'][aria-expanded='true'],
+        [data-scope='navigation-menu'][data-part='trigger'][data-state='open']
+      ) {
+        color: var(--color-text-link-pressed);
+      }
+    }
+
+    &:where(.spark-button-inline[data-icon-only]) {
+      &:where(:hover) {
+        color: var(--color-icon-hover);
+      }
+
+      &:where(:focus-visible, [data-focus-visible]) {
+        color: var(--color-icon-hover);
+      }
+
+      &:where(
+        :active,
+        [data-scope='menu'][data-part='trigger'][aria-expanded='true'],
+        [data-scope='navigation-menu'][data-part='trigger'][data-state='open']
+      ) {
+        color: var(--color-icon-pressed);
+      }
+    }
+
+    &:where(.spark-button-inline[data-backdrop]) {
+      &:where(:hover)::before {
+        background-color: var(--color-background-neutral-hover);
+      }
+
+      &:where(:focus-visible, [data-focus-visible])::before {
+        background-color: var(--color-background-neutral-hover);
+      }
+
+      &:where(
+          :active,
+          [data-scope='menu'][data-part='trigger'][aria-expanded='true'],
+          [data-scope='navigation-menu'][data-part='trigger'][data-state='open']
+        )::before {
+        background-color: var(--color-background-neutral-pressed);
+      }
+    }
+  }
+
+  /*
+   * Loading: the button keeps its enabled look and focus and ignores clicks; the wait cursor
+   * says why. Shimmers are separate classes (loading.css), which the assembled Button adds
+   * through its shimmer prop. Disabled, which comes next, still wins.
+   */
+  :where(.spark-button[data-loading]) {
+    cursor: wait;
+  }
+
+  /* Disabled: patterns.css gives text and cursor, which the looks above override again. */
+  :where(.spark-button):where(:disabled, [data-disabled], [aria-disabled='true']) {
+    color: var(--color-text-disabled);
+    cursor: not-allowed;
   }
 
   :where(.spark-button):where(:disabled, [data-disabled], [aria-disabled='true'])
-    > :where(svg, [data-slot='icon']) {
+    :where([data-slot='icon']) {
     color: var(--color-icon-disabled);
   }
 
-  :where(.spark-button):where(:disabled, [data-disabled], [aria-disabled='true']) {
-    color: var(--color-text-disabled);
-    background-color: var(--color-background-disabled);
+  :where(.spark-button-default, .spark-button-secondary, .spark-button-ghost):where(
+    :disabled,
+    [data-disabled],
+    [aria-disabled='true']
+  ) {
+    /* background, not background-color: it also clears the default variant's gradient. */
+    background: var(--color-background-disabled);
     border-color: var(--color-border-disabled);
-    cursor: not-allowed;
+  }
+
+  :where(.spark-button-inline):where(:disabled, [data-disabled], [aria-disabled='true'])::before {
+    background-color: transparent;
+  }
+
+  :where(.spark-button-label:first-child) {
+    padding-left: var(--space-content-gap);
+  }
+  :where(.spark-button-label:last-child) {
+    padding-right: var(--space-content-gap);
   }
 }

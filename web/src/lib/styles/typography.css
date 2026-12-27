@@ -1,6 +1,8 @@
 /*
- * Spark default theme: text elements
- * ==================================
+ * Text elements, on Spark tokens
+ * ==============================
+ * The site's own file: the Spark theme no longer ships one, so registry updates leave it alone.
+ *
  * Default look of running text and headings. Every size and line height comes from the
  * density profile in tokens.css (section 15), so a subtree marked data-density="default",
  * "sm" or "lg", or a data-layout box with the same keyword, gets its own type scale:

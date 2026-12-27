@@ -15,7 +15,9 @@
       <ComponentParts.Indicator {...parts.indicator} />
       {#each items as item (item.value)}
         <ComponentParts.Item {...parts.item} {item}>
-          <ComponentParts.Link {...parts.link} href={`#${item.value}`}>{item.label}</ComponentParts.Link>
+          <ComponentParts.Link data-combo="block" {...parts.link} href={`#${item.value}`}>
+            <span data-combo="mid"><span>{item.label}</span></span>
+          </ComponentParts.Link>
         </ComponentParts.Item>
       {/each}
     </ComponentParts.List>
