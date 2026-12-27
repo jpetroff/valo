@@ -263,4 +263,40 @@
   :where(.spark-button-label:last-child) {
     padding-right: var(--space-content-gap);
   }
+
+
+  /*
+   * Retro style gimmick for buttons
+   * angle borders on hover
+   */
+  :where(.spark-button-outline, .spark-button-ghost):where(:not(:disabled, [data-disabled], [aria-disabled='true'])) {
+    position: relative;
+    &::before {
+      content: '';
+      opacity: 0;
+      pointer-events: none;
+      z-index: 10;
+      mask-image: var(--s-mask-tl), var(--s-mask-bl), var(--s-mask-br), var(--s-mask-tr);
+      position: absolute;
+      background-color: color-mix(in srgb, var(--color-icon-default) 64%, transparent);
+      mask-size: 6px 6px;
+      mask-repeat: no-repeat;
+      transition: opacity var(--duration-interaction) var(--ea);
+      inset: -1px;
+      mask-position:
+        0px 0px,
+        0px 100%,
+        100% 100%,
+        100% 0px;
+    }
+    &::before:hover {
+      opacity: 1;
+    }
+  }
+
+  :where(.spark-button-outline:hover, .spark-button-ghost:hover):where(:not(:disabled, [data-disabled], [aria-disabled='true'])) {
+    &::before {
+      opacity: 1;
+    }
+  }
 }

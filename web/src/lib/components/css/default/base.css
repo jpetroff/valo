@@ -273,3 +273,43 @@
     background-size: 12px 12px;
   }
 }
+
+@layer spark.components {
+  :where(.spark-corner-box) {
+    position: relative;
+    &::before {
+      content: '';
+      pointer-events: none;
+      z-index: 10;
+      mask-image: var(--s-mask-tl), var(--s-mask-bl), var(--s-mask-br), var(--s-mask-tr);
+      position: absolute;
+      background-color: var(--color-icon-default);
+      mask-size: 6px 6px;
+      mask-repeat: no-repeat;
+      inset: -1px;
+      mask-position:
+        0px 0px,
+        0px 100%,
+        100% 100%,
+        100% 0px;
+    }
+  }
+  :where(.spark-stripe-bg) {
+    --stripe-base: var(--color-background-layer-0);
+    --stripe-line: var(--color-background-layer-2);
+    background: repeating-linear-gradient(
+      315deg,
+      var(--stripe-base),
+      var(--stripe-base) 2px,
+      var(--stripe-line) 4px,
+      var(--stripe-base) 4px
+    );
+  }
+
+  :where(.spark-grid-bg) {
+    background-image:
+      linear-gradient(var(--color-background-layer-2) 1px, transparent 1px),
+      linear-gradient(to right, var(--color-background-layer-2) 1px, transparent 1px);
+    background-size: 12px 12px;
+  }
+}

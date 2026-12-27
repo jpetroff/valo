@@ -45,34 +45,36 @@
 </script>
 
 <figure bind:this={root} data-layout="frame" class="example not-prose my-6 rounded-spark-control border border-spark-divider">
-  <div data-layout="wide oneline row" class="gap-spark-list border-b border-spark-divider pr-1.5" data-spark-layer="1">
-    <span class="text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">valo</span>
-    {#if runner.modified}<span class="text-spark-caption text-spark-text-muted">· edited</span>{/if}
-    <span data-layout="row push" class="gap-spark-list">
-      {#if runner.modified}
-        <Button.Root variant="ghost" size="sm" data-icon-only onclick={() => runner.reset()} title="Restore the example" aria-label="Restore the example">
-          <span data-slot="icon"><RotateCcw /></span>
-        </Button.Root>
-      {/if}
+  <div data-layout="oneline row sm" class="gap-spark-list border-b" data-spark-layer="1">
+    <div data-layout="oneline wide" class="box-border w-full">
+      <span class="text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">valo</span>
+      {#if runner.modified}<span class="text-spark-caption text-spark-text-muted">&nbsp;· edited</span>{/if}
+    </div>
+    <div data-layout="row push" class="gap-[-1px]">
       <a
-        class="spark-button spark-button-ghost"
-        data-combo="block sm square"
+        class="spark-button spark-button-secondary"
+        data-combo="block square"
         href={playgroundHref(runner.source)}
         title="Open in the playground"
         aria-label="Open in the playground"
       >
         <span data-slot="icon"><SquareArrowOutUpRight /></span>
       </a>
+      {#if runner.modified}
+        <Button.Root variant="secondary" data-icon-only onclick={() => runner.reset()} title="Restore the example" aria-label="Restore the example">
+          <span data-slot="icon"><RotateCcw /></span>
+        </Button.Root>
+      {/if}
       {#if runner.running && !usesDom(runner.source)}
-        <Button.Root variant="secondary" size="sm" onclick={() => runner.stop()}>
+        <Button.Root variant="secondary" onclick={() => runner.stop()}>
           <span data-slot="icon"><Square /></span> Stop
         </Button.Root>
       {:else}
-        <Button.Root size="sm" onclick={() => runner.run()} title="Run (Ctrl+Enter)">
+        <Button.Root variant="secondary" onclick={() => runner.run()} title="Run (Ctrl+Enter)">
           <span data-slot="icon"><Play /></span> Run
         </Button.Root>
       {/if}
-    </span>
+    </div>
   </div>
   <CodeEditor bind:value={runner.source} diagnostics={runner.diagnostics} onrun={() => runner.run()} />
   {#if stdin}

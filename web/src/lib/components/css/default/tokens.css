@@ -785,4 +785,13 @@
       --color-border-tab-selected: Highlight;
     }
   }
+
+  /* Extras
+     */
+  :root {
+    --s-mask-tl: url("data:image/svg+xml,%3Csvg width='6' height='6' viewBox='0 0 6 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 6H0V0H6V1H1V6Z' fill='currentColor'/%3E%3C/svg%3E");
+    --s-mask-bl: url("data:image/svg+xml,%3Csvg width='6' height='6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M6 5L6 6L0 6L-2.62268e-07 0L1 -4.37114e-08L1 5L6 5Z' fill='currentColor'/%3E%3C/svg%3E");
+    --s-mask-br: url("data:image/svg+xml,%3Csvg width='6' height='6' viewBox='0 0 6 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M5 8.74228e-08L6 0L6 6L0 6L-8.74228e-08 5L5 5L5 8.74228e-08Z' fill='currentColor'/%3E%3C/svg%3E");
+    --s-mask-tr: url("data:image/svg+xml,%3Csvg width='6' height='6' viewBox='0 0 6 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M-4.37114e-08 1L0 -2.62268e-07L6 0L6 6L5 6L5 1L-4.37114e-08 1Z' fill='currentColor'/%3E%3C/svg%3E");
+  }
 }
