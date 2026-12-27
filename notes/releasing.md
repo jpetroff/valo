@@ -36,10 +36,10 @@ Triggers: push of a `v*` tag; or by hand (Actions → release → Run workflow, 
 | job | steps |
 |---|---|
 | `build` (matrix: `linux-x64`, `macos-aarch64`) | checkout the tag with full history → stable Rust + target → tag = `v` + version of `valo-compiler`? → set `VALO_BUILD_BRANCH` → `cargo build --release --locked -p valo-compiler --bin valo --target …` → smoke test (`--version`, run a `print`) → tar.gz + sha256 → upload artifact |
-| `release` | download both artifacts → if the release exists: `gh release upload --clobber` (replace assets); else `gh release create --verify-tag --generate-notes` with install notes prepended, title `valo <version>` |
+| `release` | download both artifacts → if the release exists: `gh release upload --clobber` (replace assets); else `gh release create --verify-tag` with install notes + the generated PR list, title `valo <version>` |
 
 - Permissions: `contents: read` everywhere, `contents: write` only for `release`; uses the run's `GITHUB_TOKEN`, no secrets.
-- Release notes = an install section (platform table, `curl … | tar xz`, macOS quarantine note) + GitHub's generated list of merged PRs since the previous tag. Edit on GitHub afterwards for highlights or breaking changes.
+- Release notes = an install section (platform table, `curl … | tar xz`, macOS quarantine note) + GitHub's generated list of merged PRs since the previous tag. The workflow puts `@words` in PR titles (`@tail`, `@acc`) in backticks: GitHub lists every bare `@name` in the notes as a contributor, and `\@` does not prevent it. Do the same in text added by hand. Edit on GitHub afterwards for highlights or breaking changes.
 - Release profile (root `Cargo.toml`): `lto = "thin"`, `codegen-units = 1`, `strip = true` → ~5 MB binary, ~2 MB archive.
 
 ## Build information (`valo -v` / `--version`)

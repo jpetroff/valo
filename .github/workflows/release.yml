@@ -154,4 +154,9 @@ jobs:
           \`.sha256\` file next to it.
 
           EOF
-          gh release create "$TAG" dist/* --verify-tag --generate-notes --notes-file notes.md --title "valo ${TAG#v}"
+          # GitHub lists every @name in the notes as a contributor, and the
+          # generated notes copy PR titles verbatim: put language words such as
+          # @tail in backticks. The "by @author" credits stay as they are.
+          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" -q .body |
+            perl -pe 's{^\* \K(.*)(?= by \@\S+ in https://\S+\s*$)}{ $1 =~ s/(`[^`]*`)|(?<![\w`])(\@\w[\w-]*)/$1 \/\/ "`$2`"/ger }e' >> notes.md
+          gh release create "$TAG" dist/* --verify-tag --notes-file notes.md --title "valo ${TAG#v}"
