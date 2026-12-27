@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { ArrowRight, BookOpen, Cpu, SquareTerminal } from '@lucide/svelte'
+  import IconArrowRight from '@tabler/icons-svelte-runes/icons/arrow-right'
+  import IconBook from '@tabler/icons-svelte-runes/icons/book'
+  import IconCpu from '@tabler/icons-svelte-runes/icons/cpu'
+  import IconTerminal2 from '@tabler/icons-svelte-runes/icons/terminal-2'
   import Example from '$lib/components/Example.svelte'
   import { collections, docHref, findVersion } from '$lib/docs/versioned/registry.svelte'
 
@@ -25,7 +28,7 @@ print(json::encode({'worst': max(disks, key=d => d.used).host}))
 `
   const expected = 'nas   93% crit\npi    41% ok\nmac   85% warn\n{"worst":"nas"}\n'
 
-  const icons: Record<string, typeof BookOpen> = { docs: BookOpen, implementation: Cpu }
+  const icons: Record<string, typeof IconBook> = { docs: IconBook, implementation: IconCpu }
 
   $effect(() => {
     document.title = 'valo · a functional scripting language'
@@ -46,8 +49,8 @@ print(json::encode({'worst': max(disks, key=d => d.used).host}))
         WebAssembly. Edit one and run it again.
       </p>
       <div data-layout="row wrap" class="mt-8 gap-spark-stack">
-        <a href="/docs" class="spark-button spark-button-default" data-combo="block"><span class="spark-button-label">Read the docs</span> <span data-slot="icon" data-combo="trailing"><ArrowRight /></span></a>
-        <a href="/playground" class="spark-button spark-button-outline" data-combo="block"><span data-slot="icon" data-combo="leading"><SquareTerminal /></span> <span class="spark-button-label">Open the playground</span></a>
+        <a href="/docs" class="spark-button spark-button-default" data-combo="block"><span class="spark-button-label">Read the docs</span> <span data-slot="icon" data-combo="trailing"><IconArrowRight aria-hidden="true" /></span></a>
+        <a href="/playground" class="spark-button spark-button-outline" data-combo="block"><span data-slot="icon" data-combo="leading"><IconTerminal2 aria-hidden="true" /></span> <span class="spark-button-label">Open the playground</span></a>
       </div>
     </div>
     <div data-layout="grow">
@@ -57,12 +60,12 @@ print(json::encode({'worst': max(disks, key=d => d.used).host}))
 
   <div data-layout="grid" class="mt-20 gap-spark-section" style="--s-layout--column-min: 22rem">
     {#each collections() as c (c.id)}
-      {@const Icon = icons[c.id] ?? BookOpen}
-      {@const root = findVersion(c.id, c.defaultVersion)?.root}
+      {const Icon = $derived(icons[c.id] ?? IconBook)}
+      {const root = $derived(findVersion(c.id, c.defaultVersion)?.root)}
       {#if root}
         <section data-layout="outer" class="rounded-spark-control border border-spark-divider" data-spark-layer="1">
           <a href={docHref(root)} data-layout="row" class="group gap-spark-stack">
-            <Icon class="size-5 text-spark-text-muted transition-colors group-hover:text-spark-text" />
+            <Icon aria-hidden="true" class="size-5 text-spark-text-muted transition-colors group-hover:text-spark-text" />
             <h2 class="text-spark-h5 font-spark-title underline-offset-4 group-hover:underline">{c.title}</h2>
             <span data-layout="push" class="font-mono text-spark-caption text-spark-text-muted">{findVersion(c.id, c.defaultVersion)?.label}</span>
           </a>

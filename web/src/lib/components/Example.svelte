@@ -6,7 +6,10 @@
   import { Runner } from '$lib/valo/runner.svelte'
   import { usesDom, warmUp } from '$lib/valo/runtime'
   import { playgroundHref } from '$lib/share'
-  import { Play, RotateCcw, Square, SquareArrowOutUpRight } from '@lucide/svelte'
+  import IconExternalLink from '@tabler/icons-svelte-runes/icons/external-link'
+  import IconPlayerPlay from '@tabler/icons-svelte-runes/icons/player-play'
+  import IconPlayerStop from '@tabler/icons-svelte-runes/icons/player-stop'
+  import IconRotate from '@tabler/icons-svelte-runes/icons/rotate'
 
   interface Props {
     code: string
@@ -58,20 +61,20 @@
         title="Open in the playground"
         aria-label="Open in the playground"
       >
-        <span data-slot="icon"><SquareArrowOutUpRight /></span>
+        <span data-slot="icon"><IconExternalLink aria-hidden="true" /></span>
       </a>
       {#if runner.modified}
         <Button.Root variant="secondary" data-icon-only onclick={() => runner.reset()} title="Restore the example" aria-label="Restore the example">
-          <span data-slot="icon"><RotateCcw /></span>
+          <span data-slot="icon"><IconRotate aria-hidden="true" /></span>
         </Button.Root>
       {/if}
       {#if runner.running && !usesDom(runner.source)}
         <Button.Root variant="secondary" onclick={() => runner.stop()}>
-          <span data-slot="icon"><Square /></span> Stop
+          <span data-slot="icon"><IconPlayerStop aria-hidden="true" /></span> Stop
         </Button.Root>
       {:else}
         <Button.Root variant="secondary" onclick={() => runner.run()} title="Run (Ctrl+Enter)">
-          <span data-slot="icon"><Play /></span> Run
+          <span data-slot="icon"><IconPlayerPlay aria-hidden="true" /></span> Run
         </Button.Root>
       {/if}
     </div>

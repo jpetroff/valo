@@ -55,7 +55,7 @@ import { useLocaleContext } from "../../../_spark/svelte/ark/providers/index.ts"
 
 <Ark as="div" bind:ref {...mergedProps}>
   {#each toasts as toast, index (toast.id)}
-    {@const toastFn = () => toast}
+    {const toastFn = $derived(() => toast)}
     <ToasterItem value={toastFn} parent={service} {index}>
       {@render children(toastFn)}
     </ToasterItem>

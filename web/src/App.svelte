@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Menu, X } from '@lucide/svelte'
+  import IconMenu2 from '@tabler/icons-svelte-runes/icons/menu-2'
+  import IconX from '@tabler/icons-svelte-runes/icons/x'
   import { Button } from '$lib/components/ui/button'
   import {
     collections,
@@ -61,7 +62,7 @@
     {#if view.kind === 'page'}
       <span class="lg:hidden">
         <Button.Root variant="ghost" size="icon" aria-label="Pages" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>
-          <span data-slot="icon">{#if menuOpen}<X />{:else}<Menu />{/if}</span>
+          <span data-slot="icon">{#if menuOpen}<IconX aria-hidden="true" />{:else}<IconMenu2 aria-hidden="true" />{/if}</span>
         </Button.Root>
       </span>
     {/if}
@@ -105,8 +106,8 @@
     </main>
   </div>
 {:else if view.kind === 'missing' && view.collection && view.version}
-  {@const v = findVersion(view.collection, view.version)!}
-  {@const c = findCollection(view.collection)!}
+  {const v = $derived(findVersion(view.collection, view.version)!)}
+  {const c = $derived(findCollection(view.collection)!)}
   <main class="mx-auto max-w-[36rem] px-6 py-24 text-center">
     <h1 class="text-spark-h2 font-spark-title">Not in {c.title} {v.label}</h1>
     <p class="mt-3 text-spark-text-muted">There is no page at <code class="font-mono">{route.path}</code>.</p>

@@ -5,7 +5,11 @@
   import { Runner } from '$lib/valo/runner.svelte'
   import { usesDom, warmUp } from '$lib/valo/runtime'
   import { decodeSource, encodeSource } from '$lib/share'
-  import { Check, Link, Play, Square, Eraser } from '@lucide/svelte'
+  import IconCheck from '@tabler/icons-svelte-runes/icons/check'
+  import IconEraser from '@tabler/icons-svelte-runes/icons/eraser'
+  import IconLink from '@tabler/icons-svelte-runes/icons/link'
+  import IconPlayerPlay from '@tabler/icons-svelte-runes/icons/player-play'
+  import IconPlayerStop from '@tabler/icons-svelte-runes/icons/player-stop'
 
   const STORAGE_KEY = 'valo-playground'
 
@@ -93,16 +97,16 @@ print('sum: {reduce(squares, 0, (a, b) => a + b)}')
     </label>
     <span data-layout="row push">
       <Button.Root variant="ghost" onclick={share} title="Copy a link to this program">
-        <span data-slot="icon">{#if copied}<Check />{:else}<Link />{/if}</span>
+        <span data-slot="icon">{#if copied}<IconCheck aria-hidden="true" />{:else}<IconLink aria-hidden="true" />{/if}</span>
         {copied ? 'Link copied' : 'Share'}
       </Button.Root>
       {#if runner.running && !usesDom(runner.source)}
         <Button.Root variant="secondary" onclick={() => runner.stop()}>
-          <span data-slot="icon"><Square /></span> Stop
+          <span data-slot="icon"><IconPlayerStop aria-hidden="true" /></span> Stop
         </Button.Root>
       {:else}
         <Button.Root onclick={() => runner.run()} title="Run (Ctrl+Enter)">
-          <span data-slot="icon"><Play /></span> Run
+          <span data-slot="icon"><IconPlayerPlay aria-hidden="true" /></span> Run
         </Button.Root>
       {/if}
     </span>
@@ -133,7 +137,7 @@ print('sum: {reduce(squares, 0, (a, b) => a + b)}')
           <label for="stdin" class="text-spark-caption font-spark-label tracking-spark-caps text-spark-text-muted uppercase">Input (stdin)</label>
           {#if runner.chunks.length}
             <Button.Root variant="ghost" size="sm" onclick={() => ((runner.chunks = []), (runner.outcome = undefined))}>
-              <span data-slot="icon"><Eraser /></span> Clear output
+              <span data-slot="icon"><IconEraser aria-hidden="true" /></span> Clear output
             </Button.Root>
           {/if}
         </div>

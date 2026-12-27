@@ -3,7 +3,7 @@
      the target page's description. -->
 <script lang="ts">
   import type { Component, Snippet } from 'svelte'
-  import { ArrowRight } from '@lucide/svelte'
+  import IconArrowRight from '@tabler/icons-svelte-runes/icons/arrow-right'
   import { currentPage } from '$lib/docs/versioned/context'
   import { linkFrom } from '$lib/docs/versioned/registry.svelte'
 
@@ -31,9 +31,9 @@
   title={broken ? `Missing page: ${to}` : undefined}
 >
   <span data-layout="row" class="font-spark-title text-spark-text">
-    {#if Icon}<Icon class="size-4 text-spark-text-muted transition-colors group-hover:text-spark-text" />{/if}
+    {#if Icon}<Icon aria-hidden="true" class="size-4 text-spark-text-muted transition-colors group-hover:text-spark-text" />{/if}
     {heading}
-    <ArrowRight data-layout="push" class="size-4 text-spark-text-muted transition-[translate,color] group-hover:translate-x-0.5 group-hover:text-spark-text" />
+    <IconArrowRight aria-hidden="true" data-layout="push" class="size-4 text-spark-text-muted transition-[translate,color] group-hover:translate-x-0.5 group-hover:text-spark-text" />
   </span>
   <span class="text-spark-body text-spark-text-muted">
     {#if children}{@render children()}{:else}{link?.node?.description ?? ''}{/if}

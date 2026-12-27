@@ -2,7 +2,11 @@
 <script lang="ts">
   import type { Chunk } from '$lib/valo/runner.svelte'
   import type { RunOutcome } from '$lib/valo/runtime'
-  import { CircleCheck, CircleX, LoaderCircle, Timer, Square } from '@lucide/svelte'
+  import IconCircleCheck from '@tabler/icons-svelte-runes/icons/circle-check'
+  import IconCircleX from '@tabler/icons-svelte-runes/icons/circle-x'
+  import IconLoader2 from '@tabler/icons-svelte-runes/icons/loader-2'
+  import IconPlayerStop from '@tabler/icons-svelte-runes/icons/player-stop'
+  import IconStopwatch from '@tabler/icons-svelte-runes/icons/stopwatch'
 
   interface Props {
     chunks: Chunk[]
@@ -31,14 +35,14 @@
     <span class="font-spark-label tracking-spark-caps uppercase">{showExpected ? 'Expected output' : 'Output'}</span>
     <span data-layout="row push">
       {#if running}
-        <LoaderCircle class="size-3.5 animate-spark-spin" /> running…
+        <IconLoader2 aria-hidden="true" class="size-3.5 animate-spark-spin" /> running…
       {:else if outcome}
         {#if outcome.status === 'timeout'}
-          <Timer class="size-3.5 text-spark-warning-text" /> {outcome.message}
+          <IconStopwatch aria-hidden="true" class="size-3.5 text-spark-warning-text" /> {outcome.message}
         {:else if outcome.status === 'stopped'}
-          <Square class="size-3.5" /> stopped
+          <IconPlayerStop aria-hidden="true" class="size-3.5" /> stopped
         {:else if outcome.status === 'crash'}
-          <CircleX class="size-3.5 text-spark-error-text" /> crashed
+          <IconCircleX aria-hidden="true" class="size-3.5 text-spark-error-text" /> crashed
         {:else}
           <span class={outcome.code === 0 ? '' : 'text-spark-error-text'}>exit {outcome.code}</span>
           <span aria-hidden="true">·</span>
@@ -46,9 +50,9 @@
           {#if outcome.thread === 'main'}<span aria-hidden="true">·</span><span>on page</span>{/if}
         {/if}
         {#if matches === true}
-          <span data-layout="row" class="ml-1 gap-spark-list text-spark-success-text"><CircleCheck class="size-3.5" /> matches the docs</span>
+          <span data-layout="row" class="ml-1 gap-spark-list text-spark-success-text"><IconCircleCheck aria-hidden="true" class="size-3.5" /> matches the docs</span>
         {:else if matches === false}
-          <span data-layout="row" class="ml-1 gap-spark-list text-spark-warning-text"><CircleX class="size-3.5" /> differs from the docs</span>
+          <span data-layout="row" class="ml-1 gap-spark-list text-spark-warning-text"><IconCircleX aria-hidden="true" class="size-3.5" /> differs from the docs</span>
         {/if}
       {/if}
     </span>

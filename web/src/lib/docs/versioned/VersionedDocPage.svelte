@@ -2,7 +2,11 @@
      it with breadcrumbs, title, table of contents and previous/next links. -->
 <script lang="ts">
   import type { Component } from 'svelte'
-  import { ArrowLeft, ArrowRight, ChevronRight, Info, Pencil } from '@lucide/svelte'
+  import IconArrowLeft from '@tabler/icons-svelte-runes/icons/arrow-left'
+  import IconArrowRight from '@tabler/icons-svelte-runes/icons/arrow-right'
+  import IconChevronRight from '@tabler/icons-svelte-runes/icons/chevron-right'
+  import IconInfoCircle from '@tabler/icons-svelte-runes/icons/info-circle'
+  import IconPencil from '@tabler/icons-svelte-runes/icons/pencil'
   import { Toc } from '$lib/components/ui/toc'
   import { REPO_URL } from '$lib/site'
   import { route } from '$lib/router.svelte'
@@ -124,7 +128,7 @@
   <article bind:this={article} data-layout="grow" class="mx-auto max-w-[46rem] pb-24">
     {#if latest && latest.id !== node.version}
       <div data-layout="wide row start" class="mb-6 gap-spark-stack rounded-spark-control border border-spark-warning-border bg-spark-warning-surface text-spark-body text-spark-warning-text">
-        <Info class="mt-0.5 size-4 shrink-0" />
+        <IconInfoCircle aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
         <p>
           These pages are for valo <strong>{version.label}</strong>{version.status === 'next' ? ', which is not released yet' : ''}.
           The current version is <a class="underline" href={docHref(sameInLatest?.page ? sameInLatest : latest.root)}>{latest.label}</a>.
@@ -135,7 +139,7 @@
     <nav aria-label="Breadcrumbs" data-layout="row wrap" class="mb-3 gap-spark-list text-spark-body text-spark-text-muted">
       <a href={docHref(version.root)} class="transition-colors hover:text-spark-text">{version.root.nav}</a>
       {#each crumbs as c (c.id)}
-        <ChevronRight class="size-3.5" />
+        <IconChevronRight aria-hidden="true" class="size-3.5" />
         {#if c.page}<a href={docHref(c)} class="transition-colors hover:text-spark-text">{c.nav}</a>{:else}<span>{c.nav}</span>{/if}
       {/each}
     </nav>
@@ -157,7 +161,7 @@
       {#if prev}
         <a href={docHref(prev)} data-layout="outer" class="{pager} group">
           <span data-layout="row" class="gap-spark-list text-spark-caption text-spark-text-muted"
-            ><ArrowLeft class="size-3.5 transition-transform group-hover:-translate-x-0.5" /> Previous</span
+            ><IconArrowLeft aria-hidden="true" class="size-3.5 transition-transform group-hover:-translate-x-0.5" /> Previous</span
           >
           <span class="mt-1 block font-spark-label">{prev.nav}</span>
         </a>
@@ -165,7 +169,7 @@
       {#if next}
         <a href={docHref(next)} data-layout="outer" class="{pager} group text-right">
           <span data-layout="row" class="justify-end gap-spark-list text-spark-caption text-spark-text-muted"
-            >Next <ArrowRight class="size-3.5 transition-transform group-hover:translate-x-0.5" /></span
+            >Next <IconArrowRight aria-hidden="true" class="size-3.5 transition-transform group-hover:translate-x-0.5" /></span
           >
           <span class="mt-1 block font-spark-label">{next.nav}</span>
         </a>
@@ -189,7 +193,7 @@
     {#if node.file}
       <div class="text-spark-caption text-spark-text-muted {toc.length > 1 ? 'mt-5 border-t border-spark-divider pt-4' : ''}">
         <a data-layout="row" class="gap-spark-list transition-colors hover:text-spark-text" href="{REPO_URL}/blob/main/web/{node.file}" target="_blank" rel="noreferrer">
-          <Pencil class="size-3" /> Edit this page
+          <IconPencil aria-hidden="true" class="size-3" /> Edit this page
         </a>
       </div>
     {/if}

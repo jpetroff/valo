@@ -10,7 +10,7 @@
 <ComponentParts.Root {...parts.root}>
   <ComponentParts.List {...parts.list} aria-label={label}>
     {#each items as item (item.value)}
-      {@const iconOnly = !!item.iconOnly && !!item.icon}
+      {const iconOnly = $derived(!!item.iconOnly && !!item.icon)}
       <ComponentParts.Trigger
         data-combo={iconOnly ? 'block square' : 'block'}
         {...parts.trigger}

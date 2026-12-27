@@ -2,7 +2,8 @@
      Choosing a version opens the same page there when it exists, else that
      version's first page. -->
 <script lang="ts">
-  import { Check, ChevronsUpDown } from '@lucide/svelte'
+  import IconCheck from '@tabler/icons-svelte-runes/icons/check'
+  import IconSelector from '@tabler/icons-svelte-runes/icons/selector'
   import { Button } from '$lib/components/ui/button'
   import { Menu } from '$lib/components/ui/menu'
   import { navigate } from '$lib/router.svelte'
@@ -36,7 +37,7 @@
           <span class="font-mono font-spark-label">{current?.label ?? version}</span>
           {#if current && tag(current)}<span class="text-spark-caption text-spark-text-muted">{tag(current)}</span>{/if}
         </span>
-        <Menu.Indicator data-combo="trailing"><ChevronsUpDown /></Menu.Indicator>
+        <Menu.Indicator data-combo="trailing"><IconSelector aria-hidden="true" /></Menu.Indicator>
       </Button.Root>
     {/snippet}
   </Menu.Trigger>
@@ -50,7 +51,7 @@
               {#if tag(v)}<span class="text-spark-caption text-spark-text-muted">{tag(v)}</span>{/if}
               {#if v.released}<span data-layout="push" class="text-spark-caption text-spark-text-muted">{v.released}</span>{/if}
             </Menu.ItemText>
-            <Menu.ItemIndicator data-combo="trailing"><Check /></Menu.ItemIndicator>
+            <Menu.ItemIndicator data-combo="trailing"><IconCheck aria-hidden="true" /></Menu.ItemIndicator>
           </Menu.RadioItem>
         {/each}
       </Menu.RadioItemGroup>

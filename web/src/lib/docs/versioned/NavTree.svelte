@@ -1,7 +1,7 @@
 <!-- The sidebar's page tree of one version. Top-level sections are headings;
      deeper pages nest, and a branch opens when it holds the current page. -->
 <script lang="ts">
-  import { ChevronRight } from '@lucide/svelte'
+  import IconChevronRight from '@tabler/icons-svelte-runes/icons/chevron-right'
   import NavTree from './NavTree.svelte'
   import { docHref, type DocNode } from './registry.svelte'
 
@@ -59,8 +59,8 @@
 {:else}
   <ul data-layout="column" class="gap-px {depth > 1 ? 'ml-3 border-l border-spark-divider pl-2' : ''}">
     {#each visible as n (n.id)}
-      {@const branch = n.children.some((c) => !c.hidden)}
-      {@const open = branch && isOpen(n)}
+      {const branch = $derived(n.children.some((c) => !c.hidden))}
+      {const open = $derived(branch && isOpen(n))}
       <li>
         <div data-layout="row" class="gap-0.5">
           {#if n.page}
@@ -78,7 +78,7 @@
               aria-expanded={open}
               onclick={() => (toggled[n.id] = !open)}
             >
-              <ChevronRight class="size-3.5 transition-transform {open ? 'rotate-90' : ''}" />
+              <IconChevronRight aria-hidden="true" class="size-3.5 transition-transform {open ? 'rotate-90' : ''}" />
             </button>
           {/if}
         </div>

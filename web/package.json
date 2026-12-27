@@ -17,7 +17,6 @@
     "ui": "REGISTRY_URL=https://5173--main--spark-ui--eugene.coder.intranet/r shadcn add"
   },
   "devDependencies": {
-    "@lucide/svelte": "^1.89.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "@tsconfig/svelte": "^5.0.9",

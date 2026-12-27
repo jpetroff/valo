@@ -10,7 +10,9 @@
 </script>
 
 <script lang="ts">
-  import { BookOpen, Library, Rocket } from '@lucide/svelte'
+  import IconBook from '@tabler/icons-svelte-runes/icons/book'
+  import IconBooks from '@tabler/icons-svelte-runes/icons/books'
+  import IconRocket from '@tabler/icons-svelte-runes/icons/rocket'
   import { Callout, Card, Cards, DocLink, Example } from '$lib/docs/widgets'
 </script>
 
@@ -71,9 +73,9 @@
 
 <h2>Where to go next</h2>
 <Cards cols={3}>
-  <Card to="getting-started" icon={Rocket}>Install valo, write a first program, run and check it.</Card>
-  <Card to="language" icon={BookOpen}>A tour of the language, one idea per page, with examples to edit.</Card>
-  <Card to="reference" icon={Library}>The <code>valo</code> command and the functions that are always there.</Card>
+  <Card to="getting-started" icon={IconRocket}>Install valo, write a first program, run and check it.</Card>
+  <Card to="language" icon={IconBook}>A tour of the language, one idea per page, with examples to edit.</Card>
+  <Card to="reference" icon={IconBooks}>The <code>valo</code> command and the functions that are always there.</Card>
 </Cards>
 
 <h2>What 0.1 is</h2>
