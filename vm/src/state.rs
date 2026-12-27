@@ -270,11 +270,16 @@ fn with_fields(
     })))
 }
 
+/// The exit code after Ctrl+C in a loop with keys: that of a shell for a
+/// program ended by SIGINT, `128 + 2`.
+const INTERRUPTED: u8 = 130;
+
 /// What makes a source change (10.7).
 #[derive(Debug, Clone, PartialEq)]
 enum Source {
-    /// `tty::keys()`; `ended` once no key will come.
-    Keys { ended: bool },
+    /// `tty::keys()`; `ended` once no key will come. Ctrl+C ends the
+    /// program unless `ctrl_c`: then it is a key like any other.
+    Keys { ctrl_c: bool, ended: bool },
     /// `time::every(period)`; the next tick is due at `next`.
     Every { period: f64, next: f64 },
     /// `http::listener()` (11.5): the events of server number `server`;
@@ -288,7 +293,7 @@ enum Source {
 }
 
 /// The source that the hidden fourth value of a state not yet opened marks
-/// it as: `("keys",)`, `("every", seconds)` or `("net", server, convert)`.
+/// it as: `("keys", ctrl_c)`, `("every", seconds)` or `("net", server, convert)`.
 /// The first tick of `every` is set when the loop opens.
 fn source_of(s: &Value) -> Option<Source> {
     let Value::Obj(o) = s else { return None };
@@ -296,7 +301,10 @@ fn source_of(s: &Value) -> Option<Source> {
         return None;
     };
     match &mark[..] {
-        [Value::Str(k)] if &**k == "keys" => Some(Source::Keys { ended: false }),
+        [Value::Str(k), Value::Bool(ctrl_c)] if &**k == "keys" => Some(Source::Keys {
+            ctrl_c: *ctrl_c,
+            ended: false,
+        }),
         [Value::Str(k), Value::Float(period)] if &**k == "every" => Some(Source::Every {
             period: *period,
             next: *period,
@@ -324,14 +332,19 @@ fn marked(native: &str, s: &Value, mark: Vec<Value>) -> Result<Value, RuntimeErr
     })))
 }
 
-/// `tty::keys_of(s)`: `s` as the source of keys of a loop, or an err if
-/// standard input is not a terminal.
+/// `tty::keys_of(s, ctrl_c)`: `s` as the source of keys of a loop, or an err
+/// if standard input is not a terminal. `ctrl_c`: Ctrl+C is a key, too, and
+/// does not end the program.
 pub fn keys_of(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
     if !vm.host().is_terminal(Stream::Input) {
         let msg = "no keys: standard input is not a terminal";
         return Ok(new_err(vm, Value::Str(msg.into())));
     }
-    let s = marked("tty::keys", &args[0], vec![Value::Str("keys".into())])?;
+    let Value::Bool(_) = args[1] else {
+        return Err(RuntimeError::native_arg("tty::keys", "a bool", &args[1]));
+    };
+    let mark = vec![Value::Str("keys".into()), args[1].clone()];
+    let s = marked("tty::keys", &args[0], mark)?;
     Ok(Value::Ok(Rc::new(s)))
 }
 
@@ -387,6 +400,8 @@ struct Slot {
     keep: usize,
     /// What changes it, if it is a source.
     source: Option<Source>,
+    /// A source that had its event in this round (`VmLoop::next_in_round`).
+    served: bool,
     /// The loop (root or child) it belongs to: the first value of its
     /// handle.
     group: i64,
@@ -557,6 +572,14 @@ impl Running {
         self.slots.iter().enumerate().filter_map(open).collect()
     }
 
+    /// Whether keys may still come for an open state.
+    fn awaits_keys(&self) -> bool {
+        self.slots
+            .iter()
+            .flatten()
+            .any(|s| matches!(s.source, Some(Source::Keys { ended: false, .. })))
+    }
+
     /// Whether an open state is a source of keys.
     fn has_keys(&self) -> bool {
         self.slots
@@ -705,6 +728,7 @@ fn open_states(
             ty,
             keep,
             source,
+            served: false,
             group: serial,
         });
         if i == r.slots.len() {
@@ -984,6 +1008,8 @@ fn run_root(vm: &mut Vm<'_>, args: Vec<Value>) -> Result<Value, RuntimeError> {
         cond: args[1].clone(),
         body: args[2].clone(),
         closed: false,
+        keys_first: true,
+        task_served: false,
     };
     let result = state_loop::run(&mut d);
     let failed = d.running().failed.take();
@@ -1100,6 +1126,11 @@ struct VmLoop<'a, 'h> {
     body: Value,
     /// The child loops were closed at the end.
     closed: bool,
+    /// The next `wait` looks at the keyboard before anything else: the last
+    /// one did not bring a key.
+    keys_first: bool,
+    /// A task had its turn in this round (`next_in_round`).
+    task_served: bool,
 }
 
 impl VmLoop<'_, '_> {
@@ -1139,7 +1170,7 @@ impl VmLoop<'_, '_> {
         let r = self.running();
         let mut any = false;
         for slot in r.slots.iter_mut().flatten() {
-            if let Some(Source::Keys { ended }) = &mut slot.source {
+            if let Some(Source::Keys { ended, .. }) = &mut slot.source {
                 *ended = true;
                 any = true;
             }
@@ -1192,9 +1223,13 @@ impl VmLoop<'_, '_> {
         }
     }
 
-    /// An event that is there already on one of the open servers.
+    /// An event that is there already on one of the open servers that had
+    /// none in this round.
     fn net_ready(&mut self) -> Result<Option<Pulse>, RuntimeError> {
         for server in self.running().servers() {
+            if matches!(&self.running().slots[server.0], Some(s) if s.served) {
+                continue;
+            }
             if let Some(p) = self.net_event(server, Some(0.0))? {
                 return Ok(Some(p));
             }
@@ -1202,11 +1237,15 @@ impl VmLoop<'_, '_> {
         Ok(None)
     }
 
-    /// A tick due at `now`, taken; else the time of the next tick.
+    /// A tick due at `now`, taken, of a clock that had none in this round;
+    /// else the time of the next tick of these clocks.
     fn tick(&mut self, now: f64) -> Result<Pulse, Option<f64>> {
         let mut first: Option<f64> = None;
         for (i, slot) in self.running().slots.iter_mut().enumerate() {
             let Some(slot) = slot else { continue };
+            if slot.served {
+                continue;
+            }
             if let Some(Source::Every { period, next }) = &mut slot.source {
                 if *next <= now {
                     *next += *period;
@@ -1220,6 +1259,46 @@ impl VmLoop<'_, '_> {
             }
         }
         Err(first)
+    }
+
+    /// What is there at `now` besides keys: a task that ended, an event of a
+    /// server, a tick; else the time of the next tick. In this order, but in
+    /// rounds: when tasks, a server or a clock had their turn, they wait
+    /// until all others with something there had theirs. When nothing is
+    /// there, a new round starts.
+    fn next_in_round(
+        &mut self,
+        now: f64,
+    ) -> Result<Result<Wake<Pulse>, Option<f64>>, RuntimeError> {
+        loop {
+            if !self.task_served {
+                if let Some((id, result)) = self.ended_task()? {
+                    self.task_served = true;
+                    return Ok(Ok(Wake::Task(id, result)));
+                }
+            }
+            let next = match self.net_ready()? {
+                Some(pulse) => Ok(pulse),
+                None => self.tick(now),
+            };
+            let next = match next {
+                Ok(pulse) => {
+                    if let Some(slot) = &mut self.running().slots[pulse.state] {
+                        slot.served = true;
+                    }
+                    return Ok(Ok(Wake::Input(pulse)));
+                }
+                Err(next) => next,
+            };
+            // The round is over; those that had their turn may have more.
+            let mut again = std::mem::take(&mut self.task_served);
+            for slot in self.running().slots.iter_mut().flatten() {
+                again |= std::mem::take(&mut slot.served);
+            }
+            if !again {
+                return Ok(Err(next));
+            }
+        }
     }
 }
 
@@ -1387,26 +1466,32 @@ impl Driver for VmLoop<'_, '_> {
         self.vm.host().now()
     }
 
-    /// Tasks first, then servers' events that are there, then ticks that
-    /// are due, then keys and the host's events until the time limit; a
-    /// tick takes no key's place. A single server with nothing else to wait
-    /// for is waited on; with more, the wait goes in slices of `NET_SLICE`.
+    /// A key that is there, unless the last call brought one; then tasks,
+    /// then servers' events that are there, then ticks that are due, each
+    /// once per round (`next_in_round`); then keys and the host's events
+    /// until the time limit. So nothing is held back, however fast ticks,
+    /// requests, tasks or keys come: a key waits for one other event at
+    /// most, the others for two rounds, with a key before each turn. A single
+    /// server with nothing else to wait for is waited on; with more, the
+    /// wait goes in slices of `NET_SLICE`.
     fn wait(&mut self, timeout: Option<f64>) -> Result<Wake<Pulse>, RuntimeError> {
         let deadline = timeout.map(|t| self.vm.host().now() + t);
         let mut waited = false;
+        // While it is set, the loop only looks at the host, with no time
+        // limit left, until that has neither a key nor another event.
+        let mut keys_first =
+            std::mem::replace(&mut self.keys_first, true) && self.running().awaits_keys();
         loop {
-            if let Some((id, result)) = self.ended_task()? {
-                return Ok(Wake::Task(id, result));
-            }
-            if let Some(pulse) = self.net_ready()? {
-                return Ok(Wake::Input(pulse));
-            }
             let now = self.vm.host().now();
-            let next_tick = match self.tick(now) {
-                Ok(pulse) => return Ok(Wake::Input(pulse)),
-                Err(next) => next,
+            let next_tick = if keys_first {
+                Some(now)
+            } else {
+                match self.next_in_round(now)? {
+                    Ok(wake) => return Ok(wake),
+                    Err(next) => next,
+                }
             };
-            if waited && deadline.is_some_and(|d| now >= d) {
+            if waited && !keys_first && deadline.is_some_and(|d| now >= d) {
                 return Ok(Wake::Timeout);
             }
             waited = true;
@@ -1416,11 +1501,15 @@ impl Driver for VmLoop<'_, '_> {
             };
             let mut limit = until.map(|u| (u - now).max(0.0));
             let r = self.running();
-            let keys = r.slots.iter().enumerate().find_map(|(i, s)| match s {
-                Some(slot) if matches!(slot.source, Some(Source::Keys { ended: false })) => {
-                    Some((i, slot.group))
+            let keys = r.slots.iter().enumerate().find_map(|(i, s)| {
+                let slot = s.as_ref()?;
+                match slot.source {
+                    Some(Source::Keys {
+                        ctrl_c,
+                        ended: false,
+                    }) => Some((i, slot.group, ctrl_c)),
+                    _ => None,
                 }
-                _ => None,
             });
             let tasks = !r.lp.pending_tasks().is_empty();
             let servers = r.servers();
@@ -1446,10 +1535,19 @@ impl Driver for VmLoop<'_, '_> {
                 }
                 continue;
             }
-            match self.vm.host().next_event(limit) {
+            let event = self.vm.host().next_event(limit);
+            keys_first &= matches!(event, Ok(Event::TaskDone(_) | Event::Resize(..)));
+            match event {
                 Ok(Event::Key(key)) => {
-                    if let Some((state, group)) = keys {
+                    if let Some((state, group, ctrl_c)) = keys {
+                        // Raw mode makes no signal of Ctrl+C: end the program
+                        // here, as SIGINT would, but with the loop closed and
+                        // the terminal restored.
+                        if key == "ctrl-c" && !ctrl_c {
+                            return Err(RuntimeError::exit(INTERRUPTED));
+                        }
                         let what = What::Key(key);
+                        self.keys_first = false;
                         return Ok(Wake::Input(Pulse { state, group, what }));
                     }
                 }

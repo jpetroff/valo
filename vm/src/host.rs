@@ -194,8 +194,9 @@ pub trait Host {
 
     /// Wait up to `timeout` seconds (`None`: no limit) for something to
     /// happen outside the program (10.1): a key (only in raw mode), a new
-    /// window size, a task that ended. Output written so far goes out first.
-    /// This default knows only tasks and time.
+    /// window size, a task that ended. With a limit of 0, what is there
+    /// already. Output written so far goes out first. This default knows
+    /// only tasks and time.
     fn next_event(&mut self, timeout: Option<f64>) -> io::Result<Event> {
         let _ = self.flush();
         let timeout = timeout.map(seconds);
@@ -329,6 +330,8 @@ pub struct StdHost {
     seen_size: Option<Option<(u16, u16)>>,
     /// The input ended while reading keys.
     input_ended: bool,
+    /// Signals restore the terminal from the first raw mode on.
+    signals: bool,
     /// The file and arguments of `valo FILE` (11.1), shared with tasks.
     program: Arc<Invocation>,
     /// Environment variables the program set or removed (`env::set`,
@@ -373,6 +376,7 @@ impl StdHost {
             tasks: Notifier::default(),
             seen_size: None,
             input_ended: false,
+            signals: false,
             program: Arc::default(),
             overlay: Overlay::default(),
             files: files::Handles::default(),
@@ -387,6 +391,15 @@ impl StdHost {
             file: Some(file.into()),
             args,
         });
+        self
+    }
+
+    /// This host in a program of its own (`valo`, `valo-vm`): if a signal such
+    /// as SIGTERM ends it in raw mode, the terminal is restored first. Not for
+    /// an application that embeds Valo: it changes how the process takes
+    /// signals (`tty::restore_on_signals`).
+    pub fn restoring_on_signals(mut self) -> StdHost {
+        self.signals = true;
         self
     }
 
@@ -489,10 +502,6 @@ impl StdHost {
         Ok(self.input.insert(input))
     }
 }
-
-/// Shows the cursor and ends colours, whatever the program printed in raw
-/// mode.
-const RESET: &str = "\x1b[?25h\x1b[0m";
 
 impl Drop for StdHost {
     fn drop(&mut self) {
@@ -628,6 +637,9 @@ impl Host for StdHost {
         if !cfg!(feature = "tty") || !self.is_terminal(Stream::Input) {
             return Err(not_a_terminal());
         }
+        if self.signals {
+            tty::restore_on_signals();
+        }
         self.input()?.enter_raw()
     }
 
@@ -637,7 +649,7 @@ impl Host for StdHost {
         }
         // The terminal is restored even if nothing can be written.
         let shown = match self.is_terminal(Stream::Output) {
-            true => self.out().write_all(RESET.as_bytes()),
+            true => self.out().write_all(tty::RESET.as_bytes()),
             false => Ok(()),
         };
         let flushed = self.out().flush();
@@ -675,13 +687,17 @@ impl Host for StdHost {
             }
             let left = deadline.map(|d| d.saturating_duration_since(Instant::now()));
             match left {
-                Some(left) if left.is_zero() => return Ok(Event::Timeout),
+                Some(left) if left.is_zero() && !keys => return Ok(Event::Timeout),
                 None if !keys && self.tasks.running() == 0 => return Ok(Event::End),
                 _ => {}
             }
             let slice = left.map_or(SIZE_CHECK, |l| l.min(SIZE_CHECK));
             if let Some(event) = self.poll_slice(slice, keys)? {
                 return Ok(event);
+            }
+            // Only now: a key that is there comes also with no time left.
+            if left.is_some_and(|l| l.is_zero()) {
+                return Ok(Event::Timeout);
             }
         }
     }
@@ -727,6 +743,7 @@ impl Host for StdHost {
             tasks: Notifier::default(),
             seen_size: None,
             input_ended: false,
+            signals: false,
             program: Arc::clone(&self.program),
             overlay: Arc::clone(&self.overlay),
             files: Arc::clone(&self.files),

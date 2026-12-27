@@ -1098,7 +1098,8 @@ impl RuntimeError {
         RuntimeError::new(ErrorKind::Interrupted, "program stopped by the debugger")
     }
 
-    /// R0802 `env::exit(code)` (11.1): the program ends with `code`.
+    /// R0802 `env::exit(code)` (11.1), or Ctrl+C in a loop with keys: the
+    /// program ends with `code`.
     pub fn exit(code: u8) -> RuntimeError {
         RuntimeError::new(
             ErrorKind::Exit(code),

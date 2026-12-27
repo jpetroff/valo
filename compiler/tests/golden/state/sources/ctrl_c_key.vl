@@ -1,0 +1,7 @@
+# With `ctrl_c=true` Ctrl+C is a key like any other: the loop ends by itself
+# and the program goes on.
+import tty
+
+with tty::keys(ctrl_c=true)? as keys while keys.current.key != 'ctrl-c':
+    print('key={keys.current.key}')
+print('saved')

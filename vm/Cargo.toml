@@ -30,7 +30,7 @@ full = [
 stdin = []
 fs = []
 env = []
-tty = ["rustix"]
+tty = ["rustix", "dep:signal-hook"]
 proc = ["rustix"]
 task = ["rustix"]
 # A server and WebSockets (std `http`, 11.4), whose requests may hold JSON.
@@ -62,6 +62,7 @@ unicode-width.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, optional = true }
+signal-hook = { workspace = true, optional = true }
 
 # Libraries used only by tests (`cargo test`).
 [dev-dependencies]

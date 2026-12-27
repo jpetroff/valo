@@ -146,6 +146,13 @@ impl Pty {
         }
     }
 
+    /// Send the program a signal, as `kill` does.
+    pub fn signal(&self, signal: rustix::process::Signal) {
+        let child = self.child.as_ref().expect("a program runs");
+        let pid = rustix::process::Pid::from_child(child);
+        rustix::process::kill_process(pid, signal).expect("send a signal");
+    }
+
     /// Wait until the program ends: its exit code (`None`: a signal).
     pub fn wait(&mut self) -> Option<i32> {
         let end = Instant::now() + TIMEOUT;

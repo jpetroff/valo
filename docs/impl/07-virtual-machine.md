@@ -446,7 +446,8 @@ selectors and values quoted by `json::encode`.
 
 **Events** (10.1, `event.rs`). `next_event(timeout)` returns `Key`,
 `Resize`, `TaskDone(id)`, `Timeout`, `InputEnd` (raw mode, input ended) or
-`End` (no limit and nothing can happen). `StdHost` polls stdin (in raw mode)
+`End` (no limit and nothing can happen); with a limit of 0 it returns what is
+there already, keys included. `StdHost` polls stdin (in raw mode)
 and a wake pipe that the task runtime writes when a task ends
 (`Notifier`), in slices of 0.1 s so that it notices a new window size
 (no SIGWINCH handler). `TestHost` plays a `Script` of timed events on a
@@ -464,6 +465,16 @@ reader of stdin shared by `read_line` and `read_key`, reading keys byte by
 byte so unread input stays for the next program. `width` counts display
 columns (`unicode-width`) excluding escape sequences. Non-Unix: no raw
 mode.
+
+**Signals in raw mode** (`tty::restore_on_signals`). `valo` and `valo-vm`
+build their host with `StdHost::restoring_on_signals`. At the first
+`enter_raw` it starts a thread that waits (`signal-hook`, as `unsafe` is
+forbidden) for SIGTERM, SIGINT, SIGHUP and SIGQUIT, restores the terminal
+from `BEFORE_RAW`, and lets the signal's default action end the process, so
+its exit status is the usual one. The thread also works while the VM is
+busy. It holds the lock of `BEFORE_RAW` to the end, so that no other thread
+switches raw mode on again. Embedded programs do not do this: signals belong
+to the application.
 
 Host failures such as closed stdout or `read_key` outside raw mode produce R0501. Tests and the debugger provide their own implementations of `Host`.
 

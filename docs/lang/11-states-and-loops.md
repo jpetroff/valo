@@ -204,9 +204,10 @@ with tty::keys()? as keys, counter() as c while keys.current.key != 'q':
 | | |
 |-|-|
 | pulses | each key or tick changes every field of its source, even to an equal value: two `up`s are two changes. A server's event changes `count` and the field of its kind only (`on srv.request` does not run for a message); those fields do not count as changed in frame 0 |
-| one per frame | keys and ticks are never merged: each is applied in its own frame, last in the apply step. One that comes while the loop is busy waits for the next frame |
+| one per frame | keys and ticks are never merged: each is applied in its own frame, last in the apply step. One that comes while the loop is busy waits for the next frame; nothing is held back by a clock that ticks faster than the frames run, or by a server that is always busy: a waiting key comes after at most one other event, and servers, clocks and tasks take turns |
 | `set` on a source | R1003 |
 | keys | the loop holds the terminal in raw mode while it runs; `tty::keys()` is an err without a terminal |
+| Ctrl+C | closes the loop, restores the terminal and ends the program with exit code 130; what follows the loop does not run. A task still running is waited for; a second Ctrl+C ends the program at once. With `tty::keys(ctrl_c=true)` it is the key `'ctrl-c'`, for a program that must save or ask first: its `while` or an `on` line has to end the loop |
 | long work | goes to a task: `defer(when=task::spawn(() => find(q)), key='find') r => s->set(hits = r)`. Its result is never dropped by `immediate_set` |
 
 `on` stands directly in the body of a `with` (E0909) and names fields of its

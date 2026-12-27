@@ -10,7 +10,14 @@
 //! **Raw mode:** normally the terminal collects a line, echoes it and turns
 //! Ctrl+C into a signal. In raw mode each byte arrives at once and nothing is
 //! echoed. Ctrl+C is a key like any other, so no signal ends the program
-//! before it has restored the terminal. Output is not changed (`OPOST` stays).
+//! before it has restored the terminal. A `with` loop over `tty::keys()` ends
+//! the program when that key comes (`state.rs`, `VmLoop::wait`); readers of
+//! `tty::read_key` get it. Output is not changed (`OPOST` stays).
+//!
+//! Signals from elsewhere (`kill`) would leave the terminal raw. In the `valo`
+//! and `valo-vm` commands (`restore_on_signals`) a thread waits for them,
+//! restores the terminal and lets the signal end the program as before. An
+//! application that embeds Valo keeps its signals to itself.
 //!
 //! A key is one byte, one UTF-8 character, or a sequence that starts with
 //! `ESC`. The key Esc is an `ESC` alone, so after it the next byte is awaited
@@ -25,6 +32,7 @@
 //! |-----------------------------------|----------------------------------------|
 //! | name another key                  | `sequence`, `control`; `libs/README.md` |
 //! | what raw mode switches off        | `Input::enter_raw`                     |
+//! | which signals restore the terminal | `restore_on_signals`                  |
 //! | which escapes have no width       | `escape_len`                           |
 //! | support other systems than Unix   | the `cfg(unix)` items                  |
 //!
@@ -34,6 +42,13 @@
 //! - slice patterns `[0x1b, b'[', rest @ ..]` (*Pattern matching*).
 
 use std::io::{self, BufRead, BufReader};
+#[cfg(all(unix, feature = "rustix"))]
+use std::sync::{Mutex, MutexGuard, PoisonError};
+#[cfg(all(unix, feature = "tty"))]
+use std::{
+    io::IsTerminal,
+    sync::{Once, mpsc::channel},
+};
 
 use unicode_width::UnicodeWidthStr;
 
@@ -201,6 +216,81 @@ fn escape_len(s: &str) -> Option<usize> {
     Some(len)
 }
 
+// ---- raw mode and signals ---------------------------------------------------
+
+/// Shows the cursor and ends colours, whatever the program printed in raw
+/// mode.
+pub const RESET: &str = "\x1b[?25h\x1b[0m";
+
+/// The settings to restore if a signal ends the program: those before raw mode
+/// while it is on. Whoever changes the terminal holds the lock, so nothing
+/// switches raw mode on again after the signal thread restored it.
+#[cfg(all(unix, feature = "rustix"))]
+static BEFORE_RAW: Mutex<Option<rustix::termios::Termios>> = Mutex::new(None);
+
+#[cfg(all(unix, feature = "rustix"))]
+fn before_raw() -> MutexGuard<'static, Option<rustix::termios::Termios>> {
+    BEFORE_RAW.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// From now on SIGTERM, SIGINT, SIGHUP and SIGQUIT restore the terminal before
+/// they end the program, as they do anyway. For a whole process: only its
+/// first call does something. If it fails, the signals act as before.
+#[cfg(all(unix, feature = "tty"))]
+pub fn restore_on_signals() {
+    use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM};
+    use signal_hook::{iterator::Signals, low_level::emulate_default_handler};
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let (ready, is_ready) = channel();
+        // The thread registers the signals itself: without it, nobody would
+        // act on them.
+        let wait = move || {
+            let Ok(mut signals) = Signals::new([SIGTERM, SIGINT, SIGHUP, SIGQUIT]) else {
+                return;
+            };
+            let _ = ready.send(());
+            if let Some(signal) = signals.forever().next() {
+                // Held until the program is gone.
+                let mut before = before_raw();
+                if let Some(before) = before.take() {
+                    restore_now(&before);
+                }
+                let _ = emulate_default_handler(signal);
+                std::process::exit(128 + signal);
+            }
+        };
+        let thread = std::thread::Builder::new().name("signals".into());
+        if thread.spawn(wait).is_ok() {
+            // An err: the thread ended without registering them.
+            let _ = is_ready.recv();
+        }
+    });
+}
+
+#[cfg(not(all(unix, feature = "tty")))]
+pub fn restore_on_signals() {}
+
+/// Restore the terminal while other threads may be doing anything: takes no
+/// lock of standard output, and does not wait for a terminal that is stopped.
+#[cfg(all(unix, feature = "tty"))]
+fn restore_now(before: &rustix::termios::Termios) {
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+    use rustix::termios::{OptionalActions, tcsetattr};
+    let _ = tcsetattr(io::stdin(), OptionalActions::Now, before);
+    let out = io::stdout();
+    if out.is_terminal() {
+        let mut fds = [PollFd::new(&out, PollFlags::OUT)];
+        let limit = Timespec {
+            tv_sec: 0,
+            tv_nsec: 100_000_000,
+        };
+        if matches!(poll(&mut fds, Some(&limit)), Ok(1)) {
+            let _ = rustix::io::write(&out, RESET.as_bytes());
+        }
+    }
+}
+
 // ---- standard input ---------------------------------------------------------
 
 /// Where `Input` reads: file descriptor 0 itself, so that nothing else holds
@@ -315,6 +405,7 @@ impl Input {
             LocalModes::ICANON | LocalModes::ECHO | LocalModes::ISIG | LocalModes::IEXTEN;
         raw.input_modes -= InputModes::IXON | InputModes::ICRNL;
         self.cr |= saved.input_modes.contains(InputModes::ICRNL);
+        *before_raw() = Some(saved.clone());
         self.saved = Some(saved);
         // Also if it fails: it may have changed some settings.
         let set = self.set(&mut raw, Wait::Forever);
@@ -329,7 +420,11 @@ impl Input {
         use rustix::termios::{OptionalActions, tcsetattr};
         match self.saved.take() {
             // `Now`: `Flush` would lose what was typed ahead.
-            Some(t) => Ok(tcsetattr(self.source.get_ref(), OptionalActions::Now, &t)?),
+            Some(t) => {
+                let mut before = before_raw();
+                *before = None;
+                Ok(tcsetattr(self.source.get_ref(), OptionalActions::Now, &t)?)
+            }
             None => Ok(()),
         }
     }
@@ -405,6 +500,7 @@ impl Input {
         };
         raw.special_codes[SpecialCodeIndex::VMIN] = min;
         raw.special_codes[SpecialCodeIndex::VTIME] = time;
+        let _before = before_raw();
         Ok(tcsetattr(self.source.get_ref(), OptionalActions::Now, raw)?)
     }
 }

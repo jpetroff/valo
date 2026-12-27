@@ -36,6 +36,7 @@ regex-syntax = "0.8.12" # where a regex literal is wrong (compiler)
 serde = { version = "1.0.229", features = ["derive", "rc"] } # serde_json (std `json`); `Program` bytes for worker VMs (9.1)
 postcard = { version = "1.1", default-features = false, features = ["alloc"] } # `Program` as bytes for worker VMs (9.1), later `.vlc` files (8.1)
 rustix = { version = "1.1.6", features = ["termios", "process", "event", "pipe"] } # raw mode and size of the terminal (S35); SIGTERM to commands (S37); poll + wake pipe (10.1)
+signal-hook = { version = "0.4.6", default-features = false, features = ["iterator"] } # a signal in raw mode restores the terminal (vm feature `tty`)
 thiserror = "2.0.21"
 # HTTP server and WebSockets (std `http`, 11.4), behind the vm feature `net`:
 # request heads, WebSocket frames (no handshake feature: it pulls in `http`),
