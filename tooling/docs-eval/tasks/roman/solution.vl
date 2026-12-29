@@ -1,0 +1,17 @@
+import io
+
+let signs = [(1000, 'M'), (900, 'CM'), (500, 'D'), (400, 'CD'), (100, 'C'), (90, 'XC'),
+  (50, 'L'), (40, 'XL'), (10, 'X'), (9, 'IX'), (5, 'V'), (4, 'IV'), (1, 'I')]
+
+fn roman(n: int) -> str
+  let r = reduce(signs, ('', n), (s, p) => (s[0] + p[1] * (s[1] // p[0]), s[1] % p[0]))
+  r[0]
+
+fn main() -> ()
+  match io::read_line():
+    none ~> ()
+    line ~>
+      let n = int::parse(line)
+      print(if n == none then '?' else if 1 <= n <= 3999 then roman(n) else '?')
+      main()
+main()

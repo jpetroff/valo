@@ -1,0 +1,23 @@
+import io
+
+def entry as
+  date: str
+  level: str
+  module: str
+
+@acc(out = [])
+fn entries() -> list<entry>
+  match io::read_line():
+    none ~> out
+    re'^(?<d>\d{4}-\d\d-\d\d) (?<l>[A-Z]+) (?<m>\w+): ' ~>
+      entries(out=out->append(entry(date=d, level=l, module=m)))
+    _ ~> entries()
+
+let all_lines = entries()
+[e for e in all_lines if e.level == 'ERROR']
+  |> count_by(e => e.module)
+  |> (d => d->items())
+  |> sort(key=p => p[0])
+  |> sort(key=p => -p[1])
+  |> each(p => print('{p[0]} {p[1]}'))
+print('days: {len(uniq(all_lines, key=e => e.date))}')

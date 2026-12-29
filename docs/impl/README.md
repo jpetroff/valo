@@ -1,45 +1,58 @@
 # valo implementation
 
-A technical description of how the valo compiler, virtual machine and
-editor tooling are built, as implemented on this branch. The language
-itself is specified in [`../lang/README.md`](../lang/README.md).
-Sections follow one program through the pipeline (§2–§9), then cover
-verification, history and tooling.
+For changing the compiler, the VM or the tools. Holds what the code does not say at a glance: how the parts fit, invariants, reasons, and where to make a change. Read the overview, then the page of the part you touch, then the `//!` guide at the top of its source file.
 
-| § | Section | Abstract | Main code |
-|---|---------|----------|-----------|
-| 0 | [Overview](00-overview.md) | Pipeline, crate boundaries, workspace layout, global design decisions, implementation status | `compiler/src/lib.rs` |
-| 1 | [Appendix: Rust idioms](01-rust-primer.md) | Rust features whose use is a design decision (Rc, trait objects, exhaustive matches, `opcodes!` macro); headings referenced by source-file guides | — |
-| 2 | [Source positions and spans](02-source-text-and-spans.md) | Half-open byte spans in one multi-file position space; line index; `SrcSpan` in bytecode | `compiler/src/span.rs`, `vm/src/chunk.rs` |
-| 3 | [Lexical analysis](03-lexical-analysis.md) | Hand-written scanner with layout tokens (offside rule), deferred NEWLINE for pipe continuation, moded string lexing, E00xx | `compiler/src/lexer.rs`, `token.rs` |
-| 4 | [Syntax analysis, desugaring, modules](04-syntax-analysis.md) | AST; recursive descent + Pratt binding-power table; line-granular recovery; desugaring rewrites; module loading in dependency order; library search | `parser.rs`, `ast.rs`, `desugar.rs`, `modules.rs` |
-| 5 | [Bytecode format](05-bytecode-format.md) | 32-bit instruction encoding, the 51-opcode instruction set, `Proto`/`Program` layout, constant pool, disassembly format | `vm/src/opcode.rs`, `chunk.rs`, `disasm.rs` |
-| 6 | [Name resolution and code generation](06-code-generation.md) | Resolver side tables; stack register allocation; jumps with backpatching; calls, keywords, tail calls, own-call loops; closures by copy; type checks; overload dispatchers; `match` | `resolve.rs`, `codegen.rs`, `types.rs`, `overload.rs`, `pattern.rs` |
-| 7 | [Virtual machine](07-virtual-machine.md) | Frame/stack layout, values, dispatch loop, arithmetic and comparison semantics, type checks, calls and callbacks, special-method hooks, built-ins, std modules, `Host`, terminal | `vm/src/vm.rs`, `value.rs`, `builtins.rs`, `host.rs`, `tty.rs` |
-| 8 | [Errors and diagnostics](08-errors-and-diagnostics.md) | Error flow, the full E/R code catalogue, rendering, stack traces, errors as values with origin and `?` trail, exit codes | `compiler/src/diagnostic.rs`, `vm/src/error.rs` |
-| 9 | [Driver and CLI](09-driver-and-cli.md) | `valo FILE`, `valo check`, `valo fmt`, `--version`, flags, output routing, control flow, library API | `compiler/src/main.rs` |
-| 10 | [Verification](10-testing.md) | Unit, snapshot, property, golden, CLI/formatter, pseudo-terminal tests; error-code coverage | `compiler/tests/`, `#[cfg(test)]` modules |
-| 11 | [Milestones and roadmap](11-roadmap.md) | Completed milestones, planned work and extension recipes | [Active backlog](../../notes/phase-8-backlog.md) |
-| 12 | [Editor tooling](12-editor-tooling.md) | VS Code extension, TextMate grammar, language server, position encodings, the re-indenting formatter and its routes (CLI, LSP, Prettier) | `tooling/lsp/`, `tooling/vscode/`, `compiler/src/format.rs`, `tooling/prettier-plugin-valo/` |
-| 13 | [Debugger](13-debugger.md) | In-process DAP adapter, VM debug hook and view, line starts, stepping, variables from register live ranges, stop on error | `tooling/dap/`, `vm/src/debug.rs` |
-| 14 | [Tasks and processes](14-concurrency.md) | Worker VMs on OS threads, portable copies of values and of the program, structured end, shared host, `$(…)`/`$&(…)` from lexer to `process.rs` | `vm/src/task.rs`, `portable.rs`, `process.rs` |
-| 15 | [State loops](15-state-loops.md) | `@state` and `state<T>`, frames over a `Driver`, the VM's driver, `on`, sources and tasks, child loops, tooling | `vm/src/state_loop.rs`, `vm/src/state.rs`, `compiler/src/codegen.rs` (`with_loop`) |
-| 16 | [Embedding](16-embedding.md) | Declarations of application functions, host imports, linking, the bytecode file, caches | `compiler/src/interface.rs`, `embed/` |
+| § | Page | Covers | Code |
+|---|---|---|---|
+| 0 | [overview](00-overview.md) | pipeline, crates, folders, design decisions | `compiler/src/lib.rs` |
+| 1 | [rust idioms](01-rust-primer.md) | idioms that the `//!` guides refer to | |
+| 2 | [spans](02-source-text-and-spans.md) | byte ranges over all files, line index | `span.rs`, `vm/src/chunk.rs` |
+| 3 | [lexer](03-lexical-analysis.md) | layout tokens, string and command modes | `lexer.rs`, `token.rs` |
+| 4 | [parser, desugaring, modules](04-syntax-analysis.md) | AST, Pratt table, recovery, rewrites, module loading | `parser.rs`, `ast.rs`, `desugar.rs`, `modules.rs` |
+| 5 | [bytecode](05-bytecode-format.md) | encoding, instruction set, `Proto`, disassembly | `vm/src/opcode.rs`, `chunk.rs`, `disasm.rs` |
+| 6 | [resolver, code generation](06-code-generation.md) | names, known types, registers, calls, loops, closures, overloads, `match` | `resolve.rs`, `codegen.rs`, `types.rs`, `overload.rs`, `pattern.rs` |
+| 7 | [virtual machine](07-virtual-machine.md) | frames, values, arithmetic, type checks, hooks, built-ins, host, network, terminal | `vm/src/`: `vm.rs`, `value.rs`, `builtins.rs`, `host.rs` |
+| 8 | [errors](08-errors-and-diagnostics.md) | diagnostics, runtime errors, traces, `err` history | `diagnostic.rs`, `vm/src/error.rs` |
+| 9 | [command line](09-driver-and-cli.md) | flags, control flow, `valo build`, cache | `main.rs`, `cache.rs`, `vm/src/runner.rs` |
+| 10 | [tests](10-testing.md) | which test where, golden files | `compiler/tests/` |
+| 11 | [roadmap](11-roadmap.md) | feature → component map, planned work | |
+| 12 | [editor tools](12-editor-tooling.md) | language server, formatter, VS Code, Prettier | `tooling/lsp/`, `format.rs` |
+| 13 | [debugger](13-debugger.md) | adapter, hook, stepping, variables | `tooling/dap/`, `vm/src/debug.rs` |
+| 14 | [tasks, processes](14-concurrency.md) | worker VMs, copies, `$(…)` | `vm/src/`: `task.rs`, `portable.rs`, `process.rs` |
+| 15 | [state loops](15-state-loops.md) | frames, sources, child loops | `vm/src/`: `state_loop.rs`, `state.rs` |
+| 16 | [embedding](16-embedding.md) | host functions, bytecode files, `build.rs` | `interface.rs`, `embed/` |
+
+A file without a folder is in `compiler/src/`.
+
+## How do I…
+
+| Task | Place | Page |
+|---|---|---|
+| add an operator token | `TokenKind` (`token.rs`), arm in `Lexer::token` above its prefixes, row in `Parser::expr` | §3.8, §4.8 |
+| add a keyword | `Keyword`, `Keyword::lookup`, `Keyword::as_str` | §3.8 |
+| change precedence | numbers in `Parser::expr` | §4.3 |
+| add an expression form | `ExprKind` → `Parser::prefix` → `FuncState::expr_at`; the exhaustive `match`es list the rest | §4.8, §6.15 |
+| rewrite syntax into simpler syntax | `desugar.rs` | §4.5 |
+| add an instruction | `opcodes!` → `Vm::execute` → `codegen.rs` | §5.5 |
+| change arithmetic | `int_arith`, `float_arith`, `arith` | §7.4 |
+| add a kind of value | `Value`, `type_name`, `Display`, `arith`, `values_equal`, `find_mismatch` | §7.2 |
+| add a built-in function | function + entry at the end of `NATIVES`; header with types and docs in `compiler/src/std/*.vl`; line in `docs/lang/09-standard-library.md` | §7.8 |
+| add an effect | method of `Host` with a default, `StdHost`, `TestHost`, `DapHost`; a `Cap` | §7.9 |
+| add or reword an error | compile: grep the code, `E_CODES`; runtime: `ErrorKind`, constructors in `error.rs`; a golden; the appendix of `docs/lang` | §8.7 |
+| add a flag | field of a variant of `enum Command` in `main.rs` | §9.6 |
+| add a test program | `compiler/tests/golden/<area>/<topic>/<name>.vl` + `.stdout` | §10.4 |
+| add or change a library | `libs/NAME.vl`, guide in `libs/README.md` (its programs are tests) | |
+| change where `import name` looks | `Libraries` in `modules.rs` | §4.7 |
+| name another key | `sequence`, `control` in `vm/src/tty.rs` | §7.9 |
+| highlight new syntax | `tooling/vscode/syntaxes/valo.tmLanguage.json`, `samples/showcase.vl` | §12.8 |
+| add an editor feature | `capabilities`, `handle_request` in `tooling/lsp/src/server.rs`; `analysis.rs` | §12.3 |
+| change the formatter | `format.rs` | §12.5 |
+| add a debugger feature | `capabilities`, `Session::handle_request` in `tooling/dap/src/session.rs` | §13.7 |
+
+A change is done when `make ci` passes (format, clippy, tests) and the docs say what is new: `docs/lang` (compact, for models; checked by `compiler/tests/docs.rs`), `web/src/content/docs` (for people), this folder.
 
 ## Source conventions
 
-- Every `.rs` file starts with a `//!` guide: purpose, pipeline position,
-  *where to change things* table, Rust idioms used (headings of §1). Its
-  "Textbook chapter" line names the section of this paper.
-- `// RUST:` explains a Rust idiom at its use; `// EXTEND:` marks an
-  extension point (`grep -rn EXTEND compiler/src vm/src`).
-- `cargo doc --workspace --no-deps --open` renders `///` and `//!` docs.
-
-## Related documents
-
-- [`../lang/`](../lang/README.md) — language manual and grammar.
-- [`../../libs/README.md`](../../libs/README.md) — extension libraries
-  (`term`, `layout`, `prompt`).
-- [`../../tooling/README.md`](../../tooling/README.md) — build, install and
-  package the editor tools.
-- [Phase index](../../notes/README.md) and [syntax decisions](../../notes/decisions.md).
+- `//!` at the top of each `.rs` file: purpose, place in the pipeline, *where to change things*, idioms (headings of §1). `// RUST:` explains an idiom at its use. `// EXTEND:` marks an extension point: `grep -rn EXTEND compiler/src vm/src`.
+- `D<n>`, `Q<n>`, `S<n>`: decisions; `S<n>` in [notes/decisions.md](../../notes/decisions.md). Numbers like `11.4` are steps of [notes/](../../notes/README.md).
+- Comments that cite `syntax.md S<n>` mean that decisions file; `syntax.md §7` is lang §6.1, `§2` lang §1.3.

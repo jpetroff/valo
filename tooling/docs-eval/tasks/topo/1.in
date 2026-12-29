@@ -1,0 +1,4 @@
+deploy: build test
+test: build
+build: fetch
+docs:

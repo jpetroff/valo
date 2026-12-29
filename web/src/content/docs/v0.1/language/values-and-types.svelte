@@ -4,186 +4,199 @@
   export const meta = {
     title: 'Values and types',
     order: 2,
-    description: 'The built-in types, how they print and compare, text operators, collections, comprehensions and annotations.',
+    description: 'Numbers, booleans, none and unit; names; type annotations and when they are checked.',
   } satisfies DocMeta
 </script>
 
 <script lang="ts">
-  import { Callout, DocLink, Example } from '$lib/docs/widgets'
+  import { DocLink, Example } from '$lib/docs/widgets'
 </script>
 
 <p>
-  Every value in valo is <strong>immutable</strong>: a list, a dict or a record never changes after it is made, and
-  operations return new values. There is no implicit conversion: <code>1 + 2.0</code>, <code>'n = ' + 3</code> and
-  <code>if 1:</code> are errors.
+  Everything in Valo is a value, and every value has a type. This chapter covers the simple ones;
+  <DocLink to="./strings">strings</DocLink> and <DocLink to="./collections">collections</DocLink> have chapters of
+  their own.
 </p>
 
-<h2>The built-in types</h2>
-<table>
-  <thead><tr><th>Type</th><th>Values</th><th>Literal</th></tr></thead>
-  <tbody>
-    <tr><td><code>int</code></td><td>64-bit signed integers; overflow is an error, never a wrap</td><td><code>42</code>, <code>0xff</code></td></tr>
-    <tr><td><code>float</code></td><td>64-bit IEEE 754 numbers</td><td><code>1.5</code>, <code>2e3</code></td></tr>
-    <tr><td><code>bool</code></td><td><code>true</code>, <code>false</code></td><td><code>true</code></td></tr>
-    <tr><td><code>none</code></td><td>"no value"</td><td><code>none</code></td></tr>
-    <tr><td><code>()</code></td><td>the unit value</td><td><code>()</code></td></tr>
-    <tr><td><code>str</code></td><td>Unicode text</td><td><code>'text'</code></td></tr>
-    <tr><td><code>regex</code></td><td>a compiled regular expression</td><td><code>re'\d+'</code></td></tr>
-    <tr><td><code>list&lt;T&gt;</code></td><td>a sequence of values</td><td><code>[1, 2]</code></td></tr>
-    <tr><td><code>(A, B)</code></td><td>a tuple: a fixed number of values</td><td><code>(1, 'a')</code></td></tr>
-    <tr><td><code>dict&lt;K, V&gt;</code></td><td>keys and values, in insertion order</td><td><code>{"{'a': 1}"}</code></td></tr>
-    <tr><td><code>T ! err</code></td><td>a result: <code>ok(v)</code> or <code>err(e)</code></td><td><code>ok(1)</code></td></tr>
-    <tr><td><code>A -&gt; R</code></td><td>a function</td><td><code>x =&gt; x + 1</code></td></tr>
-  </tbody>
-</table>
+<h2>Names for values</h2>
+<p><code>let</code> gives a value a name. You may add a type after a colon:</p>
+<Example
+  code={`
+    let host = 'nas'
+    let port: int = 22
+    print('{host}:{port}')       # → nas:22
+  `}
+/>
 <p>
-  <code>str(x)</code> gives the text that <code>print(x)</code> shows. Inside collections, strings are quoted, so
-  <code>['1']</code> and <code>[1]</code> look different:
+  Values never change, and neither does what a name stands for. What you can do is use the name again for a new
+  value. This is called <em>shadowing</em>, and it is handy when you prepare a value in steps:
 </p>
 <Example
   code={`
-    print([1, 'a', none, (1.5, true), {'k': ['x']}])
-    print('{ok('x')} {err(404)}')
+    let input = ' 42 '
+    let input = input->trim()
+    let input = int::parse(input)
+    print(input)                 # → 42
   `}
 />
+<p>
+  Each <code>let</code> makes a new name that hides the old one. Code that already used the old one, such as a
+  function defined before, still sees the old value.
+</p>
 
 <h2>Numbers</h2>
 <p>
-  <code>/</code> is true division and always gives a float; <code>//</code> and <code>%</code> round toward negative
-  infinity. <code>int</code> and <code>float</code> <strong>never mix</strong>, not even in <code>==</code>: convert with
-  <code>float(i)</code> and <code>int(f)</code>.
+  There are two types of numbers: <code>int</code> for whole numbers and <code>float</code> for numbers with a
+  fraction.
 </p>
 <Example
   code={`
-    print(7 / 2)                # → 3.5
-    print(-7 // 2)              # → -4
-    print(-7 % 3)               # → 2
-    print(0.1 + 0.2)            # → 0.30000000000000004
-    print(float(3) / 2.0)       # → 1.5
-    print(int(-2.9))            # → -2
-    print(int::parse(' 42 '))   # → 42
-    print(int::parse('4.2'))    # → none
-  `}
-/>
-
-<h2>bool and none</h2>
-<p>
-  Conditions must be bools: there is no "truthiness". <code>none</code> stands for a missing value; a value of type
-  <code>T | none</code> is a <code>T</code> or <code>none</code>, without a wrapper. <code>or_else</code> replaces it.
-</p>
-<Example
-  code={`
-    let n = int::parse('forty-two')
-    print(n == none)            # → true
-    print(or_else(n, 0))        # → 0
-  `}
-/>
-
-<h2 id="strings">Strings</h2>
-<p>
-  <code>s[i]</code> is a character, <code>s[a:b]</code> a slice; <code>+</code> joins and <code>*</code> repeats. Methods
-  are called with <code>-&gt;</code>:
-</p>
-<Example
-  code={String.raw`
-    let s = 'naïve'
-    print((len(s), s[2], s[1:4]))           # → (5, 'ï', 'aïv')
-    print('ab' + '.' * 3)                   # → ab...
-    let line = '  Disk /dev/sda1 is FULL  '
-    print(line->trim()->lower())            # → disk /dev/sda1 is full
-    print(line->words())                    # → ['Disk', '/dev/sda1', 'is', 'FULL']
-    print('a\nb\r\nc'->lines())             # → ['a', 'b', 'c']
-  `}
-/>
-
-<h3>Text operators</h3>
-<p>The operators that start with <code>\</code> work on text. Each is also a method.</p>
-<table>
-  <thead><tr><th>Operator</th><th>Method</th><th>Result</th></tr></thead>
-  <tbody>
-    <tr><td><code>s \ p</code></td><td><code>split</code></td><td>the pieces between the matches of <code>p</code>; for an int <code>n</code>, pieces of <code>n</code> characters</td></tr>
-    <tr><td><code>xs \* sep</code></td><td><code>join</code></td><td>the strings of <code>xs</code> with <code>sep</code> between them</td></tr>
-    <tr><td><code>s \? p</code></td><td><code>matches</code></td><td>whether <code>p</code> is found</td></tr>
-    <tr><td><code>s \?? p</code></td><td><code>find_all</code></td><td>all matches</td></tr>
-    <tr><td><code>s \- p</code></td><td><code>remove</code></td><td><code>s</code> without the matches</td></tr>
-    <tr><td><code>s \/ (p, to)</code></td><td><code>replace</code></td><td>the matches replaced by a string, or by what a function makes of each</td></tr>
-  </tbody>
-</table>
-<Example
-  code={String.raw`
-    print('a,b' \ ',' \* ';')                    # → a;b
-    let xs = ['one', 'two', '2']
-    print(xs \?? 'o')                            # → ['one', 'two']
-    print('lib.vl' \- '.vl' + '.txt')            # → lib.txt
-    let text = 'a1, b22;c333'
-    print(text \ re'[,;]\s*')                    # → ['a1', 'b22', 'c333']
-    print(text \?? re'\d+' |> map(int::parse))   # → [1, 22, 333]
-    print('a1b2' \/ (re'\d', d => '<{d}>'))      # → a<1>b<2>
+    print(1_000_000)             # → 1000000
+    print(0xff)                  # → 255
+    print(7 + 3 * 2)             # → 13
+    print(2 ** 10)               # → 1024
+    print(2.5e3)                 # → 2500.0
   `}
 />
 <p>
-  A pattern is a string or a regex. <code>re'…'</code> uses the syntax of Rust's <code>regex</code> crate: searches take
-  linear time, and there are no backreferences or lookaround. Flags go inside: <code>re'(?i)error'</code>.
+  Division comes in two kinds. <code>/</code> always gives a float. <code>//</code> rounds down to a whole number,
+  and <code>%</code> is what remains:
+</p>
+<Example
+  code={`
+    print(7 / 2)                 # → 3.5
+    print(7 // 2)                # → 3
+    print(7 % 2)                 # → 1
+    print(-7 // 2)               # → -4
+  `}
+/>
+<p>
+  <code>//</code> rounds <em>down</em>, not toward zero, as in Python. That makes <code>%</code> useful for things
+  that go around in circles, since <code>-1 % 7</code> is <code>6</code>.
+</p>
+<p>
+  An <code>int</code> has 64 bits. If a result does not fit, the program stops, instead of going on with a wrong
+  number:
+</p>
+<Example
+  code={`print(9_223_372_036_854_775_807 + 1)   # error[R0101]`}
+/>
+
+<h3>Converting numbers</h3>
+<p>
+  Ints and floats don't mix. <code>1 + 0.5</code> is an error, and so is comparing <code>1 == 1.0</code>. This may
+  look fussy, but it means that a float never sneaks into a calculation with whole numbers. Convert with
+  <code>float</code> and <code>int</code>:
+</p>
+<Example
+  code={`
+    let count = 3
+    print(float(count) * 1.5)    # → 4.5
+    print(int(4.9))              # → 4
+    print(int(4.9 + 0.5))        # → 5
+    print(int::parse('42'))      # → 42
+    print(int::parse('4x2'))     # → none
+  `}
+/>
+<p>
+  <code>int(x)</code> cuts off the fraction; add 0.5 first to round a positive number. For text use
+  <code>int::parse</code> and <code>float::parse</code>, which give <code>none</code> when the text is not a number.
 </p>
 
-<h2>Lists, tuples and dicts</h2>
+<h2>True and false</h2>
+<p>
+  Comparisons give a <code>bool</code>, and <code>and</code>, <code>or</code> and <code>not</code> combine them.
+  Comparisons can be chained as in mathematics:
+</p>
 <Example
   code={`
-    let xs = [10, 20, 30]
-    print(xs + [40])                    # → [10, 20, 30, 40]
-    print(xs[1:])                       # → [20, 30]
-    print(xs->append(40)->reverse())    # → [40, 30, 20, 10]
-    print(get(xs, 7))                   # → none
-
-    let cfg = {'name': 'nas', 'server': {'port': 22}}
-    print(cfg.server.port)              # → 22
-    print('name' in cfg)                # → true
-    print(cfg->keys())                  # → ['name', 'server']
+    let port = 8080
+    print(1024 <= port < 65536)              # → true
+    print(port == 80 or port == 8080)        # → true
+    print(not (port > 9000))                 # → true
   `}
 />
-<ul>
-  <li><code>xs[i]</code> outside the list is an error that names the access path; <code>get</code>, <code>head</code> and <code>last</code> return <code>none</code> instead. There are no negative indexes.</li>
-  <li><code>xs-&gt;append(x)</code> returns a new list; <code>xs</code> stays as it was.</li>
-  <li><code>d.key</code> is short for <code>d['key']</code>. A missing key is an error with a suggestion for a typo.</li>
-  <li>Dict keys are strings, ints, bools or tuples of these. There are no sets.</li>
-</ul>
-
-<h2>Comprehensions</h2>
+<p>A condition must be a bool. An empty list or a zero is not "false", so say what you want to know:</p>
 <Example
   code={`
-    print([x ** 2 for x in range(10) if x % 2 == 0])   # → [0, 4, 16, 36, 64]
-    print([x + y for x in [10, 20] for y in [1, 2]])   # → [11, 12, 21, 22]
-    print({h: len(h) for h in ['nas', 'pi']})          # → {'nas': 3, 'pi': 2}
+    let hosts = []
+    print(if len(hosts) == 0 then 'nobody' else 'somebody')   # → nobody
+    print(if hosts then 'somebody' else 'nobody')             # error[R0203]
   `}
 />
+
+<h2>No value: none</h2>
+<p>
+  <code>none</code> stands for a value that is not there. Functions that may find nothing return it.
+  <code>or_else</code> puts something in its place:
+</p>
+<Example
+  code={`
+    let age = int::parse('unknown')
+    print(age)                   # → none
+    print(age == none)           # → true
+    print(or_else(age, 0))       # → 0
+  `}
+/>
+<p>
+  You may also meet <code>()</code>, called <em>unit</em>. It is the result of a function that has nothing useful to
+  return, such as <code>print</code>.
+</p>
 
 <h2>Type annotations</h2>
 <p>
-  Annotations follow <code>:</code> on bindings, parameters and fields, and <code>-&gt;</code> for results. They are
-  <strong>checked when the program runs</strong>, strictly, and nothing is converted. Where the compiler can see that a
-  value never fits, it says so before the program runs.
+  You write types after <code>:</code>, and after <code>-&gt;</code> for the result of a function. Functions need
+  them; for a <code>let</code> they are optional. This is the whole vocabulary:
 </p>
 <table>
-  <thead><tr><th>Syntax</th><th>Meaning</th></tr></thead>
+  <thead><tr><th>Type</th><th>Meaning</th></tr></thead>
   <tbody>
-    <tr><td><code>any</code></td><td>any value</td></tr>
-    <tr><td><code>list&lt;int&gt;</code>, <code>dict&lt;str, int&gt;</code>, <code>(int, str)</code></td><td>collections, checked element by element</td></tr>
-    <tr><td><code>T | none</code></td><td>a <code>T</code> or <code>none</code></td></tr>
-    <tr><td><code>T ! err</code></td><td>a result</td></tr>
-    <tr><td><code>(int, int) -&gt; int</code></td><td>a function of two ints</td></tr>
+    <tr><td><code>int</code>, <code>float</code>, <code>bool</code>, <code>str</code></td><td>a simple value</td></tr>
+    <tr><td><code>list&lt;int&gt;</code>, <code>dict&lt;str, int&gt;</code></td><td>a list of ints; a dict with string keys and int values</td></tr>
+    <tr><td><code>(str, int)</code></td><td>a tuple of a string and an int</td></tr>
+    <tr><td><code>int | none</code></td><td>an int, or no value</td></tr>
+    <tr><td><code>int | str</code></td><td>one or the other</td></tr>
+    <tr><td><code>int ! err</code></td><td>the <em>result</em> of something that can fail; see <DocLink to="./errors">Handling errors</DocLink></td></tr>
+    <tr><td><code>int -&gt; str</code></td><td>a function from int to string</td></tr>
+    <tr><td><code>any</code></td><td>any value at all</td></tr>
   </tbody>
 </table>
+<p>
+  Annotations are checked, always and strictly. Where the compiler knows the value already, it reports a mistake
+  before the program starts. Otherwise the check happens when the value arrives:
+</p>
 <Example
   code={`
-    fn mean(xs: list<float>) -> float = reduce(xs, 0.0, (a, x) => a + x) / float(len(xs))
-    print(mean([1.0, 2.0]))       # → 1.5
-    print(mean([1, 2]))
+    fn mean(xs: list<float>) -> float = sum(xs) / len(xs)
+
+    print(mean([1.0, 2.0]))      # → 1.5
+
+    let data: any = [1.0, 'two']
+    print(mean(data))            # error[R0204]
   `}
 />
-<Callout kind="tip">
-  <p>
-    Run the example above. The compiler sees that <code>[1, 2]</code> can never be a <code>list&lt;float&gt;</code> and
-    reports E0401 before anything runs; a value known only at run time is checked the same way and stops the program
-    with R0204. Your own types are the subject of <DocLink to="language/records" />.
-  </p>
-</Callout>
+<p>
+  The message says that element 1 is the problem, not just that "something" was wrong. This is why annotations pay
+  off even in small scripts: a wrong value is caught where it enters a function, not ten calls later.
+</p>
+<p>
+  To ask for the type of a value yourself, use <code>int::is(x)</code>, <code>str::is(x)</code> and so on, or
+  <DocLink to="./control-flow"><code>match</code></DocLink>.
+</p>
+
+<h2>Comparing values</h2>
+<p>
+  <code>==</code> compares the contents of values, however deeply nested. Both sides must have the same type, except
+  that everything can be compared with <code>none</code>:
+</p>
+<Example
+  code={`
+    print([1, [2, 3]] == [1, [2, 3]])            # → true
+    print({'a': 1, 'b': 2} == {'b': 2, 'a': 1})  # → true
+    print('5' == 5)                              # error[R0201]
+  `}
+/>
+<p>
+  <code>&lt;</code>, <code>&gt;</code> and friends work for ints, floats and strings. Lists and tuples have no
+  order.
+</p>

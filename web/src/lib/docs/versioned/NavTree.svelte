@@ -35,7 +35,7 @@
 {/snippet}
 
 {#if depth === 0}
-  {#each visible as n (n.id)}
+  {#each visible as n, i (n.id)}
     {#if n.children.some((c) => !c.hidden)}
       <div class="-mx-spark-minor mt-4 border-t border-spark-divider px-spark-minor pt-4">
         {#if n.page}
@@ -51,9 +51,12 @@
         <NavTree nodes={n.children} {current} depth={1} />
       </div>
     {:else}
-      <a href={docHref(n)} aria-current={current?.id === n.id ? 'page' : undefined} data-layout="row" class="mb-1 {item(current?.id === n.id)}"
-        >{@render label(n)}</a
-      >
+      <!-- A page of its own after a section: the rule keeps it from looking like the section's last page. -->
+      <div class={visible[i - 1]?.children.some((c) => !c.hidden) ? '-mx-spark-minor mt-4 border-t border-spark-divider px-spark-minor pt-4' : ''}>
+        <a href={docHref(n)} aria-current={current?.id === n.id ? 'page' : undefined} data-layout="row" class="mb-1 {item(current?.id === n.id)}"
+          >{@render label(n)}</a
+        >
+      </div>
     {/if}
   {/each}
 {:else}

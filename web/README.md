@@ -4,14 +4,15 @@ Interactive documentation for valo, in two collections of versioned pages writte
 by hand as Svelte components, with text and widgets (runnable examples, diagrams,
 callouts, steps, tabs, cards). See [Content](#content).
 
-- **Docs** (`/docs/<version>/…`, [`src/content/docs`](src/content/docs)): getting
-  started, a tour of the language, and a reference.
+- **Docs** (`/docs/<version>/…`, [`src/content/docs`](src/content/docs)): the Valo
+  book, for people who learn or use the language. See [The book](#the-book).
 - **Implementation** (`/implementation/<version>/…`,
   [`src/content/implementation`](src/content/implementation)): how the compiler,
   the VM and the editor tools are built, chapter by chapter.
 
-The markdown manual in [`docs/lang`](../docs/lang) is not part of the site; pages
-link to it on GitHub.
+The markdown manual in [`docs/lang`](../docs/lang) is not part of the site. It is
+written for language models: dense, complete, made for grep. Pages link to it on
+GitHub for exact rules.
 
 Examples run in the browser. The compiler and VM come from [`tooling/web`](../tooling/web), built to
 WebAssembly. There is also a playground at `/playground`.
@@ -118,7 +119,7 @@ Widgets in `src/lib/docs/widgets` (import them from `$lib/docs/widgets`):
 | Widget | What it is |
 |--------|------------|
 | `Example` | a runnable, editable program: `code`, `stdin`, `files`; indentation in the markup is removed |
-| `Code` | a highlighted block that does not run (`lang`: `valo`, `bash`, `rust`, `toml`, `json`, `ts`, `text`; optional `title`). Grammars other than valo and bash load when a page needs them |
+| `Code` | a highlighted block that does not run (`lang`: `valo`, `bash`, `rust`, `toml`, `json`, `ts`, `js`, `python`, `text`; optional `title`). Grammars other than valo and bash load when a page needs them |
 | `Diagram` | a [Mermaid](https://mermaid.js.org) diagram from `code`; optional `caption`. Mermaid loads only on pages with a diagram; wide diagrams scroll |
 | `CodeTabs` | one code block per tab: `items={[{ label, code, lang }]}` |
 | `Callout` | `kind`: `note`, `tip`, `warning`, `planned` (not in this version); optional `title` |
@@ -135,11 +136,33 @@ backslashes (`'a\n'`), so they reach valo as written.
 ```bash
 npm run docs:new -- docs/v0.1/language/strings "Strings"   # a new page (a trailing / makes a section)
 npm run docs:version -- docs v0.2                          # a new version: a copy of the newest, marked unreleased
-npm run docs:check                                         # run every Example with the wasm build
+npm run docs:check                                         # run every program of the pages with the wasm build
 ```
 
-`docs:check` lists the examples that end with an error, with their exit code. Some
-do on purpose; it does not compare output.
+`docs:check` fails unless every page keeps its promises:
+
+- A comment `# → text` in an `Example` is a line of its output, in this order.
+- An `Example` that fails on purpose says so: `print(limt)   # error[E0201]`.
+- A `<Code lang="valo">` compiles. Use it for programs that a browser cannot run, and
+  try those by hand (`valo --events` plays keys and requests). Fragments that are not
+  whole programs are `lang="text"`.
+- Links to headings (`to="language/records#methods"`) find them.
+
+### The book
+
+The model is the [Scala 3 Book](https://docs.scala-lang.org/scala3/book/introduction.html):
+
+- *Getting started* → *A taste of Valo* (one short page per idea) → *The language* (the
+  same ideas in the same order, in full) → *Writing programs* (one task per page) →
+  *Coming from Python, JavaScript* → *Reference*. A new feature gets its place in a
+  chapter, a line in the reference and, if it is important, a word in the taste.
+- A page starts with one to three sentences on what it is about. Each heading is one
+  idea: a sentence, a small program, then what to notice about it.
+- Address the reader as "you". Explain a term when it first appears, in *italics*.
+  Assume programming experience, but not in functional languages.
+- Use only what came before, or link to where it is explained. No rule codes, corner
+  cases or internals: link to the manual instead.
+- Tables are for looking things up, not for teaching.
 
 ## How examples run
 
@@ -160,8 +183,7 @@ embeds the repository's `libs/`). Programs get `LANG=C.UTF-8` by default
 (`runtime.ts`), so `term` and `layout` draw Unicode, as in a UTF-8 terminal.
 
 What the browser host cannot do: processes (`$(…)`), network, tasks and keys.
-Examples that use these show the error. `npm run docs:check` runs all of them:
-of the 54 examples in v0.1, 5 show an error on purpose.
+Show such programs with `<Code lang="valo">`.
 
 ## Components: the Spark UI registry
 

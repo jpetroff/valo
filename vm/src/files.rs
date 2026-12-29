@@ -22,7 +22,7 @@
 //! ## Rust features used here (see `docs/impl/01-rust-primer.md`)
 //!
 //! - `#[cfg(unix)]` — permission bits exist only on Unix; elsewhere only
-//!   the read-only flag (*Modules and visibility*).
+//!   the read-only flag (*Modules and use*).
 //! - `BufReader` / `BufWriter` — buffered reading and writing (*Traits*).
 
 use std::fs::{self, File, OpenOptions};

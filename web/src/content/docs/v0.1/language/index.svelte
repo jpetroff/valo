@@ -2,31 +2,23 @@
   import type { DocMeta } from '$lib/docs/widgets'
 
   export const meta = {
-    title: 'Language tour',
-    order: 2,
-    description: 'valo one idea at a time: syntax, values, functions, control flow, errors, types and modules.',
+    title: 'The language',
+    order: 3,
+    description: 'The chapters of the book: every part of Valo, explained step by step.',
   } satisfies DocMeta
 </script>
 
 <script lang="ts">
-  import { ChildPages, Example } from '$lib/docs/widgets'
+  import { ChildPages } from '$lib/docs/widgets'
 </script>
 
 <p>
-  Read the pages in order the first time; each builds on the ones before it. Every example is a complete program. A
-  comment <code># → text</code> shows what that line prints.
+  These chapters explain the language in detail. Each one builds on those before it, so read them in order the first
+  time. Later, the contents on the left and the headings on the right help you find your way back.
 </p>
-
-<Example
-  code={`
-    fn grade(pct: int) -> str
-      if pct > 90: 'crit'
-      elif pct > 80: 'warn'
-      else: 'ok'
-
-    let usages = [40, 85, 97]
-    each(usages, pct => print('{pct}% is {grade(pct)}'))
-  `}
-/>
-
+<p>
+  Every example is a complete program. A comment <code># → …</code> shows what is printed, and
+  <code># error[…]</code> marks an example that fails on purpose; run those too, because the messages are worth
+  seeing.
+</p>
 <ChildPages />

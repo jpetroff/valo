@@ -1,0 +1,12 @@
+import task
+import time
+
+fn fetch(id: int) -> str ! err
+  time::sleep(0.2)
+  if id % 4 == 0 then err('id {id} is broken') else ok('item {id}')
+
+let start = time::now()
+let parts = partition(task::map(range(1, 9), fetch, limit=4), is_ok)
+print(map(parts[0], unwrap) \* ', ')
+print('failed: {len(parts[1])}')
+print(if time::now() - start < 1.0 then 'fast' else 'slow')

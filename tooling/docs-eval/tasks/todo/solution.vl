@@ -1,0 +1,37 @@
+import tty
+
+def entry as
+  name: str
+  done: bool = false
+
+@state
+def todo as
+  entries: list<entry> = [entry(name='milk'), entry(name='bread')]
+  at: int = 0
+  over: bool = false
+  fn show() -> str
+    let line = (p) => '{if p[0] == self.at then '>' else ''}[{if p[1].done then 'x' else ' '}] {p[1].name}'
+    map(enumerate(self.entries), line) \* '  '
+  fn pressed(key: str) -> todo
+    match key:
+      'up' if self.at > 0 ~> todo(**self, at=self.at - 1)
+      'down' if self.at + 1 < len(self.entries) ~> todo(**self, at=self.at + 1)
+      'space' ~>
+        let e = self.entries[self.at]
+        todo(**self, entries=self.entries->set(self.at, entry(**e, done=not e.done)))
+      'd' ~>
+        let left = self.entries->remove_at(self.at)
+        todo(entries=left, at=max([0, min([self.at, len(left) - 1])]))
+      _ ~> self
+
+with tty::keys()? as keys, todo() as t while not t.current.over:
+  on keys.key if keys.current.key == 'q':
+    print('bye')
+    t->set(over = true)
+  on keys.key if keys.current.count > 0:
+    t->set(**t.current->pressed(keys.current.key))
+  on t if t.current.entries == []:
+    print('all gone')
+    t->set(over = true)
+  on t if t.current.entries != []:
+    print(t.current->show())

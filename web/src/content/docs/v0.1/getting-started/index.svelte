@@ -4,46 +4,31 @@
   export const meta = {
     title: 'Getting started',
     order: 1,
-    description: 'From nothing to a running valo script in a few minutes.',
+    description: 'Install Valo, write and run a first program, and set up your editor.',
   } satisfies DocMeta
 </script>
 
 <script lang="ts">
-  import { ChildPages, Code, DocLink, Kbd, Step, Steps } from '$lib/docs/widgets'
+  import { ChildPages, Code, DocLink, Step, Steps } from '$lib/docs/widgets'
 </script>
 
 <p>
-  You do not need to install anything to try valo: the examples on these pages run in the browser. To write scripts
-  on your own machine, follow these steps.
+  You don't have to install anything to follow this book: the examples run in the browser, and the
+  <em>Playground</em> in the header of this site runs programs of your own. But scripts want to live next to your
+  files, so sooner or later you will want <code>valo</code> on your machine. It takes three steps.
 </p>
-
 <Steps>
   <Step title="Install the valo command">
-    <p>
-      Download a prebuilt binary for Linux or macOS, or build it from source with Cargo. <DocLink to="./install"
-        >Installing valo</DocLink
-      > has the commands.
-    </p>
+    <p>Download one file, or build it from source. See <DocLink to="./install" />.</p>
   </Step>
   <Step title="Write a program">
-    <p>A valo program is a text file ending in <code>.vl</code>:</p>
+    <p>A program is a text file whose name ends in <code>.vl</code>:</p>
     <Code title="hello.vl" lang="valo" code={`print('hello, valo')`} />
   </Step>
   <Step title="Run it">
     <Code lang="bash" code="valo hello.vl" />
-    <p>
-      The file is compiled and run in one go; nothing is written to disk. <DocLink to="./first-program"
-        >Your first program</DocLink
-      > goes further.
-    </p>
-  </Step>
-  <Step title="Set up your editor">
-    <p>
-      The VS Code extension highlights valo, shows errors as you type and runs the current file with <Kbd>Ctrl+F5</Kbd>.
-      Other editors can use the language server <code>valo-lsp</code>.
-    </p>
+    <p>There is no separate build step: the file is compiled and run in one go.</p>
   </Step>
 </Steps>
-
-<h2>In this section</h2>
+<p>The pages of this section go through these steps in more detail.</p>
 <ChildPages />

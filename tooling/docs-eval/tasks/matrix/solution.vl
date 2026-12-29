@@ -1,0 +1,19 @@
+def matrix as list<list<int>>
+  fn *(o: matrix) -> matrix
+    let cell = (i, j) => sum([self[i][k] * o[k][j] for k in range(len(o))])
+    matrix([[cell(i, j) for j in range(len(o[0]))] for i in range(len(self))])
+  fn +(o: matrix) -> matrix
+    matrix([[self[i][j] + o[i][j] for j in range(len(self[i]))] for i in range(len(self))])
+  fn str() -> str = [map(self[i], n => '{n:4}') \* '' for i in range(len(self))] \* '\n'
+  fn power(n: int) -> matrix
+    if n == 1: self
+    else:
+      let half = self->power(n // 2)
+      if n % 2 == 0: half * half
+      else: half * half * self
+
+let f = matrix([[1, 1], [1, 0]])
+print(f->power(10))
+print(f * f == f + matrix([[1, 0], [0, 1]]))
+print(f->power(60)[0][1])
+print(len(f))

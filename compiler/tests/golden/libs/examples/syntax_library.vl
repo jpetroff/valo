@@ -1,4 +1,4 @@
-# The library example of docs/lang/syntax.md.
+# A library example (docs/lang/09-standard-library.md, 9.13).
 import layout
 import term
 

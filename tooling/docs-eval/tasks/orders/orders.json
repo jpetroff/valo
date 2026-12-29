@@ -1,0 +1,8 @@
+[
+  {"customer": "zoe", "items": [{"price": 199, "count": 3}]},
+  {"customer": "ann", "items": [{"price": 1000, "count": 1}, {"price": 55, "count": 1}], "discount": 10},
+  {"items": []},
+  {"customer": "zoe", "items": [{"price": 1, "count": 1}]},
+  {"customer": 7, "items": []},
+  {"customer": "bob"}
+]

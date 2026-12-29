@@ -22,6 +22,8 @@ const ALIASES: Record<string, string> = {
   typescript: 'typescript',
   js: 'javascript',
   javascript: 'javascript',
+  py: 'python',
+  python: 'python',
 }
 
 /** Grammars loaded only when a page needs them; valo and bash are always there. */
@@ -31,6 +33,7 @@ const LAZY: Record<string, () => Promise<unknown>> = {
   json: () => import('shiki/langs/json.mjs'),
   typescript: () => import('shiki/langs/typescript.mjs'),
   javascript: () => import('shiki/langs/javascript.mjs'),
+  python: () => import('shiki/langs/python.mjs'),
 }
 const loading = new Map<string, Promise<void>>()
 

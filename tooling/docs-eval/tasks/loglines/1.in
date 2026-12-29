@@ -1,0 +1,9 @@
+2026-01-05 ERROR disk: no space left
+2026-01-05 INFO net: up
+garbage
+2026-01-06 ERROR net: timeout: 30 s
+2026-01-06 ERROR disk: read failed
+
+2026-01-07 WARN cpu: hot
+2026-01-07 ERROR auth: denied
+2026-01-07 ERROR net: refused

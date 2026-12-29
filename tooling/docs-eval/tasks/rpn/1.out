@@ -1,0 +1,8 @@
+= 14
+error: division by zero
+error: not enough operands
+error: unknown token x
+error: 3 values left
+error: empty
+= -4
+= 14

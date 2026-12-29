@@ -1,0 +1,33 @@
+import io
+
+fn step(stack: list<int>, token: str) -> list<int> ! err
+  let n = int::parse(token)
+  if n != none: ok(stack->append(n))
+  elif token not in ['+', '-', '*', '/']: err('unknown token {token}')
+  elif len(stack) < 2: err('not enough operands')
+  else:
+    let rest = stack[:len(stack) - 2]
+    let a = stack[len(stack) - 2]
+    let b = stack[len(stack) - 1]
+    match token:
+      '+' ~> ok(rest + [a + b])
+      '-' ~> ok(rest + [a - b])
+      '*' ~> ok(rest + [a * b])
+      _ if b == 0 ~> err('division by zero')
+      _ ~> ok(rest + [a // b])
+
+fn eval(line: str) -> int ! err
+  let stack = reduce(line->words(), ok([]), (s, t) => step(s?, t))?
+  if len(stack) == 0: err('empty')
+  elif len(stack) > 1: err('{len(stack)} values left')
+  else: ok(stack[0])
+
+fn main() -> ()
+  match io::read_line():
+    none ~> ()
+    line ~>
+      match eval(line):
+        ok(n) ~> print('= {n}')
+        err(e) ~> print('error: {e}')
+      main()
+main()

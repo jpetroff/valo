@@ -1,4 +1,4 @@
-# The `env` and `tty` example of docs/lang/syntax.md.
+# An example of `env` and `tty` (docs/lang/09-standard-library.md, 9.8).
 import env
 import tty
 

@@ -1,0 +1,52 @@
+def num as
+  n: int
+def name as
+  s: str
+def add as
+  l: expr
+  r: expr
+def mul as
+  l: expr
+  r: expr
+def expr as num | name | add | mul
+
+fn show(e: expr) -> str
+  match e:
+    x: num ~> str(x.n)
+    x: name ~> x.s
+    x: add ~> '({show(x.l)} + {show(x.r)})'
+    x: mul ~> '({show(x.l)} * {show(x.r)})'
+
+fn value(e: expr) -> int | none
+  match e:
+    x: num ~> x.n
+    _ ~> none
+
+fn simplify(e: expr) -> expr
+  match e:
+    x: add ~>
+      let l = simplify(x.l)
+      let r = simplify(x.r)
+      if value(l) != none and value(r) != none: num(n=value(l) + value(r))
+      elif value(l) == 0: r
+      elif value(r) == 0: l
+      else: add(l=l, r=r)
+    x: mul ~>
+      let l = simplify(x.l)
+      let r = simplify(x.r)
+      if value(l) != none and value(r) != none: num(n=value(l) * value(r))
+      elif value(l) == 0 or value(r) == 0: num(n=0)
+      elif value(l) == 1: r
+      elif value(r) == 1: l
+      else: mul(l=l, r=r)
+    _ ~> e
+
+let x = name(s='x')
+let y = name(s='y')
+let n = (i: int) => num(n=i)
+each([
+  add(l=mul(l=x, r=n(1)), r=mul(l=n(0), r=y)),
+  mul(l=add(l=n(2), r=n(3)), r=add(l=x, r=n(0))),
+  add(l=mul(l=add(l=x, r=y), r=add(l=n(3), r=n(-3))), r=n(7)),
+  mul(l=add(l=x, r=n(1)), r=add(l=n(1), r=n(1))),
+], e => print(show(simplify(e))))

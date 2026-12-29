@@ -4,104 +4,132 @@
   export const meta = {
     title: 'Modules and libraries',
     nav: 'Modules',
-    order: 7,
-    description: 'Splitting a program into files with import and pub, the standard modules, and libraries found by name.',
+    order: 9,
+    description: 'Splitting a program into files, using the standard library, and sharing code between programs.',
   } satisfies DocMeta
 </script>
 
 <script lang="ts">
-  import { Callout, Code, Example } from '$lib/docs/widgets'
+  import { Code, DocLink, Example } from '$lib/docs/widgets'
 </script>
 
-<h2>Files are modules</h2>
+<h2>A file is a module</h2>
 <p>
-  Every file is a module. Names are private unless marked <code>pub</code>; another file reaches them through the
-  module's name and <code>::</code>. In this example the files <code>lib/shapes.vl</code> and <code>lib/units.vl</code>
-  come along with the program:
+  When a script grows, move parts of it into other files. Each file is a <em>module</em>. Names marked with
+  <code>pub</code> are public; the others can only be used inside the file:
 </p>
 <Example
   files={{
-    'lib/units.vl': `
-      pub fn cm2(n: int) -> str = '{n} cm²'
-    `,
     'lib/shapes.vl': `
-      import ./units                          # relative to this file: lib/units.vl
+      let pi = 3.14159
 
-      let scale = 2                           # private
-      pub let sides = 4
-      pub fn area(a: int) -> str = units::cm2(a * a * scale)
+      ## The area of a circle with radius \`r\`.
+      pub fn area(r: float) -> float = pi * r * r
+
+      pub def square as
+        side: float
     `,
   }}
   code={`
     import ./lib/shapes
 
-    print(shapes::sides)                    # → 4
-    print(shapes::area(3))                  # → 18 cm²
-    print([1, 2] |> map(shapes::area))      # → ['2 cm²', '8 cm²']
+    print('{shapes::area(2.0):.2}')          # → 12.57
+    print(shapes::square(side=1.5).side)     # → 1.5
+  `}
+/>
+<ul>
+  <li>
+    <code>./lib/shapes</code> is the path of the file, seen from the file that imports it, without <code>.vl</code>.
+  </li>
+  <li>The module gets the name of the file, and you reach its public names with <code>::</code>.</li>
+  <li>Imports stand at the top of a file.</li>
+</ul>
+<p>If a module name gets in the way, choose another. You can also pick single names:</p>
+<Example
+  files={{
+    'lib/shapes.vl': `
+      let pi = 3.14159
+      pub fn area(r: float) -> float = pi * r * r
+      pub fn edge(r: float) -> float = 2.0 * pi * r
+    `,
+  }}
+  code={`
+    import ./lib/shapes as s
+    from ./lib/shapes import area, edge as circumference
+
+    print('{s::area(1.0):.2} {area(1.0):.2} {circumference(1.0):.2}')   # → 3.14 3.14 6.28
   `}
 />
 
-<h2>import</h2>
-<table>
-  <thead><tr><th>Form</th><th>Makes visible</th></tr></thead>
-  <tbody>
-    <tr><td><code>import ./lib/shapes</code></td><td><code>shapes::…</code></td></tr>
-    <tr><td><code>import ./lib/shapes as s</code></td><td><code>s::…</code></td></tr>
-    <tr><td><code>from ./lib/shapes import area</code></td><td><code>area</code></td></tr>
-    <tr><td><code>from ./lib/shapes import area as a, sides</code></td><td><code>a</code> and <code>sides</code></td></tr>
-    <tr><td><code>import json</code></td><td>a standard module</td></tr>
-    <tr><td><code>import term</code></td><td>a library</td></tr>
-  </tbody>
-</table>
-<ul>
-  <li>A path starts with <code>./</code> or <code>../</code>, is relative to the importing file, and leaves out <code>.vl</code>. A bare name is a standard module or a library.</li>
-  <li>Imports come first in a file. There is no <code>import *</code>.</li>
-  <li><code>pub def</code> exports a type with its constructor and methods.</li>
-</ul>
+<h2>What runs when</h2>
+<p>
+  An imported module runs once, before the file that imports it, however often it is imported. It should
+  <em>offer</em> things, not <em>do</em> them, so a module may contain definitions but no lines such as
+  <code>print(…)</code>.
+</p>
+<p>Two modules can't import each other. If you feel the need, there is usually a third module hiding in them.</p>
 
-<h2>Standard modules</h2>
+<h2>The standard library</h2>
+<p>Some modules come with Valo. You import them by name, without a path:</p>
 <table>
-  <thead><tr><th>Module</th><th>For</th></tr></thead>
+  <thead><tr><th>Module</th><th>What it is for</th><th>Read more</th></tr></thead>
   <tbody>
-    <tr><td><code>io</code></td><td>reading standard input line by line</td></tr>
-    <tr><td><code>fs</code></td><td>reading and writing files and folders</td></tr>
-    <tr><td><code>env</code></td><td>arguments, environment variables, the exit code</td></tr>
-    <tr><td><code>tty</code></td><td>the terminal: size, raw mode, keys</td></tr>
-    <tr><td><code>json</code></td><td>JSON values and text</td></tr>
-    <tr><td><code>tree</code></td><td>an immutable tree type</td></tr>
+    <tr><td><code>io</code>, <code>fs</code>, <code>env</code></td><td>input, files, arguments and environment</td><td><DocLink to="programs/files">Files, input and arguments</DocLink></td></tr>
+    <tr><td><code>proc</code></td><td>running other programs with options</td><td><DocLink to="programs/commands">Running commands</DocLink></td></tr>
+    <tr><td><code>json</code></td><td>reading and writing JSON</td><td><DocLink to="programs/json">Working with JSON</DocLink></td></tr>
+    <tr><td><code>task</code>, <code>time</code></td><td>doing several things at once; clocks</td><td><DocLink to="programs/concurrency">Doing things in parallel</DocLink></td></tr>
+    <tr><td><code>tty</code></td><td>keys and the size of the terminal</td><td><DocLink to="programs/interactive">Interactive programs</DocLink></td></tr>
+    <tr><td><code>http</code></td><td>a small web server</td><td><DocLink to="programs/web-servers">Web servers</DocLink></td></tr>
+    <tr><td><code>random</code>, <code>tree</code></td><td>random numbers; trees that draw themselves</td><td><DocLink to="reference/modules">The standard library</DocLink></td></tr>
+    <tr><td><code>dom</code>, <code>js</code></td><td>the page, when Valo runs in a browser</td><td><DocLink to="reference/modules">The standard library</DocLink></td></tr>
   </tbody>
 </table>
 <Example
   code={`
-    import json
+    import random
+    import tree
 
-    let text = json::encode({'host': 'nas', 'ports': [22, 80]})
-    print(text)                             # → {"host":"nas","ports":[22,80]}
+    random::seed(7)
+    print(random::choice(['heads', 'tails']) in ['heads', 'tails'])   # → true
+    print(tree::from_edges('home', [('home', 'music'), ('home', 'work'), ('work', 'old')])?)
   `}
 />
 
-<h2 id="libraries">Libraries</h2>
-<p>A <strong>library</strong> is a module imported by a bare name. <code>import term</code> takes the first of:</p>
-<ol>
-  <li>a standard module of that name;</li>
-  <li><code>term.vl</code> in a folder given with <code>--lib DIR</code>;</li>
-  <li><code>term.vl</code> in a folder of the environment variable <code>VALO_PATH</code>;</li>
-  <li><code>libs/term.vl</code> next to the main file, or in any folder above it.</li>
-</ol>
+<h2>Libraries</h2>
 <p>
-  valo comes with three libraries in <code>libs/</code>: <code>term</code> (colours and terminal support),
-  <code>layout</code> (boxes, tables, columns) and <code>prompt</code> (choosing from a list with the keys). They are built
-  into the browser version too:
+  A <em>library</em> is a module you want to use from many programs. Put its file into a folder named
+  <code>libs</code> next to your program, or in any folder above it, and import it by name:
+</p>
+<Code code={`
+  scripts/
+  ├── libs/
+  │   └── money.vl
+  ├── invoice.vl         import money
+  └── reports/
+      └── yearly.vl      import money
+`} />
+<p>
+  Libraries for all your projects can live anywhere. List their folders in the environment variable
+  <code>VALO_PATH</code>, separated by colons, or pass one with <code>valo --lib DIR</code>. There is no package
+  manager: a library is one file, and you copy it.
+</p>
+<p>
+  Valo's repository has three libraries ready to use: <code>term</code> for colours, <code>layout</code> for tables
+  and boxes, and <code>prompt</code> for menus. They also work in this book:
 </p>
 <Example
   code={`
     import layout
 
-    let rows = [['nas', 'full'], ['pi', 'ok']]
-    print(layout::table(rows, head=['host', 'state'], border='ascii'))
+    print(layout::table(
+      [['nas', 91], ['pi', 3]],
+      head=['host', 'used'],
+      align=['<', '>'],
+    ))
   `}
 />
-<Callout kind="tip" title="Sharing libraries">
-  <p>Put your libraries in one folder and add it to <code>VALO_PATH</code>, as you would with <code>PATH</code>:</p>
-  <Code lang="bash" code="export VALO_PATH=$HOME/valo-libs:/opt/valo/libs" />
-</Callout>
+<p>
+  Their
+  <a href="https://github.com/jpetroff/valo/blob/main/libs/README.md" target="_blank" rel="noreferrer">guide</a>
+  shows everything they can do.
+</p>

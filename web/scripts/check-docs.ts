@@ -1,6 +1,13 @@
-// Runs every <Example> of the site's content (src/content) with the
-// WebAssembly build of valo, as the page would, and lists those that end with an
-// error. Some do on purpose, so only an example that cannot be read fails.
+// Checks the programs of the site's content (src/content) with the WebAssembly
+// build of valo:
+//
+// - every <Example> runs as it would in the page. Each comment `# → text` must be
+//   a line of its output, in this order. An example that ends with an error must
+//   say so with a comment `# error[CODE]`, and one with that comment must fail.
+// - every <Code lang="valo"> compiles. These are the programs that a browser
+//   cannot run (processes, network, tasks, keys).
+// - a link to a heading (`<DocLink to="language/records#methods">`) finds it. The
+//   build checks links to pages.
 //
 //   npm run docs:check                 every collection and version
 //   npm run docs:check -- docs/v0.1    one version, or any path below src/content
@@ -11,7 +18,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'svelte/compiler'
 import { dedent } from '../src/lib/docs/widgets/dedent.ts'
-import { initSync, run } from '../src/lib/valo/pkg/valo_web.js'
+import { check, initSync, run } from '../src/lib/valo/pkg/valo_web.js'
 
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const content = path.join(web, 'src/content')
@@ -54,52 +61,116 @@ function literal(e: Node): unknown {
   throw new Error(`not a literal: ${e.type}`)
 }
 
-function examples(fragment: Node, out: Node[] = []): Node[] {
+function programs(fragment: Node, out: Node[] = []): Node[] {
   for (const n of fragment?.nodes ?? []) {
-    if (n.type === 'Component' && n.name === 'Example') out.push(n)
+    if (n.type === 'Component' && (n.name === 'Example' || n.name === 'Code')) out.push(n)
     for (const key of ['fragment', 'consequent', 'alternate', 'body', 'pending', 'then', 'catch'])
-      if (n[key]) examples(n[key], out)
+      if (n[key]) programs(n[key], out)
   }
   return out
 }
 
 const lineOf = (source: string, offset: number) => source.slice(0, offset).split('\n').length
 
-let total = 0
+/** What is wrong with a program that runs, or ''. */
+function runs(code: string, attrs: Record<string, unknown>): string {
+  const files = attrs.files as Record<string, string> | undefined
+  let stdout = ''
+  let stderr = ''
+  const r = run(code, {
+    name: (attrs.name as string) ?? 'main.vl',
+    stdin: attrs.stdin === undefined ? undefined : dedent(String(attrs.stdin)),
+    files: files && Object.fromEntries(Object.entries(files).map(([k, v]) => [k, dedent(v)])),
+    env: { LANG: 'C.UTF-8' },
+    stdout: (t: string) => (stdout += t),
+    stderr: (t: string) => (stderr += t),
+  }) as { code: number }
+
+  const expected = code.match(/# error\[(\w+)\]/)?.[1]
+  const found = stderr.match(/^error\[(\w+)\]/m)?.[1]
+  if (r.code !== 0 && !expected) return `exit ${r.code}, not announced with # error[…]\n${stderr}`
+  if (expected && expected !== found) return `expected ${expected}, got ${found ?? 'no error'}`
+
+  // A program with a compile error never prints.
+  if (r.code === 2) return ''
+  const lines = stdout.split('\n').map((l) => l.trimEnd())
+  let at = 0
+  for (const [, text] of code.matchAll(/# → (.*)$/gm)) {
+    const next = lines.indexOf(text.trimEnd(), at)
+    if (next < 0) return `not printed: ${text}\n${stdout}`
+    at = next + 1
+  }
+  return ''
+}
+
+/** What is wrong with a program that is only shown, or ''. */
+function compiles(code: string, name: string): string {
+  const diagnostics = check(code, { name }) as { code: string; message: string }[]
+  // E0508: the browser has no processes, network, tasks or keys.
+  const wrong = diagnostics.filter((d) => d.code !== 'E0508')
+  return wrong.map((d) => `${d.code}: ${d.message}`).join('\n')
+}
+
+/** The ids of a page's headings, as VersionedDocPage.svelte makes them. */
+function headings(source: string): Set<string> {
+  const ids = new Set<string>()
+  for (const [, id, html] of source.matchAll(/<h[23](?: id="([^"]*)")?>(.*?)<\/h[23]>/g)) {
+    const text = html
+      .replace(/<[^>]*>/g, '')
+      .replace(/&\w+;|\{'.*?'\}/g, '')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s-]/gu, '')
+      .trim()
+    ids.add(id ?? text.replace(/\s+/g, '-'))
+  }
+  return ids
+}
+
+/** The links of a page to headings that do not exist. */
+function lostAnchors(file: string, source: string): string[] {
+  const [collection, version, ...rest] = file.split(path.sep)
+  const root = path.join(content, collection, version)
+  const folder = path.dirname(rest.join('/'))
+  return [...source.matchAll(/\bto="([^":#]*)#([^"]+)"/g)].flatMap(([, to, anchor]) => {
+    const slug = to.startsWith('.') ? path.join(folder, to) : to
+    const page = [`${slug}.svelte`, `${slug}/index.svelte`].map((f) => path.join(root, f)).find((f) => fs.existsSync(f))
+    const target = to === '' ? source : page && fs.readFileSync(page, 'utf8')
+    return target && headings(target).has(anchor) ? [] : [`no heading ${to}#${anchor}`]
+  })
+}
+
+let ran = 0
+let compiled = 0
 let failed = 0
-let errors = 0
 for (const file of files) {
   const full = path.join(content, file)
   const source = fs.readFileSync(full, 'utf8')
-  for (const ex of examples(parse(source, { modern: true }).fragment)) {
-    total++
-    const where = `${path.relative(web, full)}:${lineOf(source, ex.start)}`
-    const attrs: Record<string, unknown> = {}
+  for (const lost of lostAnchors(file, source)) {
+    failed++
+    console.log(`✗ ${path.relative(web, full)}: ${lost}`)
+  }
+  for (const node of programs(parse(source, { modern: true }).fragment)) {
+    let wrong: string
     try {
-      for (const a of ex.attributes) if (a.type === 'Attribute') attrs[a.name] = value(a)
+      const attrs: Record<string, unknown> = {}
+      for (const a of node.attributes) if (a.type === 'Attribute') attrs[a.name] = value(a)
+      const code = dedent(String(attrs.code ?? ''))
+      if (node.name === 'Example') {
+        ran++
+        wrong = runs(code, attrs)
+      } else {
+        if (attrs.lang !== 'valo') continue
+        compiled++
+        wrong = compiles(code, String(attrs.title ?? 'main.vl'))
+      }
     } catch (e) {
-      failed++
-      console.log(`✗ ${where}: ${(e as Error).message}`)
-      continue
+      wrong = (e as Error).message
     }
-    const code = dedent(String(attrs.code ?? ''))
-    const files = attrs.files as Record<string, string> | undefined
-    let printed = ''
-    const r = run(code, {
-      name: (attrs.name as string) ?? 'main.vl',
-      stdin: attrs.stdin === undefined ? undefined : dedent(String(attrs.stdin)),
-      files: files && Object.fromEntries(Object.entries(files).map(([k, v]) => [k, dedent(v)])),
-      env: { LANG: 'C.UTF-8' },
-      stdout: (t: string) => (printed += t),
-      stderr: (t: string) => (printed += t),
-    }) as { code: number }
-    if (r.code !== 0) {
-      errors++
-      const first = printed.split('\n').find((l) => l.startsWith('error')) ?? ''
-      console.log(`· ${where}: exit ${r.code}${first ? `  ${first}` : ''}`)
-    }
+    if (!wrong) continue
+    failed++
+    console.log(`✗ ${path.relative(web, full)}:${lineOf(source, node.start)}: ${wrong.trimEnd()}\n`)
   }
 }
 
-console.log(`\n${total} examples in ${files.length} pages: ${total - failed - errors} ran, ${errors} ended with an error, ${failed} could not be read`)
+console.log(`${files.length} pages: ${ran} examples ran, ${compiled} programs compiled, ${failed} wrong`)
 process.exit(failed ? 1 : 0)

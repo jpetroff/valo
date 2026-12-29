@@ -14,7 +14,7 @@
 //! (`str->to_base64`, `time::iso`, `random::int`, …) and by `net.rs` (the
 //! WebSocket handshake, query strings).
 //!
-//! **Textbook chapter:** `docs/impl/07-virtual-machine.md` (section *Built-in functions*).
+//! **Textbook chapter:** `docs/impl/07-virtual-machine.md` (section *Built-ins*).
 
 const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 

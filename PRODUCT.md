@@ -135,7 +135,7 @@ This guide summarizes Valo’s design and engineering conventions. For current b
   R06 results · R07 assert · R08 interruption (debugger) · R09 internal. Register new codes in `diagnostic::E_CODES` / `ErrorKind::ALL`;
   **`compiler/tests/codes.rs` fails without a golden** that shows the code. Codes are stable once in a golden; retired codes are never
   reused (`E_RETIRED` = E0202). E0009 = reserved syntax. Runtime wording lives in named constructors in `vm/src/error.rs`.
-- **Docs ship with the feature:** `docs/lang/syntax.md` + `grammar.md` (user manual), `docs/impl/` chapters, `//!` file guides and
+- **Docs ship with the feature:** `docs/lang/` (compact manual for language models) and `web/src/content/docs/` (book for people), `docs/impl/` chapters, `//!` file guides and
   `// EXTEND:` markers in touched files, `libs/README.md` (its programs run in `compiler/tests/guide.rs`).
 - **Tooling kept in sync** (each stage ends with a "Docs and tooling" milestone): TextMate grammar `tooling/vscode/syntaxes/valo.tmLanguage.json`
   + a line in `tooling/vscode/samples/showcase.vl`; LSP hover/signature/completion/definition; DAP (new values in the Variables view, e.g. the Loop scope,
@@ -196,7 +196,7 @@ Tooling that depends on host capabilities or metadata applies only when the targ
 5. Errors: what is caught at compile time vs run time; which code range; message + label + help; a golden per new code.
 6. Types: annotation, `CHECKTYPE`, E0404/inference, `any`, generics erasure; hook shape (E0705) if it calls user methods.
 7. Std vs native: valo in `compiler/src/std/` or `libs/` unless speed/exact text needs Rust; I/O only through `Host`; WASM-safe core.
-8. Tooling and docs: TextMate + showcase, LSP, DAP, `valo fmt`/Prettier, `syntax.md`, `grammar.md`, `docs/impl/`.
+8. Tooling and docs: TextMate + showcase, LSP, DAP, `valo fmt`/Prettier, `docs/lang/`, `docs/impl/`.
 9. Measured: release numbers before/after on the affected hot path (≤ 5 % unless agreed); list of goldens that change.
 
 ## 6. Where the details live
@@ -205,7 +205,7 @@ Tooling that depends on host capabilities or metadata applies only when the targ
 |---|---|
 | Plans and decisions | [Phase index](notes/README.md), [backlog](notes/phase-8-backlog.md), [architecture](notes/architecture.md) and [syntax](notes/decisions.md) |
 | How the compiler/VM are built (textbook) | `docs/impl/00-overview.md` … `15-state-loops.md` (bytecode 05, VM 07, errors 08, testing 10, tooling 12) |
-| The language for users | `docs/lang/syntax.md`, `docs/lang/grammar.md`; libraries `libs/README.md` |
+| The language | for models `docs/lang/README.md`, for people `web/src/content/docs/`; libraries `libs/README.md` |
 | Golden test conventions | `compiler/tests/golden/README.md`, `docs/impl/10-testing.md`, runner `compiler/tests/golden.rs` |
 | Error catalogues | `compiler/src/diagnostic.rs` (`E_CODES`), `vm/src/error.rs` (`ErrorKind`) |
 | Build/test commands | `Makefile` (`make help`), `tooling/README.md` |

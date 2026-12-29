@@ -1,0 +1,25 @@
+def account as
+  owner: str
+  balance: int = 0
+  history: list<str> = []
+  fn deposit(cents: int) -> account ! err
+    if cents <= 0: err('invalid amount: {cents}')
+    else: ok(account(**self, balance=self.balance + cents, history=self.history + ['+{cents}']))
+  fn withdraw(cents: int) -> account ! err
+    if cents <= 0: err('invalid amount: {cents}')
+    elif cents > self.balance: err('insufficient funds: need {cents - self.balance} more')
+    else: ok(account(**self, balance=self.balance - cents, history=self.history + ['-{cents}']))
+  fn str() -> str = '{self.owner}: {self.balance // 100}.{self.balance % 100:02}'
+
+fn apply(a: account, op: (str, int)) -> account
+  let r = if op[0] == 'deposit' then a->deposit(op[1]) else a->withdraw(op[1])
+  match r:
+    ok(b) ~> b
+    err(e) ~>
+      print(e)
+      a
+
+let ops = [('deposit', 1500), ('withdraw', 295), ('withdraw', 5000), ('deposit', 0), ('withdraw', 5)]
+let a = reduce(ops, account(owner='Ann'), apply)
+print(a)
+print(a.history \* ' ')

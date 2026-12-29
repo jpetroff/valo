@@ -1,0 +1,16 @@
+import fs
+import json
+
+fn total(o: any) -> int
+  let full = sum(o.items, key=i => i.price * i.count)
+  full * (100 - get_in(o, ['discount'], default=0)) // 100
+
+fn valid(o: any) -> bool = str::is(get(o, 'customer')) and list::is(get(o, 'items'))
+
+let orders = json::parse(fs::read('orders.json')?)?
+each(enumerate(orders), p => if valid(p[1]) then () else print('skipped order {p[0]}'))
+let totals = filter(orders, valid)
+  |> group_by(o => o.customer)
+  |> (d => d->map_values(os => sum(os, key=total)))
+fs::write('totals.json', json::encode(totals, indent=2, sort_keys=true) + '\n')?
+print(fs::read('totals.json')?, end='')

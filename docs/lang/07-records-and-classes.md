@@ -1,223 +1,106 @@
 # 7. Records, classes and methods
 
-`def` gives a type a name. It makes one of three things: an **alias** (another name
-for an existing type), a **record** (a new type with named fields), or a **class**
-(a new type that wraps a value and has methods). Records and classes may have
-**methods**, some of which the language itself calls (**special methods**), and may
-take **type variables**. There is no inheritance and no mutation: methods that
-"change" a value return a new one.
+`def` stands at the top level and is visible in the whole file. No inheritance, no static methods, no mutation.
+Sections: 7.1 aliases · 7.2 records · 7.3 methods · 7.4 classes · 7.5 special methods · 7.6 operators · 7.7 generic types · 7.8 unions of types · states: [11](11-states-and-loops.md).
 
-## Contents
-
-1. [Aliases](#71-aliases)
-2. [Records](#72-records)
-3. [Methods](#73-methods)
-4. [Classes: a type around a value](#74-classes-a-type-around-a-value)
-5. [Special methods](#75-special-methods)
-6. [Operator methods](#76-operator-methods)
-7. [Generic types](#77-generic-types)
-8. [Types in patterns and overloads](#78-types-in-patterns-and-overloads)
-9. [State values: `@state`](#79-state-values-state) (in chapter 11)
-10. [Loops: `with` and `defer`](#710-loops-with-and-defer) (in chapter 11)
-
-A `def` stands at the top level of a file (E0101 inside a block) and is visible in
-the whole file. Types are exported from a module with `pub def`
-([§8.3](08-modules-and-libraries.md#83-pub-and-what-a-module-exports)).
-
----
+| Form | Makes |
+|---|---|
+| `def id as int` | an **alias**: the same type |
+| `def disk as` + indented fields (and methods) | a **record** |
+| `def scores as dict<str, int>` + indented methods | a **class**: a new type around a value |
 
 ## 7.1 Aliases
 
-`def name as T`, on one line, makes `name` another name for the type `T`. It is not a
-new type: values of `T` are values of `name`.
-
-```valo
-def maybe_int as int | none
-def pair as (str, int)
-fn size(p: pair) -> maybe_int = if p[1] > 0 then p[1] else none
-print(size(('a', 3)))               # → 3
-print(size(('b', 0)))               # → none
-```
-
-An alias may contain itself inside a list, dict, tuple, result, function or record,
-which describes nested data; bare, it is E0701:
+May refer to itself inside a list, dict, tuple, … (bare: E0701). Calling an alias is a checked cast (R0204 if it does not fit); for `dict int float str` it also converts.
 
 ```valo
 def value as none | bool | int | float | str | list<value> | dict<str, value>
+def handler as int -> int
 let v: value = {'a': [1, {'b': none}]}
-print(v.a[1].b)                     # → none
-let w: value = {'a': [1, print]}    # error[R0204]: binding w: expected value, but element ['a'][1] is function (<native print/2>)
+print(v.a[1].b)                                # → none
+print(handler(x => x * 2)(4))                  # → 8
+let any_v: any = 'x'
+print(handler(any_v))                          # error[R0204]
 ```
 
 ### Calling an alias
 
-An alias can be called: the result is checked against the alias when the call runs
-(R0204), and the compiler knows it is one, for later checks and `->` methods.
-
-- An alias of `dict`, `int`, `float` or `str` (also through another alias) calls that
-  built-in with the same arguments, which are checked as for the built-in.
-- Any other alias takes exactly one value, by position, and returns it unchanged: a
-  **checked cast**. A lambda passed to it takes its types from the alias, as with an
-  annotation. Other arguments are E0205 or E0424.
-
-```valo
-def arg_struct as dict<str, bool>
-def num as int | float
-def handler as int -> int
-let a = arg_struct([('one', true), ('--two', false)])
-print(a)                            # → {'one': true, '--two': false}
-print(num(2.5))                     # → 2.5
-print(handler(x => x * 2)(4))       # → 8
-print(arg_struct([(k, true) for k in ['a', 'b']])->keys())   # → ['a', 'b']
-let values: list<any> = [1, 'x']
-print(num(values[1]))               # error[R0204]: value of num(…): expected num, got str ('x')
-```
-
-- `module::alias(x)` and an imported `alias(x)` work the same way. A type variable
-  of a generic alias (`def items<T> as list<T>`) accepts any value here.
-- A value of the same name comes first: with `fn size(…)` next to `def size as int`,
-  `size(x)` calls the fn.
-- Without a call, an alias is not a value (E0201): write `x => num(x)` for a
-  function.
-
----
+As above. One value, by position (E0205, E0424). An alias is no function value: write `x => id(x)`.
 
 ## 7.2 Records
-
-Indented fields below `def name as` make a **record**: a new type, with a
-constructor of the same name.
 
 ```valo
 def disk as
   host: str
-  mount: str = '/'
+  mount: str = '/'                             # a default may use the fields above
   used: int
 
-let d = disk(host='nas', used=91)
-print(d)                            # → disk(host='nas', mount='/', used=91)
-print(d.used)                       # → 91
-print(disk(**d, used=95))           # → disk(host='nas', mount='/', used=95)
-print(d == disk(**d))               # → true
+let d = disk(host='nas', used=91)              # always by name, any order
+print(d)                                       # → disk(host='nas', mount='/', used=91)
+print(disk(**d, used=95).used)                 # → 95
+print(d == disk(**d))                          # → true
+print(map(['a', 'b'], h => disk(host=h, used=0))->len())   # → 2
 ```
 
-- Fields are passed **by name**, in any order; fields with a default may be left
-  out. A default may use the fields above it. A wrong, missing or positional field
-  is found at compile time (E0704).
-- `**d` takes the fields of another record of the same type; it comes first, and the
-  fields after it replace those of `d`. This is how a record is "updated".
-- Fields are checked against their types when a record is made (R0204). After that,
-  checking a value against the record type is a single comparison.
-- `r.field` reads a field; an unknown one is E0703 when the type is known at compile
-  time, else R0401.
-- Records are immutable. `==` compares two records of one type field by field; two
-  different types cannot be compared, even with the same fields.
-- A constructor is not a value: write `map(names, n => disk(host=n, used=0))`.
-- `##` lines above a field document it.
-
----
+- Wrong, missing or positional fields: E0704; wrong types: R0204 or E0401/E0404. `**r` comes first and must be of the same record type.
+- `.field` reads (E0703 if unknown). The constructor is not a value (E0704): use a lambda.
+- A field's type may be the record itself: `next: node | none = none`, `kids: list<node> = []`.
 
 ## 7.3 Methods
 
-`fn` lines in a `def` are **methods**. `->` calls them; inside, `self` is the value
-before the arrow. It is not declared and not an argument (E0702).
+`fn` lines in a `def`. `self` is not declared (E0702). Call with `->`; `.` is only for fields.
 
 ```valo
 def task as
   name: str
   done: bool = false
   fn finish() -> task = task(**self, done=true)
-  fn label(mark: str = 'x') -> str =
-    if self.done then '[{mark}] {self.name}' else '[ ] {self.name}'
+  fn label(mark: str = 'x') -> str = '[{if self.done then mark else ' '}] {self.name}'
 
 let t = task(name='ship')
-print(t->label())                   # → [ ] ship
-print(t->finish()->label(mark='v')) # → [v] ship
-print([t, t->finish()] |> map(x => x->label()))   # → ['[ ] ship', '[x] ship']
+print(t->finish()->label(mark='v'))            # → [v] ship
+print(map([t], x => x->label()))               # → ['[ ] ship']
 ```
 
-- `.` reads data, `->` calls methods; a field and a method may share a name.
-- A method must be called. For a function value write `x => x->label()`, or a
-  partial: `t->label(_)`. Pipes and `_` see only the declared arguments:
-  `k |> data->get()` is `data->get(k)`.
-- Methods have defaults, decorators (`@acc`, `@tail`), clauses and type variables
-  like any `fn`.
-- There are no static methods (use a `fn` next to the type), no inheritance, and no
-  overloads inside a type.
+A method must be called (as a value: `x => x->label()`). `@acc`, clauses, defaults and `<T>` work as in any fn; overloads do not.
 
 ### Known types
 
-If the compiler knows the type of the value before `->`, the method is found at
-compile time: a misspelled method or field is E0703, and the arguments are checked.
-Otherwise it is found when the call runs (R0211 if there is none), and keyword
-arguments are not possible (E0422).
-
-The type is known from annotations, literals, constructors, declared results, `?`,
-fields, indexes, and `n: T` in a `match`. Parameters of lambdas are unknown unless
-they are annotated. The same knowledge finds arguments that can never fit (E0404):
-
-```valo
-def task as
-  name: str
-  fn label() -> str = '[ ] {self.name}'
-
-let t = task(name='ship')
-print(t->lable())                   # error[E0703]: task has no method `lable`
-```
-
----
+If the compiler knows the type before `->`, wrong names and arguments are errors while compiling (E0703). If not (an unannotated lambda parameter, `any`), the method is looked up at run time (R0211) and **keyword arguments are E0422**: annotate, `(t: task) => t->label(mark='v')`.
 
 ## 7.4 Classes: a type around a value
 
-With methods below it, `def name as T` is not an alias but a **class**: a new type
-that wraps a value of type `T`. Its constructor takes that value.
-
 ```valo
 def scores as dict<str, int>
-  fn best() -> int = reduce(self->values(), 0, (a, b) => if a > b then a else b)
+  fn best() -> int = max(self->values())
   fn only(names: list<str>) -> scores = scores({k: self[k] for k in self->keys() if k in names})
 
 let s = scores({'ann': 3, 'bob': 5})
-print(s)                            # → scores({'ann': 3, 'bob': 5})
-print(s->best())                    # → 5
-print(s.ann + s['bob'] + len(s))    # → 10
-print('bob' in s)                   # → true
-print(s->only(['bob']))             # → scores({'bob': 5})
+print(s)                                       # → scores({'ann': 3, 'bob': 5})
+print((s->best(), s.ann, s['bob'], len(s), 'bob' in s))   # → (5, 3, 5, 2, true)
+print(s->only(['bob']))                        # → scores({'bob': 5})
 ```
 
-- Indexes, `.key`, `in` and the built-in functions for lists, dicts and strs go to
-  the wrapped value, and return plain values. Operators and `<` do not.
-- The wrapped value's methods are available too (`self->values()` above); the
-  class's own methods come first.
-- A class is a distinct type: a `scores` is not accepted as a `dict<str, int>`, and
-  `match` tells them apart.
-- A class over a record or another class also has its fields and methods.
-- Unlike a record constructor, the constructor of a class is a function value:
-  `map([{'ann': 1}, {}], scores)` wraps every dict.
-
----
+Indexes, `.key`, `in`, built-in functions and methods reach the wrapped value and return **plain** values (wrap again yourself). Operators and `<` do not. A `scores` is not accepted as a `dict<str, int>`. Unlike a record's, the constructor is a function value: `map(ds, scores)`.
 
 ## 7.5 Special methods
 
-Some methods are also called by the language: the built-in function of the same name
-calls them, or an operator does. Calling one yourself (`v->len()`) is the same thing.
-This is how a type of your own works with `print`, `len`, `for`, `in`, `x[i]`, the
-list functions and `json::encode`.
+Defined in a type, called by the language. The shape must fit (E0705).
 
-| Method                        | Called by                                           |
-|-------------------------------|-----------------------------------------------------|
-| `fn str() -> str`             | `print(x)`, `str(x)`, `'{x}'`, also inside a list, dict, … |
-| `fn len() -> int`             | `len(x)`                                            |
-| `fn iter() -> list<T>`        | `[… for x in v]`, `map` `filter` `reduce` `flat_map` `each` `dict`, `sort` `min` `max` `head` `last`; and `len`, `in` when there is no `len`, `contains` |
-| `fn contains(x: T) -> bool`   | `x in v`, `x not in v`                              |
-| `fn [](k: K) -> V`            | `v[k]`                                              |
-| `fn slice(a: int \| none, b: int \| none) -> …` | `v[a:b]` (an open end is `none`) |
-| `fn get(k: K) -> V \| none`   | `get(v, k)`                                         |
-| `fn int() -> int`, `fn float() -> float` | `int(v)`, `float(v)`                     |
-| `fn head()`, `fn last()`      | `head(v)`, `last(v)`                                |
-| `fn json() -> any`            | `json::encode(x)`, also inside a list, dict, …; must return a JSON value |
-| `fn +(other: T) -> U`, `-` `*` `/` `//` `%` `**` | `x + other`, … ([§7.6](#76-operator-methods)) |
-| `fn -() -> U`                 | `-x`                                                |
-| `fn <(other: T) -> bool`, `fn <=(other: T) -> bool` | `x < other`, `other > x`, `x <= other`, `other >= x`; `sort`, `min`, `max` |
+| Method | Called by |
+|---|---|
+| `fn str() -> str` | `print`, `str(x)`, `'{x}'`, also inside collections (not in error messages) |
+| `fn len() -> int` | `len(x)` |
+| `fn iter() -> list<T>` | comprehensions, `map filter reduce flat_map each dict sort min max head last`; and `len`, `in` if not defined. Results are plain lists |
+| `fn contains(x: T) -> bool` | `x in v` |
+| `fn [](k: K) -> V` | `v[k]` |
+| `fn slice(a: int \| none, b: int \| none) -> …` | `v[a:b]` |
+| `fn get(k: K) -> V \| none` | `get(v, k)` |
+| `fn int() -> int`, `fn float() -> float` | `int(v)`, `float(v)` |
+| `fn head()`, `fn last()` | `head(v)`, `last(v)` |
+| `fn json() -> any` | `json::encode(x)` |
+| `fn +(other: T) -> U`, `- * / // % **`; `fn -() -> U` | operators, §7.6 |
+| `fn <(other: T) -> bool`, `fn <=(…) -> bool` | `< > <= >=`, `sort min max` |
 
 ```valo
 import json
@@ -231,68 +114,33 @@ def playlist as
   fn json() -> any = {'name': self.name, 'songs': self.songs}
 
 let p = playlist(name='road', songs=['b-side', 'anthem'])
-print(p)                                # → road (2 songs)
-print((len(p), p[1], 'anthem' in p))    # → (2, 'anthem', true)
-print([s->upper() for s in p])          # → ['B-SIDE', 'ANTHEM']
-print(sort(p))                          # → ['anthem', 'b-side']
-print(json::encode([p]))                # → [{"name":"road","songs":["b-side","anthem"]}]
+print(p)                                       # → road (2 songs)
+print((len(p), p[1], 'anthem' in p, sort(p)))  # → (2, 'anthem', true, ['anthem', 'b-side'])
+print(json::encode([p]))                       # → [{"name":"road","songs":["b-side","anthem"]}]
 ```
 
-- A method with one of these names must fit: take those arguments (more with a
-  default are fine) and, where the table says, return that type. Otherwise it is
-  E0705; give it another name if it means something else.
-- `iter` stands in for the others: a type with only `iter` can be counted with `len`,
-  searched with `in` and gone through by every list function. Their results are plain
-  lists: `map(v, f)` is a list, whatever `v` is.
-- The type's own method comes first; without one, a class uses what it wraps, so a
-  class over a list needs none of them.
-- A result of the wrong type is R0206 when the method runs. Error messages do not call
-  `str`; they show the fields.
-- Inside `fn str()`, `'{self}'` calls `str` again, without end (R0301); so does
-  `int(self)` inside `fn int()`. Show the fields instead.
-- Special methods and operators may call each other at most 200 deep (R0301).
-
----
+`'{self}'` inside `fn str()` recurses for ever (R0301). Special methods nest at most 200 deep, so deep trees need an iterative `str`.
 
 ## 7.6 Operator methods
 
-A method may be named after an operator: `+ - * / // % **` with one parameter,
-`fn -()` without one (negation), and `<`, `<=` with one parameter that return a
-bool. The operator calls the method of its **left** operand; `a > b` is `b < a`,
-and `a >= b` is `b <= a`.
+The **left** operand's method is called: `v * 2.0` works, `2.0 * v` is R0201. `a > b` is `b < a`. `==` cannot be defined; it compares fields. Not inherited from a wrapped value.
 
 ```valo
 def vec as
-  xs: list<float>
-  fn +(other: vec) -> vec = vec(xs=[self.xs[i] + other.xs[i] for i in range(len(self.xs))])
-  fn -() -> vec = vec(xs=[-x for x in self.xs])
-  fn *(k: float) -> vec = vec(xs=[x * k for x in self.xs])
-  fn <(other: vec) -> bool = self->norm2() < other->norm2()
-  fn norm2() -> float = reduce(self.xs, 0.0, (a, x) => a + x * x)
-  fn iter() -> list<float> = self.xs
-  fn str() -> str = '<{[str(x) for x in self.xs] \* ' '}>'
+  x: float
+  y: float
+  fn +(o: vec) -> vec = vec(x=self.x + o.x, y=self.y + o.y)
+  fn *(k: float) -> vec = vec(x=self.x * k, y=self.y * k)
+  fn -() -> vec = self * -1.0
+  fn <(o: vec) -> bool = self->norm2() < o->norm2()
+  fn norm2() -> float = self.x * self.x + self.y * self.y
 
-let v = vec(xs=[1.0, 2.0])
-print(v + v * 2.0)                  # → <3.0 6.0>
-print(-v)                           # → <-1.0 -2.0>
-print(v * 3.0 > v)                  # → true
-print(max([v, v * 3.0, -v]))        # → <3.0 6.0>
-print(2.0 * v)                      # error[R0201]: unsupported operand types for `*`: float (2.0) and vec(xs=[1.0, 2.0])
+let v = vec(x=1.0, y=2.0)
+print(v + v * 2.0)                             # → vec(x=3.0, y=6.0)
+print(max([v, v * 3.0, -v]))                   # → vec(x=3.0, y=6.0)
 ```
 
-- `2.0 * v` asks the float, which knows no vectors: there are no "reflected"
-  operators. Write the operand of your type on the left.
-- `==` and `!=` always compare the fields; they cannot be defined.
-- An operator method is not found through a wrapped value: a class over a list does
-  not get `+` from the list.
-- The text operators (`\`, `\*`, …) cannot be defined by a type.
-
----
-
 ## 7.7 Generic types
-
-A `def` may declare type variables, like a `fn`. Its fields, the type it wraps and its
-methods use them; a method may add its own.
 
 ```valo
 def box<T> as
@@ -300,64 +148,41 @@ def box<T> as
   fn map<U>(f: T -> U) -> box<U> = box(value=f(self.value))
 def stack<T> as list<T>
   fn push(x: T) -> stack<T> = stack(self->append(x))
-def pair<A, B> as (A, B)
 
 let b: box<int> = box(value=20)
-print(b->map(x => x + 1).value)     # → 21
-let s: stack<str> = stack([])->push('a')
-print((s, len(s)))                  # → (stack(['a']), 1)
-let p: pair<int, str> = (1, 'one')
-print(p[1])                         # → one
+print(b->map(x => x + 1).value)                # → 21
+print(stack([])->push('a'))                    # → stack(['a'])
 ```
 
-- Where the type is used it takes its arguments: `box<int>`, also `shapes::box<int>`
-  from a module. `box` alone, or with the wrong number of arguments, is E0403. A
-  constructor takes none: `box(value=20)`.
-- The arguments of a record or class are not checked when the program runs: a
-  `box<int>` is checked to be a `box`, and its field `value` (of type `T`) accepts
-  anything, as a type variable of a `fn` does. An alias puts its arguments in:
-  `pair<int, str>` is checked as `(int, str)`.
-- A type variable declared twice, also by a method, is E0207.
-
----
+In types write the arguments (`box<int>`; `box` alone is E0403), in constructors none. `T` is not checked at run time for records and classes; for aliases it is.
 
 ## 7.8 Types in patterns and overloads
 
-A record or class type is a type test in `match`, and tells the versions of an
-overload apart:
+There are no enums: a sum type is an alias of a union of records, taken apart by `match` on the type. A case without data is a record with no required field, or a str.
 
 ```valo
-def circle as
-  r: float
-def rect as
-  w: float
-  h: float
-def shape as circle | rect
+def num as
+  v: float
+def bin as
+  op: str
+  l: expr
+  r: expr
+def expr as num | bin
 
-fn area(s: circle) -> float = 3.0 * s.r ** 2.0
-overload fn area(s: rect) -> float = s.w * s.h
+fn eval(e: expr) -> float ! err
+  match e:
+    n: num ~> ok(n.v)
+    b: bin ~>
+      let l = eval(b.l)?
+      let r = eval(b.r)?
+      match b.op:
+        '+' ~> ok(l + r)
+        '/' if r == 0.0 ~> err('division by zero')
+        '/' ~> ok(l / r)
+        op ~> err('unknown operator {op}')
 
-fn describe(s: shape) -> str
-  match s:
-    c: circle ~> 'circle of {c.r}'
-    r: rect ~> 'rect {r.w} × {r.h}'
-
-print(area(rect(w=2.0, h=3.0)))     # → 6.0
-print(describe(circle(r=1.5)))      # → circle of 1.5
-print(map([circle(r=1.0), rect(w=1.0, h=2.0)], area))   # → [3.0, 2.0]
+print(eval(bin(op='+', l=num(v=1.0), r=bin(op='/', l=num(v=1.0), r=num(v=4.0)))))   # → ok(1.25)
+print(eval(bin(op='/', l=num(v=1.0), r=num(v=0.0))))   # → err('division by zero')
 ```
 
-`def shape as circle | rect` gives the name `shape` to the union of the two record types.
-
-## 7.9 State values: `@state`
-
-A record or class with `@state(keep=N)` above its `def` makes states: values that
-remember what they were. They are described in
-[chapter 11](11-states-and-loops.md#111-state-values-state).
-
----
-
-## 7.10 Loops: `with` and `defer`
-
-Loops over states (`with`, `on`, `defer`, `immediate_set`, sources, child loops)
-have their own [chapter 11](11-states-and-loops.md).
+`match` is not checked for missing cases (R0210 at run time).

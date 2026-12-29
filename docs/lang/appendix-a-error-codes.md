@@ -1,169 +1,118 @@
 # Appendix A. Error codes
 
-Every error message starts with a stable code: `error[E0201]: undefined name …`.
-**E** codes are found while compiling (`valo FILE` and `valo check` exit with 2, and
-nothing runs); **R** codes stop a running program (exit code 1). Codes never change
-meaning once used. The message itself, its labels and its `help:` lines say more than
-the one-line summaries below.
+`E`: while compiling, exit code 2, nothing ran. `R`: while running, exit code 1. Read the message, its label and its `Help:` line first; look here for the usual fix: `grep -n E0421 docs/lang/appendix-a-error-codes.md`. "Lambda" below: `x => …`.
 
 ## Compile-time errors
 
-### Lexical (E00xx)
+| Code | Cause | Fix |
+|---|---|---|
+| E0001 | unexpected character, `"` | strings use `'…'` |
+| E0002 | int literal over 64 bits | use a float |
+| E0003 | indentation matches no open block | align with the block |
+| E0004 | string not closed on its line | `\n`, or `['a', 'b'] \* '\n'` |
+| E0005 | invalid escape such as `\d` | `\\d`, `r'…'`, `re'…'` |
+| E0006 | tabs and spaces mixed | `valo fmt` |
+| E0007 | `{` in a string without `}` | `\{` for a brace |
+| E0008 | `'{}'` | `'\{\}'`, or name a value |
+| E0009 | not supported yet (§8 of the grammar): tuple, list, record or `\|` patterns, destructuring | match on types and literals, index with `p[0]` |
+| E0010 | bad number `007`, `12abc` | |
+| E0011 | invalid regex literal | syntax of the Rust `regex` crate, no lookaround |
+| E0012 | bad format spec, `{x:.2f}` | `{x:.2}` (§1.7) |
+| E0013 | `$(` without `)` on its line | |
+| E0014 | shell syntax in `$(…)`: `>`, `*`, `$HOME`, `&&` | `$(sh -c '…')`, `{env::get('HOME')}`, `fs::write` |
+| E0015 | empty command, or `{*xs}` glued to text | |
+| E0101 | any other syntax error | common: `x = 1` without `let`; `:` after a `fn` header; `->` missing; `list[int]` for `list<int>`; `match` in brackets; positional after keyword argument; `import` not first; a trailing operator at a line end outside brackets |
+| E0102 | `if` without `else` | `else: ()` |
+| E0103 | bracket never closed | |
+| E0104 | block ends with `let` or `fn` | end with the value, or `()` |
+| E0105 | nested too deeply (200) | name parts with `let` |
+| E0201 | undefined name | `abs`, `round`, `type`, `Ok`, `True` do not exist (§9.12) |
+| E0203 | name used before or in its own `let` | move it; recursion needs `fn` |
+| E0204 | local `fn` uses a later local `fn` | top level, or reorder |
+| E0205 | wrong number of arguments | |
+| E0206 | `_` used as a value, `f(_ + 1)` | a lambda |
+| E0207 | name defined twice | `overload fn` for other types |
+| E0208 | `?` in a comprehension | `reduce` with `acc?` (§6.5) |
+| E0301 | function too large for the bytecode | split it |
+| E0401 | a literal does not fit its type | `1.0` for a float, `ok(…)` for a result |
+| E0402 | unknown type name | `<T>` after the fn name; `none`, not `Option` |
+| E0403 | wrong number of type arguments | `tree<int>`, `box<int>` |
+| E0404 | a value of known type can never fit | convert: `float(n)`, `str(n)`, `ok(v)`, `d->items()` |
+| E0410 | parameter, result or field without a type | `-> ()` for no result |
+| E0421 | parameter with a default passed by position | by name: `sort(xs, key=f)` |
+| E0422 | keyword argument, but the callee is not known | annotate: `(t: task) => t->label(mark='v')` |
+| E0423 | required parameter after one with a default | reorder |
+| E0424 | unknown keyword, or a required parameter or accumulator by name | by position |
+| E0425 | keyword given twice | |
+| E0501 | module not found | `./` for files; libraries §8.6 |
+| E0502 | modules import each other | a third module |
+| E0503 | no such name after `::`, or not `pub` | |
+| E0504 | imported name collides | `as` |
+| E0505 | module used as a value | `m::name` |
+| E0506 | expression line in an imported file | move into a `fn` |
+| E0507 | unknown name before `::` | the `import` is missing |
+| E0508 | needs a part this target lacks | §9.14 |
+| E0509 | bad line in an interface file | §10.2 |
+| E0601 | overloads differ in parameter names or defaults | |
+| E0602 | overloads are ambiguous | make one more specific |
+| E0603 | `overload fn` without a plain `fn` above, or in a block | |
+| E0604 | arm can never run | a bare name catches all: put it last, or a guard |
+| E0605 | wrong number of patterns in a clause | one for each parameter without a default |
+| E0606 | bad text pattern: `'{a}{b}'` | text between the holes, or a regex |
+| E0701 | type contains itself endlessly | inside a `list`, `dict` or record |
+| E0702 | `self` outside of a method, or declared | |
+| E0703 | no such field or method | `.` for fields, `->` for methods; `map(xs, f)` is a function |
+| E0704 | record constructor: positional, missing or unknown field, or used as a value | `disk(host=h)`, a lambda |
+| E0705 | special method of the wrong shape | §7.5, or another name |
+| E0801 | `@tail` fn with an own call that is no tail call | carry the rest in `@acc` |
+| E0802 | own call that is no tail call does not name all accumulators | name them all |
+| E0803 | unknown or misplaced decorator | |
+| E0804 | `@acc` without start value | |
+| E0901 | bad `@state`, or a field named `current`, `previous`, `stack` | |
+| E0902 | `.previous` with `keep=0` | `@state(keep=1)` |
+| E0903 | bad `set`: unknown or positional field, `immediate_set` outside a loop | |
+| E0904 | new state dropped outside a loop | `let b = a->set(…)` |
+| E0905 | `state<X>` without `@state` on `X` | |
+| E0906 | `with` of something that is no state | |
+| E0907 | `defer` outside a `with`, or in a fn | |
+| E0908 | bad `defer` options | `after=`, `key=`, or `when=task` with `r => …` |
+| E0909 | `on` not directly in the `with` body | `on s.f if cond:` |
+| E0910 | `defer` directly in the body | in an `on` block |
+| E0911 | `on` of no state field | `on s.f:`, not `on s.current.f:` |
 
-| Code | Meaning |
-|------|---------|
-| E0001 | an unexpected character, also the `"` of a string in double quotes |
-| E0002 | an integer literal out of the 64-bit range |
-| E0003 | a line indented less, to a column that matches no enclosing block |
-| E0004 | an unterminated string (strings end on their line) |
-| E0005 | an invalid escape sequence |
-| E0006 | tabs and spaces mixed in the indentation of blocks |
-| E0007 | an unterminated interpolation (missing `}`) |
-| E0008 | an empty interpolation `{}` |
-| E0009 | [reserved syntax](01-core-syntax.md#112-reserved-syntax) |
-| E0010 | a malformed number literal (`1__0`, `007`, `12abc`) |
-| E0011 | an invalid regex literal |
-| E0012 | a malformed format specification (`'{x:<<}'`) |
-| E0013 | an unterminated command: `$(…)` without its `)` on the same line |
-| E0014 | shell syntax in a command (`>`, `*`, `$HOME`, …), which would not work: commands run without a shell ([§1.13](01-core-syntax.md#113-commands)) |
-| E0015 | a malformed command: empty, an empty side of `\|`, or `{*xs}` glued to other text |
-
-### Syntax (E01xx)
-
-| Code | Meaning |
-|------|---------|
-| E0101 | an unexpected token: any other syntax error, such as an indented line where no block may open, `:` after a `fn` header, a positional argument after a keyword argument |
-| E0102 | an `if` without `else` |
-| E0103 | a `(`, `[` or `{` that is never closed |
-| E0104 | a block that ends with a `let` or `fn` instead of an expression |
-| E0105 | an expression or type nested too deeply |
-
-### Names (E02xx)
-
-| Code | Meaning |
-|------|---------|
-| E0201 | an undefined name |
-| E0203 | a top-level name used before its `let`, or a `let` that uses its own name |
-| E0204 | a local `fn` that uses a later local `fn` of its block |
-| E0205 | the wrong number of arguments to a function known at compile time, or anything but one value to an alias ([§7.1](07-records-and-classes.md#calling-an-alias)) |
-| E0206 | `_` used as a value |
-| E0207 | a name defined twice: two top-level `fn`s or types, two fields, parameters, accumulators or type variables of one name, a name bound twice in a pattern |
-| E0208 | `?` directly inside a comprehension |
-
-E0202 is retired: rebinding a name in the same scope is allowed.
-
-### Limits (E03xx)
-
-| Code | Meaning |
-|------|---------|
-| E0301 | a limit of the bytecode: more than 255 captured variables, or too many registers, constants, jumps or literal elements in one function |
-
-### Types and arguments (E04xx)
-
-| Code | Meaning |
-|------|---------|
-| E0401 | a literal that does not match its annotation (`let x: int = none`, `s->split(5)`, `fn f() -> int = 'a'`), also a list, tuple or dict literal made only of literals (`let d: dict<str, bool> = {'one': 3}`) |
-| E0402 | an unknown type name |
-| E0403 | a malformed type: the wrong number of type arguments (`list<int, int>`, `tree` without `<T>`) |
-| E0404 | a value whose type is known and can never match its annotation: an argument and its parameter, a `let` and its type, a result of a fn or lambda and its declared result, a default and its parameter; or a function that does not fit a function type. Of a list, tuple or dict literal, each entry is checked too, against the type of the elements, keys or values, also in nested literals (`{name: 3}` for a `dict<str, bool>`); an empty literal fits every list or dict. Also an argument of a generic call whose type variables the expected type fixes (`f(dict([('a', len(s))]))` where `f` takes a `dict<str, bool>`, §5.3) |
-| E0410 | a `fn` parameter or result, or a field, without a type annotation |
-| E0421 | a parameter with a default passed by position (defaults are keyword-only) |
-| E0422 | keyword arguments to a function whose signature is not known at compile time |
-| E0423 | a required parameter after one with a default |
-| E0424 | an unknown keyword argument (also to an alias), or a required parameter or accumulator passed by name |
-| E0425 | the same keyword argument or field given twice |
-
-### Modules (E05xx)
-
-| Code | Meaning |
-|------|---------|
-| E0501 | a module that cannot be found or read |
-| E0502 | modules that import each other in a circle |
-| E0503 | a name after `::` or in `from … import` that does not exist or is not `pub` |
-| E0504 | an import collision: two modules of one name, a module named like a built-in type, an imported name that already exists |
-| E0505 | a module used as a value |
-| E0506 | an expression line (or other statement) in an imported file |
-| E0507 | a name before `::` that is neither a built-in type nor an imported module |
-| E0508 | a function that needs something the target of the program does not have ([§9.14](09-standard-library.md#914-what-a-build-offers)) |
-| E0509 | something other than the declaration of a function in the interface file of a Rust application, or a type that cannot cross |
-
-### Overloads and patterns (E06xx)
-
-| Code | Meaning |
-|------|---------|
-| E0601 | versions of an overload whose parameters differ in name, order or defaults |
-| E0602 | versions of an overload that accept the same arguments, or overlap ambiguously |
-| E0603 | `overload fn` without a plain `fn` of its name above it, or inside a block |
-| E0604 | a `match` arm or clause that can never run, because an earlier one takes all its values |
-| E0605 | the wrong number of patterns in a clause |
-| E0606 | a malformed text pattern, such as two holes without text between them |
-
-### Types made by `def` (E07xx)
-
-| Code | Meaning |
-|------|---------|
-| E0701 | a type that contains itself without end (`def a as a \| int`) |
-| E0702 | `self` outside of a method, or declared as a parameter |
-| E0703 | a field or method that a value of the known type does not have |
-| E0704 | wrong arguments of a record constructor: positional, unknown or missing fields, a misplaced `**`, the constructor used as a value |
-| E0705 | a method named like a special method (`len`, `iter`, `str`, `[]`, `<`, …) whose shape does not fit ([§7.5](07-records-and-classes.md#75-special-methods)) |
-
-### Decorators (E08xx)
-
-| Code | Meaning |
-|------|---------|
-| E0801 | an own call in a `@tail` function that is not a tail call |
-| E0802 | an own call that is not a tail call and does not name every accumulator |
-| E0803 | an unknown, repeated or misplaced decorator, also one on a version of an overload |
-| E0804 | a malformed `@acc`: no accumulators, one without a start value, or one named `_` |
-
-### State (E09xx)
-
-| Code | Meaning |
-|------|---------|
-| E0901 | a malformed or misplaced `@state`: `keep` not an int from 0 to 1024, an unknown argument, on an alias, or on a type with a field named `current`, `previous` or `stack` ([§11.1](11-states-and-loops.md#111-state-values-state)) |
-| E0902 | `.previous` of a state whose type keeps no older value (`keep=0`) |
-| E0903 | a wrong `set`/`immediate_set`: an unknown field, a positional argument, a field given twice, `**` of a value of another type, `immediate_set` outside of a loop, or a binding in a loop that hides its state |
-| E0904 | a new state made by `set` outside of a loop and dropped |
-| E0905 | `state<X>` where `X` is not a type with `@state` |
-| E0906 | `with` of a value that is not a state ([§11.2](11-states-and-loops.md#112-loops-with-and-defer)) |
-| E0907 | `defer` outside of a `with` loop, or in a fn written inside one |
-| E0908 | a malformed `defer`: an option other than `after=`, `key=` and `when=`, an option given twice or without a name, `after=` together with `when=`, or work for `when=` that is no function |
-| E0909 | `on` that is not directly in the body of a `with` (in an `if`, `match`, fn, other `on`, or outside of a loop) |
-| E0910 | `defer` directly in the body of a loop, outside of `on` blocks and deferred work: it would run every frame |
-| E0911 | `on` of something that is not a field path of a state of the loop: not a state of the `with`, an unknown field, or a field of a value that is not a record |
+E0202 is retired.
 
 ## Runtime errors
 
-| Code | Meaning |
-|------|---------|
-| R0101 | integer overflow |
-| R0102 | division or modulo by zero |
-| R0103 | a float that cannot become an int (`int(x)` of NaN, an infinity or a value out of range) |
-| R0104 | an int power with a negative exponent |
-| R0105 | a repetition (`s * n`, `xs * n`) whose result would be too large |
-| R0201 | an operator on operands of the wrong types, or `.key` on a value that is no dict or record |
-| R0202 | a call of a value that is not a function |
-| R0203 | a condition (`if`, guard, `and`/`or`/`not` operand, `assert`) that is not a bool |
-| R0204 | a value that does not match its type annotation |
-| R0205 | values that have no order (`[1] < [2]`), or cannot be compared at all (functions) |
-| R0206 | a built-in function, format or special method got (or returned) a value of the wrong kind |
-| R0207 | the wrong number of arguments in a call the compiler could not check |
-| R0208 | `?` on a value that is not a result |
-| R0209 | no version of an overload accepts the arguments |
-| R0210 | no arm of a `match` or clause of a function fits |
-| R0211 | a method call on a value whose type has no such method |
-| R0301 | calls nested too deeply: more than 200 000, or more than 200 through built-ins and special methods |
-| R0302 | a top-level binding read (by a function) before its `let` has run |
-| R0401 | an index out of range, a missing dict key, or an unknown field; also an unknown task or process number, or `task::first`/`next` of an empty list |
-| R0402 | `unwrap` of `none` |
-| R0403 | `unwrap` of an `err` |
-| R0501 | reading or writing standard input/output failed, `tty::read_key` outside of `tty::raw`, input read in a task, or a task or background command that cannot start |
-| R0502 | the build or the host does not offer what the program needs ([§9.14](09-standard-library.md#914-what-a-build-offers)) |
-| R0601 | an `err` reached the top level ([§6.6](06-control-flow-and-errors.md#66-unhandled-errors)) |
-| R0701 | a failed `assert` |
-| R0801 | the run was stopped from outside (the debugger's Stop button) |
-| R0901 | an internal error of the virtual machine; please report it |
-| R1001 | the `commit` method of a `@state` type rejected a new value ([§11.1](11-states-and-loops.md#111-state-values-state)) |
-| R1002 | a loop (`with`) changed its states for more than 100 frames in a row with no input, timer or task |
-| R1003 | `set`, `immediate_set` or `defer` inside a `commit` hook or on a state whose loop has ended; a state of a loop changed outside of it; a `with` inside a running loop |
+| Code | Cause | Fix |
+|---|---|---|
+| R0101 | int overflow | floats |
+| R0102 | division or modulo by zero | check first |
+| R0103 | float too large, NaN or infinite for `int(x)` | |
+| R0104 | int power with a negative exponent | `2.0 ** -1.0` |
+| R0105 | repetition too large | |
+| R0201 | operator on wrong or mixed types: `1 + 2.0`, `'a' + 1`, `1 == '1'` | `float(n)`, `'{n}'`; `int::is(x) and x == 1` |
+| R0202 | call of something that is no function | |
+| R0203 | condition is not a bool | `len(xs) > 0`, `x != none` |
+| R0204 | value does not fit its annotation | often a plain value where `T ! err` is declared: `ok(…)` |
+| R0205 | no order (lists, tuples, bools), or functions compared | `key=` that gives a number or str |
+| R0206 | built-in got a wrong kind: a dict to `map`, a tuple to `json::encode`, an int to `xs \* s` | `d->items()`, lists, `map(xs, str)` |
+| R0207 | wrong number of arguments | |
+| R0208 | `?` on something that is no result | for `none`: `match`, `or_else` |
+| R0209 | no overload fits | |
+| R0210 | no arm fits | `_ ~> …` |
+| R0211 | no such method | `map`, `filter`, `sort`, `sum` are functions; `str`/`list` methods §9.3–9.4 |
+| R0301 | over 200 000 nested calls, or 200 through built-ins | tail call with `@acc`; explicit work list |
+| R0302 | top-level `let` read before it ran | move the call down |
+| R0401 | index out of range, missing key or field | `get(xs, i)`, `last(xs)`; no negative indexes |
+| R0402 | `unwrap(none)` | |
+| R0403 | `unwrap(err(…))` | `?`, `or_else` |
+| R0501 | input or output failed, input read in a task, `tty::read_key` outside `tty::raw` | |
+| R0502 | the host lacks this part | §9.14 |
+| R0601 | an `err` reached the top level (§6.6) | handle it, or let it stop the script |
+| R0701 | `assert` failed | |
+| R0801 | stopped by the debugger | |
+| R0901 | bug in the VM: report it | |
+| R1001 | `commit` rejected a value | |
+| R1002 | over 100 changing frames without input | an `on` block that always sets again |
+| R1003 | `set`, `defer` or `with` where the loop cannot take it: `commit`, deferred work, after the loop, on a source | |

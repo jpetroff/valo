@@ -1,144 +1,75 @@
-# 1 Appendix: Rust idioms used in this codebase
+# 1 Rust idioms used in this codebase
 
-**Abstract.** The implementation is safe Rust 2024 (`unsafe_code =
-"forbid"`, MSRV 1.85). This appendix lists the idioms whose use is a
-design decision rather than incidental, with the place they matter. Source
-files reference these headings in their `//!` guides (e.g. "*Pattern
-matching*"); `// RUST:` comments explain idioms at their point of use.
+The `//!` guides name these headings. Safe Rust 2024 (`unsafe_code = "forbid"`); the minimum version is in `Cargo.toml`.
 
 ## Cargo, crates and workspaces
 
-Four crates in one workspace (`compiler`, `vm`, `tooling/lsp`,
-`tooling/dap`), one `Cargo.lock`, one `target/`. Dependency versions are
-declared once in `[workspace.dependencies]`; crates opt in with
-`name.workspace = true`. Package names use `-`, paths use `_`
-(`valo-vm` → `valo_vm`).
-
-```bash
-cargo build --workspace
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo fmt --all
-cargo doc --workspace --no-deps --open
-cargo run -q --bin valo -- file.vl --echo
-```
+One workspace, versions once in `[workspace.dependencies]`. `cargo run -q --bin valo -- file.vl --echo`; gate: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all`.
 
 ## Modules and use
 
-One module per file, declared in `lib.rs` (`pub mod lexer;`). Items are
-private unless `pub`/`pub(crate)` (e.g. `vm::Frame` is `pub(crate)` so
-`debug.rs` can read it).
+One module per file, private unless `pub`; `pub(crate)` where only a neighbour needs it (`vm::Frame` for `debug.rs`).
 
 ## Structs
 
-Newtypes give distinct index types: `NodeId(u32)`, `TypeId(u32)`,
-`NativeId(u16)`, `Instr(u32)` (`#[repr(transparent)]`). Builders consume
-and return `self`: `Diagnostic::new(..).label(..).help(..)`,
-`ProtoBuilder::new(..).op(..).program()`.
+Newtypes for indexes: `NodeId(u32)`, `TypeId(u32)`, `NativeId(u16)`, `Instr(u32)`. Builders take and return `self`: `Diagnostic::new(..).label(..).help(..)`, `ProtoBuilder`.
 
 ## Enums
 
-Tagged unions model every tree and value: `TokenKind`, `ExprKind`,
-`Value`, `Type`, `Const`. `#[repr(u8)]` on `OpCode` fixes the opcode byte.
+Every tree and value is a tagged union: `TokenKind`, `ExprKind`, `Value`, `Type`, `Const`. `#[repr(u8)]` on `OpCode` fixes its byte.
 
 ## Pattern matching
 
-`match` must be exhaustive, so adding a variant to `ExprKind`, `Value` or
-`OpCode` makes the compiler list every site to update. Guards implement
-maximal munch in the lexer (`'*' if two(self, "**") => …`). `let … else`
-and `if let`/`while let` are used for cursor loops.
+Exhaustive `match`, no `_` arm over `ExprKind`, `Value`, `OpCode`: a new variant makes rustc list all places to change.
 
 ## Option and Result
 
-No exceptions, no panics on user input. Stages return
-`Result<T, Vec<Diagnostic>>`; the VM returns `Result<Value, RuntimeError>`
-and propagates with `?`. The parser uses `type PResult<T> = Result<T,
-Failed>` where `Failed` carries no data (the diagnostic is already
-recorded). `expect` is reserved for internal invariants.
+No panics on user input. Stages return `Result<T, Vec<Diagnostic>>`, the VM `Result<Value, RuntimeError>`. The parser's `Failed` carries nothing: the diagnostic is already recorded. `expect` only for invariants.
 
 ## Errors and panics
 
-A panic is a bug, never a user error. Where a bug must not take down a
-long-running process, the call is isolated with `std::panic::catch_unwind`
-(LSP `server::check`; the DAP program thread, whose panic becomes an exit
-code). Library error types implement `Display` + `std::error::Error`
-(`FormatError`; `RuntimeError` via `thiserror`).
+A panic is a bug. Long-running processes contain it with `catch_unwind` (`server::check` of the language server, the debugger's program thread).
 
 ## Collections
 
-`Vec<T>` (stacks: indent stack, frames, registers), `HashMap` (side tables
-keyed by `NodeId`/`Span`), `IndexMap` (valo dicts, insertion-ordered),
-`binary_search` on sorted line-start tables, `slice::chunk_by` for runs.
+`HashMap` for side tables by `NodeId` or `Span`, `IndexMap` for valo dicts (insertion order), `binary_search` over line starts.
 
 ## Ownership and borrowing
 
-`Box<Expr>` for recursive AST nodes. `FuncState::finish(self)` consumes
-its state. Borrow-checker constraint visible in `Vm::execute`: the running
-`Rc<Proto>` is cloned before `self` is borrowed mutably.
+`FuncState::finish(self)` consumes. `Vm::execute` clones the running `Rc<Proto>` so that `self` can be borrowed mutably.
 
 ## Lifetimes
 
-Borrowing structs: `Lexer<'a> { src: &'a str }`, `Vm<'h> { host: &'h mut
-dyn Host, hook: Option<&'h mut dyn DebugHook> }`. `&'static str` for error
-codes and native names baked into the binary.
+`Lexer<'a> { src: &'a str }`, `Vm<'h> { host: &'h mut dyn Host }`.
 
 ## Rc shared ownership
 
-All heap values (`Str`, `List`, `Dict`, `Closure`, …) are `Rc`, which is
-sound because values are immutable and acyclic (D3). `Rc::make_mut`
-implements in-place update of unshared lists and `ErrVal` histories.
-`Rc<str>` for names copied into every trace entry. `Rc` is `!Send`: the
-debugger compiles and runs the program on one thread (§13.4).
+All heap values are `Rc`. `Rc::make_mut` changes a list in place when nobody else holds it: the base of constant-time `append` in own loops (§6.7). `Rc` is not `Send`: tasks get copies (§14.1), the debugger compiles and runs on one thread (§13.4).
 
 ## Traits, impl and derive
 
-`Host` and `DebugHook` are trait objects (`&mut dyn Host`), giving
-`StdHost`/`TestHost`/`DapHost` and the DAP hook. `Loader` abstracts file
-access (`DiskLoader`, `NoLoader`, the LSP's `EditorLoader`).
-`From<Span> for SrcSpan`, `TryFrom<u8> for OpCode`. Derives used:
-`Debug, Clone, Copy, PartialEq, Eq, Hash, Default`, plus
-`thiserror::Error` and `clap::Parser`/`Subcommand`/`ValueEnum`. `Value`
-implements `Clone` by hand so that scalar clones are a tag test and a copy.
+Trait objects: `Host`, `DebugHook`, `Loader`, `Driver`. `Value` implements `Clone` by hand so that scalars cost a tag test.
 
 ## Closures and iterators
 
-Iterator chains for trace construction and table building
-(`frames.iter().rev().map(..).collect()`); closures for lazy error
-construction (`checked_add(y).ok_or_else(ovf)`).
+Closures build error values lazily: `checked_add(y).ok_or_else(ovf)`.
 
 ## Strings and characters
 
-Text is UTF-8; slicing is by byte offset and panics inside a code point,
-hence spans store byte offsets and the lexer advances by `len_utf8()`
-(guarded by a property test, §10.3). Columns for humans count `char`s;
-LSP columns count UTF-16 units (§12.4).
+Byte offsets everywhere; slicing inside a character panics, so the lexer advances by `len_utf8()` (property test). Columns count `char`s for people, UTF-16 units for LSP.
 
 ## Integer types and casts
 
-| Type | Used for |
-|------|----------|
-| `i64` | valo `int` |
-| `u8` | opcode, register operands |
-| `u16` / `i16` | `Bx` / `sBx` operands, constant and global indices |
-| `u32` | instructions, source positions |
-| `usize` | indices into `Vec`s and strings |
-
-`as` only where the range is known; `try_from` otherwise. VM integer
-arithmetic uses `checked_*` exclusively (debug-build `+` would panic).
+`i64` valo int, `u8` registers, `u16`/`i16` `Bx`/`sBx`, `u32` instructions and positions. `as` only where the range is known. Arithmetic of programs only with `checked_*`.
 
 ## Macros
 
-`opcodes! { NAME = n, FORMAT; … }` (`vm/src/opcode.rs`, `macro_rules!`)
-generates `OpCode`, `OpCode::ALL`, `name`, `format` and `TryFrom<u8>` from
-one list.
+`opcodes! { NAME = n, FORMAT; … }` makes `OpCode`, `ALL`, `name`, `format`, `TryFrom<u8>` from one list.
 
 ## Tests
 
-`#[cfg(test)] mod tests` per file; integration tests in `*/tests/`;
-`insta::assert_snapshot!`; `proptest!`; doctests in `///` blocks (§10).
+`mod tests` in each file, `insta` snapshots, `proptest`, integration tests in `*/tests/` (§10).
 
 ## Doc comments and attributes
 
-`//!` file guides (purpose, pipeline position, change table, idioms used),
-`///` item docs, `// EXTEND:` extension points
-(`grep -rn EXTEND compiler/src vm/src`).
+`//!`, `///`, `// EXTEND:`: see [README](README.md#source-conventions).

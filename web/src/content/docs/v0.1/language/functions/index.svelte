@@ -2,148 +2,154 @@
   import type { DocMeta } from '$lib/docs/widgets'
 
   export const meta = {
-    title: 'Bindings and functions',
-    nav: 'Functions',
-    order: 3,
-    description: 'let, fn, keyword arguments, lambdas, closures, partial application and the pipe.',
+    title: 'Functions',
+    order: 6,
+    description: 'Defining and calling functions, functions as values, closures and the pipe.',
   } satisfies DocMeta
 </script>
 
 <script lang="ts">
-  import { Callout, ChildPages, Example } from '$lib/docs/widgets'
+  import { ChildPages, DocLink, Example } from '$lib/docs/widgets'
 </script>
 
-<h2>let</h2>
-<p>
-  <code>let</code> binds a name to a value, once. To "change" a name, bind it again: the new binding
-  <strong>shadows</strong> the old one, and its right side still sees the old value.
-</p>
+<h2>Defining a function</h2>
+<p><code>fn</code> starts a function, with the types of its parameters and of its result:</p>
 <Example
   code={`
-    let port = 8080
-    let host: str = 'nas'                  # an optional type annotation
-    print('{host}:{port}')                 # → nas:8080
+    fn area(w: int, h: int) -> int = w * h
 
-    let text = '  hello  '
-    let text = text->trim()                # the right side reads the old \`text\`
-    print('[{text}]')                      # → [hello]
-  `}
-/>
+    fn label(host: str, used: int) -> str
+      let bar = '#' * (used // 10)
+      '{host:<5}{bar} {used}%'
 
-<h2>fn</h2>
-<p>
-  A function's parameters and result are annotated, always. The body is one expression after <code>=</code>, or an
-  indented block whose last line is the result. There is no <code>return</code>.
-</p>
-<Example
-  code={`
-    fn add(x: int, y: int) -> int = x + y
-
-    fn hyp2(a: int, b: int) -> int
-      let aa = a * a
-      let bb = b * b
-      aa + bb
-
-    ## Writes a line with a prefix.
-    fn log(msg: str) -> ()
-      print('[log] {msg}')
-
-    print(add(1, 2))                       # → 3
-    print(hyp2(3, 4))                      # → 25
-    log('started')                         # → [log] started
+    print(area(3, 4))                    # → 12
+    print(label('nas', 40))              # → nas  #### 40%
   `}
 />
 <p>
-  Top-level functions are visible in the whole file, so they can be used before the line that defines them and can
-  call each other in any order. A function that returns nothing useful declares <code>-&gt; ()</code>.
+  A body that is a single expression goes after <code>=</code>. A longer body goes on indented lines, without the
+  <code>=</code>, and its last line is the result.
 </p>
-
-<h3>Generic functions</h3>
-<Example
-  code={`
-    fn first_or<T>(xs: list<T>, default: T) -> T =
-      if len(xs) == 0 then default else xs[0]
-
-    print(first_or([], 7))                 # → 7
-    print(first_or(['a', 'b'], 'z'))       # → a
-  `}
-/>
-
-<h2>Keyword arguments and defaults</h2>
 <p>
-  Parameters with a default come last and are passed <strong>by name</strong>; required ones are passed by position. A
-  default is evaluated at each call and may use the parameters before it.
+  The types are required. They tell the reader what the function expects, and Valo checks that callers keep to it. A
+  function that returns nothing useful has the result type <code>()</code>:
 </p>
 <Example
   code={`
-    fn area(w: int, h: int = 2, scale: int = 1) -> int = w * h * scale
-    fn span(start: int, stop: int = start + 10) -> int = stop - start
-
-    print(area(3))                         # → 6
-    print(area(3, scale=10, h=5))          # → 150
-    print(span(5))                         # → 10
-    print('no newline', end='')
-    print('!')                             # → no newline!
+    fn log(message: str) -> () = print('[log] {message}')
+    log('started')                       # → [log] started
   `}
 />
+<p>You can define functions in any order. A function may call another that comes further down in the file.</p>
 
-<h2>Lambdas and closures</h2>
+<h2>Default values</h2>
+<p>A parameter can have a default. Such a parameter is optional, and you pass it <em>by name</em>:</p>
+<Example
+  code={`
+    fn box(w: int, h: int = w, unit: str = 'cm') -> str = '{w}x{h} {unit}'
+
+    print(box(3))                        # → 3x3 cm
+    print(box(3, h=5))                   # → 3x5 cm
+    print(box(3, unit='mm', h=5))        # → 3x5 mm
+  `}
+/>
 <p>
-  <code>x =&gt; x + 1</code> is a function without a name. Lambdas and local <code>fn</code>s capture the values of the
-  names they use when they are made; since values never change, a later <code>let</code> does not affect them.
+  The rule is simple: parameters without a default go by position, those with one go by name. You will see it in the
+  standard functions too, such as <code>sort(xs, key=f)</code> or <code>print(x, end='')</code>. A call like
+  <code>box(3, 5, 'mm')</code>, where you have to look up what the <code>5</code> means, can't happen.
 </p>
-<Example
-  code={`
-    let mul = (a: int, b: int) => a * b
-    print(mul(6, 7))                       # → 42
-    print(map([1, 2, 3], x => x * 10))     # → [10, 20, 30]
+<p>A default may use the parameters before it, as <code>h = w</code> does.</p>
 
-    fn make_adder(n: int) -> int -> int
-      fn add(x: int) -> int = x + n
-      add
-
-    let add2 = make_adder(2)
-    print(add2(40))                        # → 42
-  `}
-/>
-
-<h2>Partial application with _</h2>
-<p><code>_</code> in place of an argument makes the call wait for that argument: <code>sub(10, _)</code> is <code>x =&gt; sub(10, x)</code>.</p>
-<Example
-  code={`
-    fn sub(a: int, b: int) -> int = a - b
-    let ten_minus = sub(10, _)
-    let minus_ten = sub(_, 10)
-    print(ten_minus(3))                    # → 7
-    print(minus_ten(3))                    # → -7
-    print(map([1, 2], sub(10, _)))         # → [9, 8]
-  `}
-/>
-
-<h2>The pipe |&gt;</h2>
+<h2>Functions as values</h2>
 <p>
-  <code>x |&gt; f(a, b)</code> is <code>f(x, a, b)</code>: the value on the left becomes the first argument, or fills the
-  first <code>_</code>. A line that starts with <code>|&gt;</code> continues the one before, so pipelines read top to
-  bottom.
+  A function is a value like any other. You can store it, put it into a list, and pass it to another function. To
+  write a small one on the spot, use an arrow <code>=&gt;</code>. This is called a <em>lambda</em>:
 </p>
 <Example
   code={`
-    let total = range(1, 11)
-      |> filter(x => x % 2 == 0)
-      |> map(x => x ** 2)
-      |> reduce(0, (acc, x) => acc + x)
-    print(total)                           # → 220
+    let double = x => x * 2
+    print(double(21))                    # → 42
 
-    fn sub(a: int, b: int) -> int = a - b
-    print(1 |> sub(10, _))                 # → 9
+    let steps = [x => x + 1, double, str]
+    print(map(steps, f => f(5)))         # → [6, 10, '5']
   `}
 />
-<Callout>
-  <p>
-    Keyword arguments stay where they are: <code>x |&gt; scale(by=10)</code> is <code>scale(x, by=10)</code>. A
-    <code>?</code> at the end of a stage applies to the whole stage.
-  </p>
-</Callout>
+<p>
+  With several parameters, or none, write parentheses: <code>(a, b) =&gt; a + b</code>, <code>() =&gt; 1</code>. The
+  <DocLink to="./higher-order">next page</DocLink> is all about functions that take functions.
+</p>
 
-<h2>More on functions</h2>
+<h2>Closures</h2>
+<p>A function can use the names around it. It remembers their values, even after the code around it has finished:</p>
+<Example
+  code={`
+    fn multiplier(k: int) -> int -> int = x => x * k
+
+    let triple = multiplier(3)
+    print(triple(14))                    # → 42
+  `}
+/>
+<p>
+  <code>multiplier</code> returns a function; <code>int -&gt; int</code> is its type. The lambda carries its own
+  <code>k</code> along.
+</p>
+<p>A function can also be defined inside another one, where only its neighbours see it:</p>
+<Example
+  code={String.raw`
+    fn report(sizes: list<int>) -> str
+      let total = sum(sizes)
+      fn share(n: int) -> str = '{n / total:.0%}'
+      map(sizes, share) \* ' '
+
+    print(report([1, 1, 2]))             # → 25% 25% 50%
+  `}
+/>
+
+<h2>Filling in some arguments</h2>
+<p><code>_</code> in a call leaves an argument open. The result is a function that waits for it:</p>
+<Example
+  code={`
+    fn power(base: int, exp: int) -> int = base ** exp
+
+    let square = power(_, 2)
+    print(square(9))                     # → 81
+    print(map([1, 2, 3], power(2, _)))   # → [2, 4, 8]
+  `}
+/>
+<p><code>power(_, 2)</code> is a shorter way to write <code>x =&gt; power(x, 2)</code>.</p>
+
+<h2>The pipe</h2>
+<p>
+  When one step feeds the next, nested calls have to be read from the inside out. The <em>pipe</em>
+  <code>|&gt;</code> puts them in the order in which they happen. <code>x |&gt; f(a)</code> means
+  <code>f(x, a)</code>:
+</p>
+<Example
+  code={`
+    let line = 'the quick brown fox jumps'
+
+    print(take(sort(line->words(), key=len), 2))     # → ['the', 'fox']
+
+    line->words()
+      |> sort(key=len)
+      |> take(2)
+      |> print                           # → ['the', 'fox']
+  `}
+/>
+<p>If the value should not go first, mark its place with <code>_</code>: <code>x |&gt; f(a, _)</code>.</p>
+
+<h2>Generic functions</h2>
+<p>
+  Some functions don't care about the type of a value. Give the type a name in angle brackets, by convention a
+  capital letter, and use it wherever that type appears:
+</p>
+<Example
+  code={`
+    fn swap<A, B>(pair: (A, B)) -> (B, A) = (pair[1], pair[0])
+
+    print(swap((1, 'one')))              # → ('one', 1)
+  `}
+/>
+
+<h2>More about functions</h2>
 <ChildPages />

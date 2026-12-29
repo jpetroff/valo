@@ -19,7 +19,8 @@ valo/                      Cargo workspace
 ├── embed/     valo-embed      valo programs inside Rust applications
 ├── libs/                      extension libraries in valo: colours, tables, prompts (see libs/README.md)
 ├── examples/                  programs to try
-├── docs/                      textbook, and the language guide
+├── docs/                      reference for language models and contributors: the language, the implementation
+├── web/                       the site: the Valo book for people, how it is built, a playground
 └── tooling/                   developer tools (see tooling/README.md)
     ├── lsp/   valo-lsp        language server: errors as you type in any LSP editor
     ├── dap/   valo-dap        debug adapter: run/debug .vl files from VS Code (DAP)
@@ -49,9 +50,10 @@ cargo run -q --bin valo -- examples/rich.vl            # colours, tables and pro
 [libs/README.md](libs/README.md) is the guide to the extension libraries `term` (colours),
 `layout` (boxes, tables, columns) and `prompt` (choosing from a list).
 
-`docs/` is a textbook on how this compiler and VM are built, chapter by chapter, with
-references to the code — start at [docs/README.md](docs/README.md). Every source file
-opens with a guide comment (what it does, where to change things, Rust features used).
+To learn Valo, read the book in [`web/`](web/README.md) (`cd web && npm run dev`). `docs/` holds
+compact references, made for language models and for people who change the code: the
+language and how this compiler and VM are built. Start at [docs/README.md](docs/README.md).
+Every source file opens with a guide comment (what it does, where to change things, Rust features used).
 
 ## Download
 

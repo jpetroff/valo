@@ -1,0 +1,6 @@
+>[ ] milk  [ ] bread
+[ ] milk  >[ ] bread
+[ ] milk  >[x] bread
+>[ ] milk  [x] bread
+>[x] bread
+bye

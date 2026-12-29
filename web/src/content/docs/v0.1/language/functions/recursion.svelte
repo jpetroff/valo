@@ -2,101 +2,170 @@
   import type { DocMeta } from '$lib/docs/widgets'
 
   export const meta = {
-    title: 'Recursion and accumulators',
-    nav: 'Recursion',
-    order: 1,
-    description: 'Loops without loop statements: proper tail calls, @acc accumulators and @tail checks.',
+    title: 'Recursion',
+    order: 2,
+    description: 'Loops without loop statements: functions that call themselves, and accumulators.',
   } satisfies DocMeta
 </script>
 
 <script lang="ts">
-  import { Callout, DocLink, Example } from '$lib/docs/widgets'
+  import { Callout, Code, DocLink, Example } from '$lib/docs/widgets'
 </script>
 
 <p>
-  valo has no <code>for</code> or <code>while</code>. The list functions (<code>map</code>, <code>filter</code>,
-  <code>reduce</code>, <code>each</code>) and comprehensions cover most loops over lists; everything else is a function
-  that calls itself.
+  Most repetition is about lists, and <DocLink to="language/collections">list functions</DocLink> take care of it.
+  For the rest, a function calls itself. This is called <em>recursion</em>, and in Valo it does what
+  <code>while</code> does elsewhere.
 </p>
 
-<h2>Tail calls</h2>
-<p>
-  A call whose result is the result of the function is a <strong>tail call</strong>. It reuses the caller's place on
-  the stack, so such recursion can run any number of times:
-</p>
+<h2>A function that calls itself</h2>
+<p>To add up the numbers from 1 to <code>n</code>, add <code>n</code> to the sum of the numbers before it:</p>
 <Example
   code={`
-    fn count_down(n: int) -> ()
-      if n == 0: print('lift-off')
-      else: count_down(n - 1)
+    fn total(n: int) -> int
+      if n == 0: 0
+      else: n + total(n - 1)
 
-    count_down(1000000)                    # → lift-off
-
-    fn is_even(n: int) -> bool = if n == 0 then true else is_odd(n - 1)
-    fn is_odd(n: int) -> bool = if n == 0 then false else is_even(n - 1)
-    print(is_even(100001))                 # → false
+    print(total(4))                      # → 10
   `}
 />
 <p>
-  In tail position are the body of a function, the branches of an <code>if</code>, the arms of a <code>match</code>,
-  and the last line of a block there. Arguments, operands and the right side of a <code>let</code> are not. Calls that
-  are not tail calls nest, at most 200 000 deep:
+  Every recursive function has these two parts: a case that is so simple that the answer is known
+  (<code>n == 0</code>), and a step that brings you closer to it (<code>n - 1</code>). This is what happens for
+  <code>total(4)</code>:
+</p>
+<Code code={`
+  total(4)
+  = 4 + total(3)
+  = 4 + (3 + total(2))
+  = 4 + (3 + (2 + total(1)))
+  = 4 + (3 + (2 + (1 + total(0))))
+  = 4 + (3 + (2 + (1 + 0)))
+  = 10
+`} />
+<p>
+  The first few lines get longer and longer, because each call has to wait for the next one before it can do its
+  addition. All these waiting calls take up memory. With a big number there are too many of them:
 </p>
 <Example
   code={`
-    fn depth(n: int) -> int = if n == 0 then 0 else 1 + depth(n - 1)
-    print(depth(100000))                   # → 100000
-    print(depth(1000000))                  # stops with R0301: stack overflow
+    fn total(n: int) -> int = if n == 0 then 0 else n + total(n - 1)
+    print(total(1_000_000))              # error[R0301]
   `}
 />
 
-<h2>Accumulators: @acc</h2>
+<h2>Carrying the result along</h2>
 <p>
-  A tail-recursive function usually needs extra parameters that carry the result so far. <code>@acc(…)</code> declares
-  them as <strong>accumulators</strong>: private values with a start value, which only the function's own calls set by
-  keyword. Callers see a function without them.
+  We can avoid the waiting by doing the addition <em>before</em> the next call, and carrying the sum so far along.
+  Such a value is called an <em>accumulator</em>, and <code>@acc</code> declares it with its first value:
 </p>
 <Example
   code={`
     @acc(sum = 0)
-    fn sum_to(n: int) -> int =
-      if n == 0 then sum else sum_to(n - 1, sum=sum + n)
+    fn total(n: int) -> int
+      if n == 0: sum
+      else: total(n - 1, sum=sum + n)
 
-    @acc(a = 0, b = 1)
-    fn fib(n: int) -> int
-      | 0 ~> a
-      | n ~> fib(n - 1, a=b, b=a + b)
-
-    print(sum_to(100000))                  # → 5000050000
-    print(fib(10))                         # → 55
-    print(map([1, 2, 3], sum_to))          # → [1, 3, 6]
+    print(total(4))                      # → 10
+    print(total(1_000_000))              # → 500000500000
   `}
 />
-<ul>
-  <li>The start value is evaluated on every call from outside, and may use the parameters.</li>
-  <li>A tail own call keeps every accumulator it does not name. All arguments see the old values, so <code>a=b, b=a + b</code> means the same in either order.</li>
-  <li>Calls from outside always start over; passing an accumulator from outside is an error.</li>
-  <li>Nothing is returned for you: for several results return a tuple or a record.</li>
-</ul>
+<p>
+  Now nothing is left to do after the inner call: its result is the result. This is called a <em>tail call</em>, and
+  Valo runs it without keeping the outer call around. The function can go around a million times, or for ever.
+</p>
+<Code code={`
+  total(4)            sum = 0
+  total(3)            sum = 4
+  total(2)            sum = 7
+  total(1)            sum = 9
+  total(0)            sum = 10     → 10
+`} />
+<p>Callers never see the accumulator. They write <code>total(4)</code>, and it starts at 0 each time.</p>
 
-<h2>Checked tail calls: @tail</h2>
-<p><code>@tail</code> makes the compiler check that every call of the function to itself is a tail call (E0801). It changes nothing when the program runs.</p>
+<h2>Translating a loop</h2>
+<p>If you have a <code>while</code> loop in mind, you can translate it step by step. Take this one, in Python:</p>
+<Code lang="python" code={`
+  def collatz(n):
+      steps = 0
+      while n != 1:
+          n = n // 2 if n % 2 == 0 else 3 * n + 1
+          steps += 1
+      return steps
+`} />
+<ol>
+  <li>The variables that change become accumulators, or parameters if the caller gives them.</li>
+  <li>The end of the loop becomes the first <code>if</code>, which returns the result.</li>
+  <li>"Go around again" becomes a call with the new values.</li>
+</ol>
 <Example
   code={`
-    @tail
-    @acc(r = 1)
-    fn fact(n: int) -> int = if n <= 1 then r else fact(n - 1, r=r * n)
+    @acc(steps = 0)
+    fn collatz(n: int) -> int
+      if n == 1: steps
+      elif n % 2 == 0: collatz(n // 2, steps=steps + 1)
+      else: collatz(3 * n + 1, steps=steps + 1)
 
-    print(fact(20))                        # → 2432902008176640000
+    print(collatz(27))                   # → 111
   `}
 />
+<p>With several accumulators, you only name those that change; the others keep their values:</p>
+<Example
+  code={`
+    @acc(i = 0, evens = [], odds = 0)
+    fn split(xs: list<int>) -> str
+      if i == len(xs): 'evens {evens}, {odds} odd'
+      elif xs[i] % 2 == 0: split(xs, i=i + 1, evens=evens->append(xs[i]))
+      else: split(xs, i=i + 1, odds=odds + 1)
 
-<Callout kind="warning" title="Growing lists and text">
+    print(split([3, 4, 8, 5, 7]))        # → evens [4, 8], 3 odd
+  `}
+/>
+<p>Appending to a list in an accumulator is fast, however long the list gets.</p>
+<Callout kind="tip" title="Let Valo check it">
   <p>
-    <code>out=out-&gt;append(x)</code> in a tail call takes constant time per element, as long as the accumulator has no
-    type annotation. Text grown with <code>s=s + c</code> is copied every time: collect a list and join it with
-    <code>\*</code> instead.
+    Write <code>@tail</code> above the function, and Valo reports an error if a call to itself is not a tail call.
+    That is a good idea for loops that may run for long.
   </p>
 </Callout>
 
-<p>The clauses <code>| 0 ~&gt; a</code> in <code>fib</code> are explained in <DocLink to="language/control-flow#clauses" />.</p>
+<h2>When plain recursion is better</h2>
+<p>
+  Not every recursive function should become a loop. When the data has the shape of a tree, let the calls follow the
+  tree:
+</p>
+<Example
+  code={`
+    def folder as
+      name: str
+      size: int = 0
+      inside: list<folder> = []
+
+    fn total_size(f: folder) -> int = f.size + sum(f.inside, key=total_size)
+
+    let home = folder(name='home', inside=[
+      folder(name='music', size=700),
+      folder(name='work', size=5, inside=[folder(name='old', size=95)]),
+    ])
+    print(total_size(home))              # → 800
+  `}
+/>
+<p>
+  The calls are only nested as deep as the tree, which is no problem at all. Through a list function, as here, up to
+  200 levels are fine.
+</p>
+
+<h2>Clauses</h2>
+<p>
+  Functions that do nothing but look at their parameters have a compact form: patterns right below the header, one
+  for each parameter.
+</p>
+<Example
+  code={`
+    fn gcd(a: int, b: int) -> int
+      | a, 0 ~> a
+      | a, b ~> gcd(b, a % b)
+
+    print(gcd(1071, 462))                # → 21
+  `}
+/>

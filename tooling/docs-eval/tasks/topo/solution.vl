@@ -1,0 +1,22 @@
+import io
+
+@acc(graph = {})
+fn read_graph() -> dict<str, list<str>>
+  match io::read_line():
+    none ~> graph
+    '{name}:{deps}' ~> read_graph(graph=graph->set(name, deps->words()))
+    _ ~> read_graph()
+
+@acc(done = [])
+fn order(graph: dict<str, list<str>>) -> list<str> ! list<str>
+  let left = [t for t in graph->keys() if t not in done]
+  let ready = [t for t in left if all(graph[t], d => d in done)]
+  if left == []: ok(done)
+  elif ready == []: err(sort(left))
+  else: order(graph, done=done->append(min(ready)))
+
+let given = read_graph()
+let names = uniq(given->keys() + flatten(given->values()))
+match order({n: or_else(given->get(n), []) for n in names}):
+  ok(ts) ~> each(ts, print)
+  err(ts) ~> print('cycle: {ts \* ' '}')
