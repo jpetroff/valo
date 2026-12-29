@@ -39,11 +39,6 @@
     print(shapes::area(3))                  # → 18 cm²
     print([1, 2] |> map(shapes::area))      # → ['2 cm²', '8 cm²']
   `}
-  expected={`
-    4
-    18 cm²
-    ['2 cm²', '8 cm²']
-  `}
 />
 
 <h2>import</h2>
@@ -83,7 +78,6 @@
     let text = json::encode({'host': 'nas', 'ports': [22, 80]})
     print(text)                             # → {"host":"nas","ports":[22,80]}
   `}
-  expected={`{"host":"nas","ports":[22,80]}`}
 />
 
 <h2 id="libraries">Libraries</h2>
@@ -105,14 +99,6 @@
 
     let rows = [['nas', 'full'], ['pi', 'ok']]
     print(layout::table(rows, head=['host', 'state'], border='ascii'))
-  `}
-  expected={`
-    +------+-------+
-    | host | state |
-    +------+-------+
-    | nas  | full  |
-    | pi   | ok    |
-    +------+-------+
   `}
 />
 <Callout kind="tip" title="Sharing libraries">

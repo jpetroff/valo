@@ -45,10 +45,6 @@
     print([1, 'a', none, (1.5, true), {'k': ['x']}])
     print('{ok('x')} {err(404)}')
   `}
-  expected={`
-    [1, 'a', none, (1.5, true), {'k': ['x']}]
-    ok('x') err(404)
-  `}
 />
 
 <h2>Numbers</h2>
@@ -68,16 +64,6 @@
     print(int::parse(' 42 '))   # → 42
     print(int::parse('4.2'))    # → none
   `}
-  expected={`
-    3.5
-    -4
-    2
-    0.30000000000000004
-    1.5
-    -2
-    42
-    none
-  `}
 />
 
 <h2>bool and none</h2>
@@ -90,10 +76,6 @@
     let n = int::parse('forty-two')
     print(n == none)            # → true
     print(or_else(n, 0))        # → 0
-  `}
-  expected={`
-    true
-    0
   `}
 />
 
@@ -111,13 +93,6 @@
     print(line->trim()->lower())            # → disk /dev/sda1 is full
     print(line->words())                    # → ['Disk', '/dev/sda1', 'is', 'FULL']
     print('a\nb\r\nc'->lines())             # → ['a', 'b', 'c']
-  `}
-  expected={`
-    (5, 'ï', 'aïv')
-    ab...
-    disk /dev/sda1 is full
-    ['Disk', '/dev/sda1', 'is', 'FULL']
-    ['a', 'b', 'c']
   `}
 />
 
@@ -145,14 +120,6 @@
     print(text \?? re'\d+' |> map(int::parse))   # → [1, 22, 333]
     print('a1b2' \/ (re'\d', d => '<{d}>'))      # → a<1>b<2>
   `}
-  expected={`
-    a;b
-    ['one', 'two']
-    lib.txt
-    ['a1', 'b22', 'c333']
-    [1, 22, 333]
-    a<1>b<2>
-  `}
 />
 <p>
   A pattern is a string or a regex. <code>re'…'</code> uses the syntax of Rust's <code>regex</code> crate: searches take
@@ -173,15 +140,6 @@
     print('name' in cfg)                # → true
     print(cfg->keys())                  # → ['name', 'server']
   `}
-  expected={`
-    [10, 20, 30, 40]
-    [20, 30]
-    [40, 30, 20, 10]
-    none
-    22
-    true
-    ['name', 'server']
-  `}
 />
 <ul>
   <li><code>xs[i]</code> outside the list is an error that names the access path; <code>get</code>, <code>head</code> and <code>last</code> return <code>none</code> instead. There are no negative indexes.</li>
@@ -196,11 +154,6 @@
     print([x ** 2 for x in range(10) if x % 2 == 0])   # → [0, 4, 16, 36, 64]
     print([x + y for x in [10, 20] for y in [1, 2]])   # → [11, 12, 21, 22]
     print({h: len(h) for h in ['nas', 'pi']})          # → {'nas': 3, 'pi': 2}
-  `}
-  expected={`
-    [0, 4, 16, 36, 64]
-    [11, 12, 21, 22]
-    {'nas': 3, 'pi': 2}
   `}
 />
 

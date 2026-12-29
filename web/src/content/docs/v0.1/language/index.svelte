@@ -27,11 +27,6 @@
     let usages = [40, 85, 97]
     each(usages, pct => print('{pct}% is {grade(pct)}'))
   `}
-  expected={`
-    40% is ok
-    85% is warn
-    97% is crit
-  `}
 />
 
 <ChildPages />

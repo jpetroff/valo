@@ -1,0 +1,15 @@
+@layer spark.base {
+  :where([data-scope='tooltip'][hidden]:not([hidden='until-found'])) {
+    display: none !important;
+  }
+  [data-scope='tooltip'][data-part='positioner'] {
+    z-index: var(--z-index, var(--s-overlay--base));
+  }
+  [data-scope='tooltip'][data-part='content'] {
+    z-index: calc(var(--s-overlay--base) + var(--layer-index, 0));
+  }
+  :where([data-scope='tooltip'][data-part='content']) {
+    box-sizing: border-box;
+    max-inline-size: var(--available-width, 100vw);
+  }
+}

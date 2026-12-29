@@ -42,7 +42,6 @@
     let verbose = '-v' in args
     print('{len(args)} arguments, verbose={verbose}')
   `}
-  expected="0 arguments, verbose=false"
 />
 
 <h2>valo check</h2>

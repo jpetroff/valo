@@ -8,14 +8,12 @@
     code: string
     /** Standard input of the program. */
     stdin?: string
-    /** What the program should print: shown before the first run, compared after. */
-    expected?: string
     /** Files the program can import or read, by path (`lib/shapes.vl`). */
     files?: Record<string, string>
     name?: string
   }
 
-  let { code, stdin, expected, files, name }: Props = $props()
+  let { code, stdin, files, name }: Props = $props()
 
   const clean = (files?: Record<string, string>) =>
     files && Object.fromEntries(Object.entries(files).map(([k, v]) => [k, dedent(v)]))
@@ -24,7 +22,6 @@
 <RunnableExample
   code={dedent(code)}
   stdin={stdin === undefined ? undefined : dedent(stdin)}
-  expected={expected === undefined ? undefined : dedent(expected)}
   files={clean(files)}
   {name}
 />

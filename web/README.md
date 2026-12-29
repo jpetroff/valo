@@ -93,7 +93,7 @@ src/content/docs/v0.1/
 
   <h2>Tail calls</h2>
   <p>Plain HTML is prose; h2 and h3 get anchors and make the table of contents.</p>
-  <Example code={`print('hi')`} expected="hi" />
+  <Example code={`print('hi')`} />
   ```
 
 - `version.json`: `{ "label": "v0.1", "status": "current", "released": "2026-12-10" }`.
@@ -117,7 +117,7 @@ Widgets in `src/lib/docs/widgets` (import them from `$lib/docs/widgets`):
 
 | Widget | What it is |
 |--------|------------|
-| `Example` | a runnable, editable program: `code`, `expected`, `stdin`, `files`; indentation in the markup is removed |
+| `Example` | a runnable, editable program: `code`, `stdin`, `files`; indentation in the markup is removed |
 | `Code` | a highlighted block that does not run (`lang`: `valo`, `bash`, `rust`, `toml`, `json`, `ts`, `text`; optional `title`). Grammars other than valo and bash load when a page needs them |
 | `Diagram` | a [Mermaid](https://mermaid.js.org) diagram from `code`; optional `caption`. Mermaid loads only on pages with a diagram; wide diagrams scroll |
 | `CodeTabs` | one code block per tab: `items={[{ label, code, lang }]}` |
@@ -135,11 +135,11 @@ backslashes (`'a\n'`), so they reach valo as written.
 ```bash
 npm run docs:new -- docs/v0.1/language/strings "Strings"   # a new page (a trailing / makes a section)
 npm run docs:version -- docs v0.2                          # a new version: a copy of the newest, marked unreleased
-npm run docs:check                                         # run every Example with the wasm build, compare with expected
+npm run docs:check                                         # run every Example with the wasm build
 ```
 
-`docs:check` reports each example whose output differs from its `expected`, and
-lists the exit code of those without one (errors shown on purpose).
+`docs:check` lists the examples that end with an error, with their exit code. Some
+do on purpose; it does not compare output.
 
 ## How examples run
 
@@ -161,8 +161,7 @@ embeds the repository's `libs/`). Programs get `LANG=C.UTF-8` by default
 
 What the browser host cannot do: processes (`$(…)`), network, tasks and keys.
 Examples that use these show the error. `npm run docs:check` runs all of them:
-of the 54 examples in v0.1, 49 have expected output and match it, and the other
-5 show an error on purpose.
+of the 54 examples in v0.1, 5 show an error on purpose.
 
 ## Components: the Spark UI registry
 

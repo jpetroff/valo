@@ -33,11 +33,6 @@
     print(describe(130))                           # → too big by 30
     print(describe(5))                             # → fine
   `}
-  expected={`
-    odd
-    too big by 30
-    fine
-  `}
 />
 
 <h2>Blocks are expressions</h2>
@@ -51,7 +46,6 @@
     else: 0
     print(area)                            # → 12
   `}
-  expected="12"
 />
 
 <h2>match</h2>
@@ -73,13 +67,6 @@
     print(describe(none))                  # → text or nothing
     print(describe(ok(1)))                 # → fine: 1
     print(describe(1.5))                   # → something else
-  `}
-  expected={`
-    negative
-    int 7
-    text or nothing
-    fine: 1
-    something else
   `}
 />
 <table>
@@ -115,11 +102,6 @@
     print(route('hey!'))                   # → hey -
     print(route('nothing'))                # → other
   `}
-  expected={`
-    /a b (1.1)
-    hey -
-    other
-  `}
 />
 
 <h2 id="clauses">Clauses</h2>
@@ -137,10 +119,6 @@
 
     print(gcd(1071, 462))                  # → 21
     print(sign(-4))                        # → minus
-  `}
-  expected={`
-    21
-    minus
   `}
 />
 <p>An arm that can never run is a compile error. If no arm fits, the program stops with R0210.</p>

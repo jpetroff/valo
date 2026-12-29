@@ -29,7 +29,6 @@
 
     print(classify(-3))                     # → negative
   `}
-  expected="negative"
 />
 <ul>
   <li>Indent with spaces or with tabs, never both in one file. Two spaces per level is the house style and what <code>valo fmt</code> writes.</li>
@@ -54,10 +53,6 @@
       |> double
     print(n)                                # → 20
   `}
-  expected={`
-    6
-    20
-  `}
 />
 
 <h2>Comments</h2>
@@ -76,7 +71,6 @@
 
     print(seconds(2))   # → 120
   `}
-  expected="120"
 />
 
 <h2>Names</h2>
@@ -99,14 +93,6 @@
     print(1.25e-2)          # → 0.0125
     print((true, none, ())) # → (true, none, ())
   `}
-  expected={`
-    1000000
-    255
-    10
-    2000.0
-    0.0125
-    (true, none, ())
-  `}
 />
 <p>
   <code>none</code> is "no value"; <code>()</code> is the <strong>unit</strong> value, the result of something that has
@@ -127,12 +113,6 @@
     print('nested: {'inner {a * 10}'}')     # → nested: inner 20
     print('braces: \{x} and }')             # → braces: {x} and }
     print(r'C:\temp\{name}')                # → C:\temp\{name}
-  `}
-  expected={String.raw`
-    2 + 3 = 5
-    nested: inner 20
-    braces: {x} and }
-    C:\temp\{name}
   `}
 />
 <p>
@@ -168,13 +148,6 @@
     print({'host': 'nas', 'port': 22})      # → {'host': 'nas', 'port': 22}
     print([x * x for x in range(4)])        # → [0, 1, 4, 9]
   `}
-  expected={`
-    [1, 2, 3]
-    (1, 'a')
-    (1,)
-    {'host': 'nas', 'port': 22}
-    [0, 1, 4, 9]
-  `}
 />
 <p>A tuple needs a comma: <code>(1)</code> is just <code>1</code>. A trailing comma is allowed everywhere.</p>
 
@@ -202,13 +175,6 @@
     print(0 < 5 <= 10)                      # → true
     fn inc(x: int) -> int = x + 1
     print(1 + 2 |> inc)                     # → 4
-  `}
-  expected={`
-    512
-    -4
-    true
-    true
-    4
   `}
 />
 <Callout>

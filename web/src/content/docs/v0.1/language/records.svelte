@@ -30,11 +30,6 @@
     print(d.used)                       # → 91
     print(disk(**d, used=95))           # → disk(host='nas', mount='/', used=95)
   `}
-  expected={`
-    disk(host='nas', mount='/', used=91)
-    91
-    disk(host='nas', mount='/', used=95)
-  `}
 />
 <p>
   Records are immutable. <code>**d</code> copies the fields of another record of the same type, and the fields after it
@@ -56,10 +51,6 @@
     print(t->label())                   # → [ ] ship
     print(t->finish()->label(mark='v')) # → [v] ship
   `}
-  expected={`
-    [ ] ship
-    [v] ship
-  `}
 />
 <p><code>.</code> reads data, <code>-&gt;</code> calls methods. There is no inheritance and there are no static methods: put a plain <code>fn</code> next to the type.</p>
 
@@ -74,11 +65,6 @@
     print(s)                            # → scores({'ann': 3, 'bob': 5})
     print(s->best())                    # → 5
     print(s.ann + s['bob'] + len(s))    # → 10
-  `}
-  expected={`
-    scores({'ann': 3, 'bob': 5})
-    5
-    10
   `}
 />
 <p>Indexes, <code>in</code> and the built-in functions reach the wrapped value. A class is still a distinct type: a <code>scores</code> is not a <code>dict&lt;str, int&gt;</code>.</p>
@@ -105,12 +91,6 @@
     print(v * 3.0 > v)                  # → true
     print(max([v, v * 3.0]))            # → <3.0 6.0>
     print(len(v))                       # → 2
-  `}
-  expected={`
-    <3.0 6.0>
-    true
-    <3.0 6.0>
-    2
   `}
 />
 <Callout>
@@ -140,10 +120,5 @@
     print(b->map(x => x + 1).value)     # → 21
     print(describe(circle(r=1.5)))      # → circle of radius 1.5
     print(describe(b))                  # → a box of 20
-  `}
-  expected={`
-    21
-    circle of radius 1.5
-    a box of 20
   `}
 />

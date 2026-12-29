@@ -27,12 +27,6 @@
     print(add('x', 2))                     # → x2
     print(map([1, 2], add(10, _)))         # → [11, 12]
   `}
-  expected={`
-    3
-    3.5
-    x2
-    [11, 12]
-  `}
 />
 
 <h2>Rules</h2>

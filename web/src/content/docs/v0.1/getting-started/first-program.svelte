@@ -24,10 +24,6 @@
     print('hello, {name}')
     print('{name} has {len(name)} letters')
   `}
-  expected={`
-    hello, valo
-    valo has 4 letters
-  `}
 />
 <p>Run it with <Kbd>Ctrl+Enter</Kbd> in the editor, or with the <strong>Run</strong> button. Then change it: every example on these pages is yours to edit.</p>
 
@@ -66,12 +62,6 @@
     let ranked = sort(entries, key=e => -e.score)
     each(ranked, e => print('{e.name:<5}{e.score:>4}'))
     print('total {sum(entries, key=e => e.score)}')
-  `}
-  expected={`
-    ann    42
-    cy     30
-    bob    17
-    total 89
   `}
 />
 

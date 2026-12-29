@@ -1,0 +1,179 @@
+import type { Service } from "../../../../_spark/common/zag/core/index.ts";
+import { dataAttr } from "../../../../_spark/common/zag/dom-query/shared.ts";
+import { getByOwnerId } from "../../../../_spark/common/zag/dom-query/shared.ts";
+import { isLeftClick } from "../../../../_spark/common/zag/dom-query/index.ts";
+import { isFocusVisible } from "../../../../_spark/common/zag/focus-visible/index.ts";
+import { getPlacementSide } from "../../../../_spark/common/zag/popper/placement.ts";
+import { getPlacementStyles } from "../../../../_spark/common/zag/popper/get-styles.ts";
+import type { NormalizeProps } from "../../../../_spark/common/zag/types/index.ts";
+import type { PropTypes } from "../../../../_spark/common/zag/types/index.ts";
+import { parts } from "./tooltip.anatomy.ts";
+import * as dom from "./tooltip.dom.ts"
+import { store } from "./tooltip.store.ts";
+import type { TooltipApi } from "./tooltip.types.ts";
+import type { TooltipSchema } from "./tooltip.types.ts";
+import type { TriggerProps } from "./tooltip.types.ts";
+
+export function connect<P extends PropTypes>(
+  service: Service<TooltipSchema>,
+  normalize: NormalizeProps<P>,
+): TooltipApi<P> {
+  const { state, context, send, scope, prop, event: _event } = service
+  const id = prop("id")
+
+  const open = state.matches("open", "closing")
+  const triggerValue = context.get("triggerValue")
+  const currentPlacement = context.get("currentPlacement")
+  const currentPlacementSide = currentPlacement ? getPlacementSide(currentPlacement) : undefined
+
+  const contentId = dom.getContentId(scope)
+
+  const disabled = prop("disabled")
+
+  const popperStyles = getPlacementStyles({
+    ...prop("positioning"),
+    placement: currentPlacement,
+  })
+
+  return {
+    open: open,
+    setOpen(nextOpen) {
+      send({ type: nextOpen ? "open" : "close", replaces: "open" })
+    },
+
+    triggerValue,
+    setTriggerValue(value) {
+      send({ type: "triggerValue.set", value: value ?? undefined })
+    },
+
+    reposition(options = {}) {
+      send({ type: "positioning.set", options })
+    },
+
+    getTriggerProps(props: TriggerProps = {}) {
+      const { value } = props
+      const current = value == null ? false : triggerValue === value
+      const triggerId = dom.getTriggerId(scope, value)
+
+      return normalize.button({
+        ...parts.trigger.attrs,
+        id: triggerId,
+        "data-ownedby": scope.id,
+        "data-value": value,
+        "data-current": dataAttr(current),
+        dir: prop("dir"),
+        "data-expanded": dataAttr(open),
+        "data-state": open ? "open" : "closed",
+        "aria-describedby": open ? contentId : undefined,
+        onClick(event) {
+          if (event.defaultPrevented) return
+          if (disabled) return
+          if (!prop("closeOnClick")) return
+          const shouldSwitch = open && value != null && !current
+          send({ type: shouldSwitch ? "triggerValue.set" : "close", src: "trigger.click", value, triggerId })
+        },
+        onFocus(event) {
+          if (event.defaultPrevented) return
+          if (disabled) return
+          if (!isFocusVisible()) return
+          const shouldSwitch = open && value != null && !current
+          send({ type: shouldSwitch ? "triggerValue.set" : "open", src: "trigger.focus", value, triggerId })
+        },
+        onBlur(event) {
+          if (event.defaultPrevented) return
+          if (disabled) return
+          if (id !== store.get("id")) return
+          // Check if focus moved to another trigger in the same tooltip.
+          // If so, don't close - the focus handler will handle the switch.
+          const activeEl = event.relatedTarget ?? scope.getDoc().activeElement
+          const focusedAnotherTrigger = activeEl?.closest(getByOwnerId(scope.id)) != null
+          if (!focusedAnotherTrigger) {
+            send({ type: "close", src: "trigger.blur", value, triggerId })
+          }
+        },
+        onPointerDown(event) {
+          if (event.defaultPrevented) return
+          if (disabled) return
+          if (!isLeftClick(event)) return
+          if (!prop("closeOnPointerDown")) return
+          if (id === store.get("id")) {
+            send({ type: "close", src: "trigger.pointerdown", value, triggerId })
+          }
+        },
+        onPointerMove(event) {
+          if (event.defaultPrevented) return
+          if (disabled) return
+          if (event.pointerType === "touch") return
+          const shouldSwitch = open && value != null && !current
+          send({ type: shouldSwitch ? "triggerValue.set" : "pointer.move", value, triggerId })
+        },
+        onPointerOver(event) {
+          if (event.defaultPrevented) return
+          if (disabled) return
+          if (event.pointerType === "touch") return
+          send({ type: "pointer.move", value, triggerId })
+        },
+        onPointerLeave() {
+          send({ type: "pointer.leave" })
+        },
+        onPointerCancel() {
+          send({ type: "pointer.leave" })
+        },
+      })
+    },
+
+    getArrowProps() {
+      return normalize.element({
+        id: dom.getArrowId(scope),
+        ...parts.arrow.attrs,
+        dir: prop("dir"),
+        style: popperStyles.arrow,
+      })
+    },
+
+    getArrowTipProps() {
+      return normalize.element({
+        ...parts.arrowTip.attrs,
+        dir: prop("dir"),
+        style: popperStyles.arrowTip,
+      })
+    },
+
+    getPositionerProps() {
+      return normalize.element({
+        id: dom.getPositionerId(scope),
+        ...parts.positioner.attrs,
+        dir: prop("dir"),
+        style: popperStyles.floating,
+      })
+    },
+
+    getContentProps() {
+      const isCurrentTooltip = store.get("id") === id
+      const isPrevTooltip = store.get("prevId") === id
+      const instant = store.get("instant") && ((open && isCurrentTooltip) || isPrevTooltip)
+
+      return normalize.element({
+        ...parts.content.attrs,
+        dir: prop("dir"),
+        hidden: !open,
+        "data-state": open ? "open" : "closed",
+        "data-instant": dataAttr(instant),
+        role: "tooltip",
+        id: contentId,
+        "aria-label": prop("aria-label"),
+        "data-placement": currentPlacement,
+        "data-side": currentPlacementSide,
+        onPointerEnter() {
+          send({ type: "content.pointer.move" })
+        },
+        onPointerLeave() {
+          send({ type: "content.pointer.leave" })
+        },
+        style: {
+          pointerEvents: prop("interactive") ? "auto" : "none",
+        },
+      })
+    },
+  }
+}

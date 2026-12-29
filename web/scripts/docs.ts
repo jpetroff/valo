@@ -42,7 +42,6 @@ function page(title: string) {
   code={\`
     print('hello')
   \`}
-  expected="hello"
 />
 `
 }

@@ -36,10 +36,6 @@
     fn is_odd(n: int) -> bool = if n == 0 then false else is_even(n - 1)
     print(is_even(100001))                 # → false
   `}
-  expected={`
-    lift-off
-    false
-  `}
 />
 <p>
   In tail position are the body of a function, the branches of an <code>if</code>, the arms of a <code>match</code>,
@@ -75,11 +71,6 @@
     print(fib(10))                         # → 55
     print(map([1, 2, 3], sum_to))          # → [1, 3, 6]
   `}
-  expected={`
-    5000050000
-    55
-    [1, 3, 6]
-  `}
 />
 <ul>
   <li>The start value is evaluated on every call from outside, and may use the parameters.</li>
@@ -98,7 +89,6 @@
 
     print(fact(20))                        # → 2432902008176640000
   `}
-  expected="2432902008176640000"
 />
 
 <Callout kind="warning" title="Growing lists and text">

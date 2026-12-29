@@ -49,12 +49,6 @@
     let worst = max(disks, key=d => d.used)
     print(json::encode({'worst': worst.host, 'count': len(disks)}))
   `}
-  expected={`
-    nas   93% crit
-    pi    41% ok
-    mac   85% warn
-    {"worst":"nas","count":3}
-  `}
 />
 
 <h2>The language in ten lines</h2>

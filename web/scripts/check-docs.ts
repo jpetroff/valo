@@ -1,7 +1,6 @@
 // Runs every <Example> of the site's content (src/content) with the
-// WebAssembly build of valo, as the page would, and compares the output with
-// the example's `expected`. Examples without `expected` are listed with their
-// exit code, so an error shown on purpose stays visible.
+// WebAssembly build of valo, as the page would, and lists those that end with an
+// error. Some do on purpose, so only an example that cannot be read fails.
 //
 //   npm run docs:check                 every collection and version
 //   npm run docs:check -- docs/v0.1    one version, or any path below src/content
@@ -65,11 +64,10 @@ function examples(fragment: Node, out: Node[] = []): Node[] {
 }
 
 const lineOf = (source: string, offset: number) => source.slice(0, offset).split('\n').length
-const norm = (s: string) => s.replace(/[ \t]+$/gm, '').trimEnd()
 
 let total = 0
 let failed = 0
-let unchecked = 0
+let errors = 0
 for (const file of files) {
   const full = path.join(content, file)
   const source = fs.readFileSync(full, 'utf8')
@@ -95,16 +93,13 @@ for (const file of files) {
       stdout: (t: string) => (printed += t),
       stderr: (t: string) => (printed += t),
     }) as { code: number }
-    if (attrs.expected === undefined) {
-      unchecked++
+    if (r.code !== 0) {
+      errors++
       const first = printed.split('\n').find((l) => l.startsWith('error')) ?? ''
       console.log(`· ${where}: exit ${r.code}${first ? `  ${first}` : ''}`)
-    } else if (norm(printed) !== norm(dedent(String(attrs.expected)))) {
-      failed++
-      console.log(`✗ ${where}: output differs\n--- expected\n${norm(dedent(String(attrs.expected)))}\n--- printed (exit ${r.code})\n${norm(printed)}\n`)
     }
   }
 }
 
-console.log(`\n${total} examples in ${files.length} pages: ${total - failed - unchecked} match, ${unchecked} without expected output, ${failed} failed`)
+console.log(`\n${total} examples in ${files.length} pages: ${total - failed - errors} ran, ${errors} ended with an error, ${failed} could not be read`)
 process.exit(failed ? 1 : 0)

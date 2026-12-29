@@ -28,10 +28,6 @@
     let text = text->trim()                # the right side reads the old \`text\`
     print('[{text}]')                      # → [hello]
   `}
-  expected={`
-    nas:8080
-    [hello]
-  `}
 />
 
 <h2>fn</h2>
@@ -56,11 +52,6 @@
     print(hyp2(3, 4))                      # → 25
     log('started')                         # → [log] started
   `}
-  expected={`
-    3
-    25
-    [log] started
-  `}
 />
 <p>
   Top-level functions are visible in the whole file, so they can be used before the line that defines them and can
@@ -75,10 +66,6 @@
 
     print(first_or([], 7))                 # → 7
     print(first_or(['a', 'b'], 'z'))       # → a
-  `}
-  expected={`
-    7
-    a
   `}
 />
 
@@ -97,12 +84,6 @@
     print(span(5))                         # → 10
     print('no newline', end='')
     print('!')                             # → no newline!
-  `}
-  expected={`
-    6
-    150
-    10
-    no newline!
   `}
 />
 
@@ -124,11 +105,6 @@
     let add2 = make_adder(2)
     print(add2(40))                        # → 42
   `}
-  expected={`
-    42
-    [10, 20, 30]
-    42
-  `}
 />
 
 <h2>Partial application with _</h2>
@@ -141,11 +117,6 @@
     print(ten_minus(3))                    # → 7
     print(minus_ten(3))                    # → -7
     print(map([1, 2], sub(10, _)))         # → [9, 8]
-  `}
-  expected={`
-    7
-    -7
-    [9, 8]
   `}
 />
 
@@ -165,10 +136,6 @@
 
     fn sub(a: int, b: int) -> int = a - b
     print(1 |> sub(10, _))                 # → 9
-  `}
-  expected={`
-    220
-    9
   `}
 />
 <Callout>

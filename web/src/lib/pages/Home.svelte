@@ -26,7 +26,6 @@ let disks = 'nas 93%\npi 41%\nmac 85%'->lines() |> map(parse_line) |> map(unwrap
 each(disks, d => print('{d.host:<4} {d.used:>3}% {d->level()}'))
 print(json::encode({'worst': max(disks, key=d => d.used).host}))
 `
-  const expected = 'nas   93% crit\npi    41% ok\nmac   85% warn\n{"worst":"nas"}\n'
 
   const icons: Record<string, typeof IconBook> = { docs: IconBook, implementation: IconCpu }
 
@@ -54,7 +53,7 @@ print(json::encode({'worst': max(disks, key=d => d.used).host}))
       </div>
     </div>
     <div data-layout="grow">
-      <Example code={glance} {expected} />
+      <Example code={glance} />
     </div>
   </div>
 

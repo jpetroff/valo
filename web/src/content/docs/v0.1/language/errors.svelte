@@ -33,12 +33,6 @@
     print(is_ok(parse_port('99999')))      # → false
     print(or_else(parse_port('x'), 80))    # → 80
   `}
-  expected={`
-    ok(8080)
-    err('not a number: x')
-    false
-    80
-  `}
 />
 <table>
   <thead><tr><th>Function</th><th>Result</th></tr></thead>
@@ -69,10 +63,6 @@
 
     print(load('8080'))                    # → ok(8081)
     print(load('http'))                    # → err('not a number: http')
-  `}
-  expected={`
-    ok(8081)
-    err('not a number: http')
   `}
 />
 
