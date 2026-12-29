@@ -3,7 +3,7 @@
      version's first page. -->
 <script lang="ts">
   import IconCheck from '@tabler/icons-svelte-runes/icons/check'
-  import IconSelector from '@tabler/icons-svelte-runes/icons/selector'
+  import IconChevronDown from '@tabler/icons-svelte-runes/icons/chevron-down'
   import { Button } from '$lib/components/ui/button'
   import { Menu } from '$lib/components/ui/menu'
   import { navigate } from '$lib/router.svelte'
@@ -33,11 +33,10 @@
     {#snippet asChild(props)}
       <Button.Root {...props()} variant="outline" class="w-full !justify-between" aria-label="Documentation version: {current?.label ?? version}">
         <span data-layout="row baseline" class="min-w-0">
-          <span class="text-spark-caption text-spark-text-muted">Version</span>
-          <span class="font-mono font-spark-label">{current?.label ?? version}</span>
+          <span class="text-spark-caption">{current?.label ?? version}</span>
           {#if current && tag(current)}<span class="text-spark-caption text-spark-text-muted">{tag(current)}</span>{/if}
         </span>
-        <Menu.Indicator data-combo="trailing"><IconSelector aria-hidden="true" /></Menu.Indicator>
+        <Menu.Indicator data-combo="trailing"><IconChevronDown aria-hidden="true" /></Menu.Indicator>
       </Button.Root>
     {/snippet}
   </Menu.Trigger>
@@ -47,7 +46,7 @@
         {#each list as v (v.id)}
           <Menu.RadioItem value={v.id} data-combo="block">
             <Menu.ItemText data-layout="row baseline grow">
-              <span class="font-mono">{v.label}</span>
+              <span class="text-spark-caption">{v.label}</span>
               {#if tag(v)}<span class="text-spark-caption text-spark-text-muted">{tag(v)}</span>{/if}
               {#if v.released}<span data-layout="push" class="text-spark-caption text-spark-text-muted">{v.released}</span>{/if}
             </Menu.ItemText>

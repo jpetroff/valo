@@ -37,7 +37,7 @@
 	font-family: 'PT Root UI';
 	src: url('./lib/fonts/pt-root-ui_vf.woff2') format('woff2-variations'),
 		url('./lib/fonts/pt-root-ui_vf.woff2') format('woff2');
-	font-weight: 300 700;
+	font-weight: 400 700;
 	font-style: normal;
 	font-display: swap;
 }
@@ -256,5 +256,8 @@
 	.doc hr {
 		border-color: var(--color-border-divider);
 		margin: 2rem 0;
+	}
+	.header-logo {
+		height: 32px;
 	}
 }

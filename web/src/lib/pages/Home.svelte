@@ -6,6 +6,8 @@
   import Example from '$lib/components/Example.svelte'
   import { collections, docHref, findVersion } from '$lib/docs/versioned/registry.svelte'
 
+  // import ValoFullLogoUrl from '$public/valo-full.svg'
+
   // A short program that shows the language at work; it runs in the page.
   const glance = String.raw`import json
 
@@ -30,15 +32,17 @@ print(json::encode({'worst': max(disks, key=d => d.used).host}))
   const icons: Record<string, typeof IconBook> = { docs: IconBook, implementation: IconCpu }
 
   $effect(() => {
-    document.title = 'valo · a functional scripting language'
+    document.title = 'Valo · functional scripting language'
   })
 </script>
 
 <div class="mx-auto max-w-[72rem] px-6 pt-16 pb-24 lg:pt-24">
   <div class="grid items-start gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
     <div class="lg:pt-6">
-      <p class="font-mono text-spark-body text-spark-text-muted">.vl · compiled to bytecode · runs in this page</p>
-      <h1 class="mt-3 text-spark-h1 font-spark-title">valo</h1>
+
+      <h1 class="mt-3 text-spark-h1 font-spark-title">
+          <img src="/valo-full.svg" alt="Valo Logo" />
+      </h1>
       <p class="mt-5 text-spark-h5 text-spark-text-muted">
         A small, functional, indentation-based scripting language. Immutable values, type annotations
         checked as the program runs, errors as values, and a register-based VM written in Rust.

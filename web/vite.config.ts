@@ -11,6 +11,7 @@ export default defineConfig({
       $lib: path.resolve('./src/lib'),
       // Valo source tree, so docs and examples can be imported with ?raw
       $valo: path.resolve('..'),
+      $public: path.resolve('./public')
     },
   },
   server: {

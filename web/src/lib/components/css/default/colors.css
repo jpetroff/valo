@@ -22,39 +22,38 @@
      translucent neutral and selected fills mix step 25 with transparent. */
   /* text-primary, background-neutral, background-neutral-hover, background-neutral-pressed,
      background-selected-hover, background-selected-pressed, border-divider */
-  --color-stone-neutral-25: #f5f4f3;
-  --color-stone-neutral-50: #f1f0ef; /* background-action */
-  --color-stone-neutral-75: #e8e5e4; /* background-action-hover */
-  --color-stone-neutral-125: #dad6d3; /* background-action-pressed, border-selected */
-  --color-stone-neutral-175: #cac4bf; /* text-secondary, icon-default */
-  --color-stone-neutral-225: #bbb2ab;
-  --color-stone-neutral-275: #aaa19a; /* icon-muted, border-control */
-  --color-stone-neutral-325: #9a918b;
-  --color-stone-neutral-375: #8b837d; /* text-disabled */
-  --color-stone-neutral-425: #7e7772;
-  --color-stone-neutral-450: #726c67;
-  --color-stone-neutral-500: #67615d;
-  --color-stone-neutral-525: #5e5854;
-  --color-stone-neutral-550: #55504c;
-  --color-stone-neutral-600: #4d4845; /* border-disabled */
-  --color-stone-neutral-625: #46413e;
-  --color-stone-neutral-650: #3f3b38;
-  --color-stone-neutral-675: #393533;
-  --color-stone-neutral-700: #33302d;
-  --color-stone-neutral-725: #2e2b29; /* background-layer-3 */
-  --color-stone-neutral-750: #292624;
-  --color-stone-neutral-775: #242220; /* background-layer-2 */
-  --color-stone-neutral-800: #201d1c;
-  --color-stone-neutral-825: #1c1a18; /* background-layer-1 */
-  --color-stone-neutral-850: #181615;
-  --color-stone-neutral-875: #151312;
-  /* background-layer-0, text-on-strong, outline-focus-on-strong */
-  --color-stone-neutral-900: #11100f;
-  --color-stone-neutral-910: #0f0d0c;
-  --color-stone-neutral-920: #0c0b0a;
-  --color-stone-neutral-930: #0b0908;
-  --color-stone-neutral-940: #0a0808;
-  --color-stone-neutral-950: #090807; /* background-scrim, shadow-overlay */
+  --color-stone-neutral-25: #f4f4f4;
+  --color-stone-neutral-50: #f0f0f0; /* background-action */
+  --color-stone-neutral-75: #e6e6e5; /* background-action-hover */
+  --color-stone-neutral-125: #d8d7d6; /* background-action-pressed, border-selected */
+  --color-stone-neutral-175: #c6c5c4; /* text-secondary, icon-default */
+  --color-stone-neutral-225: #b6b3b2;
+  --color-stone-neutral-275: #a5a2a1; /* icon-muted, border-control */
+  --color-stone-neutral-325: #959291;
+  --color-stone-neutral-375: #868483; /* text-disabled */
+  --color-stone-neutral-425: #7a7877;
+  --color-stone-neutral-450: #6e6d6c;
+  --color-stone-neutral-500: #636261;
+  --color-stone-neutral-525: #5a5958;
+  --color-stone-neutral-550: #525150;
+  --color-stone-neutral-600: #4a4948; /* border-disabled */
+  --color-stone-neutral-625: #434241;
+  --color-stone-neutral-650: #3d3c3b;
+  --color-stone-neutral-675: #373635;
+  --color-stone-neutral-700: #313030;
+  --color-stone-neutral-725: #2c2b2b; /* background-layer-3 */
+  --color-stone-neutral-750: #272626;
+  --color-stone-neutral-775: #232222; /* background-layer-2 */
+  --color-stone-neutral-800: #1e1e1d;
+  --color-stone-neutral-825: #1b1a1a; /* background-layer-1 */
+  --color-stone-neutral-850: #171616;
+  --color-stone-neutral-875: #141313;
+  --color-stone-neutral-900: #101010; /* background-layer-0, text-on-strong, outline-focus-on-strong */
+  --color-stone-neutral-910: #0e0d0d;
+  --color-stone-neutral-920: #0b0b0b;
+  --color-stone-neutral-930: #0a0909;
+  --color-stone-neutral-940: #090808;
+  --color-stone-neutral-950: #080808; /* background-scrim, shadow-overlay */
 
   /* Primary: cool indigo brand hue. Only links and the focus ring read it today;
      retint steps 75 and 125 to rebrand them. */
