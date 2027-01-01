@@ -67,7 +67,7 @@
       </span>
     {/if}
     <a href="/" data-layout="row baseline" class="mr-2 shrink-0 gap-1.5 font-mono text-spark-h5 font-spark-title tracking-spark-heading sm:mr-4">
-      <img class="header-logo" src="/valo-full.svg" alt="Valo Logo" />
+      <img class="header-logo" src="/valo_proportional_32.svg" alt="Valo Logo" />
     </a>
     <nav data-layout="row" class="-mx-1 min-w-0 gap-spark-list overflow-x-auto px-1 whitespace-nowrap [scrollbar-width:none]">
       {#each collections() as c (c.id)}
